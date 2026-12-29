@@ -151,6 +151,13 @@ namespace mikoto::renderer {
          * nothing to draw. */
         auto RunsWhen( WorkCondition condition ) -> FGTask &;
 
+        /** Runs in one frame and never again: tables that are made once, or a device that has to be started. */
+        auto RunsOnce() -> FGTask &;
+
+        /** Runs in one frame, and then in the next one after each FrameGraph::EnablePass: results that
+         * are kept until what they were made from changes. */
+        auto RunsWhenWoken() -> FGTask &;
+
         /** Sets the work recorded when the task executes. The callback takes the context of
          * the task's kind (see the file comment) and optionally the graph's blackboard.
          */
@@ -182,6 +189,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetGroup() const -> eastl::string_view;
         MKT_NODISCARD auto GetCallback() const -> const ExecuteCallback &;
         MKT_NODISCARD auto GetWorkCondition() const -> const WorkCondition &;
+        MKT_NODISCARD auto GetExecutionPolicy() const -> FGExecutionPolicy;
         MKT_NODISCARD auto GetUses() const -> const eastl::fixed_vector<FGTaskUse, kMaxUses> &;
 
         // A group is what the pass is part of, such as "Shadows": profiles and the frame graph's panel show its passes as
@@ -225,6 +233,7 @@ namespace mikoto::renderer {
 
         ExecuteCallback mCallback{};
         WorkCondition mRunsWhen{};
+        FGExecutionPolicy mExecutionPolicy{ FGExecutionPolicy::ePerFrame };
         eastl::fixed_vector<FGTaskUse, kMaxUses> mUses{};
 
         bool mKeepAlive{};

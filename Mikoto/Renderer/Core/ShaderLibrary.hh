@@ -42,40 +42,40 @@
 
 #include <Renderer/Rhi/Shader.hh>
 #include <Renderer/Rhi/Types.hh>
+#include <Renderer/Rhi/GpuDevice.hh>
 
 #include <Shaders/ShaderCompiler.hh>
 
 namespace mikoto::renderer {
 
-    namespace rhi {
-        class IGpuDevice;
-    }
-
     /** The macro that names a project's file to a shader of the engine, which is then compiled as the project's own are. */
     inline constexpr eastl::string_view kUserFileMacro{ "MKT_USER_EFFECT_FILE" };
 
-    /** Generated code for one entry point, in a language the device accepts. */
+    /** Generated code for one entry point, in a language the shader backend accepts. */
     struct NativeShaderCode {
         eastl::vector<core::ubyte> mCode{};
+
         rhi::ShaderLanguage mLanguage{ rhi::ShaderLanguage::eInvalid };
         rhi::ShaderType mStage{ rhi::ShaderType::eInvalid };
+        
         eastl::string mEntryPoint{};
         eastl::string mSourceName{};
     };
 
-    /** Settings of the shader library. */
+    // Settings of the shader library.
     struct ShaderLibraryDescription {
         rhi::GraphicsAPI mApi{ rhi::GraphicsAPI::eVulkan };
 
-        /** Borrowed; without one, only modules already in the disk cache can load. */
+        // Non owning compiler ptr, without one, only modules already in the disk cache can load.
+        // Shader compiler is Slang shader compiler coming from its own module which is what shader library works with for now.
         shaders::ShaderCompiler *mCompiler{};
 
-        /** Base directory of relative shader paths. */
+        // Base directory of relative shader paths.
         filesystem::Path mRootPath{ "Resources/Shaders/slang" };
 
         bool mCacheShaders{ true };
 
-        /** Where compiled shaders are kept; empty for the user's cache, one folder per API. */
+        // Where compiled shaders are kept; empty for the user's cache, one folder per API.
         filesystem::Path mCachePath{};
     };
 
@@ -147,8 +147,7 @@ namespace mikoto::renderer {
             eastl::vector<shaders::ShaderMacro> mMacros{};
             std::shared_future<rhi::ShaderModuleHandle> mResult{};
 
-            MKT_NODISCARD auto Matches( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint,
-                eastl::span<const shaders::ShaderMacro> macros ) const -> bool;
+            MKT_NODISCARD auto Matches( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint, eastl::span<const shaders::ShaderMacro> macros ) const -> bool;
         };
 
     private:
@@ -160,10 +159,13 @@ namespace mikoto::renderer {
         // How a file is compiled. A project's files change while the editor runs, and include each other by project path.
         MKT_NODISCARD auto MakeRequest( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint,
             eastl::span<const shaders::ShaderMacro> macros ) -> shaders::ShaderCompileRequest;
+
         MKT_NODISCARD auto FindVariant( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint,
             eastl::span<const shaders::ShaderMacro> macros ) -> Variant *;
+
         MKT_NODISCARD auto CreateModule( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint,
             eastl::span<const shaders::ShaderMacro> macros ) -> rhi::ShaderModuleHandle;
+
         MKT_NODISCARD auto CompileNative( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint,
             eastl::span<const shaders::ShaderMacro> macros, eastl::vector<eastl::string> *dependencies ) -> NativeShaderCode;
 

@@ -65,6 +65,10 @@ namespace mikoto::imgui {
     using namespace mikoto::renderer::rhi;
 
     // Inside the font folder.
+    // Inter comes with the engine in all weights. Its variable file, the one people install, has only one here.
+    static constexpr eastl::string_view kInterFamily{ "Inter" };
+    static constexpr const char *kInterStrongFont{ "Resources/Fonts/Inter/static/Inter-SemiBold.ttf" };
+
     static constexpr const char *kInterfaceFont{ "Fira_Sans/FiraSans-Light.ttf" };
     static constexpr const char *kJapaneseFont{ "Noto_Sans_JP/static/NotoSansJP-Light.ttf" };
 
@@ -141,6 +145,8 @@ namespace mikoto::imgui {
             io.Fonts->AddFontDefault();
         }
 
+        ApplyStrongFont( path );
+
         // Start with the console's own face before saved preferences are applied.
         mConsoleFont = AddInterfaceFont( filesystem::Path{ kConsoleFont }, 0 );
 
@@ -148,6 +154,46 @@ namespace mikoto::imgui {
         mCodeFont = AddInterfaceFont( filesystem::Path{ kCodeFont }, 0 );
 
         mIsInitialized = true;
+    }
+
+    // A font's weight is the end of its file's name ( "Lexend-Regular.ttf" ), and its other weights are beside it.
+    static auto FindStrongFont( const filesystem::Path& path ) -> filesystem::Path {
+        static constexpr eastl::array kStrongWeights{ "SemiBold", "Bold" };
+
+        const eastl::string stem{ path.GetStem() };
+
+        if ( eastl::string_view{ stem }.starts_with( kInterFamily ) ) {
+            return filesystem::Path{ kInterStrongFont };
+        }
+
+        const auto dash{ stem.rfind( '-' ) };
+
+        if ( dash == eastl::string::npos ) {
+            return {};
+        }
+
+        for ( const auto* weight: kStrongWeights ) {
+            const auto name{ stem.substr( 0, dash + 1 ) + weight + ".ttf" };
+            const filesystem::Path file{ path.GetPathTyped<std::filesystem::path>().parent_path() / name.c_str() };
+
+            if ( file.IsFile() ) {
+                return file;
+            }
+        }
+
+        return {};
+    }
+
+    auto ImGuiService::ApplyStrongFont( const filesystem::Path& path ) -> void {
+        const auto file{ FindStrongFont( path ) };
+
+        if ( auto* previous{ eastl::exchange( mStrongFont, file.IsEmpty() ? nullptr : AddInterfaceFont( file, 0 ) ) } ) {
+            ImGui::GetIO().Fonts->RemoveFont( previous );
+        }
+    }
+
+    auto ImGuiService::GetStrongFont() const -> ImFont* {
+        return mStrongFont;
     }
 
     auto ImGuiService::GetFontPath( const core::cstr file ) const -> filesystem::Path {
@@ -406,6 +452,7 @@ namespace mikoto::imgui {
 
         io.FontDefault = font;
         mSelectedInterfaceFont = font;
+        ApplyStrongFont( request.mPath.IsEmpty() ? GetFontPath( kInterfaceFont ) : request.mPath );
         mPendingInterfaceFont.reset();
     }
 

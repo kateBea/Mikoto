@@ -36,7 +36,8 @@ namespace mikoto::filesystem {
      * @param path The file to name.
      * @param directory The folder of the file that names it; empty when it has none yet.
      * @return "engine:/..." for one of the engine's resources, else the path from @p directory.
-     * A file on another drive has no such path and keeps its absolute one.
+     * A file on another drive has no such path and keeps its absolute one, and so does a file that is neither
+     * in the open project nor in the folder beside it: it stays where it is when the project moves.
      */
     MKT_NODISCARD auto MakeSavedPath( const std::filesystem::path &path, const std::filesystem::path &directory ) -> std::string;
 

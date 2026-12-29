@@ -73,6 +73,10 @@ namespace mikoto::editor::acp {
         std::string mToolKind{};
         std::string mStatus{};
         std::string mDetail{};
+        std::string mInput{}; /**< The values a tool was called with, on one line. */
+
+        /** When it began, in seconds since 1970; 0 in chats from before it was kept. */
+        core::i64 mTime{};
 
         /** Message chunks with the same id extend one entry. */
         std::string mMessageId{};
@@ -91,6 +95,34 @@ namespace mikoto::editor::acp {
         std::string mTitle{};
         std::string mDetail{};
         eastl::vector<PermissionOption> mOptions{};
+    };
+
+    /** A picture that goes to the agent with a message. */
+    struct Picture {
+        std::string mData{}; /**< Base64. */
+        std::string mMimeType{ "image/png" };
+    };
+
+    /** Something the agent lets the user choose for the session, such as its model or what it may do without asking. */
+    struct SessionOption {
+        /** The request that changes it: agents from before configuration options only have modes. */
+        enum class Source : core::u8 {
+            eOption,
+            eMode,
+        };
+
+        struct Choice {
+            std::string mValue{};
+            std::string mName{};
+            std::string mHelp{};
+        };
+
+        std::string mId{};
+        std::string mName{};
+        std::string mHelp{};
+        std::string mValue{};
+        eastl::vector<Choice> mChoices{};
+        Source mSource{ Source::eOption };
     };
 
     /** How to start an agent and where it works. */
@@ -133,7 +165,14 @@ namespace mikoto::editor::acp {
         MKT_NODISCARD auto Start( const AgentLaunch& launch ) -> bool;
 
         /** Sends a prompt; false unless a session waits for one. */
-        MKT_NODISCARD auto Prompt( std::string_view text ) -> bool;
+        MKT_NODISCARD auto Prompt( std::string_view text, eastl::span<const Picture> pictures = {} ) -> bool;
+
+        /** Chooses for the session. The agent answers with what holds from then on. */
+        auto SetOption( std::string_view id, std::string_view value ) -> void;
+
+        /** Empty until a session is open, and for agents that offer nothing. */
+        MKT_NODISCARD auto GetOptions() const -> eastl::span<const SessionOption> { return mOptions; }
+        MKT_NODISCARD auto CanSeePictures() const -> bool { return mCanSeePictures; }
 
         MKT_NODISCARD auto GetState() const -> AgentState { return mState; }
         MKT_NODISCARD auto GetPermission() const -> const PermissionRequest*;
@@ -160,6 +199,9 @@ namespace mikoto::editor::acp {
         auto HandleUpdate( const nlohmann::json& update ) -> void;
         auto HandleAgentRequest( const nlohmann::json& message ) -> void;
 
+        auto ReadOptions( const nlohmann::json& options ) -> void;
+        auto ReadModes( const nlohmann::json& modes ) -> void;
+
         auto Fail( std::string message ) -> void;
         auto OpenSession( const nlohmann::json& capabilities ) -> void;
         auto AddEntry( ChatEntry::Kind kind, std::string text ) -> void;
@@ -172,6 +214,8 @@ namespace mikoto::editor::acp {
 
         std::string mSessionId{};
         std::string mAgentTitle{};
+        eastl::vector<SessionOption> mOptions{};
+        bool mCanSeePictures{};
 
         std::string mOutput{};
         std::string mErrors{};

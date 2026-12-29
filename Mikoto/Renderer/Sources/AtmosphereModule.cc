@@ -251,6 +251,7 @@ namespace mikoto::renderer {
             .Reads( data.mParameters )
             .Reads( data.mTransmittance )
             .Writes( data.mMultipleScattering )
+            .RunsWhenWoken()
             .Executes( [pipeline]( ComputeContext& ctx, core::Blackboard& blackboard ) {
                 const auto& data{ blackboard.Get<AtmosphereModuleInfo>() };
 
@@ -270,8 +271,6 @@ namespace mikoto::renderer {
                 ctx.Bind( pipeline );
                 ctx.Dispatch( resolution, resolution, 1 );
             } ) );
-
-        graph.SetExecutionPolicy( "Atmosphere_MultipleScattering", FGExecutionPolicy::eOnWake );
     }
 
     auto AtmosphereModule::RegisterSkyView( FrameGraph& graph ) -> void {
@@ -350,15 +349,13 @@ namespace mikoto::renderer {
             task.Reads( graph.GetData<CameraModuleInfo>().mCameraData );
         }
 
-        graph.AddTask( task.Executes( [this, stage]( RasterContext& ctx, core::Blackboard& b ) {
+        graph.AddTask( task.RunsWhenWoken().Executes( [this, stage]( RasterContext& ctx, core::Blackboard& b ) {
             const core::u32 faces{ stage == 3 ? 6u : 1u };
 
             for ( core::u32 face{}; face < faces; ++face ) {
                 Draw( ctx, b, stage, face );
             }
         } ) );
-
-        graph.SetExecutionPolicy( name, FGExecutionPolicy::eOnWake );
     }
 
     auto AtmosphereModule::RegisterSceneCopy( FrameGraph& graph ) -> void {

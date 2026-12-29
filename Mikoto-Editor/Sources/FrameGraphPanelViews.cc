@@ -738,7 +738,7 @@ namespace mikoto::editor {
 
         eastl::optional<u32> hovered{};
 
-        for ( const auto index: GetStorages() ) {
+        for ( const auto index: GetFrameGraphStorages( mGraph ) ) {
             const auto &resource{ mGraph.mResources[index] };
 
             if ( resource.mBlock >= tops.size() ) {
@@ -821,7 +821,7 @@ namespace mikoto::editor {
         }
 
         ImGui::TableHeadersRow();
-        auto storages{ GetStorages() };
+        auto storages{ GetFrameGraphStorages( mGraph ) };
         eastl::erase_if( storages, [this]( const u32 index ) { return !mSearch.PassFilter( mGraph.mResources[index].mName.c_str() ); } );
 
         if ( const auto *sort{ ImGui::TableGetSortSpecs() }; sort && sort->SpecsCount > 0 ) {
@@ -902,15 +902,15 @@ namespace mikoto::editor {
         const auto fontSize{ ImGui::GetFontSize() };
         const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_WindowPadding, ImVec2{ fontSize, fontSize } };
         const imgui::ImGuiScopedStyleVar spacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ fontSize * 0.5f, fontSize * 0.4f } };
-        FindProblems();
+        const auto problems{ FindFrameGraphProblems( mGraph, mNumbers ) };
 
         if ( ImGui::BeginChild( "Problems", {}, ImGuiChildFlags_AlwaysUseWindowPadding ) ) {
-            if ( mProblems.empty() ) {
+            if ( problems.empty() ) {
                 ImGui::TextDisabled( "%s", MKT_LOC( "frame_graph_no_problems" ).c_str() );
             }
 
-            for ( usize index{}; index < mProblems.size(); ++index ) {
-                const auto &problem{ mProblems[index] };
+            for ( usize index{}; index < problems.size(); ++index ) {
+                const auto &problem{ problems[index] };
                 ImGui::PushID( static_cast<int>( index ) );
                 const auto &show{ MKT_LOC( "frame_graph_show_in_graph" ) };
                 const auto buttonWidth{ ImGui::CalcTextSize( show.c_str() ).x + ImGui::GetStyle().FramePadding.x * 2.0f };

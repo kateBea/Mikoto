@@ -885,12 +885,11 @@ namespace mikoto::renderer {
         graph.AddTask( FGTask::Transfer( "SimpleCompute_Readback", kTestPassGroup )
             .CopyDestination( simpleCompute.mReadbackBuffer )
             .CopySource( simpleCompute.mComputeBuffer )
+            .RunsOnce()
             .Executes( []( TransferContext &ctx, core::Blackboard &blackboard ) {
                 const auto &data{ blackboard.Get<SimpleCompute>() };
                 ctx.CopyBuffer( data.mComputeBuffer, data.mReadbackBuffer );
             } ) );
-
-        graph.SetExecutionPolicy( "SimpleCompute_Readback", FGExecutionPolicy::eOnce );
 
         graph.RegisterReadback(
             []( core::Blackboard &blackboard, const FGResourceManager &manager ) {

@@ -236,20 +236,20 @@ namespace mikoto::renderer {
 
         graph.AddTask( FGTask::Transfer( "Compatibility.Fallback", kPassGroup )
             .CopyDestination( targets.mFallback )
+            .RunsOnce()
             .Executes( [fallback = targets.mFallback]( TransferContext &context ) {
                 context.UploadTexture( fallback, kWhiteTexel.data(), kWhiteTexel.size() );
             } ) );
-        graph.SetExecutionPolicy( "Compatibility.Fallback", FGExecutionPolicy::eOnce );
 
         graph.AddTask( FGTask::Raster( "Compatibility.BrdfLut", kPassGroup )
             .ColorAttachment( targets.mBrdfLut )
+            .RunsOnce()
             .Executes( [this, lut = targets.mBrdfLut]( RasterContext &context ) {
                 BeginCompatibilityTarget( context, lut, {}, kBrdfLutSize );
                 context.Bind( mBrdfPipeline );
                 context.Draw( kFullscreenTriangleVertexCount );
                 context.EndRender();
             } ) );
-        graph.SetExecutionPolicy( "Compatibility.BrdfLut", FGExecutionPolicy::eOnce );
 
         mAtmosphere.Register( graph, targets );
 
@@ -257,6 +257,7 @@ namespace mikoto::renderer {
             .Reads( targets.mFallback )
             .Reads( targets.mAtmosphereSky )
             .ColorAttachment( targets.mEnvironmentLighting )
+            .RunsWhenWoken()
             .Executes( [this, &targets]( RasterContext &context ) {
                 // All roughness levels in one pass, written as atlas tiles.
                 BeginCompatibilityTarget( context, targets.mEnvironmentLighting, {}, kAtlasSize );
@@ -270,7 +271,6 @@ namespace mikoto::renderer {
                 context.Draw( kFullscreenTriangleVertexCount );
                 context.EndRender();
             } ) );
-        graph.SetExecutionPolicy( kBakePass, FGExecutionPolicy::eOnWake );
         graph.DisablePass( kBakePass );
     }
 

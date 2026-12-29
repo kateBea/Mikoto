@@ -17,6 +17,8 @@
 
 #include <imgui.h>
 
+#include <EASTL/iterator.h>
+
 #include <Core/String.hh>
 
 #include <Filesystem/File.hh>

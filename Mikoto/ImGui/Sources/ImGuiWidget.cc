@@ -903,7 +903,13 @@ namespace mikoto::imgui::widget {
     }
 
     auto StrongText( const core::cstr text ) -> void {
-        // The picked interface font has one weight, so a second copy beside the first makes the strokes wider.
+        if ( auto *font{ ImGuiService::Get()->GetStrongFont() } ) {
+            const ImGuiScopedTextFont strong{ font, ImGui::GetStyle().FontSizeBase };
+            FittedText( text );
+            return;
+        }
+
+        // The family has no such weight, so a second copy beside the first makes the strokes wider.
         static constexpr float kStroke{ 0.03f }; /**< in font sizes */
 
         const float stroke{ ImGui::GetFontSize() * kStroke };

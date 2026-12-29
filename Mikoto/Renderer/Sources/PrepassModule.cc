@@ -97,6 +97,7 @@ namespace mikoto::renderer {
 
         graph.AddTask( FGTask::Raster( name, PrepassModule::kTablePassGroup )
             .ColorAttachment( texture )
+            .RunsWhenWoken()
             .Executes( [texture, pipeline, parameters]( RasterContext &ctx, core::Blackboard & ) {
                 ctx.BeginRender( RenderBeginDescription{}
                     .SetRenderArea( Rect{ kNoiseTextureSize, kNoiseTextureSize } )
@@ -108,12 +109,12 @@ namespace mikoto::renderer {
                 ctx.Draw( 4 );
                 ctx.EndRender();
             } ) );
-        graph.SetExecutionPolicy( name, FGExecutionPolicy::eOnWake );
 
         const eastl::string copyName{ name + "_Readback" };
         graph.AddTask( FGTask::Transfer( copyName, PrepassModule::kTablePassGroup )
             .CopySource( texture )
             .CopyDestination( readback )
+            .RunsWhenWoken()
             .Executes( [&graph, texture, readback, path = filesystem::Path{ folder.GetPathTyped<std::filesystem::path>() / ( name + ".png" ).c_str() }]( TransferContext &ctx, core::Blackboard & ) {
                 ctx.CopyTextureToBuffer( texture, readback );
                 // Register with the submission that contains the copy. The callback
@@ -144,7 +145,6 @@ namespace mikoto::renderer {
                 } );
             } ) );
 
-        graph.SetExecutionPolicy( copyName, FGExecutionPolicy::eOnWake );
         return texture;
     }
 

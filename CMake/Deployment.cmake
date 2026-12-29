@@ -75,6 +75,18 @@ function(mikoto_deploy_application target)
             "$<TARGET_FILE:slang>" "$<TARGET_FILE:mikoto-slang-glslang>" "$<TARGET_FILE_DIR:${target}>"
         VERBATIM)
 
+    # DirectX's shader compiler ( DXC.cmake ).
+    if(WIN32)
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "$<TARGET_PROPERTY:Mikoto,MIKOTO_DXC_RUNTIME>" "$<TARGET_FILE_DIR:${target}>"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:${target}>/Licenses/DXC"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "$<TARGET_PROPERTY:Mikoto,MIKOTO_DXC_LICENSES>" "$<TARGET_FILE_DIR:${target}>/Licenses/DXC"
+            COMMAND_EXPAND_LISTS
+            VERBATIM)
+    endif()
+
     # Steam Audio supplies a shared runtime in both dependency modes.
     add_custom_command(TARGET ${target} POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different

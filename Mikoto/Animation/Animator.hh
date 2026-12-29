@@ -94,6 +94,9 @@ namespace mikoto::animation {
         /** Plays a clip asset, if it fits. */
         auto SetAnimation( core::Ref<asset::Animation> animation, asset::AssetRef<asset::Animation> reference = {} ) -> void;
 
+        /** Remembers a clip asset that can't be played here, so that a scene that is saved again still has it. */
+        auto KeepAnimationReference( asset::AssetRef<asset::Animation> reference ) -> void;
+
         /** Fades over to a clip. Names that don't exist are logged. */
         auto PlayAnimation( eastl::string_view name ) -> void;
 

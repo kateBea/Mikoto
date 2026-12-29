@@ -37,6 +37,19 @@ else()
     set_target_properties(${PROJECT_NAME} PROPERTIES WIN32_EXECUTABLE FALSE)
     target_compile_definitions(${PROJECT_NAME} PRIVATE MIKOTO_EDITOR_USE_WINMAIN=0)
 endif()
+
+# How it is given to others ( CMake/Distribution.cmake ): the title bar doesn't name the build type.
+option(MIKOTO_DISTRIBUTION "Build the editor for others to use" OFF)
+target_compile_definitions(${PROJECT_NAME} PRIVATE "$<$<BOOL:${MIKOTO_DISTRIBUTION}>:MIKOTO_DISTRIBUTION>")
+
+if(MSVC)
+    # Inline functions that a file doesn't use stay out of its object file, as in the engine.
+    target_compile_options(${PROJECT_NAME} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:/Zc:inline>")
+
+    # These instantiate templates for every component: more sections than a normal object file can number.
+    set_property(SOURCE Sources/InspectorPanel.cc Sources/ComponentCatalog.cc
+        APPEND PROPERTY COMPILE_OPTIONS /bigobj)
+endif()
  
 # The editor's own files are in Resources, deployed to Resources/Editor beside the executable; its
 # configuration, Resources/app-config.toml, goes next to the executable itself.

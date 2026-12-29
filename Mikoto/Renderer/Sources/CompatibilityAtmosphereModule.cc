@@ -106,6 +106,7 @@ namespace mikoto::renderer {
 
         graph.AddTask( task
             .ColorAttachment( output )
+            .RunsWhenWoken()
             .Executes( [this, output, transmittance, scattering, stage, sampler = targets.mClampSampler]( RasterContext &context ) {
                 const auto size{ kStageSizes[core::as<core::usize>( stage )] };
                 BeginCompatibilityTarget( context, output, {}, size );
@@ -121,7 +122,6 @@ namespace mikoto::renderer {
                 context.Draw( kFullscreenTriangleVertexCount );
                 context.EndRender();
             } ) );
-        graph.SetExecutionPolicy( name, FGExecutionPolicy::eOnWake );
         graph.DisablePass( name );
     }
 

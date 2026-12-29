@@ -133,7 +133,7 @@ void GetWaterFftCascadeNormalTangents( WaterSurface surface, Pointer field, floa
         float2 uv = ( rest + majorAxis * offset ) * surface.mFft.x;
         WaterGradientSample low = GetWaterFftGradientLevel( field, surface.mSimulation.w, uv, lowLevel );
         WaterGradientSample high = low;
-        if ( highLevel != lowLevel ) {
+        if ( frac( lod ) > 0 ) {// Up close only the finest level counts.
             high = GetWaterFftGradientLevel( field, surface.mSimulation.w, uv, highLevel );
         }
         filteredX += lerp( low.mTangentX, high.mTangentX, frac( lod ) ) / tapCount;

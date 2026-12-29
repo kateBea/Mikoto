@@ -281,8 +281,7 @@ namespace mikoto::renderer {
         /** Calls back with data that arrived from the graphics card. */
         auto ExecuteReadbacks() -> void;
 
-        auto SetExecutionPolicy( eastl::string_view passName, FGExecutionPolicy policy ) -> void;
-
+        /** Also wakes a pass that waits for it ( FGTask::RunsWhenWoken ). */
         auto EnablePass( eastl::string_view passName ) -> void;
 
         /** The pass is skipped until it is enabled again, without compiling the graph anew. */

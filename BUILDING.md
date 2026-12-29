@@ -168,6 +168,9 @@ cmake --preset windows-release -DMIKOTO_ENABLE_DOTNET_SCRIPTING=OFF
 | `MIKOTO_DEPENDENCY_PROVIDER=VCPKG` | Require vcpkg instead of automatic detection. |
 | `MKT_BUILD_SLANG=ON` | Build Slang with the engine instead of using the shipped binaries. |
 | `MIKOTO_SLANG_ROOT=/path/to/slang-sdk` | Take the shipped Slang binaries from another folder. |
+| `MIKOTO_EDITOR_USE_WINMAIN=ON` | Start the Windows editor without a console. |
+| `MIKOTO_DISTRIBUTION=ON` | Build the editor for others to use: no build type in its title bar. |
+| `MIKOTO_DISTRIBUTION_DEMOS=OFF` | Leave the demos out of `MikotoDistribution`. |
 | `MIKOTO_MODULES=Networking` | Request additional engine modules, including for application-free builds. |
 
 The `Engine` foundation module owns application/layer lifecycle, engine service
@@ -237,6 +240,31 @@ C++ scripts first: the editor does when it opens the project. With `--server`, `
 game does the same when it is opened, and the manifest's `Network` entry says so. A packaged server has
 a console, every other game only its window. What the engine and the scripts log is in the game's `Logs` folder.
 The engine's resources go along ( about 30 MB ), the editor's never do.
+
+## Giving the editor to others
+
+A build folder holds much that only the build needs. The target `MikotoDistribution` puts what the editor
+needs to run into a folder of its own, ready to be zipped. Nothing else builds it:
+
+```powershell
+cmake --preset windows-distribution
+cmake --build --preset windows-distribution --parallel 4
+```
+
+On Linux the presets are called `linux-distribution`. The result is in `build/<preset>/Distribution/Mikoto`:
+the editor with its libraries, resources and licenses, and in `Player` the standalone player, which packages
+games. The folder is made anew every time, so don't keep anything in it.
+
+These presets build the editor without its console, without profiling and without the build type in its title
+bar. On Windows the `.pdb` files stay in the build folder: keep them to read crash reports from others. The
+target works with every other preset too, for a quick look at what would be shipped:
+
+```powershell
+cmake --build build/windows-relwithdebinfo --target MikotoDistribution
+```
+
+The demos are about 2 GB of it. `-DMIKOTO_DISTRIBUTION_DEMOS=OFF` leaves them out. The editor needs nothing
+installed on Windows but a graphics driver; C# scripts need the .NET 10 SDK and C++ scripts a compiler, as here.
 
 ## Resources
 

@@ -77,8 +77,10 @@ float WaterScreenDepth( Texture2D depth, CameraInfo camera, float2 uv, uint2 dim
         return 0;
     }
 
-    float4 view = mul( camera.mInverseProjection, float4( uv * float2( 2, -2 ) + float2( -1, 1 ), raw, 1 ) );
-    return -view.z / view.w;
+    // Neither Z nor W of the inverse projection depends on where on the screen it is.
+    float2 viewZ = camera.mInverseProjection[2].zw;
+    float2 viewW = camera.mInverseProjection[3].zw;
+    return -( viewZ.x * raw + viewZ.y ) / ( viewW.x * raw + viewW.y );
 }
 
 // Perspective-correct screen traversal, adapted from McGuire & Mara (2014), sections 2/3.
@@ -87,14 +89,15 @@ float WaterScreenDepth( Texture2D depth, CameraInfo camera, float2 uv, uint2 dim
 //
 //   P( s ) = lerp( Q0 / w0, Q1 / w1, s ).xyz / lerp( 1 / w0, 1 / w1, s )
 //
-// The march, clipped to the viewport, takes at most 48 steps ( a wider stride for long rays ).
+// The march, clipped to the viewport, takes at most @p maximumSteps ( a wider stride for long rays ).
+// @p phase in ( 0, 1 ] shifts the samples along the ray: rays that are averaged fill each other's gaps.
 // A step whose depth interval brackets the scene depth ( within the thickness ) is refined by
 // bisection against the depth buffer, then solved exactly against that depth plane. At most
 // two rejected candidates are retried. Thin/hidden/off-screen geometry can be missed; the
 // caller supplies environment/refraction fallbacks, with no temporal history.
 // https://jcgt.org/published/0003/04/04/paper.pdf
 bool TraceWaterScreen( Texture2D depth, CameraInfo camera, float3 origin,
-    float3 direction, float maximumDistance, float thickness, out WaterScreenHit hit ) {
+    float3 direction, float maximumDistance, float thickness, uint maximumSteps, float phase, out WaterScreenHit hit ) {
     hit = ( WaterScreenHit )0;
     origin += direction * kWaterScreenOriginBias;
     if ( origin.z >= -camera.mPlanes.x ) {
@@ -134,7 +137,7 @@ bool TraceWaterScreen( Texture2D depth, CameraInfo camera, float3 origin,
     uint2 dimensions = uint2( width, height );
 
     float2 pixelSpan = abs( deltaUv * endTime * float2( dimensions ) );
-    uint steps = uint( clamp( ceil( max( pixelSpan.x, pixelSpan.y ) ), 1.0, float( kWaterScreenTraceSteps ) ) );
+    uint steps = uint( clamp( ceil( max( pixelSpan.x, pixelSpan.y ) ), 1.0, float( maximumSteps ) ) );
 
     float4 startQ = float4( origin, 1 ) / clipStart.w;
     float4 endQ = float4( endpoint, 1 ) / clipEnd.w;
@@ -143,7 +146,7 @@ bool TraceWaterScreen( Texture2D depth, CameraInfo camera, float3 origin,
     uint candidates = 0;
 
     for ( uint step = 1; step <= steps; ++step ) {
-        float time = endTime * float( step ) / float( steps );
+        float time = endTime * ( float( step ) - 1 + phase ) / float( steps );
         float2 uv = startUv + deltaUv * time;
         if ( !WaterScreenInside( uv ) ) {
             break;

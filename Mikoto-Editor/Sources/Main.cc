@@ -208,6 +208,12 @@ auto InitCVariables() -> void {
         mikoto::core::CVarFlags::eArchive );
 
     mikoto::core::CVarRegistry::Get()->Register<eastl::string>(
+        "visual.assistant_logo",
+        "Logo of a new chat in the Assistant panel ( [visual] assistant_logo ).",
+        gConfiguration.Get<eastl::string>( "visual.assistant_logo", "" ),
+        mikoto::core::CVarFlags::eReadOnly | mikoto::core::CVarFlags::eStartupOnly );
+
+    mikoto::core::CVarRegistry::Get()->Register<eastl::string>(
         "visual.logo",
         "Editor window and title-bar icon ( [visual] logo ).",
         gConfiguration.Get<eastl::string>( "visual.logo", "" ),

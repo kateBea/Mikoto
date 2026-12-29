@@ -97,7 +97,7 @@ namespace mikoto::renderer {
 
         // Nothing reads the tables until the OpenPBR shading paths arrive: keep the pass alive so
         // they are on the GPU, and checked, from the start.
-        task.KeepAlive().Executes( [shapes = tables.mShapes]( ComputeContext &context, Blackboard &blackboard ) {
+        task.KeepAlive().RunsOnce().Executes( [shapes = tables.mShapes]( ComputeContext &context, Blackboard &blackboard ) {
                 const auto &data{ blackboard.Get<OpenPbrTablesInfo>() };
 
                 // Mirrors OpenPbrTables_Comp.slang's Parameters.
@@ -131,6 +131,5 @@ namespace mikoto::renderer {
             } );
 
         graph.AddTask( eastl::move( task ) );
-        graph.SetExecutionPolicy( "OpenPbr_UnpackTables", FGExecutionPolicy::eOnce );
     }
 }// namespace mikoto::renderer

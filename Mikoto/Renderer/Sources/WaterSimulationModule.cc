@@ -765,21 +765,22 @@ namespace mikoto::renderer {
     }
 
     // Whether any pixel's lens may be under water: waves reach over the rest level, and
-    // WaterMedium_Frag asks each pixel.
+    // WaterMedium_Frag asks each pixel. Asks the scene: mPlanes is filled later, while the frame is recorded.
     auto WaterSimulationModule::IsCameraUnderwater() const -> bool {
         if ( !mScene || !mCamera ) {
             return false;
         }
 
         const auto position{ mCamera->GetPosition() };
-        for ( const auto &plane: mPlanes ) {
-            const auto &water{ mScene->GetRegistry().get<scene::WaterRenderComponent>( plane.mEntity ) };
-            if ( !water.GetAppearance().mUnderwaterScatteringEnabled ) {
+        const auto &registry{ mScene->GetRegistry() };
+
+        for ( const auto [entity, water, tag, transform]: registry.view<scene::WaterRenderComponent, scene::TagComponent, scene::TransformComponent>().each() ) {
+            if ( !tag.IsActive() || !water.GetAppearance().mUnderwaterScatteringEnabled ) {
                 continue;
             }
 
-            if ( plane.mIsRiver ) {
-                const auto *river{ mScene->GetRegistry().try_get<scene::RiverState>( plane.mEntity ) };
+            if ( water.GetShape() == scene::WaterShape::eRiver ) {
+                const auto *river{ registry.try_get<scene::RiverState>( entity ) };
                 const auto place{ river ? river->mCourse->Find( position ) : eastl::nullopt };
 
                 if ( place && position.y < place->mSection.mPosition.y + kWaterlineMargin ) {
@@ -789,9 +790,13 @@ namespace mikoto::renderer {
                 continue;
             }
 
-            const auto *simulation{ mScene->GetRegistry().try_get<scene::WaterSimulationComponent>( plane.mEntity ) };
+            if ( water.GetShape() != scene::WaterShape::ePlane ) {
+                continue;
+            }
+
+            const auto *simulation{ registry.try_get<scene::WaterSimulationComponent>( entity ) };
             const f32 margin{ kWaterlineMargin + ( simulation ? simulation->GetWaveHeight() : 0.0f ) };
-            const auto world{ mScene->GetRegistry().get<scene::TransformComponent>( plane.mEntity ).GetWorldTransform() };
+            const auto world{ transform.GetWorldTransform() };
             const auto local{ core::float3{ glm::inverse( world ) * core::float4{ position, 1.0f } } };
             const auto size{ water.GetPlaneDimensions() };
             const auto depth{ -local.y * glm::length( core::float3{ world[1] } ) };
@@ -820,12 +825,8 @@ namespace mikoto::renderer {
         graph.AddTask( FGTask::Transfer( "Pass_WaterMediumSnapshot", kPassGroup )
             .CopySource( graph.GetData<GeomShadingModuleInfo>().mColorImage )
             .CopyDestination( graph.GetData<WaterSimulationModuleInfo>().mSceneColor )
-            .RunsWhen( [this] { return HasWater(); } )
+            .RunsWhen( [this] { return IsCameraUnderwater(); } )
             .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
-                if ( !IsCameraUnderwater() ) {
-                    return;
-                }
-
                 const auto [width, height]{ rhi::InferDimensions( mResolution ) };
                 const rhi::TextureSlice slice{ .mWidth = as<u32>( width ), .mHeight = as<u32>( height ) };
                 ctx.CopyTexture( b.Get<GeomShadingModuleInfo>().mColorImage, slice, b.Get<WaterSimulationModuleInfo>().mSceneColor, slice );
@@ -859,12 +860,8 @@ namespace mikoto::renderer {
 
         task.ColorAttachment( graph.GetData<GeomShadingModuleInfo>().mColorImage );
 
-        graph.AddTask( task.RunsWhen( [this] { return HasWater(); } )
+        graph.AddTask( task.RunsWhen( [this] { return IsCameraUnderwater(); } )
             .Executes( [this, pipeline]( RasterContext &ctx, core::Blackboard &b ) {
-            if ( !IsCameraUnderwater() ) {
-                return;
-            }
-
             const auto &info{ b.Get<WaterSimulationModuleInfo>() };
             const auto &prepass{ b.Get<PrepassModuleInfo>() };
             const auto &shadows{ b.Get<ShadowMapInfo>() };

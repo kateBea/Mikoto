@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/SavedPath.hh>
 
 namespace mikoto::filesystem {
@@ -23,6 +24,23 @@ namespace mikoto::filesystem {
     static auto ToText( const std::filesystem::path &path ) -> std::string {
         const auto text{ path.generic_u8string() };
         return { reinterpret_cast<const char *>( text.data() ), text.size() };
+    }
+
+    static auto IsInside( const std::filesystem::path &path, const std::filesystem::path &folder ) -> bool {
+        const auto relative{ path.lexically_relative( folder ) };
+        return !relative.empty() && *relative.begin() != "..";
+    }
+
+    // Projects are moved together with what lies beside them at most.
+    static auto StaysBehind( const std::filesystem::path &file, const std::filesystem::path &folder ) -> bool {
+        const auto root{ CacheDirectories::GetRoots().mProject };
+
+        if ( root.IsEmpty() ) {
+            return false;
+        }
+
+        const auto project{ root.GetPathTyped<std::filesystem::path>() };
+        return IsInside( folder, project ) && !IsInside( file, project.parent_path() );
     }
 
     auto MakeEnginePath( const std::filesystem::path &path ) -> std::string {
@@ -44,7 +62,7 @@ namespace mikoto::filesystem {
         const auto file{ std::filesystem::absolute( path ).lexically_normal() };
         const auto folder{ directory.empty() ? directory : std::filesystem::absolute( directory ).lexically_normal() };
         const auto relative{ file.lexically_relative( folder ) };
-        return ToText( relative.empty() ? file : relative );
+        return ToText( relative.empty() || StaysBehind( file, folder ) ? file : relative );
     }
 
     auto ResolveSavedPath( std::string_view text, const std::filesystem::path &directory ) -> std::filesystem::path {

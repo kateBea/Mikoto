@@ -229,11 +229,26 @@ namespace mikoto::animation {
     }
 
     auto CharacterClips::Add( const Ref<asset::Animation> &animation ) -> const CharacterClip * {
-        const auto *source{ animation ? animation->GetResource() : nullptr };
-
-        if ( !source || mModel.IsEmpty() ) {
+        if ( !animation || !animation->GetResource() || mModel.IsEmpty() ) {
             return nullptr;
         }
+
+        const auto fitsOne{ [&] {
+            for ( u32 armature{}; armature < mModel->GetRigs().size(); ++armature ) {
+                if ( animation->IsCompatible( *mModel->GetSkeleton( armature ) ) ) {
+                    return true;
+                }
+            }
+
+            return false;
+        } };
+
+        // Baked for an older skeleton of this character, or for another one.
+        if ( auto changed{ animation }; !fitsOne() && !changed->Refit( *mModel ) ) {
+            return nullptr;
+        }
+
+        const auto *source{ animation->GetResource() };
 
         // The key can't be a clip's name: no name holds a line break. Two files may name theirs alike.
         const auto key{ string::Format( "{}\n{}", source->GetName(), static_cast<const void *>( animation.GetPtr() ) ) };
@@ -246,17 +261,10 @@ namespace mikoto::animation {
         clip->mAsset = animation;
         clip->mName = source->GetName();
         clip->mDuration = source->GetDuration();
-        bool fits{};
 
         for ( u32 armature{}; armature < mModel->GetRigs().size(); ++armature ) {
             const auto *skeleton{ mModel->GetSkeleton( armature ) };
-            const auto compatible{ animation->IsCompatible( *skeleton ) };
-            clip->mTracks.push_back( { .mClip = compatible ? source : nullptr, .mSkeleton = skeleton } );
-            fits |= compatible;
-        }
-
-        if ( !fits ) {
-            return nullptr;
+            clip->mTracks.push_back( { .mClip = animation->IsCompatible( *skeleton ) ? source : nullptr, .mSkeleton = skeleton } );
         }
 
         return mClips.emplace( key, eastl::move( clip ) ).first->second.get();

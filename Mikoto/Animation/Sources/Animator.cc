@@ -315,6 +315,10 @@ namespace mikoto::animation {
         Play( clip, 0.0f, true );
     }
 
+    auto Animator::KeepAnimationReference( asset::AssetRef<asset::Animation> reference ) -> void {
+        mAnimationReference = eastl::move( reference );
+    }
+
     auto Animator::SetAnimationTime( const f32 seconds ) -> void {
         if ( !mPlayer || mPlayer->GetDuration() <= 0.0f ) {
             return;

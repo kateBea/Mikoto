@@ -43,6 +43,7 @@ namespace mikoto::renderer {
 
         graph.AddTask( FGTask::Compute( kSpectrumTablePass, kPassGroup )
             .Writes( info.mTable )
+            .RunsOnce()
             .Executes( []( ComputeContext &context, core::Blackboard &blackboard ) {
                 const auto &data{ blackboard.Get<SpectrumModuleInfo>() };
                 struct Parameters {
@@ -57,6 +58,5 @@ namespace mikoto::renderer {
             } ) );
 
         // The table is constant: every consumer declares a read of the one result.
-        graph.SetExecutionPolicy( kSpectrumTablePass, FGExecutionPolicy::eOnce );
     }
 }// namespace mikoto::renderer

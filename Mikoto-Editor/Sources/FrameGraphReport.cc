@@ -24,12 +24,20 @@
 #include <EASTL/sort.h>
 
 #include <Core/Profiler.hh>
+#include <Core/String.hh>
 
 #include <Diagnostics/FrameGraphReport.hh>
+#include <Diagnostics/MemoryOwners.hh>
 
 #include <Math/Math.hh>
 
+#include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/GpuProfiler.hh>
+#include <Renderer/Core/RenderContext.hh>
+#include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Rhi/Utility.hh>
+
+#include <Text/LocalizationService.hh>
 
 namespace mikoto::editor {
     using namespace mikoto::core;
@@ -41,6 +49,7 @@ namespace mikoto::editor {
     // Names in files and in what tools read, by the values of their enumerations.
     static constexpr eastl::array kKindNames{ "draws", "compute", "rays", "copies", "decode", "encode", "generic" };
     static constexpr eastl::array kStateNames{ "ran", "idle", "unused", "disabled" };
+    static constexpr eastl::array kProblemNames{ "waiting", "noWork", "unread", "memory", "leftOut" };
     static constexpr eastl::array kPolicyNames{ "frame", "wake", "once" };
 
     static auto ToString( const eastl::string_view text ) -> std::string {
@@ -129,6 +138,170 @@ namespace mikoto::editor {
         };
     }
 
+    static auto DescribeProblem( const FrameGraphProblem &problem ) -> nlohmann::json {
+        return {
+            { "kind", GetName( kProblemNames, problem.mKind ) },
+            { "title", ToString( problem.mTitle ) },
+            { "text", ToString( problem.mText ) },
+            { "gain", ToString( problem.mGain ) },
+        };
+    }
+
+    auto FindFrameGraphPass( const FrameGraphSnapshot &graph, const eastl::string_view name ) -> eastl::optional<u32> {
+        const auto found{ eastl::find_if( graph.mPasses.begin(), graph.mPasses.end(), [&]( const FGSnapshotPass &pass ) { return pass.mName == name; } ) };
+        return name.empty() || found == graph.mPasses.end() ? eastl::nullopt : eastl::optional{ static_cast<u32>( found - graph.mPasses.begin() ) };
+    }
+
+    auto GetFrameGraphStorages( const FrameGraphSnapshot &graph ) -> eastl::vector<u32> {
+        eastl::vector<u32> storages{};
+        ankerl::unordered_dense::set<FGResourceHandle> known{};
+
+        for ( u32 index{}; index < graph.mResources.size(); ++index ) {
+            const auto &resource{ graph.mResources[index] };
+
+            if ( ( resource.mType == FGResourceType::eTexture || resource.mType == FGResourceType::eBuffer ) && known.insert( resource.mHandle ).second ) {
+                storages.push_back( index );
+            }
+        }
+
+        return storages;
+    }
+
+    auto ReadPassStatistics( const FrameGraph &graph, const eastl::string_view name, FrameGraphPassNumbers &numbers ) -> void {
+        if ( const auto *node{ graph.GetStatisticsManager().GetNode( name ) } ) {
+            numbers.mCpu = node->mLastExecutionTime;
+            numbers.mCpuLeast = node->mMinExecutionTime;
+            numbers.mCpuMost = node->mMaxExecutionTime;
+            numbers.mRunCount = node->mExecutionCount;
+            numbers.mCommands = node->mCommands;
+        }
+    }
+
+    auto FindFrameGraphProblems( const FrameGraphSnapshot &graph, const eastl::vector<FrameGraphPassNumbers> &numbers ) -> eastl::vector<FrameGraphProblem> {
+        MKT_BEGIN_PROFILER();
+
+        static constexpr f64 kShortestWait{ 0.05 };        // Milliseconds.
+        static constexpr u64 kLeastBytes{ 4 * 1024 * 1024 };
+        static constexpr f32 kLongestGap{ 0.4f };          // Of the frame's passes.
+
+        const auto format{ []<typename... Args>( const cstr key, Args &&...arguments ) {
+            return string::Format( fmt::runtime( MKT_LOC( key ).c_str() ), eastl::forward<Args>( arguments )... );
+        } };
+        eastl::vector<FrameGraphProblem> problems{};
+
+        // The graphics queue stood still until a pass on the compute queue was done.
+        if ( const auto &profiler{ RenderSystem::Get()->GetContext()->GetGpuProfiler() }; profiler.GetCaptureCount() > 0 ) {
+            const auto &capture{ profiler.GetCapture() };
+
+            for ( const auto &wait: capture.mWaits ) {
+                if ( wait.mFor == GpuScope::kNoParent || wait.mMilliseconds < kShortestWait ) {
+                    continue;
+                }
+
+                if ( const auto pass{ FindFrameGraphPass( graph, capture.mScopes[wait.mFor].mName ) } ) {
+                    problems.push_back( {
+                        .mKind = FrameGraphProblem::Kind::eWaiting,
+                        .mTitle = format( "frame_graph_problem_wait", graph.mPasses[*pass].mName ),
+                        .mText = MKT_LOC( "frame_graph_problem_wait_text" ),
+                        .mGain = string::Format( "{:.2f} ms", wait.mMilliseconds ),
+                        .mPass = pass,
+                    } );
+                }
+            }
+        }
+
+        for ( u32 index{}; index < graph.mPasses.size(); ++index ) {
+            const auto &pass{ graph.mPasses[index] };
+            const auto &commands{ numbers[index].mCommands };
+            const bool counts{ pass.mType == FGPassType::eGraphics || pass.mType == FGPassType::eCompute };
+            const auto work{ commands.mDrawCallCount + commands.mIndirectDrawCallCount + commands.mDispatchCallCount + commands.mRayDispatchCallCount };
+
+            if ( pass.mState == FGPassState::eRan && counts && work == 0 && commands.mBarriers.mCallCount > 0 ) {
+                problems.push_back( {
+                    .mKind = FrameGraphProblem::Kind::eNoWork,
+                    .mTitle = format( "frame_graph_problem_no_work", pass.mName ),
+                    .mText = MKT_LOC( "frame_graph_problem_no_work_text" ),
+                    .mPass = index,
+                } );
+            }
+        }
+
+        // What was in the same storage before a write may still count, so only the last contents can be unread.
+        ankerl::unordered_dense::set<FGResourceHandle> isReadNextFrame{};
+        ankerl::unordered_dense::map<FGResourceHandle, eastl::vector<u32>> uses{};
+        eastl::vector<bool> isContinued( graph.mResources.size() );
+
+        for ( const auto &resource: graph.mResources ) {
+            if ( resource.mWriter == kNone && !resource.mReaders.empty() ) {
+                isReadNextFrame.insert( resource.mHandle );
+            }
+
+            if ( resource.mPrevious != kNone ) {
+                isContinued[resource.mPrevious] = true;
+            }
+
+            auto &passes{ uses[resource.mHandle] };
+
+            if ( resource.mWriter != kNone ) {
+                passes.push_back( resource.mWriter );
+            }
+
+            passes.insert( passes.end(), resource.mReaders.begin(), resource.mReaders.end() );
+        }
+
+        for ( u32 index{}; index < graph.mResources.size(); ++index ) {
+            const auto &resource{ graph.mResources[index] };
+            const bool isOwn{ resource.mType == FGResourceType::eTexture && !resource.mIsImported && !resource.mIsOutput && resource.mWriter != kNone };
+
+            if ( isOwn && resource.mReaders.empty() && !isContinued[index] && !isReadNextFrame.contains( resource.mHandle ) ) {
+                problems.push_back( {
+                    .mKind = FrameGraphProblem::Kind::eUnread,
+                    .mTitle = format( "frame_graph_problem_unread", resource.mName ),
+                    .mText = format( "frame_graph_problem_unread_text", graph.mPasses[resource.mWriter].mName ),
+                    .mGain = FormatMemory( resource.mBytes ),
+                    .mPass = resource.mWriter,
+                } );
+            }
+        }
+
+        for ( const auto index: GetFrameGraphStorages( graph ) ) {
+            const auto &resource{ graph.mResources[index] };
+            auto &passes{ uses[resource.mHandle] };
+            eastl::sort( passes.begin(), passes.end() );
+
+            if ( !resource.mIsTransient || resource.mBytes < kLeastBytes ) {
+                continue;
+            }
+
+            for ( usize use{ 1 }; use < passes.size(); ++use ) {
+                const auto gap{ passes[use] - passes[use - 1] };
+
+                if ( static_cast<f32>( gap ) > kLongestGap * static_cast<f32>( graph.mPasses.size() ) ) {
+                    problems.push_back( {
+                        .mKind = FrameGraphProblem::Kind::eMemory,
+                        .mTitle = format( "frame_graph_problem_memory", resource.mName ),
+                        .mText = format( "frame_graph_problem_memory_text", graph.mPasses[passes[use - 1]].mName, graph.mPasses[passes[use]].mName, gap ),
+                        .mGain = FormatMemory( resource.mBytes ),
+                        .mPass = passes[use],
+                    } );
+                    break;
+                }
+            }
+        }
+
+        const auto unused{ eastl::count_if( graph.mPasses.begin(), graph.mPasses.end(), []( const FGSnapshotPass &pass ) { return pass.mState == FGPassState::eUnused; } ) };
+
+        if ( unused > 0 ) {
+            problems.push_back( {
+                .mKind = FrameGraphProblem::Kind::eLeftOut,
+                .mTitle = format( "frame_graph_problem_left_out", unused ),
+                .mText = MKT_LOC( "frame_graph_problem_left_out_text" ),
+            } );
+        }
+
+        return problems;
+    }
+
     auto DescribeFrameGraph( const FrameGraphReport &report ) -> nlohmann::json {
         MKT_BEGIN_PROFILER();
         const auto &graph{ report.mGraph };
@@ -178,11 +351,7 @@ namespace mikoto::editor {
         }
 
         for ( const auto &problem: report.mProblems ) {
-            nlohmann::json entry = {
-                { "title", ToString( problem.mTitle ) },
-                { "text", ToString( problem.mText ) },
-                { "gain", ToString( problem.mGain ) },
-            };
+            auto entry = DescribeProblem( problem );
 
             if ( problem.mPass ) {
                 entry["pass"] = *problem.mPass;
@@ -208,7 +377,7 @@ namespace mikoto::editor {
         };
     }
 
-    auto SummarizeFrameGraph( const FrameGraphSnapshot &graph ) -> nlohmann::json {
+    auto SummarizeFrameGraph( const FrameGraphSnapshot &graph, const eastl::vector<FrameGraphProblem> &problems ) -> nlohmann::json {
         MKT_BEGIN_PROFILER();
         auto steps = nlohmann::json::array();
         eastl::string_view step{};
@@ -247,10 +416,23 @@ namespace mikoto::editor {
             largest.push_back( std::move( entry ) );
         }
 
+        auto described = nlohmann::json::array();
+
+        for ( const auto &problem: problems ) {
+            auto entry = DescribeProblem( problem );
+
+            if ( problem.mPass ) {
+                entry["pass"] = ToString( graph.mPasses[*problem.mPass].mName );
+            }
+
+            described.push_back( std::move( entry ) );
+        }
+
         return {
             { "steps", std::move( steps ) },
             { "memory", DescribeMemory( graph ) },
             { "largestImages", std::move( largest ) },
+            { "problems", std::move( described ) },
         };
     }
 

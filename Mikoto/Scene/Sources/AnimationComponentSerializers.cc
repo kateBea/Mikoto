@@ -138,11 +138,14 @@ namespace mikoto::scene {
             auto clip{ asset::AssetRegistryService::Get()->LoadNow<asset::Animation>( path ).Get() };
             animator->SetAnimation( clip, asset::AssetRef<asset::Animation>{ path } );
 
-            if ( !clip || animator->GetCurrentAnimation() != clip->GetResource() ) {
-                MKT_THROW_RUNTIME_ERROR( "Saved animation uses an incompatible skeleton." );
+            if ( clip && animator->GetCurrentAnimation() == clip->GetResource() ) {
+                animator->StopCurrentAnimation();
             }
-
-            animator->StopCurrentAnimation();
+            else {
+                // The rest of the scene is fine without it.
+                MKT_CORE_LOGGER_WARN( "'{}' doesn't fit the skeleton of '{}' and is not played. Import the animation again.", path.GetC_Str(), entry.mModel->GetPath().GetC_Str() );
+                animator->KeepAnimationReference( asset::AssetRef<asset::Animation>{ path } );
+            }
         }
         else if ( node["Clip"] ) {
             animator->SetCurrentAnimation( node["Clip"].as<std::string>().c_str() );

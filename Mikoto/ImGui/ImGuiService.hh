@@ -106,6 +106,9 @@ namespace mikoto::imgui {
         MKT_NODISCARD auto PushCodeFont( core::f32 scale = 1.0f ) -> ImGuiScopedTextFont;
         MKT_NODISCARD auto GetGpuMilliseconds() const -> core::f64;
         MKT_NODISCARD auto PushConsoleFont() -> ImGuiScopedTextFont;
+
+        /** The interface font in a heavier weight; null when its family has none that is known. */
+        MKT_NODISCARD auto GetStrongFont() const -> ImFont*;
         MKT_NODISCARD auto GetTextureID( const renderer::rhi::TextureHandle& texture, const ImageOptions& options = {} ) -> ImTextureID;
 
         ~ImGuiService() override = default;
@@ -124,6 +127,7 @@ namespace mikoto::imgui {
         auto ApplyConsoleFont() -> void;
         auto InitializePlatform() -> void;
         auto ApplyInterfaceFont() -> void;
+        auto ApplyStrongFont( const filesystem::Path& path ) -> void;
 
         /** Gives every font the characters that only a font of the system has, if the language needs them. */
         auto AddLanguageFont() -> void;
@@ -145,6 +149,7 @@ namespace mikoto::imgui {
         // The interface font.
         eastl::optional<InterfaceFontRequest> mPendingInterfaceFont{};
         ImFont* mSelectedInterfaceFont{};
+        ImFont* mStrongFont{};
 
         // The console's and the code editor's.
         eastl::optional<InterfaceFontRequest> mPendingConsoleFont{};

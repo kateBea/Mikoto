@@ -36,7 +36,7 @@ namespace mikoto::renderer {
      * Puts OpenPBR's energy and fuzz tables ( material::LoadOpenPbrTables ) on the GPU once per
      * graph: one buffer of floats, unpacked into textures by OpenPbrTables_Comp.slang.
      * Shared by raster, the path tracer and thumbnails, like SheenModule. The data never
-     * changes, so the unpacking runs once ( FGExecutionPolicy::eOnce ).
+     * changes, so the unpacking runs once ( FGTask::RunsOnce ).
      */
     class OpenPbrTablesModule final {
     public:

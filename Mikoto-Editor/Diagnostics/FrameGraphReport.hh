@@ -17,6 +17,7 @@
 
 #include <EASTL/optional.h>
 #include <EASTL/string.h>
+#include <EASTL/string_view.h>
 #include <EASTL/vector.h>
 
 #include <nlohmann/json_fwd.hpp>
@@ -26,6 +27,10 @@
 
 #include <Renderer/Core/FrameGraphSnapshot.hh>
 #include <Renderer/Rhi/CommandList.hh>
+
+namespace mikoto::renderer {
+    class FrameGraph;
+}// namespace mikoto::renderer
 
 namespace mikoto::editor {
 
@@ -74,11 +79,22 @@ namespace mikoto::editor {
         eastl::vector<FrameGraphProblem> mProblems{};
     };
 
+    MKT_NODISCARD auto FindFrameGraphPass( const renderer::FrameGraphSnapshot &graph, eastl::string_view name ) -> eastl::optional<core::u32>;
+
+    /** The first resource of each storage: every write to an image or a buffer makes another one. */
+    MKT_NODISCARD auto GetFrameGraphStorages( const renderer::FrameGraphSnapshot &graph ) -> eastl::vector<core::u32>;
+
+    /** What is known about a pass without asking the graphics card. */
+    auto ReadPassStatistics( const renderer::FrameGraph &graph, eastl::string_view name, FrameGraphPassNumbers &numbers ) -> void;
+
+    /** Only what the last frame shows, no guesses. @p numbers has one entry for each pass. */
+    MKT_NODISCARD auto FindFrameGraphProblems( const renderer::FrameGraphSnapshot &graph, const eastl::vector<FrameGraphPassNumbers> &numbers ) -> eastl::vector<FrameGraphProblem>;
+
     /** All of it. Passes and resources refer to each other by their places in the lists. */
     MKT_NODISCARD auto DescribeFrameGraph( const FrameGraphReport &report ) -> nlohmann::json;
 
-    /** For tools: the steps with the names of their passes, the memory and the largest images. */
-    MKT_NODISCARD auto SummarizeFrameGraph( const renderer::FrameGraphSnapshot &graph ) -> nlohmann::json;
+    /** For tools: the steps with the names of their passes, the memory, the largest images and the problems. */
+    MKT_NODISCARD auto SummarizeFrameGraph( const renderer::FrameGraphSnapshot &graph, const eastl::vector<FrameGraphProblem> &problems ) -> nlohmann::json;
 
     /** For tools: one pass, what it uses, and the names of the passes that this comes from and goes to. */
     MKT_NODISCARD auto DescribeFrameGraphPass( const renderer::FrameGraphSnapshot &graph, core::u32 pass ) -> nlohmann::json;

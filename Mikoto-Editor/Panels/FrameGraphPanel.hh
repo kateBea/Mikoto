@@ -110,7 +110,6 @@ namespace mikoto::editor {
         auto TakeSnapshot( const renderer::FrameGraph &graph ) -> void;
         auto UpdateNumbers( const renderer::FrameGraph &graph ) -> void;
         auto UpdateList() -> void;
-        auto FindProblems() -> void;
         auto Arrange() -> void;
 
         // The window.
@@ -168,16 +167,12 @@ namespace mikoto::editor {
         MKT_NODISCARD auto GetColor( core::u32 pass ) const -> ImVec4;
         MKT_NODISCARD auto IsSelected( const FrameGraphBox &box ) const -> bool;
         MKT_NODISCARD auto GetMilliseconds( const FrameGraphBox &box ) const -> core::f64;
-        MKT_NODISCARD auto FindPass( eastl::string_view name ) const -> eastl::optional<core::u32>;
 
         /** The image that stands for a box: the one that is selected, or else its largest. */
         MKT_NODISCARD auto FindPicture( const FrameGraphBox &box ) const -> eastl::optional<core::u32>;
 
         /** The graph with its numbers and problems, and where it runs. */
-        MKT_NODISCARD auto MakeReport() -> FrameGraphReport;
-
-        /** Each resource once, although every write makes another one. */
-        MKT_NODISCARD auto GetStorages() const -> eastl::vector<core::u32>;
+        MKT_NODISCARD auto MakeReport() const -> FrameGraphReport;
 
     private:
         EditorState *mState{};
@@ -194,7 +189,6 @@ namespace mikoto::editor {
         renderer::FrameGraphSnapshot mGraph{};
         eastl::vector<FrameGraphPassNumbers> mNumbers{};
         core::f64 mMilliseconds{};
-        eastl::vector<FrameGraphProblem> mProblems{};
 
         // What was asked for.
         Tab mTab{};

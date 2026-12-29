@@ -235,17 +235,6 @@ namespace mikoto::renderer {
         mReadbackManager->ExecuteCallbacks( currentValue );
     }
 
-    auto FrameGraph::SetExecutionPolicy( eastl::string_view passName, FGExecutionPolicy policy ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( !mNodeControl->mNodes.contains( passName.data() ) ) {
-            MKT_CORE_LOGGER_WARN( "Pass '{}' does not exist", passName.data() );
-            return;
-        }
-
-        mNodeControl->mNodes[passName.data()].mExecutionPolicy = policy;
-    }
-
     auto FrameGraph::DisablePass( eastl::string_view passName ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -418,6 +407,7 @@ namespace mikoto::renderer {
 
         SetPassQueue( task.GetName(), task.GetQueue() );
         node.mRunsWhen = task.GetWorkCondition();
+        node.mExecutionPolicy = task.GetExecutionPolicy();
 
         if ( task.IsKeptAlive() ) {
             SetPassKeepAlive( task.GetName(), true );

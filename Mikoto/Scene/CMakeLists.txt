@@ -16,3 +16,11 @@
 file(GLOB SOURCE_FILES CONFIGURE_DEPENDS Sources/*.cc)
 
 target_sources(Mikoto PRIVATE ${SOURCE_FILES})
+
+if(MSVC)
+    # Reading and writing scenes instantiates many EnTT and YAML templates: in a Debug build more sections than a
+    # normal object file can number. The option is set in the directory where the Mikoto target is defined.
+    # https://learn.microsoft.com/en-us/cpp/build/reference/bigobj-increase-number-of-sections-in-dot-obj-file
+    set_property(SOURCE ${SOURCE_FILES} TARGET_DIRECTORY Mikoto
+        APPEND PROPERTY COMPILE_OPTIONS /bigobj)
+endif()

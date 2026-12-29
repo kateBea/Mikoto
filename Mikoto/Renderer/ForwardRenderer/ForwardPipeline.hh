@@ -27,9 +27,6 @@ namespace mikoto::renderer {
      * and marks the images read outside the graph.
      */
     auto RegisterForwardPipeline( WorldViewState &state, const SceneRenderSettings &settings, rhi::IGpuDevice *device ) -> void;
-
-    /** Sets which passes run once or only when woken; call after the graph is compiled. */
-    auto ConfigureForwardExecutionPolicies( FrameGraph &graph ) -> void;
 }// namespace mikoto::renderer
 
 #endif// MIKOTO_RENDERER_FORWARD_PIPELINE_HH

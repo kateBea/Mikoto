@@ -199,7 +199,7 @@ namespace mikoto::renderer {
             geometry.CopyDestination( mesh.mVertices ).CopyDestination( mesh.mIndices );
         }
 
-        graph.AddTask( geometry.Executes( [this]( TransferContext& context, core::Blackboard& ) {
+        graph.AddTask( geometry.RunsOnce().Executes( [this]( TransferContext& context, core::Blackboard& ) {
             for ( const auto& mesh: mMeshes ) {
                 const auto& data{ *mesh.mMesh->GetRenderData() };
                 const auto vertices{ data.GetVertices() };
@@ -208,7 +208,6 @@ namespace mikoto::renderer {
                 context.Upload( mesh.mIndices, 0, indices.data(), indices.size_bytes() );
             }
         } ) );
-        graph.SetExecutionPolicy( "Preview.Geometry", FGExecutionPolicy::eOnce );
 
         graph.AddTask( FGTask::Transfer( "Preview.Upload" )
             .CopyDestination( mSceneBuffer )

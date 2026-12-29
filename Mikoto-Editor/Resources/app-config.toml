@@ -27,6 +27,9 @@ fonts = "Resources/Editor/Fonts"
 # The editor's window and title-bar icon: an RGBA PNG, read at startup.
 logo = "Resources/Editor/Branding/Mikoto_Branding02/Mikoto Icon 256.png"
 
+# The logo of a new chat in the Assistant panel, on the dark panel.
+assistant_logo = "Resources/Editor/Branding/Mikoto_Branding02/Mikoto Ivory 256.png"
+
 # The start screen's art while there are no recent projects, 1440 x 920.
 splash = "Resources/Editor/Branding/Mikoto_Branding02/Splash.png"
 

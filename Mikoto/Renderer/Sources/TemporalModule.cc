@@ -422,12 +422,12 @@ namespace mikoto::renderer {
         graph.AddTask( FGTask::Compute( "Dlaa_Initialize", kPassGroup )
             .Uses( FGPipelineStage::eCopy, mNetwork, FGResourceAccess::eWrite )
             .Uses( FGPipelineStage::eComputeShader, mNetwork, FGResourceAccess::eWrite )
+            .RunsOnce()
             .Executes( [this]( ComputeContext &context, Blackboard & ) {
                 mIsNetworkReady = context.InitializeDenoiser( mNetwork );
                 mHasNetworkHistory = false;
                 mNetworkError = mIsNetworkReady ? eastl::string{} : context.GetDenoiserError( mNetwork );
             } ) );
-        graph.SetExecutionPolicy( "Dlaa_Initialize", FGExecutionPolicy::eOnce );
 
         const auto color{ graph.GetData<GeomShadingModuleInfo>().mColorImage };
 

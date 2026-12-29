@@ -166,7 +166,7 @@ namespace mikoto::renderer {
             task.Writes( lut );
         }
 
-        graph.AddTask( task.Executes( [this]( ComputeContext &context ) {
+        graph.AddTask( task.RunsOnce().Executes( [this]( ComputeContext &context ) {
             // Mirrors OpenPbrTables_Comp.slang's Parameters.
             struct Parameters {
                 u32 mSource{};
@@ -194,7 +194,6 @@ namespace mikoto::renderer {
                 context.Dispatch( groups.x, groups.y, groups.z );
             }
         } ) );
-        graph.SetExecutionPolicy( "Tonemap_UnpackLuts", FGExecutionPolicy::eOnce );
     }
 
     auto TonemapModule::RegisterTonemapPass( FrameGraph& graph, const DisplayEncoding encoding ) -> void {

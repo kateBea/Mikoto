@@ -337,6 +337,8 @@ else()
     target_compile_definitions(Mikoto PUBLIC MIKOTO_ENABLE_OPENVDB=0)
 endif()
 
+include("${CMAKE_CURRENT_LIST_DIR}/../../CMake/DXC.cmake")
+
 include("${CMAKE_CURRENT_LIST_DIR}/../../CMake/NRD.cmake")
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../CMake/OIDN.cmake")

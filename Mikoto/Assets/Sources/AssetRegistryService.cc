@@ -143,8 +143,16 @@ namespace mikoto::asset {
         }
 
         const auto native{ source.GetPathTyped<std::filesystem::path>() };
-        const auto revision{ static_cast<core::u64>( std::filesystem::last_write_time( native ).time_since_epoch().count() ) ^
-                             static_cast<core::u64>( std::filesystem::file_size( native ) ) };
+        std::error_code error{};
+        const auto time{ std::filesystem::last_write_time( native, error ) };
+        const auto size{ error ? 0 : std::filesystem::file_size( native, error ) };
+
+        // Nothing is known about a file that is missing.
+        if ( error ) {
+            return result;
+        }
+
+        const auto revision{ static_cast<core::u64>( time.time_since_epoch().count() ) ^ static_cast<core::u64>( size ) };
         // Reusing an old payload estimate after an edit can under-admit work.
         // Keep identity, but discard stale import-derived data until reimport.
         if ( result.GetSourceRevision() != revision ) {
@@ -238,6 +246,11 @@ namespace mikoto::asset {
 
         if ( const auto found{ mMetadataPaths.find( absolute.GetAbsolute() ) }; found != mMetadataPaths.end() ) {
             return found->second;
+        }
+
+        // A missing file only has an identity, until there is one.
+        if ( !absolute.Exists() ) {
+            return GetHashedAssetID( absolute );
         }
 
         auto metadata{ LoadAssetMetadata( absolute, type ) };

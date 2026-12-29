@@ -15,7 +15,9 @@
 #include <array>
 #include <bit>
 #include <cstring>
+#include <filesystem>
 #include <limits>
+#include <mutex>
 
 #include <nlohmann/json.hpp>
 #include <ozz/base/io/archive.h>
@@ -26,7 +28,10 @@
 #include <Filesystem/SavedPath.hh>
 
 #include <Animation/Utility.hh>
+#include <Assets/AnimationFactory.hh>
 #include <Assets/AssetAnimation.hh>
+
+#include <Logging/Logger.hh>
 
 namespace mikoto::asset {
 
@@ -65,7 +70,8 @@ namespace mikoto::asset {
         return filesystem::MakeSavedPath( source.GetPathTyped<std::filesystem::path>(), asset.ToAbsolute().GetDirectory().GetPathTyped<std::filesystem::path>() );
     }
 
-    Animation::Animation( const AnimationLoadDescription &description ) {
+    Animation::Animation( const AnimationLoadDescription &description )
+        : mPath{ description.mPath } {
         const filesystem::File file{ description.mPath };
         const auto &bytes{ file.GetContentsString() };
         if ( bytes.size() < kAnimationHeaderBytes || std::memcmp( bytes.data(), kAnimationMagic.data(), kAnimationMagic.size() ) != 0 ||
@@ -190,6 +196,38 @@ namespace mikoto::asset {
         bytes.append( payload );
         filesystem::File file{ path, true };
         file.Write( bytes.data(), bytes.size() );
+    }
+
+    auto Animation::Refit( const Model &model ) -> bool {
+        static std::mutex mutex{};
+        const std::scoped_lock lock{ mutex };
+        const auto *skeleton{ model.GetSkeleton( mImport.mRigIndex ) };
+
+        if ( !skeleton || mPath.IsEmpty() || IsCompatible( *skeleton ) ) {
+            return skeleton && IsCompatible( *skeleton );
+        }
+
+        // Another character's clip has to be retargeted, which baking does not do.
+        std::error_code error{};
+        const auto isSameModel{ std::filesystem::equivalent( mImport.mSkeletonModel.GetPathTyped<std::filesystem::path>(), model.GetPath().GetPathTyped<std::filesystem::path>(), error ) };
+
+        if ( error || !isSameModel || !mImport.mSource.Exists() ) {
+            return false;
+        }
+
+        try {
+            auto baked{ AnimationFactory::Import( mImport, *skeleton ) };
+            mChannelCount = baked->mChannelCount;
+            mSkeletonSignature = baked->mSkeletonSignature;
+            mOwnedResource = eastl::move( baked->mOwnedResource );
+            mResource = mOwnedResource.get();
+            Save( mPath );
+            MKT_CORE_LOGGER_INFO( "The skeleton of '{}' has changed, so '{}' was baked again.", model.GetPath().GetFilename(), mPath.GetFilename() );
+        } catch ( const std::exception &exception ) {
+            MKT_CORE_LOGGER_WARN( "'{}' could not be baked again: {}", mPath.GetC_Str(), exception.what() );
+        }
+
+        return IsCompatible( *skeleton );
     }
 
     auto Animation::GetResource() const -> const animation::SkinnedAnimation * {

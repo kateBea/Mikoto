@@ -40,6 +40,7 @@
 #include <Core/Singleton.hh>
 
 #include <Logging/Assert.hh>
+#include <Logging/Logger.hh>
 
 #include <Threading/TaskService.hh>
 
@@ -346,6 +347,12 @@ namespace mikoto::asset {
 
         template<AssetClass T>
         MKT_NODISCARD auto Import( const typename T::Description &source ) -> core::Ref<T> {
+            // What names a missing file goes on without it.
+            if ( const auto path{ DescriptionPath( source ) }; !path.Exists() ) {
+                MKT_CORE_LOGGER_ERROR( "'{}' is missing.", path.GetC_Str() );
+                return {};
+            }
+
             auto description{ source };
 
             if constexpr ( requires { description.mFile; } ) {

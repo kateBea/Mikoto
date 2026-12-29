@@ -226,6 +226,16 @@ namespace mikoto::renderer {
         return *this;
     }
 
+    auto FGTask::RunsOnce() -> FGTask & {
+        mExecutionPolicy = FGExecutionPolicy::eOnce;
+        return *this;
+    }
+
+    auto FGTask::RunsWhenWoken() -> FGTask & {
+        mExecutionPolicy = FGExecutionPolicy::eOnWake;
+        return *this;
+    }
+
     auto FGTask::RequirePassType( FGPassType contextType ) const -> void {
         if ( contextType != mPassType ) {
             MKT_THROW_RUNTIME_ERROR( string::Format( "Task '{}' executes with a context that does not match its kind.", mName.c_str() ) );
@@ -258,6 +268,10 @@ namespace mikoto::renderer {
 
     auto FGTask::GetWorkCondition() const -> const WorkCondition & {
         return mRunsWhen;
+    }
+
+    auto FGTask::GetExecutionPolicy() const -> FGExecutionPolicy {
+        return mExecutionPolicy;
     }
 
     auto FGTask::IsKeptAlive() const -> bool {

@@ -139,7 +139,7 @@ namespace mikoto::editor {
         auto *draw{ ImGui::GetWindowDrawList() };
 
         if ( connected > 0 ) {
-            draw->AddCircleFilled( center, kMcpDotRadius, ImGui::GetColorU32( ImGuiCol_CheckMark ) );
+            draw->AddCircleFilled( center, kMcpDotRadius, imgui::GetColorU32( imgui::ThemeColor::eSuccess ) );
         }
         else {
             draw->AddCircle( center, kMcpDotRadius, ImGui::GetColorU32( ImGuiCol_TextDisabled ) );
@@ -938,14 +938,16 @@ namespace mikoto::editor {
             blocked ? 0.0f : dragWidth / viewport->Size.x, height / viewport->Size.y );
 
         auto *draw{ ImGui::GetWindowDrawList() };
-#if defined( NDEBUG )
-        constexpr auto buildType{ "RELEASE" };
+#if defined( MIKOTO_DISTRIBUTION )
+        constexpr auto name{ "Mikoto" };
+#elif defined( NDEBUG )
+        constexpr auto name{ "Mikoto [RELEASE]" };
 #else
-        constexpr auto buildType{ "DEBUG" };
+        constexpr auto name{ "Mikoto [DEBUG]" };
 #endif
         // Sample the caption twice a second so the FPS readout stays readable.
         if ( mTitleBarText.empty() || ImGui::GetTime() >= mNextTitleBarRefresh ) {
-            mTitleBarText = string::Format( "Mikoto [{}] | FPS: {:.0f}", buildType, ImGui::GetIO().Framerate );
+            mTitleBarText = string::Format( "{} | FPS: {:.0f}", name, ImGui::GetIO().Framerate );
             mNextTitleBarRefresh = ImGui::GetTime() + 0.5;
         }
 

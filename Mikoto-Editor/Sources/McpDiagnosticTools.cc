@@ -14,6 +14,7 @@
 
 
 #include <algorithm>
+#include <chrono>
 
 #include <EASTL/algorithm.h>
 #include <EASTL/optional.h>
@@ -46,6 +47,7 @@ namespace mikoto::editor::mcp {
     static constexpr core::i64 kDefaultLogLines{ 100 };
     static constexpr core::i64 kMaxLogLines{ 1000 };
     static constexpr core::i64 kDefaultProfileFrames{ 64 };
+    static constexpr std::chrono::seconds kLongestProfile{ 10 }; /**< Then fewer frames have to do. */
     static constexpr core::cstr kDefaultView{ "Scene view" };
 
     // Severity, most severe first; read_console keeps a level and everything above it.
@@ -84,6 +86,7 @@ namespace mikoto::editor::mcp {
     /** The graph of a view that was drawn, and the names of all that have one. */
     struct ViewGraph {
         eastl::optional<renderer::FrameGraphSnapshot> mGraph{};
+        eastl::vector<FrameGraphPassNumbers> mNumbers{}; /**< Without the times of the graphics card. */
         std::string mNames{};
     };
 
@@ -111,6 +114,11 @@ namespace mikoto::editor::mcp {
 
             if ( text == view ) {
                 found.mGraph = graph.MakeSnapshot();
+                found.mNumbers.resize( found.mGraph->mPasses.size() );
+
+                for ( core::usize index{}; index < found.mNumbers.size(); ++index ) {
+                    ReadPassStatistics( graph, found.mGraph->mPasses[index].mName, found.mNumbers[index] );
+                }
             }
         } );
 
@@ -121,7 +129,7 @@ namespace mikoto::editor::mcp {
         catalog.Register( Tool{
             .mName = "get_frame_graph",
             .mTitle = "Frame graph",
-            .mDescription = "How a frame is drawn. Without \"pass\": the steps with the names of their passes, the memory and the largest images. "
+            .mDescription = "How a frame is drawn. Without \"pass\": the steps with the names of their passes, the memory, the largest images, and the problems found in the last frame with what each would gain. "
                             "With it: what that pass reads and writes, at which shader stages, which passes this comes from and goes to, and the line of code that declares it. "
                             "Follow \"from\" to find out where an image comes from. get_gpu_profile has the times, by the same names.",
             .mGroup = "Diagnostics",
@@ -131,7 +139,7 @@ namespace mikoto::editor::mcp {
                                 .Build(),
             .mHandler = []( ToolCall& call ) {
                 const auto view{ call.Get<std::string>( "view", kDefaultView ) };
-                const auto [graph, names]{ FindViewGraph( view ) };
+                const auto [graph, numbers, names]{ FindViewGraph( view ) };
 
                 if ( !graph ) {
                     call.Finish( ToolResult::Error( fmt::format( "No view has the name \"{}\". There are: {}.", view, names.empty() ? "none" : names ) ) );
@@ -141,7 +149,7 @@ namespace mikoto::editor::mcp {
                 const auto name{ call.Get<std::string>( "pass", {} ) };
 
                 if ( name.empty() ) {
-                    call.Finish( ToolResult::Json( SummarizeFrameGraph( *graph ) ) );
+                    call.Finish( ToolResult::Json( SummarizeFrameGraph( *graph, FindFrameGraphProblems( *graph, numbers ) ) ) );
                     return;
                 }
 
@@ -156,6 +164,44 @@ namespace mikoto::editor::mcp {
                 call.Finish( ToolResult::Json( DescribeFrameGraphPass( *graph, static_cast<core::u32>( pass - passes.begin() ) ) ) );
             },
         } );
+    }
+
+    // Passes are only timed while somebody asks for them. So it asks each frame, until enough of them came back.
+    static auto MeasureGpu( ToolCall& call, const renderer::GpuDetail detail, const core::u32 frames, const core::u64 first, const std::string_view wanted ) -> void {
+        auto& profiler{ renderer::RenderSystem::Get()->GetContext()->GetGpuProfiler() };
+        profiler.Request( detail );
+
+        auto captures{ renderer::GetNewestGpuCaptures( profiler, frames ) };
+        eastl::erase_if( captures, [&]( const renderer::GpuFrameCapture* capture ) {
+            return capture->mFrame < first || !capture->mHasPasses || ( detail == renderer::GpuDetail::eAlone && !capture->mIsAlone );
+        } );
+
+        if ( captures.size() < frames && call.GetElapsed() < kLongestProfile ) {
+            return;
+        }
+
+        if ( captures.empty() ) {
+            call.Finish( ToolResult::Error( "No frame was measured. The editor's window has to be visible, and the graphics card has to support timestamps." ) );
+            return;
+        }
+
+        auto view{ renderer::GpuView::kNone };
+        auto views = nlohmann::json::array();
+
+        for ( const auto& candidate: captures.front()->mViews ) {
+            const std::string name{ candidate.mName.data(), candidate.mName.size() };
+            view = name == wanted ? candidate.mID : view;
+            views.push_back( { { "name", name }, { "ms", candidate.mMilliseconds } } );
+        }
+
+        if ( !wanted.empty() && view == renderer::GpuView::kNone ) {
+            call.Finish( ToolResult::Error( "No view of that name was drawn in the last frame." ) );
+            return;
+        }
+
+        auto profile = DescribeGpuProfile( renderer::SummarizeGpuProfile( captures, view ) );
+        profile["views"] = std::move( views );
+        call.Finish( ToolResult::Json( std::move( profile ) ) );
     }
 
     auto RegisterDiagnosticTools( Catalog& catalog, EditorContext& context ) -> void {
@@ -262,15 +308,14 @@ namespace mikoto::editor::mcp {
             },
         } );
 
-        // Passes are only timed while somebody asks for them, so the call waits for its frames.
         catalog.Register( Tool{
             .mName = "get_gpu_profile",
             .mTitle = "GPU profile",
             .mDescription = "What a frame costs on the graphics card: every group and pass with the median, slow ( 95 % ) and worst time over several frames, by queue. "
-                            "Passes are timed from the first call on; when frameCount is lower than asked for, call it again.",
+                            "It answers once those frames are drawn, a second or two later.",
             .mGroup = "Diagnostics",
             .mInputSchema = SchemaBuilder{}
-                                .Integer( "frames", "How many of the newest frames to sum up ( default 64, at most 300 )." )
+                                .Integer( "frames", "How many frames to measure ( default 64, at most 300 )." )
                                 .Boolean( "alone", "Let every pass wait for the one before it, so that each time is the pass's own. The frame takes longer." )
                                 .String( "view", "Only this view: its name in \"views\", for example \"Scene view\". All of them when it is left out." )
                                 .Build(),
@@ -282,30 +327,14 @@ namespace mikoto::editor::mcp {
                     return;
                 }
 
-                auto& profiler{ system->GetContext()->GetGpuProfiler() };
-                profiler.Request( call.Get<bool>( "alone", false ) ? renderer::GpuDetail::eAlone : renderer::GpuDetail::ePasses );
+                const auto& profiler{ system->GetContext()->GetGpuProfiler() };
+                const auto first{ profiler.GetCaptureCount() != 0 ? profiler.GetCapture().mFrame + 1 : 0 };
 
-                const auto frames{ std::clamp<core::i64>( call.Get<core::i64>( "frames", kDefaultProfileFrames ), 1, renderer::GpuProfiler::kHistoryFrames ) };
-                const auto wanted{ call.Get<std::string>( "view", {} ) };
-                auto view{ renderer::GpuView::kNone };
-                auto views = nlohmann::json::array();
-
-                if ( profiler.GetCaptureCount() != 0 ) {
-                    for ( const auto& candidate: profiler.GetCapture().mViews ) {
-                        const std::string name{ candidate.mName.data(), candidate.mName.size() };
-                        view = name == wanted ? candidate.mID : view;
-                        views.push_back( { { "name", name }, { "ms", candidate.mMilliseconds } } );
-                    }
-                }
-
-                if ( !wanted.empty() && view == renderer::GpuView::kNone ) {
-                    call.Finish( ToolResult::Error( "No view of that name was drawn in the last frame." ) );
-                    return;
-                }
-
-                auto profile = DescribeGpuProfile( renderer::SummarizeGpuProfile( renderer::GetNewestGpuCaptures( profiler, static_cast<core::u32>( frames ) ), view ) );
-                profile["views"] = std::move( views );
-                call.Finish( ToolResult::Json( std::move( profile ) ) );
+                call.Wait( [detail = call.Get<bool>( "alone", false ) ? renderer::GpuDetail::eAlone : renderer::GpuDetail::ePasses,
+                               frames = std::clamp<core::i64>( call.Get<core::i64>( "frames", kDefaultProfileFrames ), 1, renderer::GpuProfiler::kHistoryFrames ),
+                               wanted = call.Get<std::string>( "view", {} ), first]( ToolCall& waiting ) {
+                    MeasureGpu( waiting, detail, static_cast<core::u32>( frames ), first, wanted );
+                } );
             },
         } );
     }

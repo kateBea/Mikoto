@@ -33,6 +33,10 @@
 
 #include <Filesystem/Path.hh>
 
+#if defined( _WIN32 )
+#include <Platform/Windows/Windows.hh>
+#endif
+
 #include <Scripting/Behaviour/ProjectScripts.hh>
 #include <Scripting/Behaviour/ScriptBuilder.hh>
 #include <Scripting/Behaviour/LuaChecker.hh>
@@ -126,6 +130,10 @@ endif()
         SDL_SetPointerProperty( properties, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, pointers.data() );
         SDL_SetNumberProperty( properties, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP );
         SDL_SetBooleanProperty( properties, SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, true );
+#if defined( _WIN32 )
+        // An application without a console would open one for every build.
+        SDL_SetBooleanProperty( properties, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true );
+#endif
         const eastl::unique_ptr<SDL_Process, decltype( &SDL_DestroyProcess )> process{ SDL_CreateProcessWithProperties( properties ), &SDL_DestroyProcess };
         SDL_DestroyProperties( properties );
 
@@ -134,6 +142,12 @@ endif()
             return false;
         }
 
+#if defined( _WIN32 )
+        // SDL doesn't tell how a background process ended.
+        const auto id{ static_cast<DWORD>( SDL_GetNumberProperty( SDL_GetProcessProperties( process.get() ), SDL_PROP_PROCESS_PID_NUMBER, 0 ) ) };
+        const eastl::unique_ptr<void, decltype( &CloseHandle )> handle{ OpenProcess( PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id ), &CloseHandle };
+#endif
+
         int exitCode{};
         core::usize size{};
         const eastl::unique_ptr<void, decltype( &SDL_free )> printed{ SDL_ReadProcess( process.get(), &size, &exitCode ), &SDL_free };
@@ -141,6 +155,11 @@ endif()
         if ( printed ) {
             output.append( static_cast<const char *>( printed.get() ), size );
         }
+
+#if defined( _WIN32 )
+        DWORD code{ EXIT_FAILURE };
+        exitCode = handle && GetExitCodeProcess( handle.get(), &code ) ? static_cast<int>( code ) : EXIT_FAILURE;
+#endif
 
         return printed && exitCode == 0;
     }

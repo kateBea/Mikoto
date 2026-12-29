@@ -62,6 +62,12 @@ namespace mikoto::asset {
          */
         auto Save( const filesystem::Path &path ) const -> void;
 
+        /** Bakes the clip again for the skeleton that its own character has now, and saves its file. The
+         * skeleton changes when the engine builds it in another way, or when the model is exported anew.
+         * @return Whether the clip fits now. It needs the file that it was imported from.
+         */
+        auto Refit( const Model &model ) -> bool;
+
         /** Retrieves the immutable clip, retained by this asset.
          * @return Borrowed runtime animation, valid while this asset is retained.
          */
@@ -76,6 +82,7 @@ namespace mikoto::asset {
         ~Animation() override;
 
     private:
+        filesystem::Path mPath{}; /**< Only of a clip that was read from a file of its own. */
         ModelHandle mModel{};
         core::u32 mChannelCount{};
         core::u64 mSkeletonSignature{};

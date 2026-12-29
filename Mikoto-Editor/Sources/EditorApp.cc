@@ -241,7 +241,9 @@ namespace mikoto::editor {
             const eastl::string projectNameFormatted{ projectName.empty() ? eastl::string{ "" }
                                                                           : string::Format( "| Project: {}", projectName ) };
             f32 frameRate{ ImGui::GetIO().Framerate };
-#if !defined( NDEBUG )
+#if defined( MIKOTO_DISTRIBUTION )
+            mWindow->SetTitle( string::Format( "{} {}", mOriginalTitle, projectNameFormatted ) );
+#elif !defined( NDEBUG )
             mWindow->SetTitle( string::Format( "{} | BuildType: DEBUG | FPS: {:.2f} {}", mOriginalTitle, frameRate, projectNameFormatted ) );
 #else
             mWindow->SetTitle( string::Format( "{} | BuildType: RELEASE | FPS: {:.2f} {}", mOriginalTitle, frameRate, projectNameFormatted ) );

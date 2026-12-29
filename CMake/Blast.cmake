@@ -100,7 +100,7 @@ function(mikoto_add_blast)
         target_compile_definitions(MikotoBlast PUBLIC "$<$<CONFIG:Debug>:_DEBUG>")
         target_compile_options(MikotoBlast PRIVATE -w)
     else()
-        target_compile_options(MikotoBlast PRIVATE /W0)
+        target_compile_options(MikotoBlast PRIVATE /W0 /bigobj)
         target_compile_definitions(MikotoBlast PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
     endif()
 

@@ -106,7 +106,8 @@ namespace mikoto::renderer {
                 // The maximal level looks for equal expressions across a whole program, after every call was
                 // copied into its caller: minutes and gigabytes for the large shaders, and drivers optimize
                 // again anyway. Variables for debuggers cost as much, for each copied instruction.
-                target.mOptimization = shaders::ShaderOptimization::eDefault;
+                target.mOptimization = shaders::ShaderOptimization::eMaximal;
+
 #if defined( NDEBUG )
                 target.mDebugInfo = shaders::ShaderDebugInfo::eMinimal;
 #endif
@@ -138,6 +139,7 @@ namespace mikoto::renderer {
                 break;
             case GraphicsAPI::eD3D12:
                 target.mTarget = shaders::ShaderTarget::eHLSL;
+
                 // Shader Model 6.8 is the baseline. With reordering on, ray-tracing stages are
                 // written for 6.9, whose hit objects ( DXR 1.2 ) ray generation uses; D3D12's
                 // shader module then compiles them as a 6.9 library.
@@ -147,6 +149,7 @@ namespace mikoto::renderer {
                 if ( reorder && stage == ShaderType::eRayGeneration ) {
                     target.mMacros.push_back( { "MKT_SHADER_EXECUTION_REORDERING" } );
                 }
+
                 // DXR 1.1's inline RayQuery, part of every ray-tracing tier from 1.1.
                 if ( rayQueries && stage == ShaderType::eRayGeneration ) {
                     target.mMacros.push_back( { "MKT_INLINE_RAY_QUERIES" } );

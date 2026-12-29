@@ -140,12 +140,12 @@ namespace mikoto::renderer {
         graph.AddTask( FGTask::Compute( "DLSS_Initialize", kPassGroup )
             .Uses( FGPipelineStage::eCopy, state.mDenoiser, FGResourceAccess::eWrite )
             .Uses( FGPipelineStage::eComputeShader, state.mDenoiser, FGResourceAccess::eWrite )
+            .RunsOnce()
             .Executes( [this]( ComputeContext &context, Blackboard & ) {
                 mState->mIsInitialized = context.InitializeDenoiser( mState->mDenoiser );
                 mState->mIsHistoryValid = false;
                 mState->mError = context.GetDenoiserError( mState->mDenoiser );
             } ) );
-        graph.SetExecutionPolicy( "DLSS_Initialize", FGExecutionPolicy::eOnce );
 
         auto task{ FGTask::Compute( "DLSS_Reconstruct", kPassGroup ) };
         task.Uses( FGPipelineStage::eComputeShader, state.mDenoiser, FGResourceAccess::eWrite )

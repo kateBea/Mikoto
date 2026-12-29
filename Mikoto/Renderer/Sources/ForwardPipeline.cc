@@ -1071,13 +1071,4 @@ namespace mikoto::renderer {
 
         MarkGraphOutputs( context.mGraph );
     }
-
-    auto ConfigureForwardExecutionPolicies( FrameGraph &graph ) -> void {
-        // The BRDF lookup is static; environment products refresh when their source changes.
-        graph.SetExecutionPolicy( "BRDFLut", FGExecutionPolicy::eOnce );
-        graph.SetExecutionPolicy( "PrefilterPass", FGExecutionPolicy::eOnWake );
-        graph.SetExecutionPolicy( "IrradiancePass", FGExecutionPolicy::eOnWake );
-        graph.SetExecutionPolicy( "SkyboxProjection", FGExecutionPolicy::eOnWake );
-        graph.SetExecutionPolicy( "SkyboxProjection_Graphics", FGExecutionPolicy::eOnWake );
-    }
 }// namespace mikoto::renderer

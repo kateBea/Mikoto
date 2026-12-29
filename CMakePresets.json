@@ -73,6 +73,19 @@
       }
     },
     {
+      "name": "windows-distribution",
+      "inherits": "windows-release",
+      "displayName": "Windows distribution (the editor for others)",
+      "cacheVariables": {
+        "MIKOTO_DISTRIBUTION": true,
+        "MIKOTO_EDITOR_USE_WINMAIN": true,
+        "MIKOTO_EDITOR_TRACY_VIEWER": false,
+        "MIKOTO_ENABLE_TRACY_PROFILING": false,
+        "CMAKE_MSVC_DEBUG_INFORMATION_FORMAT": "ProgramDatabase",
+        "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/DEBUG /INCREMENTAL:NO /OPT:REF /OPT:ICF"
+      }
+    },
+    {
       "name": "linux-debug",
       "displayName": "Linux debug (automatic dependencies)",
       "cacheVariables": {
@@ -94,6 +107,16 @@
       "displayName": "Linux Release (FetchContent)",
       "cacheVariables": {
         "MIKOTO_DEPENDENCY_PROVIDER": "FETCHCONTENT"
+      }
+    },
+    {
+      "name": "linux-distribution",
+      "inherits": "linux-release",
+      "displayName": "Linux distribution (the editor for others)",
+      "cacheVariables": {
+        "MIKOTO_DISTRIBUTION": true,
+        "MIKOTO_EDITOR_TRACY_VIEWER": false,
+        "MIKOTO_ENABLE_TRACY_PROFILING": false
       }
     }
   ],
@@ -139,6 +162,20 @@
       "name": "linux-source-release",
       "configurePreset": "linux-source-release",
       "inherits": "editor"
+    },
+    {
+      "name": "windows-distribution",
+      "configurePreset": "windows-distribution",
+      "targets": [
+        "MikotoDistribution"
+      ]
+    },
+    {
+      "name": "linux-distribution",
+      "configurePreset": "linux-distribution",
+      "targets": [
+        "MikotoDistribution"
+      ]
     }
   ]
 }

@@ -54,6 +54,20 @@ static const float3 kWaterFoamColor = float3( .92, .96, 1.0 );
 static const float kWaterContactFoam = .4;        // Around things in the water foam stays in patches, never a solid band.
 static const float kWaterCrestFocus = 4.0;        // How closely crest light keeps to the sun's direction.
 static const float2 kWaterCausticRange = float2( -.6, 2.0 );
+
+// Reflections of what is on the screen.
+static const float kReflectionFootprint = 2.5;// Pixels: smaller ripples spread the rays instead of tilting them.
+static const float kReflectionSharpSlope = .002;// Ripples that spread the rays by less than this get a single one.
+static const float2 kReflectionFaint = float2( .022, .03 );// Water reflecting less than this shows its surroundings only.
+static const uint kReflectionSharpSteps = 32;
+static const uint kReflectionRaySteps = 12;
+static const uint kReflectionRayCount = 3;
+static const float2 kReflectionRays[kReflectionRayCount] = {// Evenly around the mean, in standard deviations.
+    float2( 1, 0 ),
+    float2( -.5, .866 ),
+    float2( -.5, -.866 ),
+};
+
 static const float kWaterDebugSlope = .5;         // The slope a debug view shows fully bright.
 
 // WaterDebugView.
@@ -161,7 +175,7 @@ float3 WaterTransmission( WaterVaryings input, CameraInfo camera, WaterSurface s
 // of rendering virtual-eye refraction maps. Hidden/off-screen surfaces still need
 // another representation; never interpret an unrelated foreground sample as a hit.
 bool GetWaterSceneHit( WaterVaryings input, CameraInfo camera, WaterSurface surface,
-    float3 normal, float3 direction, float hemisphere, out WaterScreenHit hit, out float3 world ) {
+    float3 normal, float3 direction, float hemisphere, uint steps, float phase, out WaterScreenHit hit, out float3 world ) {
     hit = ( WaterScreenHit )0;
     world = input.mWorldPosition;
     if ( parameters.mSceneColor == 0xffffffffu || parameters.mSceneDepth == 0xffffffffu ) {
@@ -170,7 +184,7 @@ bool GetWaterSceneHit( WaterVaryings input, CameraInfo camera, WaterSurface surf
     float3 originView = mul( ( float3x3 )camera.mViewMatrix, input.mWorldPosition - camera.mViewPosition.xyz );
     float3 directionView = mul( ( float3x3 )camera.mViewMatrix, direction );
     if ( !TraceWaterScreen( textures[parameters.mSceneDepth], camera, originView, directionView,
-             surface.mScreenSpace.x, surface.mScreenSpace.y, hit ) ) {
+             surface.mScreenSpace.x, surface.mScreenSpace.y, steps, phase, hit ) ) {
         return false;
     }
     world = camera.mViewPosition.xyz + mul( transpose( ( float3x3 )camera.mViewMatrix ), hit.mViewPosition );
@@ -301,6 +315,46 @@ void JoinRiverTangents( BufferReference<WaterSurface> surfaces, WaterSurface sur
     }
 }
 
+// The slopes of the ripples over a footprint: tangents of what is larger, and the variance of what isn't.
+void GetRippleTangents( BufferReference<WaterSurface> surfaces, WaterSurface surface, WaterVaryings input, float2 restDx, float2 restDy,
+    out float3 tangentX, out float3 tangentZ, out float3 slopeVariance, inout float seaFoam ) {
+    if ( ( surface.mGeometry.w & kWaterRiver ) != 0 ) {
+        GetRiverNormalTangents( surface, input.mRestPosition, input.mFlow.xy, restDx, restDy, tangentX, tangentZ, slopeVariance );
+        JoinRiverTangents( surfaces, surface, input, restDx, restDy, tangentX, tangentZ, slopeVariance );
+    }
+    else if ( surface.mSimulation.z == kWaterSimulationFft ) {
+        GetWaterFftNormalTangents( surface, parameters.mFftGradients, input.mRestPosition,
+            restDx, restDy, tangentX, tangentZ, slopeVariance, seaFoam );
+    }
+    else {
+        GetWaterWaveNormalTangents( surface, parameters.mWaves, input.mRestPosition,
+            restDx, restDy, tangentX, tangentZ, slopeVariance );
+    }
+}
+
+// The directions in which slopes vary the most and the least, and by how much.
+struct WaterSlopeFrame {
+    float3 mAxisX;
+    float3 mAxisZ;
+    float2 mVariance;
+};
+
+// Diagonalizes the positive-semidefinite covariance of slopes ( X, Z and mixed ), and turns the
+// tangent frame to its principal directions, including rotated/nonuniformly scaled water.
+WaterSlopeFrame GetSlopeFrame( float3 variance, float3 tangent, float3 normal ) {
+    float angle = .5 * atan2( 2 * variance.z, variance.x - variance.y );
+    float separation = length( float2( variance.x - variance.y, 2 * variance.z ) );
+    float3 axisX = tangent - normal * dot( normal, tangent );
+    axisX *= rsqrt( max( dot( axisX, axisX ), 1e-10 ) );
+    float3 axisZ = cross( axisX, normal );
+
+    WaterSlopeFrame frame;
+    frame.mAxisX = cos( angle ) * axisX + sin( angle ) * axisZ;
+    frame.mAxisZ = -sin( angle ) * axisX + cos( angle ) * axisZ;
+    frame.mVariance = max( .5 * float2( variance.x + variance.y + separation, variance.x + variance.y - separation ), 0 );
+    return frame;
+}
+
 // Sunlight that enters the back of a crest and leaves it towards the viewer, coloured by the water it
 // crossed: strongest where the crest is high and the viewer looks into the sun ( after Ang et al.,
 // "The Technical Art of Sea of Thieves", SIGGRAPH 2018 ).
@@ -375,18 +429,9 @@ float4 main( WaterVaryings input ) : SV_Target0 {
     float2 restDy = ddy( input.mRestPosition );
     float3 slopeVariance;
     float seaFoam = 0;
-    if ( isRiver ) {
-        GetRiverNormalTangents( surface, input.mRestPosition, input.mFlow.xy, restDx, restDy, tangentX, tangentZ, slopeVariance );
-        JoinRiverTangents( surfaces, surface, input, restDx, restDy, tangentX, tangentZ, slopeVariance );
-    }
-    else if ( surface.mSimulation.z == kWaterSimulationFft ) {
-        GetWaterFftNormalTangents( surface, parameters.mFftGradients, input.mRestPosition,
-            restDx, restDy, tangentX, tangentZ, slopeVariance, seaFoam );
-    }
-    else {
-        GetWaterWaveNormalTangents( surface, parameters.mWaves, input.mRestPosition,
-            restDx, restDy, tangentX, tangentZ, slopeVariance );
-    }
+    GetRippleTangents( surfaces, surface, input, restDx, restDy, tangentX, tangentZ, slopeVariance, seaFoam );
+    float3 rippleX = tangentX;
+    float3 rippleZ = tangentZ;
     // Suppress water over exposed terrain and attenuate waves toward shallow water. Coast-field
     // gradients also modify the displaced tangents near shore.
     float bedDepth = WaterBedDepth( surface, input.mRestPosition );
@@ -491,24 +536,16 @@ float4 main( WaterVaryings input ) : SV_Target0 {
     float3 horizontalZ = mul( ( float3x3 )surface.mWorld, float3( 0, 0, 1 ) );
     float verticalScaleSquared = dot( verticalAxis, verticalAxis );
     float2 horizontalScaleSquared = float2( dot( horizontalX, horizontalX ), dot( horizontalZ, horizontalZ ) );
-    float3 filteredVariance = slopeVariance * verticalScaleSquared /
+    float3 varianceScale = verticalScaleSquared /
         max( float3( horizontalScaleSquared, sqrt( horizontalScaleSquared.x * horizontalScaleSquared.y ) ), 1e-8 ) * weight * weight;
     float roughness = surface.mColorRoughness.a;
     float alphaSquared = roughness * roughness * roughness * roughness;
-    // Diagonalize the positive-semidefinite covariance and align the highlight
-    // frame with its principal directions, including rotated/nonuniformly scaled water.
-    float angle = .5 * atan2( 2 * filteredVariance.z, filteredVariance.x - filteredVariance.y );
-    float separation = length( float2( filteredVariance.x - filteredVariance.y, 2 * filteredVariance.z ) );
-    float2 principalVariance = max( .5 * float2( filteredVariance.x + filteredVariance.y + separation,
-        filteredVariance.x + filteredVariance.y - separation ), 0 );
+    WaterSlopeFrame slopes = GetSlopeFrame( slopeVariance * varianceScale, worldX, n );
+    float3 frameX = slopes.mAxisX;
+    float3 frameZ = slopes.mAxisZ;
+    float2 principalVariance = slopes.mVariance;
     float2 waterAlpha = sqrt( saturate( alphaSquared + principalVariance ) );
     roughness = sqrt( sqrt( .5 * dot( waterAlpha, waterAlpha ) ) );
-    float3 frameX = worldX - n * dot( n, worldX );
-    frameX *= rsqrt( max( dot( frameX, frameX ), 1e-10 ) );
-    float3 frameZ = cross( frameX, n );
-    float3 unrotatedX = frameX;
-    frameX = cos( angle ) * unrotatedX + sin( angle ) * frameZ;
-    frameZ = -sin( angle ) * unrotatedX + cos( angle ) * frameZ;
     float3 tint = surface.mColorRoughness.rgb;
     float ratio = ( ior - 1 ) / ( ior + 1 );
     float f0 = ratio * ratio;
@@ -547,7 +584,7 @@ float4 main( WaterVaryings input ) : SV_Target0 {
         if ( underside && ( surface.mGeometry.w & kWaterScreenRefraction ) != 0 ) {
             WaterScreenHit hit;
             float3 hitWorld;
-            if ( GetWaterSceneHit( input, camera, surface, n, refracted, -1, hit, hitWorld ) ) {
+            if ( GetWaterSceneHit( input, camera, surface, n, refracted, -1, kWaterScreenTraceSteps, 1, hit, hitWorld ) ) {
                 float3 scene = textures[parameters.mSceneColor].SampleLevel( samplers[parameters.mScreenSampler], hit.mUv, 0 ).rgb;
                 behind = lerp( behind, scene, hit.mConfidence );
             }
@@ -674,7 +711,7 @@ float4 main( WaterVaryings input ) : SV_Target0 {
     }
     float3 reflectedDirection = reflect( -v, n );
     ReflectionProbeSet probes = GetWaterProbes( camera, input );
-    float3 reflectedRadiance = WaterEnvironmentRadiance( input.mWorldPosition, probes, reflectedDirection, roughness );
+    float3 reflectedRadiance;
     if ( ( surface.mGeometry.w & kWaterDistantReflectionFilter ) != 0 && max( principalVariance.x, principalVariance.y ) > .00001 ) {
         // A bounded five-point integration filters the environment in slope space.
         // Use the authored roughness for each tap: unresolved slope variance must
@@ -692,21 +729,52 @@ float4 main( WaterVaryings input ) : SV_Target0 {
             }
         }
     }
+    else {
+        reflectedRadiance = WaterEnvironmentRadiance( input.mWorldPosition, probes, reflectedDirection, roughness );
+    }
     float screenReflectionWeight = 1 - smoothstep( kWaterScreenRoughFadeStart, kWaterScreenRoughFadeEnd, roughness );
-    if ( ( surface.mGeometry.w & kWaterScreenReflections ) != 0 && screenReflectionWeight > 0 && reflectionWeight > 0 ) {
-        WaterScreenHit hit;
-        float3 hitWorld;
-        if ( GetWaterSceneHit( input, camera, surface, n, reflectedDirection, 1, hit, hitWorld ) ) {
-            float3 scene = textures[parameters.mSceneColor].SampleLevel( samplers[parameters.mScreenSampler], hit.mUv, 0 ).rgb;
-            if ( underside ) {
-                scene *= exp( -extinction * hit.mDistance );
+    screenReflectionWeight *= smoothstep( kReflectionFaint.x, kReflectionFaint.y, reflectionWeight );
+    if ( ( surface.mGeometry.w & kWaterScreenReflections ) != 0 && screenReflectionWeight > 0 ) {
+        // Ripples of a pixel or two send neighboring pixels to entirely different places, and what they
+        // reflect falls apart into dots. Those ripples are taken out of the normal, and the rays spread as
+        // far as they tilted it.
+        float2 ripples = float2( sqrt( length( restDx ) * length( restDy ) ) * kReflectionFootprint, 0 );
+        float3 smoothX;
+        float3 smoothZ;
+        float3 smoothVariance;
+        float unusedFoam = 0;
+        GetRippleTangents( surfaces, surface, input, ripples.xy, ripples.yx, smoothX, smoothZ, smoothVariance, unusedFoam );
+        smoothX = mul( ( float3x3 )surface.mWorld, tangentX + ( smoothX - rippleX ) * weight );
+        smoothZ = mul( ( float3x3 )surface.mWorld, tangentZ + ( smoothZ - rippleZ ) * weight );
+        float3 smoothNormal = GetWaterFacingNormal( normalize( cross( smoothZ, smoothX ) ), v, underside );
+        WaterSlopeFrame lobe = GetSlopeFrame( smoothVariance * varianceScale, smoothX, smoothNormal );
+        // The spread begins at zero, so that no line shows where one ray becomes several.
+        float2 deviation = max( sqrt( lobe.mVariance ) - kReflectionSharpSlope, 0 );
+        bool isSharp = deviation.x == 0;
+        uint rayCount = isSharp ? 1 : kReflectionRayCount;
+        uint raySteps = isSharp ? kReflectionSharpSteps : kReflectionRaySteps;
+        float4 reflected = 0;// Coverage in W
+
+        for ( uint ray = 0; ray < rayCount; ++ray ) {
+            float2 slope = kReflectionRays[ray] * deviation;
+            float3 rayNormal = normalize( smoothNormal + lobe.mAxisX * slope.x + lobe.mAxisZ * slope.y );
+            rayNormal -= 2 * min( dot( rayNormal, v ), 0.0 ) * v;
+            WaterScreenHit hit;
+            float3 hitWorld;
+
+            if ( GetWaterSceneHit( input, camera, surface, rayNormal, reflect( -v, rayNormal ), 1, raySteps,
+                     float( ray + 1 ) / rayCount, hit, hitWorld ) ) {
+                float3 scene = textures[parameters.mSceneColor].SampleLevel( samplers[parameters.mScreenSampler], hit.mUv, 0 ).rgb;
+                scene *= underside ? exp( -extinction * hit.mDistance ) : float3( 1 );
+                reflected += float4( scene, 1 ) * hit.mConfidence / rayCount;
             }
-            // Replace the environment contribution instead of adding a second
-            // reflection. Screen radiance already contains scene lighting;
-            // environment intensity belongs only to the cubemap fallback.
-            // https://alextardif.com/Water.html
-            reflectedRadiance = lerp( reflectedRadiance, scene, hit.mConfidence * screenReflectionWeight );
         }
+
+        // Replace the environment contribution instead of adding a second
+        // reflection. Screen radiance already contains scene lighting;
+        // environment intensity belongs only to the cubemap fallback.
+        // https://alextardif.com/Water.html
+        reflectedRadiance = lerp( reflectedRadiance, reflectedRadiance * ( 1 - reflected.w ) + reflected.rgb, screenReflectionWeight );
     }
     color += reflectedRadiance * reflectionWeight;
     // Combine the refracted background and in-water light separately from interface reflection.

@@ -236,6 +236,7 @@ namespace mikoto::renderer {
             .Reads( info.mAtmosphereCube )
             .Reads( FGPipelineStage::eVertexShader, info.mBoxVertexBuffer )
             .Reads( FGPipelineStage::eVertexShader, info.mBoxIndexBuffer )
+            .RunsWhenWoken()
             .Executes( [this]( RasterContext &ctx, core::Blackboard &blackboard ) {
                 const auto &data{ blackboard.Get<GeomShadingModuleInfo>() };
 
@@ -314,6 +315,7 @@ namespace mikoto::renderer {
         graph.AddTask( FGTask::Transfer( "GeometryShadingBox_Upload", kSkyPassGroup )
             .CopyDestination( info.mBoxVertexBuffer )
             .CopyDestination( info.mBoxIndexBuffer )
+            .RunsOnce()
             .Executes( [box]( TransferContext &ctx, core::Blackboard &blackboard ) {
                 const auto &data{ blackboard.Get<GeomShadingModuleInfo>() };
                 const auto vertices{ box->GetVertices() };
@@ -322,8 +324,6 @@ namespace mikoto::renderer {
                 ctx.Upload( data.mBoxVertexBuffer, 0, vertices.data(), vertices.size() * sizeof( vertices.front() ) );
                 ctx.Upload( data.mBoxIndexBuffer, 0, indices.data(), indices.size_bytes() );
             } ) );
-
-        graph.SetExecutionPolicy( "GeometryShadingBox_Upload", FGExecutionPolicy::eOnce );
     }
 
     auto GeometryShadingModule::RegisterPrefilter( FrameGraph &graph ) -> void {
@@ -376,6 +376,7 @@ namespace mikoto::renderer {
             .Reads( info.mAtmosphereCube )
             .Reads( FGPipelineStage::eVertexShader, info.mBoxVertexBuffer )
             .Reads( FGPipelineStage::eVertexShader, info.mBoxIndexBuffer )
+            .RunsWhenWoken()
             .Executes( [this]( RasterContext &ctx, core::Blackboard &blackboard ) {
                 const auto &data{ blackboard.Get<GeomShadingModuleInfo>() };
 
@@ -457,6 +458,7 @@ namespace mikoto::renderer {
 
         graph.AddTask( FGTask::Raster( "BRDFLut", kTablePassGroup )
             .ColorAttachment( info.mBrdfColorTarget )
+            .RunsOnce()
             .Executes( []( RasterContext &ctx, core::Blackboard &b ) -> void {
                 const auto &info{ b.Get<GeomShadingModuleInfo>() };
                 auto graphicsState{ RenderBeginDescription{}
@@ -559,6 +561,7 @@ namespace mikoto::renderer {
             .ColorAttachment( info.mSkyboxCubeRT )
             .Reads( FGPipelineStage::eVertexShader, info.mBoxVertexBuffer )
             .Reads( FGPipelineStage::eVertexShader, info.mBoxIndexBuffer )
+            .RunsWhenWoken()
             .Executes( [this]( RasterContext &ctx, core::Blackboard &blackboard ) {
                 if ( mSkyboxMaterial.IsEmpty() ) {
                     return;
@@ -618,6 +621,7 @@ namespace mikoto::renderer {
         graph.AddTask( FGTask::Raster( "SkyboxProjection_Graphics", kSkyPassGroup )
             .Reads( info.mSkyboxGraph )
             .ColorAttachment( info.mSkyboxCubeRT )
+            .RunsWhenWoken()
             .Executes( [this]( RasterContext &ctx, core::Blackboard &blackboard ) {
                 if ( mSkyboxMaterial.IsEmpty() ) {
                     return;
@@ -788,6 +792,7 @@ namespace mikoto::renderer {
             graph.AddTask( FGTask::Raster( renderName, kSkyPassGroup )
                 .Reads( cube )
                 .ColorAttachment( scratch )
+                .RunsWhenWoken()
                 .Executes( [this, cube, scratch, pipeline, mip, dimension]( RasterContext &ctx, core::Blackboard &blackboard ) {
                     if ( mSkyboxMaterial.IsEmpty() || mAtmosphereEnabled ) {
                         return;
@@ -825,12 +830,11 @@ namespace mikoto::renderer {
                     }
                 } ) );
 
-            graph.SetExecutionPolicy( renderName, FGExecutionPolicy::eOnWake );
-
             const auto copyName{ string::Format( "SkyboxMipmaps_Mip{}_Copy", mip ) };
             graph.AddTask( FGTask::Transfer( copyName, kSkyPassGroup )
                 .CopySource( scratch )
                 .CopyDestination( cube )
+                .RunsWhenWoken()
                 .Executes( [this, cube, scratch, mip, dimension]( TransferContext &ctx, core::Blackboard & ) {
                     if ( mSkyboxMaterial.IsEmpty() || mAtmosphereEnabled ) {
                         return;
@@ -843,8 +847,6 @@ namespace mikoto::renderer {
                         ctx.CopyTexture( scratch, source, cube, destination );
                     }
                 } ) );
-
-            graph.SetExecutionPolicy( copyName, FGExecutionPolicy::eOnWake );
         }
     }
 

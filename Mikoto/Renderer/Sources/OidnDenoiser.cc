@@ -112,12 +112,12 @@ namespace mikoto::renderer {
         graph.AddTask( FGTask::Compute( "OIDN_Initialize", kPassGroup )
             .Uses( FGPipelineStage::eCopy, state.mDenoiser, FGResourceAccess::eWrite )
             .Uses( FGPipelineStage::eComputeShader, state.mDenoiser, FGResourceAccess::eWrite )
+            .RunsOnce()
             .Executes( [this]( ComputeContext &context, Blackboard & ) {
                 mState->mIsInitialized = context.InitializeDenoiser( mState->mDenoiser );
                 mState->mHasOutput = false;
                 mState->mError = context.GetDenoiserError( mState->mDenoiser );
             } ) );
-        graph.SetExecutionPolicy( "OIDN_Initialize", FGExecutionPolicy::eOnce );
 
         const auto pipeline{ graph.Create( FGPipelineDescription{}
             .SetName( "OIDN_GuidesPipeline" )

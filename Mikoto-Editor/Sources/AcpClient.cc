@@ -15,8 +15,10 @@
 
 #include <array>
 
+#include <EASTL/algorithm.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
+#include <chrono>
 #include <cwchar>
 #include <utility>
 
@@ -83,6 +85,43 @@ namespace mikoto::editor::acp {
         }
 
         return {};
+    }
+
+    static auto GetCurrentSecond() -> core::i64 {
+        return std::chrono::duration_cast<std::chrono::seconds>( std::chrono::system_clock::now().time_since_epoch() ).count();
+    }
+
+    // The values of a tool's input, without their names: enough to tell calls apart.
+    static auto Summarize( const nlohmann::json& input ) -> std::string {
+        static constexpr core::usize kLongest{ 80 };
+        std::string summary{};
+
+        if ( !input.is_object() ) {
+            return summary;
+        }
+
+        for ( const auto& value: input ) {
+            if ( value.is_string() || value.is_number() ) {
+                summary += summary.empty() ? "" : ", ";
+                summary += value.is_string() ? value.get<std::string>() : value.dump();
+            }
+        }
+
+        // One line, cut between two characters.
+        summary = summary.substr( 0, summary.find( kLineEnd ) );
+
+        if ( summary.size() > kLongest ) {
+            auto end{ kLongest };
+
+            while ( end > 0 && ( static_cast<core::u8>( summary[end] ) & 0xC0 ) == 0x80 ) {
+                --end;
+            }
+
+            summary.resize( end );
+            summary += "…";
+        }
+
+        return summary;
     }
 
     // Paths as UTF-8 text, for JSON and for SDL.
@@ -203,6 +242,9 @@ namespace mikoto::editor::acp {
         SDL_SetNumberProperty( properties, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP );
         SDL_SetNumberProperty( properties, SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, SDL_PROCESS_STDIO_APP );
 
+        // Without a window of its own, also when the editor has no console to share.
+        SDL_SetBooleanProperty( properties, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true );
+
         if ( !folder.empty() ) {
             SDL_SetStringProperty( properties, SDL_PROP_PROCESS_CREATE_WORKING_DIRECTORY_STRING, folder.c_str() );
         }
@@ -226,7 +268,6 @@ namespace mikoto::editor::acp {
         }
 
         mState = AgentState::eStarting;
-        AddEntry( ChatEntry::Kind::eNotice, fmt::format( "Starting {}…", launch.mCommand ) );
 
         Request( "initialize",
             {
@@ -251,6 +292,7 @@ namespace mikoto::editor::acp {
     auto AcpClient::OpenSession( const nlohmann::json& capabilities ) -> void {
         const auto mcpCapabilities = mcp::GetMember<nlohmann::json>( capabilities, "mcpCapabilities", nlohmann::json::object() );
         const bool http{ mcp::GetMember<bool>( mcpCapabilities, "http", false ) };
+        mCanSeePictures = mcp::GetMember<bool>( mcp::GetMember<nlohmann::json>( capabilities, "promptCapabilities", nlohmann::json::object() ), "image", false );
 
         if ( !http && !mLaunch.mHttpServers.empty() ) {
             AddEntry( ChatEntry::Kind::eNotice, "This agent cannot reach MCP servers over HTTP: it works without the editor's tools." );
@@ -269,13 +311,21 @@ namespace mikoto::editor::acp {
 
             mSessionId = mcp::GetMember<std::string>( result, "sessionId", {} );
             mState = AgentState::eReady;
-            AddEntry( ChatEntry::Kind::eNotice, fmt::format( "{} is ready.", mAgentTitle.empty() ? "The agent" : mAgentTitle ) );
+
+            // Configuration options include the modes, for those who know them.
+            if ( const auto options = mcp::GetMember<nlohmann::json>( result, "configOptions", nullptr ); options.is_array() ) {
+                ReadOptions( options );
+            }
+            else {
+                ReadModes( mcp::GetMember<nlohmann::json>( result, "modes", nullptr ) );
+            }
         } );
     }
 
     auto AcpClient::Stop() -> void {
         if ( mProcess ) {
-            SDL_KillProcess( mProcess, false );
+            // By force: asked politely, SDL sends Ctrl+Break on Windows, which ends everyone in the console, the editor too.
+            SDL_KillProcess( mProcess, true );
             SDL_DestroyProcess( mProcess );
             mProcess = nullptr;
         }
@@ -287,6 +337,8 @@ namespace mikoto::editor::acp {
         mErrorTail.clear();
         mInput.clear();
         mSessionId.clear();
+        mOptions.clear();
+        mCanSeePictures = false;
 
         if ( mState != AgentState::eFailed ) {
             mState = AgentState::eStopped;
@@ -302,7 +354,7 @@ namespace mikoto::editor::acp {
         ReadPipe( true );
         FlushInput();
 
-        if ( int exitCode{}; SDL_WaitProcess( mProcess, false, &exitCode ) ) {
+        if ( SDL_WaitProcess( mProcess, false, nullptr ) ) {
             ReadPipe( false );
             ReadPipe( true );
             SDL_DestroyProcess( mProcess );
@@ -315,7 +367,7 @@ namespace mikoto::editor::acp {
             }
 
             // A chat entry's text stays std::string: entries are saved as JSON.
-            std::string message{ fmt::format( "The agent exited ( code {} ).", exitCode ) };
+            std::string message{ "The agent exited." };
 
             for ( const auto& line: mErrorTail ) {
                 message += kLineEnd;
@@ -494,9 +546,11 @@ namespace mikoto::editor::acp {
                 .mToolId = mcp::GetMember<std::string>( update, "toolCallId", {} ),
                 .mToolKind = mcp::GetMember<std::string>( update, "kind", "other" ),
                 .mStatus = mcp::GetMember<std::string>( update, "status", "pending" ),
+                .mTime = GetCurrentSecond(),
             };
 
             const auto input = mcp::GetMember<nlohmann::json>( update, "rawInput", nullptr );
+            entry.mInput = Summarize( input );
             entry.mDetail = Truncate( input.is_null() ? GetText( mcp::GetMember<nlohmann::json>( update, "content", nullptr ) ) : input.dump( 2 ) );
             mEntries.push_back( std::move( entry ) );
         }
@@ -511,11 +565,26 @@ namespace mikoto::editor::acp {
                 entry->mStatus = mcp::GetMember<std::string>( update, "status", entry->mStatus );
                 entry->mText = mcp::GetMember<std::string>( update, "title", entry->mText );
 
+                // Some agents only know the input after they announced the call.
+                if ( auto input{ Summarize( mcp::GetMember<nlohmann::json>( update, "rawInput", nullptr ) ) }; !input.empty() ) {
+                    entry->mInput = std::move( input );
+                }
+
                 if ( const auto text{ GetText( mcp::GetMember<nlohmann::json>( update, "content", nullptr ) ) }; !text.empty() ) {
                     entry->mDetail = Truncate( text );
                 }
 
                 break;
+            }
+        }
+        else if ( kind == "config_option_update" ) {
+            ReadOptions( mcp::GetMember<nlohmann::json>( update, "configOptions", nlohmann::json::array() ) );
+        }
+        else if ( kind == "current_mode_update" ) {
+            for ( auto& option: mOptions ) {
+                if ( option.mSource == SessionOption::Source::eMode ) {
+                    option.mValue = mcp::GetMember<std::string>( update, "currentModeId", option.mValue );
+                }
             }
         }
         else if ( kind == "plan" ) {
@@ -546,10 +615,111 @@ namespace mikoto::editor::acp {
             return;
         }
 
-        mEntries.push_back( { .mKind = kind, .mText = text, .mMessageId = messageId } );
+        mEntries.push_back( { .mKind = kind, .mText = text, .mTime = GetCurrentSecond(), .mMessageId = messageId } );
     }
 
-    auto AcpClient::Prompt( const std::string_view text ) -> bool {
+    // https://agentclientprotocol.com/protocol/v1/session-config-options
+    auto AcpClient::ReadOptions( const nlohmann::json& options ) -> void {
+        mOptions.clear();
+
+        const auto addChoice{ []( SessionOption& option, const nlohmann::json& choice ) {
+            option.mChoices.push_back( {
+                .mValue = mcp::GetMember<std::string>( choice, "value", {} ),
+                .mName = mcp::GetMember<std::string>( choice, "name", {} ),
+                .mHelp = mcp::GetMember<std::string>( choice, "description", {} ),
+            } );
+        } };
+
+        for ( const auto& entry: options ) {
+            // Only lists: the client doesn't announce that it knows switches.
+            if ( mcp::GetMember<std::string>( entry, "type", {} ) != "select" ) {
+                continue;
+            }
+
+            SessionOption option{
+                .mId = mcp::GetMember<std::string>( entry, "id", {} ),
+                .mName = mcp::GetMember<std::string>( entry, "name", {} ),
+                .mHelp = mcp::GetMember<std::string>( entry, "description", {} ),
+                .mValue = mcp::GetMember<std::string>( entry, "currentValue", {} ),
+            };
+
+            // Either choices, or groups of them.
+            for ( const auto& choice: mcp::GetMember<nlohmann::json>( entry, "options", nlohmann::json::array() ) ) {
+                if ( !choice.contains( "group" ) ) {
+                    addChoice( option, choice );
+                    continue;
+                }
+
+                for ( const auto& member: mcp::GetMember<nlohmann::json>( choice, "options", nlohmann::json::array() ) ) {
+                    addChoice( option, member );
+                }
+            }
+
+            mOptions.push_back( std::move( option ) );
+        }
+    }
+
+    // https://agentclientprotocol.com/protocol/v1/session-modes
+    auto AcpClient::ReadModes( const nlohmann::json& modes ) -> void {
+        mOptions.clear();
+
+        if ( !modes.is_object() ) {
+            return;
+        }
+
+        SessionOption option{
+            .mId = "mode",
+            .mName = "Mode",
+            .mValue = mcp::GetMember<std::string>( modes, "currentModeId", {} ),
+            .mSource = SessionOption::Source::eMode,
+        };
+
+        for ( const auto& mode: mcp::GetMember<nlohmann::json>( modes, "availableModes", nlohmann::json::array() ) ) {
+            option.mChoices.push_back( {
+                .mValue = mcp::GetMember<std::string>( mode, "id", {} ),
+                .mName = mcp::GetMember<std::string>( mode, "name", {} ),
+                .mHelp = mcp::GetMember<std::string>( mode, "description", {} ),
+            } );
+        }
+
+        mOptions.push_back( std::move( option ) );
+    }
+
+    auto AcpClient::SetOption( const std::string_view id, const std::string_view value ) -> void {
+        const auto option{ eastl::find_if( mOptions.begin(), mOptions.end(), [&]( const SessionOption& candidate ) { return candidate.mId == id; } ) };
+
+        if ( option == mOptions.end() || option->mValue == value ) {
+            return;
+        }
+
+        const bool isMode{ option->mSource == SessionOption::Source::eMode };
+        const auto previous{ std::exchange( option->mValue, std::string{ value } ) };
+        const nlohmann::json params = isMode
+            ? nlohmann::json{ { "sessionId", mSessionId }, { "modeId", value } }
+            : nlohmann::json{ { "sessionId", mSessionId }, { "configId", id }, { "value", value } };
+
+        Request( isMode ? "session/set_mode" : "session/set_config_option", params,
+            [this, id = std::string{ id }, previous]( const nlohmann::json& result, const nlohmann::json& error ) {
+                if ( const auto options = mcp::GetMember<nlohmann::json>( result, "configOptions", nullptr ); options.is_array() ) {
+                    ReadOptions( options );
+                    return;
+                }
+
+                if ( error.is_null() ) {
+                    return;
+                }
+
+                AddEntry( ChatEntry::Kind::eNotice, mcp::GetMember<std::string>( error, "message", "The agent refused this choice." ) );
+
+                for ( auto& candidate: mOptions ) {
+                    if ( candidate.mId == id ) {
+                        candidate.mValue = previous;
+                    }
+                }
+            } );
+    }
+
+    auto AcpClient::Prompt( const std::string_view text, const eastl::span<const Picture> pictures ) -> bool {
         if ( mState != AgentState::eReady || text.empty() ) {
             return false;
         }
@@ -559,6 +729,12 @@ namespace mikoto::editor::acp {
 
         nlohmann::json prompt = nlohmann::json::array();
         prompt.push_back( { { "type", "text" }, { "text", text } } );
+
+        if ( mCanSeePictures ) {
+            for ( const auto& picture: pictures ) {
+                prompt.push_back( { { "type", "image" }, { "mimeType", picture.mMimeType }, { "data", picture.mData } } );
+            }
+        }
 
         Request( "session/prompt", { { "sessionId", mSessionId }, { "prompt", std::move( prompt ) } }, [this]( const nlohmann::json& result, const nlohmann::json& error ) {
             if ( mState == AgentState::eWorking ) {
@@ -611,7 +787,7 @@ namespace mikoto::editor::acp {
     }
 
     auto AcpClient::AddEntry( const ChatEntry::Kind kind, std::string text ) -> void {
-        mEntries.push_back( { .mKind = kind, .mText = std::move( text ) } );
+        mEntries.push_back( { .mKind = kind, .mText = std::move( text ), .mTime = GetCurrentSecond() } );
     }
 
     auto AcpClient::Fail( std::string message ) -> void {

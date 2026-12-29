@@ -73,10 +73,9 @@ if(MSVC)
     # Compile multithreaded
     add_compile_options(/MP)
 
-    # Every template function gets a section of its own in an object file. The normal format numbers them with
-    # 16 bits, and the linker calls a file past 32,767 of them corrupt ( LNK1235 ). This one has 32 bits.
-    # https://learn.microsoft.com/en-us/cpp/build/reference/bigobj-increase-number-of-sections-in-dot-obj-file
-    add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:/bigobj>")
+    # A full link takes about as long as an incremental one here, and has no state from the last one to trip over.
+    string(REGEX REPLACE "/INCREMENTAL(:[A-Z]+)?" "/INCREMENTAL:NO" CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO "${CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO}")
+
     set(CMAKE_MSVC_RUNTIME_LIBRARY
             "MultiThreaded$<$<CONFIG:Debug>:Debug>"
             CACHE STRING "" FORCE)
@@ -119,6 +118,8 @@ add_subdirectory(Mikoto)
 if(MIKOTO_BUILD_EDITOR)
     include("${CMAKE_CURRENT_SOURCE_DIR}/CMake/Blast.cmake")
     mikoto_add_blast()
+
+    include("${CMAKE_CURRENT_SOURCE_DIR}/CMake/Distribution.cmake")
 endif()
 
 if(MIKOTO_BUILD_DOCS)

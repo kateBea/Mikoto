@@ -492,7 +492,6 @@ namespace mikoto::renderer {
     }
 
     auto ForwardRenderer::ActivateRenderState( eastl::shared_ptr<WorldViewState> state ) -> void {
-        ConfigureForwardExecutionPolicies( *state->mFrameGraph );
         mState = eastl::move( state );
         mHasSceneOutput = false;
     }

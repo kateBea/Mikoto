@@ -15,32 +15,26 @@
 # Configure before project(), when the vcpkg toolchain installs the manifest.
 set(VCPKG_MANIFEST_MODE ON CACHE BOOL "Use Mikoto's dependency manifest" FORCE)
 
-# The Visual Studio vcpkg distribution nests buildtrees under vcpkg_installed.
-# MSVC can exceed MAX_PATH there even with CMake's object-path hashing.
-# Keep intermediates short and isolate different build directories/presets.
-# They stay out of the repository: an editor that has it open reads new files at
-# once, and vcpkg fails when it can't delete one of its own because of that.
-if(CMAKE_HOST_WIN32)
-    if(DEFINED ENV{LOCALAPPDATA})
-        cmake_path(SET mikoto_vcpkg_build_parent NORMALIZE "$ENV{LOCALAPPDATA}/Mikoto/vcpkg")
-    else()
-        set(mikoto_vcpkg_build_parent "${CMAKE_SOURCE_DIR}/vcpkg")
-    endif()
+# A vcpkg of one's own compiles in its own folder. The copy that comes with Visual Studio can't write to its folder
+# and would compile below the build folder, where MSVC exceeds MAX_PATH even with CMake's hashing of object paths. It
+# gets a short place beside vcpkg's other files instead, one for each build folder.
+cmake_path(SET mikoto_vcpkg_bundle NORMALIZE "${CMAKE_TOOLCHAIN_FILE}/../../../vcpkg-bundle.json")
+set(mikoto_vcpkg_is_read_only OFF)
+if(EXISTS "${mikoto_vcpkg_bundle}")
+    file(READ "${mikoto_vcpkg_bundle}" mikoto_vcpkg_bundle_settings)
+    string(JSON mikoto_vcpkg_is_read_only ERROR_VARIABLE mikoto_vcpkg_bundle_error
+        GET "${mikoto_vcpkg_bundle_settings}" readonly)
+endif()
+
+# The cache keeps the options of the last configuration. Older ones name a folder of Mikoto's.
+list(FILTER VCPKG_INSTALL_OPTIONS EXCLUDE REGEX "^--x-buildtrees-root=.*/Mikoto/vcpkg/")
+
+if(CMAKE_HOST_WIN32 AND mikoto_vcpkg_is_read_only AND DEFINED ENV{LOCALAPPDATA}
+    AND NOT VCPKG_INSTALL_OPTIONS MATCHES "--x-buildtrees-root")
     string(SHA256 mikoto_vcpkg_build_id "${CMAKE_BINARY_DIR}")
     string(SUBSTRING "${mikoto_vcpkg_build_id}" 0 8 mikoto_vcpkg_build_id)
-    set(MIKOTO_VCPKG_BUILD_ROOT
-        "${mikoto_vcpkg_build_parent}/${mikoto_vcpkg_build_id}"
-        CACHE PATH "Short directory for vcpkg intermediate builds")
-    set(mikoto_has_buildtrees_override OFF)
-    foreach(mikoto_install_option IN LISTS VCPKG_INSTALL_OPTIONS)
-        if(mikoto_install_option MATCHES "^--x-buildtrees-root(=|$)")
-            set(mikoto_has_buildtrees_override ON)
-        endif()
-    endforeach()
-    if(NOT mikoto_has_buildtrees_override)
-        list(APPEND VCPKG_INSTALL_OPTIONS
-            "--x-buildtrees-root=${MIKOTO_VCPKG_BUILD_ROOT}")
-    endif()
+    cmake_path(SET mikoto_vcpkg_buildtrees NORMALIZE "$ENV{LOCALAPPDATA}/vcpkg/buildtrees/${mikoto_vcpkg_build_id}")
+    list(APPEND VCPKG_INSTALL_OPTIONS "--x-buildtrees-root=${mikoto_vcpkg_buildtrees}")
 endif()
 
 # Sources and object files of a dependency are several times larger than what it installs, and nothing needs them

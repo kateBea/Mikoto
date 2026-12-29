@@ -1664,7 +1664,7 @@
   "simulation_settings_most_debris": "Piezas sueltas a la vez",
   "simulation_settings_most_debris_help": "Cuando hay más, desaparecen las piezas más antiguas de las cosas rompibles.",
   "simulation_settings_most_bodies": "Cuerpos como máximo",
-  "simulation_settings_most_bodies_help": "Cuántos cuerpos puede tener la escena a la vez. Automático reserva sitio para los que tiene al abrirse y la mitad más. Elige un número para un juego que cree miles mientras se ejecuta. Más ocupan más memoria, unos 9 KB cada uno.",
+  "simulation_settings_most_bodies_help": "Cuántos cuerpos puede tener la escena a la vez. Automático tiene sitio para 262.144, más de los que un ordenador puede mover con fluidez. Elige un número menor para frenar un script que no deja de crearlos.",
   "physics_recorder_title": "Grabación",
   "physics_recorder_record": "Grabar",
   "physics_recorder_stop": "Detener grabación",

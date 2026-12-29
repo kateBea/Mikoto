@@ -228,7 +228,7 @@ namespace mikoto::engine {
                 PushService<core::SystemStats>( false );
 
 #if MIKOTO_MODULE_PHYSICS
-                PushService<physics::PhysicSystem>( false, physics::PhysicServiceCreateInfo{} );
+                PushService<physics::PhysicSystem>( false );
 #endif
 
 #if MIKOTO_MODULE_SHADERS

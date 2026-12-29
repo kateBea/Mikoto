@@ -1663,7 +1663,7 @@
   "simulation_settings_most_debris": "Loose pieces at once",
   "simulation_settings_most_debris_help": "The oldest pieces that came off destructible things vanish when there are more.",
   "simulation_settings_most_bodies": "Bodies at most",
-  "simulation_settings_most_bodies_help": "How many bodies the scene can have at once. Automatic makes room for those it has when it is opened, and half as many again. Pick a number for a game that makes thousands while it runs. More take more memory, about 9 KB each.",
+  "simulation_settings_most_bodies_help": "How many bodies the scene can have at once. Automatic has room for 262,144, which is more than a computer can move smoothly. Pick a smaller number to stop a script that never stops making them.",
   "physics_recorder_title": "Recording",
   "physics_recorder_record": "Record",
   "physics_recorder_stop": "Stop recording",

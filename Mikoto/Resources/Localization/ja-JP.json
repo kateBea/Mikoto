@@ -1657,7 +1657,7 @@
   "simulation_settings_most_debris": "同時に存在する破片",
   "simulation_settings_most_debris_help": "これを超えると、壊れたものの古い破片から消えます。",
   "simulation_settings_most_bodies": "ボディの最大数",
-  "simulation_settings_most_bodies_help": "シーンに同時に存在できるボディの数です。自動では、シーンを開いた時点の数とその半分の余裕を確保します。実行中に何千も作るゲームでは数を選んでください。1つにつき約9 KBのメモリが必要です。",
+  "simulation_settings_most_bodies_help": "シーンに同時に存在できるボディの数です。自動では262,144個まで入り、これは滑らかに動かせる数よりずっと多くなります。際限なく作り続けるスクリプトを止めたいときは、小さい数を選んでください。",
   "physics_recorder_title": "記録",
   "physics_recorder_record": "記録",
   "physics_recorder_stop": "記録を停止",

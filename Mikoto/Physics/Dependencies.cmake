@@ -47,6 +47,20 @@ else()
     )
     FetchContent_MakeAvailable(JoltPhysics)
 
+    # The vcpkg port's patch, for sources that don't have it yet.
+    find_package(Git REQUIRED)
+    set(jolt_patch "${CMAKE_SOURCE_DIR}/CMake/Ports/joltphysics/growing-contacts.patch")
+    set(jolt_apply "${GIT_EXECUTABLE}" apply --ignore-whitespace)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${jolt_patch}")
+    execute_process(COMMAND ${jolt_apply} --reverse --check "${jolt_patch}"
+        WORKING_DIRECTORY "${joltphysics_SOURCE_DIR}"
+        RESULT_VARIABLE jolt_is_unpatched OUTPUT_QUIET ERROR_QUIET)
+    if(jolt_is_unpatched)
+        execute_process(COMMAND ${jolt_apply} "${jolt_patch}"
+            WORKING_DIRECTORY "${joltphysics_SOURCE_DIR}"
+            COMMAND_ERROR_IS_FATAL ANY)
+    endif()
+
     set(MIKOTO_PHYSICS_JOLT_TARGET Jolt)
     if(MSVC)
         target_compile_options(Jolt PRIVATE /wd4865 /WX- /Zc:enumTypes-)

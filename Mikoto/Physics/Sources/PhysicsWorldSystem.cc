@@ -12,8 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <bit>
-
 #include <EASTL/algorithm.h>
 
 #include <Core/Core.hh>
@@ -26,7 +24,6 @@
 #include <Physics/PhysicsSceneBridge.hh>
 #include <Physics/PhysicsWorldSystem.hh>
 
-#include <Scene/Utility.hh>
 #include <Scene/World.hh>
 
 namespace mikoto::physics {
@@ -40,19 +37,6 @@ namespace mikoto::physics {
         return built.mDimension != current.mDimension || built.mBackend != current.mBackend ||
                built.mRequired != current.mRequired || built.mPreferred != current.mPreferred ||
                built.mMostBodies != current.mMostBodies;
-    }
-
-    /** Room for the scene's bodies and half as many again. Every collider counts, although some share a body. */
-    MKT_NODISCARD static auto GetAutomaticRoom( scene::World &world ) -> core::u32 {
-        core::usize colliders{};
-
-        scene::ForEachColliderComponent( [&]<typename Collider>() {
-            colliders += world.GetRegistry().view<Collider>().size();
-        } );
-
-        const auto wanted{ std::bit_ceil( colliders + colliders / 2 ) };
-
-        return static_cast<core::u32>( eastl::clamp( wanted, core::usize{ PhysicsWorldLimits::kDefaultMaxActors }, core::usize{ PhysicsWorldLimits::kMostMaxActors } ) );
     }
 
     PhysicsWorldSystem::PhysicsWorldSystem() = default;
@@ -76,8 +60,7 @@ namespace mikoto::physics {
         MKT_BEGIN_PROFILER();
 
         mSettings = world.GetPhysicsSettings();
-        mMostBodies = mSettings.mMostBodies.value_or( GetAutomaticRoom( world ) );
-        const auto description{ mSettings.ToDescription().SetLimits( PhysicsWorldLimits::For( mMostBodies ) ) };
+        const auto description{ mSettings.ToDescription() };
         auto *service{ PhysicSystem::GetPtr() };
         auto *engine{ service ? service->RequestEngine( description ) : nullptr };
         auto simulation{ engine ? engine->CreateWorld( description ) : nullptr };
@@ -99,13 +82,6 @@ namespace mikoto::physics {
         mPresentPending = false;
     }
 
-    auto PhysicsWorldSystem::NeedsMoreRoom( const scene::WorldFrame &frame ) const -> bool {
-        // Every body would start anew, so a game that has some keeps its world.
-        const bool mayRebuild{ frame.mState == scene::WorldState::eIdle || mIsEmpty };
-
-        return mayRebuild && !mSettings.mMostBodies && GetAutomaticRoom( frame.mWorld ) > mMostBodies;
-    }
-
     auto PhysicsWorldSystem::Attach( scene::World &world ) -> void {
         Build( world );
     }
@@ -117,11 +93,10 @@ namespace mikoto::physics {
     auto PhysicsWorldSystem::Update( scene::WorldFrame &frame ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
-        // A scene that switched engine or capabilities gets a new world, and so does one that was loaded
-        // since and needs more room; gravity applies in place.
+        // A scene that switched engine or capabilities gets a new world; gravity applies in place.
         const auto &settings{ frame.mWorld.GetPhysicsSettings() };
 
-        if ( NeedsRebuild( mSettings, settings ) || NeedsMoreRoom( frame ) ) {
+        if ( NeedsRebuild( mSettings, settings ) ) {
             Release( frame.mWorld );
             Build( frame.mWorld );
         }
@@ -136,7 +111,6 @@ namespace mikoto::physics {
 
         // Edit mode keeps bodies matching the scene for queries and debug drawing.
         mPhysics->Synchronize();
-        mIsEmpty = mIsEmpty && mPhysics->GetBodyCount() == 0;
 
         if ( frame.mState == scene::WorldState::eIdle ) {
             return;
@@ -191,7 +165,6 @@ namespace mikoto::physics {
 
         // Destroying entities removes bodies: never while the solver holds them.
         Join();
-        mIsEmpty = true;
         mPresentPending = false;
     }
 

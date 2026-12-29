@@ -1657,7 +1657,7 @@
   "simulation_settings_most_debris": "同时存在的碎块",
   "simulation_settings_most_debris_help": "超过时，可破坏物体中最早脱落的碎块会消失。",
   "simulation_settings_most_bodies": "最多刚体数",
-  "simulation_settings_most_bodies_help": "场景中可同时存在的刚体数量。自动模式按打开场景时的数量再加一半来预留。若游戏运行时会创建数千个，请选择一个数值。每个约占 9 KB 内存。",
+  "simulation_settings_most_bodies_help": "场景中可同时存在的刚体数量。自动模式可容纳 262,144 个，远超电脑能流畅运算的数量。若要限制不停创建刚体的脚本，请选择较小的数值。",
   "physics_recorder_title": "录制",
   "physics_recorder_record": "录制",
   "physics_recorder_stop": "停止录制",

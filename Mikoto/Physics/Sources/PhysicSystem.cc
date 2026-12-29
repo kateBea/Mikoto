@@ -46,9 +46,6 @@ namespace mikoto::physics {
         }
     }
 
-    PhysicSystem::PhysicSystem( const PhysicServiceCreateInfo & ) {
-    }
-
     PhysicSystem::~PhysicSystem() {
         ShutdownEngines();
     }

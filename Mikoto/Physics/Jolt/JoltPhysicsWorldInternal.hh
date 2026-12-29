@@ -211,7 +211,8 @@ namespace mikoto::physics::jolt {
     };
 
     struct JoltPhysicsWorld::SimulationInfo {
-        eastl::unique_ptr<JPH::TempAllocatorImpl> mTempAllocator{};
+        // The memory a step works in. It takes more from the heap when this isn't enough.
+        eastl::unique_ptr<JPH::TempAllocatorImplWithMallocFallback> mTempAllocator{};
 
         // These filters and callbacks outlive the physics system that borrows them.
         BPLayerInterfaceImpl mBroadPhaseLayerInterface{};

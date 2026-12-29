@@ -62,8 +62,8 @@ namespace mikoto::physics {
         return *this;
     }
 
-    auto PhysicsWorldDescription::SetLimits( const PhysicsWorldLimits &limits ) -> PhysicsWorldDescription & {
-        mLimits = limits;
+    auto PhysicsWorldDescription::SetBodyLimit( const core::u32 bodies ) -> PhysicsWorldDescription & {
+        mBodyLimit = bodies;
         return *this;
     }
 
@@ -87,23 +87,12 @@ namespace mikoto::physics {
         return mGravity;
     }
 
-    auto PhysicsWorldDescription::GetLimits() const -> const PhysicsWorldLimits & {
-        return mLimits;
+    auto PhysicsWorldDescription::GetBodyLimit() const -> core::u32 {
+        return mBodyLimit;
     }
 
     auto PhysicsWorldDescription::Resolve( const PhysicsCapabilityFlags available ) const -> PhysicsCapabilityFlags {
         return available & ( mRequired | mPreferred );
-    }
-
-    auto PhysicsWorldLimits::For( const core::u32 maxActors ) -> PhysicsWorldLimits {
-        const PhysicsWorldLimits standard{};
-
-        return PhysicsWorldLimits{
-            .mMaxActors = maxActors,
-            .mMaxActorPairs = standard.mMaxActorPairs / kDefaultMaxActors * maxActors,
-            .mMaxContactConstraints = standard.mMaxContactConstraints / kDefaultMaxActors * maxActors,
-            .mStepScratchBytes = standard.mStepScratchBytes / kDefaultMaxActors * maxActors,
-        };
     }
 
     auto PhysicsSceneSettings::ToDescription() const -> PhysicsWorldDescription {
@@ -112,7 +101,8 @@ namespace mikoto::physics {
             .SetBackend( mBackend )
             .Require( mRequired )
             .SetPreferred( mPreferred )
-            .SetGravity( GetGravityFor( mGravityBody ) ) };
+            .SetGravity( GetGravityFor( mGravityBody ) )
+            .SetBodyLimit( mMostBodies.value_or( kDefaultBodyLimit ) ) };
 
         return description;
     }

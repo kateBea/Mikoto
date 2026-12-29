@@ -29,18 +29,13 @@
 
 namespace mikoto::physics {
 
-    /** Settings of the physics service. */
-    struct PhysicServiceCreateInfo {
-        core::u32 mMaxBodies{ PhysicsWorldLimits::kDefaultMaxActors };
-    };
-
     /** The physics service holds one engine per backend, creates each on first
      * request, and picks the engine for a scene's world description. Each world's physics
      * system ( PhysicsWorldSystem, registered here ) owns that scene's world.
      */
     class PhysicSystem final : public core::ServiceBase, public core::Singleton<PhysicSystem> {
     public:
-        explicit PhysicSystem( const PhysicServiceCreateInfo &options );
+        PhysicSystem() = default;
 
         auto Shutdown() -> void override;
         auto Initialize() -> void override;

@@ -152,7 +152,7 @@ namespace mikoto::scene {
         settings.mMostDebris = node["MostDebris"].as<core::u32>( settings.mMostDebris );
 
         if ( const auto bodies{ node["MostBodies"] } ) {
-            settings.mMostBodies = eastl::clamp( bodies.as<core::u32>(), physics::PhysicsWorldLimits::kLeastMaxActors, physics::PhysicsWorldLimits::kMostMaxActors );
+            settings.mMostBodies = eastl::clamp( bodies.as<core::u32>(), physics::kLeastBodyLimit, physics::kMostBodyLimit );
         }
 
         // A scene that wanted all there was before these still wants all there is.

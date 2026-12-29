@@ -133,6 +133,10 @@ namespace mikoto::physics::jolt {
     private:
         // [Internal usage]
         auto UpdateLayer( JPH::Body &body ) -> void;
+
+        /** Makes room for the contacts of the next step, before the last ones fill it. */
+        auto GrowContactRoom() -> void;
+
         auto ReportUpdateErrors( JPH::EPhysicsUpdateError errors ) -> void;
 
     private:
@@ -155,7 +159,7 @@ namespace mikoto::physics::jolt {
         JPH::JobSystem::Barrier *mStepBarrier{};
         core::f32 mStepDelta{};
         JPH::EPhysicsUpdateError mStepErrors{ JPH::EPhysicsUpdateError::None };
-        JPH::EPhysicsUpdateError mReportedUpdateErrors{ JPH::EPhysicsUpdateError::None };
+        bool mReportedContacts{};
         std::atomic<bool> mReportedFull{};// Loader jobs make bodies, too.
     };
 }// namespace mikoto::physics::jolt

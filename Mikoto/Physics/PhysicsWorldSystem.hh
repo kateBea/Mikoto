@@ -64,17 +64,12 @@ namespace mikoto::physics {
         auto Build( scene::World &world ) -> void;
         auto Release( scene::World &world ) -> void;
 
-        /** Whether an automatic world has too little room for the scene, and may still be built anew. */
-        MKT_NODISCARD auto NeedsMoreRoom( const scene::WorldFrame &frame ) const -> bool;
-
         /** Waits for the step in flight, then reads it back. */
         auto Join() -> void;
 
     private:
         eastl::unique_ptr<PhysicsSceneBridge> mPhysics{};
         PhysicsSceneSettings mSettings{};// what mPhysics was built from
-        core::u32 mMostBodies{};// what it has room for
-        bool mIsEmpty{ true };  // no bodies since the scene was opened or cleared
         core::f64 mAccumulator{};
         core::f32 mPresentAlpha{};
         bool mPresentPending{};

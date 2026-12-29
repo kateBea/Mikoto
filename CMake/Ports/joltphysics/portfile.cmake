@@ -17,7 +17,8 @@
 # https://github.com/jrouwe/JoltPhysics/releases/tag/v5.7.0
 vcpkg_from_git(OUT_SOURCE_PATH SOURCE_PATH
     URL https://github.com/jrouwe/JoltPhysics.git
-    REF cf16769bb0ede9c45d57d06068ff0689e9702f5c)
+    REF cf16769bb0ede9c45d57d06068ff0689e9702f5c
+    PATCHES growing-contacts.patch)
 
 string(COMPARE EQUAL "${VCPKG_CRT_LINKAGE}" "static" USE_STATIC_CRT)
 

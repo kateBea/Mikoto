@@ -54,29 +54,11 @@ namespace mikoto::physics {
         return index < kPhysicsBackendCount ? kPhysicsBackendNames[index] : "unknown";
     }
 
-    /** Solver sizes ( Jolt: PhysicsSystem::Init and the step's scratch allocator ). */
-    struct PhysicsWorldLimits {
-        static constexpr core::u32 kDefaultMaxActors{ 4096 };
-
-        // What a scene may choose. The scratch memory alone is 8 KB per body.
-        static constexpr core::u32 kLeastMaxActors{ 1024 };
-        static constexpr core::u32 kMostMaxActors{ 65536 };
-
-        core::u32 mMaxActors{ kDefaultMaxActors };
-
-        /**
-         * A pile has several contacts per body, and even more nearby candidate pairs.
-         * Exhausting either cache makes the solver discard collisions during the step.
-         */
-        core::u32 mMaxActorPairs{ 16 * kDefaultMaxActors };
-        core::u32 mMaxContactConstraints{ 4 * kDefaultMaxActors };
-
-        /** Scratch memory reserved once per world; every step reuses it. Jolt takes about a kilobyte per contact constraint. */
-        core::usize mStepScratchBytes{ 32 * 1024 * 1024 };
-
-        /** The limits of a world for @p maxActors bodies: the others grow along. */
-        MKT_NODISCARD static auto For( core::u32 maxActors ) -> PhysicsWorldLimits;
-    };
+    // How many bodies a world has room for. Jolt needs to know when the world is made, and takes about
+    // 25 bytes for each; the default is far beyond what runs smoothly. A scene may choose its own.
+    inline constexpr core::u32 kDefaultBodyLimit{ 262144 };
+    inline constexpr core::u32 kLeastBodyLimit{ 1024 };
+    inline constexpr core::u32 kMostBodyLimit{ 1048576 };
 
     /** https://en.wikipedia.org/wiki/List_of_gravitationally_rounded_objects_of_the_Solar_System */
     MKT_NODISCARD auto GetGravityFor( GravityBody body ) -> core::float3;
@@ -107,13 +89,13 @@ namespace mikoto::physics {
         auto SetPreferred( PhysicsCapabilityFlags capabilities ) -> PhysicsWorldDescription &;
 
         auto SetGravity( const core::float3 &gravity ) -> PhysicsWorldDescription &;
-        auto SetLimits( const PhysicsWorldLimits &limits ) -> PhysicsWorldDescription &;
+        auto SetBodyLimit( core::u32 bodies ) -> PhysicsWorldDescription &;
 
         MKT_NODISCARD auto GetDimension() const -> PhysicsDimension;
         MKT_NODISCARD auto GetGravity() const -> const core::float3 &;
         MKT_NODISCARD auto GetRequired() const -> PhysicsCapabilityFlags;
         MKT_NODISCARD auto GetPreferred() const -> PhysicsCapabilityFlags;
-        MKT_NODISCARD auto GetLimits() const -> const PhysicsWorldLimits &;
+        MKT_NODISCARD auto GetBodyLimit() const -> core::u32;
         MKT_NODISCARD auto GetBackend() const -> const eastl::optional<PhysicsBackend> &;
 
         /** The capabilities a world gets from an engine offering @p available. */
@@ -125,7 +107,7 @@ namespace mikoto::physics {
         PhysicsCapabilityFlags mRequired{ kDefaultRequired3D };
         PhysicsCapabilityFlags mPreferred{ kDefaultPreferred };
         core::float3 mGravity{ 0.0f, -9.80665f, 0.0f };
-        PhysicsWorldLimits mLimits{};
+        core::u32 mBodyLimit{ kDefaultBodyLimit };
     };
 
     /** A scene's physics choice, saved with the scene. */
@@ -136,7 +118,7 @@ namespace mikoto::physics {
         PhysicsCapabilityFlags mPreferred{ kDefaultPreferred };
         GravityBody mGravityBody{ GravityBody::eEarth };
         core::u32 mMostDebris{ 512 }; /**< loose pieces of broken things; the oldest go first */
-        eastl::optional<core::u32> mMostBodies{}; /**< unset: from the bodies the scene has when its physics world is built */
+        eastl::optional<core::u32> mMostBodies{}; /**< unset: kDefaultBodyLimit */
 
         MKT_NODISCARD auto operator==( const PhysicsSceneSettings & ) const -> bool = default;
 

@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <algorithm>
+#include <bit>
 
 #include <EASTL/algorithm.h>
 
@@ -26,6 +27,14 @@
 namespace mikoto::physics::jolt {
 
     using namespace mikoto::core;
+
+    // Room for contacts grows with what a scene needs, up to a memory of 2 GB per step.
+    static constexpr core::u32 kLeastContactRoom{ 4096 };
+    static constexpr core::u32 kMostContactRoom{ 2097152 };
+
+    // In a pile, a body touches several others, and is close to even more.
+    static constexpr core::u32 kContactsPerBody{ 4 };
+    static constexpr core::u32 kPairsPerContact{ 4 };
 
     // Collision rules come from kCollisionLayers; Jolt only asks through these filters.
     auto ObjectLayerPairFilterImpl::ShouldCollide( const JPH::ObjectLayer inObject1, const JPH::ObjectLayer inObject2 ) const -> bool {
@@ -207,6 +216,12 @@ namespace mikoto::physics::jolt {
         mContacts.clear();
     }
 
+    // The memory of a step: about half a kilobyte per contact, the islands and the bodies.
+    MKT_NODISCARD static auto MakeTempAllocator( const core::u32 contactRoom ) -> eastl::unique_ptr<JPH::TempAllocatorImplWithMallocFallback> {
+        constexpr core::u32 kBytesPerContact{ 1024 };
+        return eastl::make_unique<JPH::TempAllocatorImplWithMallocFallback>( contactRoom * kBytesPerContact );
+    }
+
     JoltPhysicsWorld::JoltPhysicsWorld( JoltPhysicsEngine &engine, const PhysicsWorldDescription &description, const PhysicsCapabilityFlags capabilities )
         : mEngine{ engine },
           mCapabilities{ capabilities },
@@ -214,13 +229,12 @@ namespace mikoto::physics::jolt {
           mSimulation{ eastl::make_unique<SimulationInfo>() } {
         MKT_BEGIN_PROFILER();
 
-        const auto &limits{ description.GetLimits() };
-        mSimulation->mTempAllocator = eastl::make_unique<JPH::TempAllocatorImpl>( static_cast<JPH::uint>( limits.mStepScratchBytes ) );
+        mSimulation->mTempAllocator = MakeTempAllocator( kLeastContactRoom );
 
         // Zero body mutexes lets Jolt pick a count. The filters are members because Jolt
         // borrows them for the world's lifetime.
         constexpr core::u32 kAutomaticBodyMutexes{ 0 };
-        mSimulation->mPhysicsSystem.Init( limits.mMaxActors, kAutomaticBodyMutexes, limits.mMaxActorPairs, limits.mMaxContactConstraints,
+        mSimulation->mPhysicsSystem.Init( description.GetBodyLimit(), kAutomaticBodyMutexes, kLeastContactRoom * kPairsPerContact, kLeastContactRoom,
             mSimulation->mBroadPhaseLayerInterface, mSimulation->mObjectVsBroadPhaseLayerFilter, mSimulation->mObjectLayerPairFilter );
 
         mSimulation->mPhysicsSystem.SetGravity( ToJolt( mGravity ) );
@@ -322,6 +336,8 @@ namespace mikoto::physics::jolt {
             mSoftBodies->PrepareStep( mStepDelta );
         }
 
+        GrowContactRoom();
+
         auto *jobs{ mEngine.GetJobSystem() };
 
         // PhysicsSystem::Update on Jolt's job system; the waiting thread helps
@@ -358,21 +374,36 @@ namespace mikoto::physics::jolt {
         return mStepBarrier != nullptr;
     }
 
+    auto JoltPhysicsWorld::GrowContactRoom() -> void {
+        auto &system{ mSimulation->mPhysicsSystem };
+        const auto active{ system.GetNumActiveBodies( JPH::EBodyType::RigidBody ) };
+
+        // The last step may fill half of the room. Bodies that come or wake up all at once have no contacts yet.
+        const auto wanted{ eastl::max( eastl::max( active * kContactsPerBody, system.GetNumContactManifolds() * 2 ),
+            system.GetNumBodyPairs() * 2 / kPairsPerContact ) };
+
+        if ( wanted <= system.GetMaxContactConstraints() || system.GetMaxContactConstraints() == kMostContactRoom ) {
+            return;
+        }
+
+        const auto room{ eastl::min( std::bit_ceil( wanted ), kMostContactRoom ) };
+        system.GrowContactLimits( room * kPairsPerContact, room );
+
+        // The old memory goes first, so that both are never there at once.
+        mSimulation->mTempAllocator.reset();
+        mSimulation->mTempAllocator = MakeTempAllocator( room );
+    }
+
     auto JoltPhysicsWorld::ReportUpdateErrors( const JPH::EPhysicsUpdateError errors ) -> void {
-        using Error = JPH::EPhysicsUpdateError;
+        const auto &system{ mSimulation->mPhysicsSystem };
 
-        // Report each exhausted buffer once per world reset, not on every failing frame.
-        const auto report = [&]( const Error flag, const char *message ) {
-            if ( ( errors & flag ) != Error::None && ( mReportedUpdateErrors & flag ) == Error::None ) {
-                MKT_CORE_LOGGER_ERROR( "Physics collisions dropped: {}", message );
-            }
-        };
+        // Until then, the next step has more room.
+        if ( errors == JPH::EPhysicsUpdateError::None || mReportedContacts || system.GetMaxContactConstraints() < kMostContactRoom ) {
+            return;
+        }
 
-        report( Error::BodyPairCacheFull, "too many bodies are close together. Raise 'Bodies at most' in Simulation Settings." );
-        report( Error::ManifoldCacheFull, "too many bodies touch each other. Raise 'Bodies at most' in Simulation Settings." );
-        report( Error::ContactConstraintsFull, "too many contacts at once. Raise 'Bodies at most' in Simulation Settings." );
-
-        mReportedUpdateErrors |= errors;
+        MKT_CORE_LOGGER_ERROR( "Physics: more than {} contacts at once, the rest are ignored.", kMostContactRoom );
+        mReportedContacts = true;
     }
 
     auto JoltPhysicsWorld::SetIgnoredContactPairs( std::set<std::pair<core::u64, core::u64>> pairs ) -> bool {
@@ -405,7 +436,7 @@ namespace mikoto::physics::jolt {
 
     auto JoltPhysicsWorld::ResetContacts() -> void {
         mSimulation->mContactListener.Clear();
-        mReportedUpdateErrors = JPH::EPhysicsUpdateError::None;
+        mReportedContacts = false;
         mReportedFull = false;
     }
 

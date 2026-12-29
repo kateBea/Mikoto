@@ -1,0 +1,216 @@
+Raises the limits for body pairs and contacts between two updates ( PhysicsSystem::GrowContactLimits ).
+Jolt sets them once in PhysicsSystem::Init, and drops the collisions that don't fit.
+
+diff --git a/Jolt/Core/LockFreeHashMap.h b/Jolt/Core/LockFreeHashMap.h
+index 575280a..42fddad 100644
+--- a/Jolt/Core/LockFreeHashMap.h
++++ b/Jolt/Core/LockFreeHashMap.h
+@@ -16,7 +16,7 @@ public:
+ 	/// Destructor
+ 	inline					~LFHMAllocator();
+ 
+-	/// Initialize the allocator
++	/// Initialize the allocator, or replace its memory while nothing is stored in it
+ 	/// @param inObjectStoreSizeBytes Number of bytes to reserve for all key value pairs
+ 	inline void				Init(uint inObjectStoreSizeBytes);
+ 
+@@ -77,7 +77,7 @@ public:
+ 	explicit				LockFreeHashMap(LFHMAllocator &inAllocator) : mAllocator(inAllocator) { }
+ 							~LockFreeHashMap();
+ 
+-	/// Initialization
++	/// Initialization, or replacement of the buckets while the map is empty
+ 	/// @param inMaxBuckets Max amount of buckets to use in the hashmap. Must be power of 2.
+ 	void					Init(uint32 inMaxBuckets);
+ 
+diff --git a/Jolt/Core/LockFreeHashMap.inl b/Jolt/Core/LockFreeHashMap.inl
+index dd6d00e..a447550 100644
+--- a/Jolt/Core/LockFreeHashMap.inl
++++ b/Jolt/Core/LockFreeHashMap.inl
+@@ -21,12 +21,14 @@ inline LFHMAllocator::~LFHMAllocator()
+ 
+ inline void LFHMAllocator::Init(uint inObjectStoreSizeBytes)
+ {
+-	JPH_ASSERT(mObjectStore == nullptr);
+-
++	// Free the previous store when growing
++	mWriteOffset = 0;
+ 	mObjectStoreSizeBytes = inObjectStoreSizeBytes;
+ #if JPH_DEFAULT_ALLOCATE_ALIGNMENT < 16
++	AlignedFree(mObjectStore);
+ 	mObjectStore = reinterpret_cast<uint8 *>(JPH::AlignedAllocate(inObjectStoreSizeBytes, 16));
+ #else
++	Free(mObjectStore);
+ 	mObjectStore = reinterpret_cast<uint8 *>(JPH::Allocate(inObjectStoreSizeBytes));
+ #endif
+ }
+@@ -127,14 +129,16 @@ template <class Key, class Value>
+ void LockFreeHashMap<Key, Value>::Init(uint32 inMaxBuckets)
+ {
+ 	JPH_ASSERT(inMaxBuckets >= 4 && IsPowerOf2(inMaxBuckets));
+-	JPH_ASSERT(mBuckets == nullptr);
+ 
+ 	mNumBuckets = inMaxBuckets;
+ 	mMaxBuckets = inMaxBuckets;
+ 
++	// Free the previous buckets when growing
+ #if JPH_DEFAULT_ALLOCATE_ALIGNMENT < 16
++	AlignedFree(mBuckets);
+ 	mBuckets = reinterpret_cast<atomic<uint32> *>(AlignedAllocate(inMaxBuckets * sizeof(atomic<uint32>), 16));
+ #else
++	Free(mBuckets);
+ 	mBuckets = reinterpret_cast<atomic<uint32> *>(Allocate(inMaxBuckets * sizeof(atomic<uint32>)));
+ #endif
+ 
+diff --git a/Jolt/Physics/Constraints/ContactConstraintManager.cpp b/Jolt/Physics/Constraints/ContactConstraintManager.cpp
+index 7bc0140..4074b16 100644
+--- a/Jolt/Physics/Constraints/ContactConstraintManager.cpp
++++ b/Jolt/Physics/Constraints/ContactConstraintManager.cpp
+@@ -732,15 +732,53 @@ void ContactConstraintManager::Init(uint inMaxBodyPairs, uint inMaxContactConstr
+ 	mMaxConstraints = min(inMaxContactConstraints, cMaxContactConstraintsLimit);
+ 	JPH_ASSERT(mMaxConstraints == inMaxContactConstraints, "Cannot support this many contact constraints!");
+ 	mMaxConstraints = max(mMaxConstraints, 4u); // Because our hash map requires at least 4 buckets, we need to have a minimum number of constraints
++	mMaxBodyPairs = inMaxBodyPairs;
+ 
++	// Init the caches
++	InitCache(mCache[0]);
++	InitCache(mCache[1]);
++}
++
++void ContactConstraintManager::InitCache(ManifoldCache &outCache) const
++{
+ 	// Calculate worst case cache usage
+ 	constexpr uint cMaxManifoldSizePerConstraint = sizeof(MKeyValue) + CachedManifold::sGetRequiredExtraSize(MaxContactPoints);
+ 	static_assert(cMaxManifoldSizePerConstraint < cMaxConstraintSize); // If not true, then the next line can overflow
+ 	uint cached_manifolds_size = mMaxConstraints * cMaxManifoldSizePerConstraint;
+ 
+-	// Init the caches
+-	mCache[0].Init(inMaxBodyPairs, mMaxConstraints, cached_manifolds_size);
+-	mCache[1].Init(inMaxBodyPairs, mMaxConstraints, cached_manifolds_size);
++	outCache.Init(mMaxBodyPairs, mMaxConstraints, cached_manifolds_size);
++}
++
++void ContactConstraintManager::ClearWriteCache()
++{
++	ManifoldCache &write_cache = mCache[mCacheWriteIdx];
++	write_cache.Clear();
++
++	// It is empty now, so it can grow if the limits were raised
++	if (mGrowReadCache)
++	{
++		InitCache(write_cache);
++		mGrowReadCache = false;
++	}
++}
++
++void ContactConstraintManager::Grow(uint inMaxBodyPairs, uint inMaxContactConstraints)
++{
++	JPH_ASSERT(mConstraints == nullptr, "Cannot grow during an update!");
++
++	uint max_body_pairs = max(mMaxBodyPairs, min(inMaxBodyPairs, cMaxBodyPairsLimit));
++	uint max_constraints = max(mMaxConstraints, min(inMaxContactConstraints, cMaxContactConstraintsLimit));
++	if (max_body_pairs == mMaxBodyPairs && max_constraints == mMaxConstraints)
++		return;
++
++	mMaxBodyPairs = max_body_pairs;
++	mMaxConstraints = max_constraints;
++
++	// The cache that the next step writes to is empty, the other one holds the contacts of the last step
++	ManifoldCache &write_cache = mCache[mCacheWriteIdx];
++	InitCache(write_cache);
++	write_cache.Prepare(mNumBodyPairs, mNumManifolds);
++	mGrowReadCache = true;
+ }
+ 
+ void ContactConstraintManager::PrepareConstraintBuffer(PhysicsUpdateContext *inContext)
+@@ -1534,7 +1572,11 @@ void ContactConstraintManager::FinalizeContactCacheAndCallContactPointRemovedCal
+ 		old_read_cache.ContactPointRemovedCallbacks(mContactListener);
+ 
+ 	// We're done with the old read cache now
+-	old_read_cache.Clear();
++	ClearWriteCache();
++
++	// Remember how much was used
++	mNumBodyPairs = inExpectedNumBodyPairs;
++	mNumManifolds = inExpectedNumManifolds;
+ 
+ 	// Use the amount of contacts from the last iteration to determine the amount of buckets to use in the hash map for the next iteration
+ 	old_read_cache.Prepare(inExpectedNumBodyPairs, inExpectedNumManifolds);
+@@ -2037,7 +2079,7 @@ bool ContactConstraintManager::RestoreState(StateRecorder &inStream, const State
+ 	if (inStream.IsLastPart())
+ 	{
+ 		mCacheWriteIdx ^= 1;
+-		mCache[mCacheWriteIdx].Clear();
++		ClearWriteCache();
+ 	}
+ 
+ 	return success;
+diff --git a/Jolt/Physics/Constraints/ContactConstraintManager.h b/Jolt/Physics/Constraints/ContactConstraintManager.h
+index ed6f06d..29472e5 100644
+--- a/Jolt/Physics/Constraints/ContactConstraintManager.h
++++ b/Jolt/Physics/Constraints/ContactConstraintManager.h
+@@ -43,6 +43,9 @@ public:
+ 	/// @param inMaxContactConstraints Maximum amount of contact constraints to process (anything else will fall through the world)
+ 	void						Init(uint inMaxBodyPairs, uint inMaxContactConstraints);
+ 
++	/// Raise the limits that were passed to Init, never lowers them. Existing contacts are kept. Cannot be called during a physics update.
++	void						Grow(uint inMaxBodyPairs, uint inMaxContactConstraints);
++
+ 	/// Listener that is notified whenever a contact point between two bodies is added/updated/removed
+ 	void						SetContactListener(ContactListener *inListener)						{ mContactListener = inListener; }
+ 	ContactListener *			GetContactListener() const											{ return mContactListener; }
+@@ -65,6 +68,13 @@ public:
+ 	/// Get the max number of contact constraints that are allowed
+ 	uint32						GetMaxConstraints() const											{ return mMaxConstraints; }
+ 
++	/// Get the max number of body pairs that are allowed
++	uint						GetMaxBodyPairs() const												{ return mMaxBodyPairs; }
++
++	/// Get the number of body pairs / manifolds that were found in the last step
++	uint						GetNumBodyPairs() const												{ return mNumBodyPairs; }
++	uint						GetNumManifolds() const												{ return mNumManifolds; }
++
+ 	/// Check with the listener if inBody1 and inBody2 could collide, returns false if not
+ 	inline ValidateResult		ValidateContactPoint(const Body &inBody1, const Body &inBody2, RVec3Arg inBaseOffset, const CollideShapeResult &inCollisionResult) const
+ 	{
+@@ -559,6 +569,17 @@ private:
+ 	uint8 *						mConstraints = nullptr; ///< Cast to ContactConstraint<MotionType1, MotionType2> depending on the motion types of the bodies in the constraint
+ 	uint32 *					mConstraintIdxToOffset = nullptr; ///< Maps from constraint index to offset in mConstraints
+ 	uint32						mMaxConstraints = 0;
++
++	/// Initialize one of the caches with the current limits
++	void						InitCache(ManifoldCache &outCache) const;
++
++	/// Remove everything from the cache that the next step writes to
++	void						ClearWriteCache();
++
++	uint						mMaxBodyPairs = 0;
++	uint						mNumBodyPairs = 0; ///< Number of body pairs found in the last step
++	uint						mNumManifolds = 0; ///< Number of manifolds found in the last step
++	bool						mGrowReadCache = false; ///< The cache that is being read is still smaller than the limits, it grows as soon as it has been cleared
+ 	atomic<uint64>				mNumConstraintsAndNextConstraintOffset { 0 }; // Lower 32 bits: number of constraints, upper 32 bits next constraint offset
+ 
+ 	/// Context used for this physics update
+diff --git a/Jolt/Physics/PhysicsSystem.h b/Jolt/Physics/PhysicsSystem.h
+index b244a51..adaa4d6 100644
+--- a/Jolt/Physics/PhysicsSystem.h
++++ b/Jolt/Physics/PhysicsSystem.h
+@@ -58,6 +58,18 @@ public:
+ 	/// @param inObjectLayerPairFilter Filter callback function that is used to determine if two object layers collide. Since this is a virtual interface, the instance needs to stay alive during the lifetime of the PhysicsSystem.
+ 	void						Init(uint inMaxBodies, uint inNumBodyMutexes, uint inMaxBodyPairs, uint inMaxContactConstraints, const BroadPhaseLayerInterface &inBroadPhaseLayerInterface, const ObjectVsBroadPhaseLayerFilter &inObjectVsBroadPhaseLayerFilter, const ObjectLayerPairFilter &inObjectLayerPairFilter);
+ 
++	/// Raise the maximum amount of body pairs and contact constraints, never lowers them. Existing contacts are kept.
++	/// Cannot be called while Update is running. The temp allocator that is passed to Update needs to be able to hold the contact constraints.
++	void						GrowContactLimits(uint inMaxBodyPairs, uint inMaxContactConstraints) { mContactManager.Grow(inMaxBodyPairs, inMaxContactConstraints); }
++
++	/// Get the maximum amount of body pairs / contact constraints
++	uint						GetMaxBodyPairs() const										{ return mContactManager.GetMaxBodyPairs(); }
++	uint						GetMaxContactConstraints() const							{ return mContactManager.GetMaxConstraints(); }
++
++	/// Get the amount of body pairs / contact manifolds that were found in the last step
++	uint						GetNumBodyPairs() const										{ return mContactManager.GetNumBodyPairs(); }
++	uint						GetNumContactManifolds() const								{ return mContactManager.GetNumManifolds(); }
++
+ 	/// Listener that is notified whenever a body is activated/deactivated
+ 	void						SetBodyActivationListener(BodyActivationListener *inListener) { mBodyManager.SetBodyActivationListener(inListener); }
+ 	BodyActivationListener *	GetBodyActivationListener() const							{ return mBodyManager.GetBodyActivationListener(); }

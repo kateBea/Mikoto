@@ -153,7 +153,7 @@ namespace mikoto::editor {
 
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "simulation_settings_most_debris_help" ).c_str() );
 
-        // How many bodies the engine sets memory aside for: from what the scene has, or a number of its own.
+        // How many bodies there may be: a limit for scripts that never stop making them.
         const auto getName{ [&]( const eastl::optional<core::u32> &bodies ) { return bodies ? string::Format( "{}", *bodies ) : automatic; } };
 
         if ( ImGui::BeginCombo( PropertyLabel( MKT_LOC( "simulation_settings_most_bodies" ) ).c_str(), getName( settings.mMostBodies ).c_str() ) ) {
@@ -167,7 +167,7 @@ namespace mikoto::editor {
 
             offer( {} );
 
-            for ( auto bodies{ PhysicsWorldLimits::kLeastMaxActors }; bodies <= PhysicsWorldLimits::kMostMaxActors; bodies *= 2 ) {
+            for ( auto bodies{ kLeastBodyLimit }; bodies <= kMostBodyLimit; bodies *= 2 ) {
                 offer( bodies );
             }
 

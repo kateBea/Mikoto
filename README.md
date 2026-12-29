@@ -19,7 +19,7 @@ The renderer is driven by the GPU. Compute passes decide what is visible, opaque
 on GPUs with hardware ray tracing. [The Renderer](#the-renderer) explains step by step how a frame comes together, it's a bit of a frame overview followed by some reference resources, many others were used and listed in code,
 mnost relevant ones were linked here.
 
-![Mikoto editor](Resources/Screenshots/img48.png)
+![Mikoto editor](Resources/Screenshots/img52.png)
 
 <details>
 <summary>More screenshots</summary>
@@ -32,6 +32,7 @@ mnost relevant ones were linked here.
 ![Mikoto example](Resources/Screenshots/img38.png)
 ![Mikoto example](Resources/Screenshots/img37.png)
 ![Mikoto example](Resources/Screenshots/img36.png)
+![Mikoto example](Resources/Screenshots/img48.png)
 ![Mikoto example](Resources/Screenshots/img44.png)
 ![Mikoto example](Resources/Screenshots/img24.png)
 ![Mikoto example](Resources/Screenshots/img22.png)

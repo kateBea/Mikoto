@@ -88,6 +88,10 @@ namespace mikoto::physics::jolt {
             if ( const auto *body{ bodyInterface.CreateBody( settings ) } ) {
                 actors[index] = ToActorID( body->GetID() );
             }
+            else if ( !mReportedFull.exchange( true ) ) {
+                MKT_CORE_LOGGER_ERROR( "Physics: the scene has more than {} bodies, and the rest stay without one. Raise 'Bodies at most' in Simulation Settings.",
+                    mSimulation->mPhysicsSystem.GetMaxBodies() );
+            }
         }
     }
 

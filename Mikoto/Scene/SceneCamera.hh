@@ -171,6 +171,14 @@ namespace mikoto::scene {
         static constexpr core::f32 kStandardFieldOfView{ 45.0f };
         static constexpr core::f32 kStandardOrthographicHeight{ 20.0f };
 
+        // World units per second.
+        static constexpr core::f32 kSlowestMovement{ 0.01f };
+        static constexpr core::f32 kFastestMovement{ 5000.0f };
+
+        // World units between the camera and the point it orbits.
+        static constexpr core::f32 kShortestOrbit{ 0.01f };
+        static constexpr core::f32 kLongestOrbit{ 1000000.0f };
+
     public:
         /**
          * Creates a camera with the default lens, viewpoint, and fly navigation.
@@ -275,7 +283,7 @@ namespace mikoto::scene {
         /**
          * Sets keyboard translation and orbit dolly speed.
          *
-         * @param value Speed in world units per second, clamped to [0.01, 5000].
+         * @param value Speed in world units per second, clamped to kSlowestMovement and kFastestMovement.
          */
         auto SetMovementSpeed( core::f32 value ) -> void;
 
@@ -320,6 +328,13 @@ namespace mikoto::scene {
          * @param yAxis Whether horizontal mouse motion may change yaw about the world Y axis.
          */
         auto WantRotation( bool xAxis, bool yAxis ) -> void;
+
+        /**
+         * Moves along the view direction, or closer to the orbited point.
+         *
+         * @param steps Turns of a mouse wheel, forward when positive. Each is 0.1 seconds of keyboard travel.
+         */
+        auto Dolly( core::f32 steps ) -> void;
 
         /**
          * Restores the scene-view navigation and lens defaults while preserving the displayed pose.
@@ -526,13 +541,6 @@ namespace mikoto::scene {
          * Resets the initial sample when requested and clamps mouse-driven pitch to +/-89 degrees.
          */
         auto ProcessMouseInput( core::f64 timeStep ) -> void;
-
-        /**
-         * Dollies along the view direction using the accumulated vertical wheel offset.
-         * Positive offsets move forward or reduce the orbit radius. Each wheel unit
-         * moves by 0.1 seconds of keyboard travel, independent of the frame timestep.
-         */
-        auto ProcessMouseScroll() -> void;
 
         /**
          * Applies held movement keys to the active navigation targets.

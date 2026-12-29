@@ -95,6 +95,17 @@ namespace mikoto::physics {
         return available & ( mRequired | mPreferred );
     }
 
+    auto PhysicsWorldLimits::For( const core::u32 maxActors ) -> PhysicsWorldLimits {
+        const PhysicsWorldLimits standard{};
+
+        return PhysicsWorldLimits{
+            .mMaxActors = maxActors,
+            .mMaxActorPairs = standard.mMaxActorPairs / kDefaultMaxActors * maxActors,
+            .mMaxContactConstraints = standard.mMaxContactConstraints / kDefaultMaxActors * maxActors,
+            .mStepScratchBytes = standard.mStepScratchBytes / kDefaultMaxActors * maxActors,
+        };
+    }
+
     auto PhysicsSceneSettings::ToDescription() const -> PhysicsWorldDescription {
         auto description{ PhysicsWorldDescription{}
             .SetDimension( mDimension )

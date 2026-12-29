@@ -31,8 +31,6 @@
 
 #include <Math/Math.hh>
 
-#include <Platform/InputSystem.hh>
-
 #include <Scene/SceneCamera.hh>
 
 namespace mikoto::scene {
@@ -121,7 +119,7 @@ namespace mikoto::scene {
             return;
         }
 
-        mOrbitDistance = glm::min( distance, 1000000.0f );
+        mOrbitDistance = glm::min( distance, kLongestOrbit );
         SetViewPose( position, target - position );
     }
 
@@ -182,7 +180,7 @@ namespace mikoto::scene {
     }
 
     auto SceneCamera::SetOrbitDistance( core::f32 distance ) -> void {
-        mOrbitDistance = glm::clamp( distance, 0.01f, 1000000.0f );
+        mOrbitDistance = glm::clamp( distance, kShortestOrbit, kLongestOrbit );
         SetViewPose( mPosition, mForward );
     }
 
@@ -263,7 +261,7 @@ namespace mikoto::scene {
 
     auto SceneCamera::SetMovementSpeed( core::f32 value ) -> void {
         MKT_BEGIN_PROFILER();
-        mMovementSpeed = glm::clamp( value, 0.01f, 5000.0f );
+        mMovementSpeed = glm::clamp( value, kSlowestMovement, kFastestMovement );
     }
 
     auto SceneCamera::SetRotationSpeed( core::f32 value ) -> void {
@@ -468,25 +466,16 @@ namespace mikoto::scene {
         mTargetAngles.y = glm::clamp( mTargetAngles.y, -glm::radians( 89.0f ), glm::radians( 89.0f ) );
     }
 
-    auto SceneCamera::ProcessMouseScroll() -> void {
+    auto SceneCamera::Dolly( const core::f32 steps ) -> void {
         MKT_BEGIN_PROFILER();
-        const auto* input{ platform::InputSystem::GetPtr() };
 
-        if ( !input ) {
-            return;
-        }
-
-        // Wheel offsets are displacement events, so do not multiply them by frame time.
+        // A wheel's turns are a distance already, so they are not multiplied by the frame's time.
         // https://wiki.libsdl.org/SDL3/SDL_MouseWheelEvent
-        const f32 distance{ input->GetMouseScrollDelta().second * mMovementSpeed * 0.1f };
-
-        if ( distance == 0.0f ) {
-            return;
-        }
+        const f32 distance{ steps * mMovementSpeed * 0.1f };
 
         // Reuse keyboard dolly targets and springs; the lens and orbit pivot stay fixed.
         if ( mNavigationMode == CameraNavigationMode::eOrbit ) {
-            mTargetOrbitDistance = glm::clamp( mTargetOrbitDistance - distance, 0.01f, 1000000.0f );
+            mTargetOrbitDistance = glm::clamp( mTargetOrbitDistance - distance, kShortestOrbit, kLongestOrbit );
         }
         else {
             mTargetPosition += mForward * distance;
@@ -526,7 +515,7 @@ namespace mikoto::scene {
                 mTargetOrbitDistance += speed;
             }
 
-            mTargetOrbitDistance = glm::clamp( mTargetOrbitDistance, 0.01f, 1000000.0f );
+            mTargetOrbitDistance = glm::clamp( mTargetOrbitDistance, kShortestOrbit, kLongestOrbit );
 
             if ( mWindow->IsKeyPressed( platform::Key_A ) ) {
                 mTargetOrbitTarget -= mRightVector * speed;
@@ -658,7 +647,6 @@ namespace mikoto::scene {
 
             if ( allowKeyboardMovement ) {
                 ProcessKeyboardInput( eastl::min( timeStep, 0.1 ) );
-                ProcessMouseScroll();
             }
         }
         else {

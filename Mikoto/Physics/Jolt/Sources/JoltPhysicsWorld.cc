@@ -368,9 +368,9 @@ namespace mikoto::physics::jolt {
             }
         };
 
-        report( Error::BodyPairCacheFull, "body-pair cache exhausted; raise PhysicsWorldLimits::mMaxActorPairs." );
-        report( Error::ManifoldCacheFull, "manifold cache exhausted; raise PhysicsWorldLimits::mMaxContactConstraints." );
-        report( Error::ContactConstraintsFull, "contact constraint buffer exhausted; raise PhysicsWorldLimits::mMaxContactConstraints." );
+        report( Error::BodyPairCacheFull, "too many bodies are close together. Raise 'Bodies at most' in Simulation Settings." );
+        report( Error::ManifoldCacheFull, "too many bodies touch each other. Raise 'Bodies at most' in Simulation Settings." );
+        report( Error::ContactConstraintsFull, "too many contacts at once. Raise 'Bodies at most' in Simulation Settings." );
 
         mReportedUpdateErrors |= errors;
     }
@@ -406,6 +406,7 @@ namespace mikoto::physics::jolt {
     auto JoltPhysicsWorld::ResetContacts() -> void {
         mSimulation->mContactListener.Clear();
         mReportedUpdateErrors = JPH::EPhysicsUpdateError::None;
+        mReportedFull = false;
     }
 
     auto JoltPhysicsWorld::SetGravity( const core::float3 &gravity ) -> void {

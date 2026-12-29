@@ -58,6 +58,10 @@ namespace mikoto::physics {
     struct PhysicsWorldLimits {
         static constexpr core::u32 kDefaultMaxActors{ 4096 };
 
+        // What a scene may choose. The scratch memory alone is 8 KB per body.
+        static constexpr core::u32 kLeastMaxActors{ 1024 };
+        static constexpr core::u32 kMostMaxActors{ 65536 };
+
         core::u32 mMaxActors{ kDefaultMaxActors };
 
         /**
@@ -69,6 +73,9 @@ namespace mikoto::physics {
 
         /** Scratch memory reserved once per world; every step reuses it. Jolt takes about a kilobyte per contact constraint. */
         core::usize mStepScratchBytes{ 32 * 1024 * 1024 };
+
+        /** The limits of a world for @p maxActors bodies: the others grow along. */
+        MKT_NODISCARD static auto For( core::u32 maxActors ) -> PhysicsWorldLimits;
     };
 
     /** https://en.wikipedia.org/wiki/List_of_gravitationally_rounded_objects_of_the_Solar_System */
@@ -129,6 +136,7 @@ namespace mikoto::physics {
         PhysicsCapabilityFlags mPreferred{ kDefaultPreferred };
         GravityBody mGravityBody{ GravityBody::eEarth };
         core::u32 mMostDebris{ 512 }; /**< loose pieces of broken things; the oldest go first */
+        eastl::optional<core::u32> mMostBodies{}; /**< unset: from the bodies the scene has when its physics world is built */
 
         MKT_NODISCARD auto operator==( const PhysicsSceneSettings & ) const -> bool = default;
 

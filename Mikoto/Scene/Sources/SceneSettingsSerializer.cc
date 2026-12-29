@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <EASTL/array.h>
+#include <EASTL/algorithm.h>
 
 #include <Scene/SceneSettingsSerializer.hh>
 
@@ -121,6 +122,11 @@ namespace mikoto::scene {
         output << yaml::kKey << "Preferred" << yaml::kValue << settings.mPreferred.mData;
         output << yaml::kKey << "Gravity" << yaml::kValue << static_cast<core::i32>( settings.mGravityBody );
         output << yaml::kKey << "MostDebris" << yaml::kValue << settings.mMostDebris;
+
+        if ( settings.mMostBodies ) {
+            output << yaml::kKey << "MostBodies" << yaml::kValue << *settings.mMostBodies;
+        }
+
         output << yaml::kEndMap;
     }
 
@@ -144,6 +150,10 @@ namespace mikoto::scene {
         settings.mRequired = physics::PhysicsCapabilityFlags{ node["Required"].as<core::u64>( settings.mRequired.mData ) };
         settings.mPreferred = physics::PhysicsCapabilityFlags{ node["Preferred"].as<core::u64>( settings.mPreferred.mData ) };
         settings.mMostDebris = node["MostDebris"].as<core::u32>( settings.mMostDebris );
+
+        if ( const auto bodies{ node["MostBodies"] } ) {
+            settings.mMostBodies = eastl::clamp( bodies.as<core::u32>(), physics::PhysicsWorldLimits::kLeastMaxActors, physics::PhysicsWorldLimits::kMostMaxActors );
+        }
 
         // A scene that wanted all there was before these still wants all there is.
         constexpr auto kAdded{ physics::PhysicsCapabilityFlagsBits::Destruction | physics::PhysicsCapabilityFlagsBits::SwingJoints |

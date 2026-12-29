@@ -15,6 +15,8 @@
 #ifndef MIKOTO_PHYSICS_JOLT_JOLT_PHYSICS_WORLD_HH
 #define MIKOTO_PHYSICS_JOLT_JOLT_PHYSICS_WORLD_HH
 
+#include <atomic>
+
 #include <EASTL/unique_ptr.h>
 
 #include <Jolt/Jolt.h>
@@ -154,6 +156,7 @@ namespace mikoto::physics::jolt {
         core::f32 mStepDelta{};
         JPH::EPhysicsUpdateError mStepErrors{ JPH::EPhysicsUpdateError::None };
         JPH::EPhysicsUpdateError mReportedUpdateErrors{ JPH::EPhysicsUpdateError::None };
+        std::atomic<bool> mReportedFull{};// Loader jobs make bodies, too.
     };
 }// namespace mikoto::physics::jolt
 

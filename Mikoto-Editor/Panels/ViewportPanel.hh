@@ -254,6 +254,9 @@ namespace mikoto::editor {
         auto UpdateAnimationDrop() -> void;
         auto ReleaseTerrainStroke() -> void;
         auto UpdateSceneContextMenu() -> void;
+
+        // The wheel moves the camera; with the right button held, it changes how fast the keys move it.
+        auto UpdateCameraWheel() -> void;
         auto SetCursorTool( CursorTool tool ) -> void;
         auto DropDecal( const filesystem::Path &asset ) -> void;
         auto DrawSoftBodyVertices( entt::entity hovered, core::u32 hoveredParticle ) -> void;
@@ -488,6 +491,11 @@ namespace mikoto::editor {
         bool mBoxAppend{};
 
         RightMouseGesture mRightMouseGesture{ RightMouseGesture::eIdle };
+
+        // What the wheel changed last, and how long that still shows.
+        bool mShowsOrbitDistance{};
+        core::f32 mCameraMeterSeconds{};
+
         const scene::World *mRightClickScene{};
         const scene::World *mContextScene{};
         core::u64 mContextEntityID{};

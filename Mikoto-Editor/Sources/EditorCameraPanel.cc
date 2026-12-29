@@ -53,8 +53,8 @@ namespace mikoto::editor {
     static constexpr f32 kSteepestPitch{ 89.0f };
 
     static constexpr SettingRange kSpeedRange{
-        .mMinimum = 0.01f,
-        .mMaximum = 5000.0f,
+        .mMinimum = SceneCamera::kSlowestMovement,
+        .mMaximum = SceneCamera::kFastestMovement,
         .mFormat = "%.2f u/s",
         .mFlags = ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic,
     };
@@ -78,12 +78,14 @@ namespace mikoto::editor {
 
     static constexpr eastl::array kFlyKeys{
         KeyHint{ "camera_key_right_mouse", "camera_does_look", true },
+        KeyHint{ "camera_key_right_mouse_wheel", "camera_does_speed", true },
         KeyHint{ "W A S D", "camera_does_move" },
         KeyHint{ "Q E", "camera_does_height" },
         KeyHint{ "Z C X", "camera_does_roll" },
     };
     static constexpr eastl::array kOrbitKeys{
         KeyHint{ "camera_key_right_mouse", "camera_does_orbit", true },
+        KeyHint{ "camera_key_right_mouse_wheel", "camera_does_speed", true },
         KeyHint{ "W S", "camera_does_distance" },
         KeyHint{ "A D Q E", "camera_does_pan" },
         KeyHint{ "Z C X", "camera_does_roll" },

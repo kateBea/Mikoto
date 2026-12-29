@@ -65,6 +65,7 @@
 #include <Application/TransformSnap.hh>
 #include <Application/EditorState.hh>
 #include <Application/LightMeterOverlay.hh>
+#include <Application/CameraMeterOverlay.hh>
 
 #include <Logging/Logger.hh>
 
@@ -585,6 +586,7 @@ namespace mikoto::editor {
         }
 
         UpdateSceneContextMenu();
+        UpdateCameraWheel();
         OnEntityRightClickMenu();
         BlankSpacePopupMenu();
 
@@ -3307,6 +3309,38 @@ namespace mikoto::editor {
             }
 
             ImGui::EndPopup();
+        }
+    }
+
+    auto ViewportPanel::UpdateCameraWheel() -> void {
+        constexpr f32 kSpeedPerStep{ 1.15f };
+        constexpr f32 kShownSeconds{ 1.5f };
+        constexpr f32 kFadeSeconds{ 0.3f };
+
+        auto &camera{ *mEditorState->mEditorCamera };
+        const auto &io{ ImGui::GetIO() };
+
+        if ( io.MouseWheel != 0.0f ) {
+            if ( IsCameraNavigating() ) {
+                camera.SetMovementSpeed( camera.GetMovementSpeed() * glm::pow( kSpeedPerStep, io.MouseWheel ) );
+                mShowsOrbitDistance = false;
+                mCameraMeterSeconds = kShownSeconds;
+            }
+            else if ( mSceneImageHovered && !mPickingBlockedByOverlay && ImGui::IsWindowHovered() && !IsViewportWidgetActive() ) {
+                camera.Dolly( io.MouseWheel );
+
+                // Flying, there is no point to be near to or far from.
+                if ( camera.GetNavigationMode() == scene::CameraNavigationMode::eOrbit ) {
+                    mShowsOrbitDistance = true;
+                    mCameraMeterSeconds = kShownSeconds;
+                }
+            }
+        }
+
+        if ( mCameraMeterSeconds > 0.0f ) {
+            DrawCameraMeter( mShowsOrbitDistance ? GetDistanceMeter( camera ) : GetSpeedMeter( camera ), glm::min( mCameraMeterSeconds / kFadeSeconds, 1.0f ),
+                { mViewport.mX, mViewport.mY }, { mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight } );
+            mCameraMeterSeconds -= io.DeltaTime;
         }
     }
 

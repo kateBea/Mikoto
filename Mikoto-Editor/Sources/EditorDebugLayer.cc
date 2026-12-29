@@ -391,6 +391,7 @@ namespace mikoto::editor {
 
         if ( platform::InputSystem::Get()->IsMouseKeyPressed( platform::Mouse_Button_Right ) ) {
             mEditorCamera->EnableCamera( true );
+            mEditorCamera->Dolly( platform::InputSystem::Get()->GetMouseScrollDelta().second );
         }
         else {
             mEditorCamera->EnableCamera( false );

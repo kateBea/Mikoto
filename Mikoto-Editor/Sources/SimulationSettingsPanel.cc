@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Core/String.hh>
+
 #include <Text/LocalizationService.hh>
 
 #include <Physics/PhysicsSceneBridge.hh>
@@ -150,6 +152,29 @@ namespace mikoto::editor {
         }
 
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "simulation_settings_most_debris_help" ).c_str() );
+
+        // How many bodies the engine sets memory aside for: from what the scene has, or a number of its own.
+        const auto getName{ [&]( const eastl::optional<core::u32> &bodies ) { return bodies ? string::Format( "{}", *bodies ) : automatic; } };
+
+        if ( ImGui::BeginCombo( PropertyLabel( MKT_LOC( "simulation_settings_most_bodies" ) ).c_str(), getName( settings.mMostBodies ).c_str() ) ) {
+            const auto offer{ [&]( const eastl::optional<core::u32> &bodies ) {
+                if ( ImGui::Selectable( getName( bodies ).c_str(), bodies == settings.mMostBodies ) && bodies != settings.mMostBodies ) {
+                    auto changed{ settings };
+                    changed.mMostBodies = bodies;
+                    edit( changed );
+                }
+            } };
+
+            offer( {} );
+
+            for ( auto bodies{ PhysicsWorldLimits::kLeastMaxActors }; bodies <= PhysicsWorldLimits::kMostMaxActors; bodies *= 2 ) {
+                offer( bodies );
+            }
+
+            ImGui::EndCombo();
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "simulation_settings_most_bodies_help" ).c_str() );
 
         ImGui::TextDisabled( "%s", MKT_LOC( "simulation_settings_rebuild_note" ).c_str() );
 

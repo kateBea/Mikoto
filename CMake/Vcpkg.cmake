@@ -43,6 +43,18 @@ if(CMAKE_HOST_WIN32)
     endif()
 endif()
 
+# Sources and object files of a dependency are several times larger than what it installs, and nothing needs them
+# once it is built. The logs stay.
+set(mikoto_cleans_buildtrees OFF)
+foreach(mikoto_install_option IN LISTS VCPKG_INSTALL_OPTIONS)
+    if(mikoto_install_option MATCHES "^--clean-(buildtrees-)?after-build$")
+        set(mikoto_cleans_buildtrees ON)
+    endif()
+endforeach()
+if(NOT mikoto_cleans_buildtrees)
+    list(APPEND VCPKG_INSTALL_OPTIONS "--clean-buildtrees-after-build")
+endif()
+
 list(APPEND VCPKG_OVERLAY_TRIPLETS "${CMAKE_CURRENT_LIST_DIR}/Triplets")
 list(REMOVE_DUPLICATES VCPKG_OVERLAY_TRIPLETS)
 

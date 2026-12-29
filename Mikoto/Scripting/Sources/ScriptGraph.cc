@@ -662,24 +662,24 @@ namespace mikoto::scripting {
         ( void )AddNode( ScriptNodeType::eOnUpdate, { 48.0f, 260.0f } );
     }
 
-    auto ScriptGraph::Serialize() const -> YAML::Node {
-        YAML::Node doc;
+    auto ScriptGraph::Serialize() const -> yaml::Node {
+        yaml::Node doc;
         doc["Version"] = kGraphVersion;
-        doc["Nodes"] = YAML::Node( YAML::NodeType::Sequence );
-        doc["Links"] = YAML::Node( YAML::NodeType::Sequence );
+        doc["Nodes"] = yaml::Node( yaml::NodeType::eSequence );
+        doc["Links"] = yaml::Node( yaml::NodeType::eSequence );
 
         for ( const auto& node: mNodes ) {
-            YAML::Node n;
+            yaml::Node n;
             n["ID"] = node.mID;
             n["Type"] = static_cast<int>( node.mType );
             n["Name"] = node.mName.c_str();
             n["Binding"] = node.mBinding.c_str();
             n["X"] = node.mPosition.x;
             n["Y"] = node.mPosition.y;
-            n["Values"] = YAML::Node( YAML::NodeType::Sequence );
+            n["Values"] = yaml::Node( yaml::NodeType::eSequence );
 
             for ( const auto& pin: node.mPins ) {
-                YAML::Node v;
+                yaml::Node v;
                 v["Number"] = pin.mNumber;
 
                 for ( int c = 0; c < 3; ++c ) {
@@ -695,7 +695,7 @@ namespace mikoto::scripting {
         }
 
         for ( const auto& link: mLinks ) {
-            YAML::Node l;
+            yaml::Node l;
             l["Source"] = link.mSource;
             l["Destination"] = link.mDestination;
             doc["Links"].push_back( l );
@@ -704,7 +704,7 @@ namespace mikoto::scripting {
         return doc;
     }
 
-    auto ScriptGraph::Deserialize( const YAML::Node& doc, eastl::string& error ) -> bool {
+    auto ScriptGraph::Deserialize( const yaml::Node& doc, eastl::string& error ) -> bool {
         try {
             const auto version{ doc["Version"].as<int>() };
 

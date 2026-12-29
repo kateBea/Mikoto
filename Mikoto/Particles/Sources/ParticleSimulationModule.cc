@@ -424,7 +424,7 @@ namespace mikoto::particles {
         info.mCollisionFrame = ImportWorld( graph, ParticleGpuStorage::eCollisionFrame );
         info.mCollisionDepth = ImportWorld( graph, ParticleGpuStorage::eCollisionDepth );
 
-        graph.AddTask( FGTask::Transfer( "ParticleSimulation_Upload" )
+        graph.AddTask( FGTask::Transfer( "ParticleSimulation_Upload", kPassGroup )
             .CopyDestination( info.mRecords )
             .CopyDestination( info.mSprites )
             .CopyDestination( info.mSlotSprites )
@@ -457,7 +457,7 @@ namespace mikoto::particles {
         auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
         info.mGatherPipeline = CreateComputePipeline( graph, "ParticleSimulation_GatherPipeline", "particles/ParticleGather_Comp.slang" );
 
-        graph.AddTask( FGTask::Compute( "ParticleSimulation_Gather" )
+        graph.AddTask( FGTask::Compute( "ParticleSimulation_Gather", kPassGroup )
             .Reads( info.mSprites )
             .Reads( info.mSlotSprites )
             .Reads( info.mPool )
@@ -506,7 +506,7 @@ namespace mikoto::particles {
 
         // Every pass is registered for the largest list; those above this frame's size do not run.
         const auto add{ [this, &graph, &info]( eastl::string name, SortMode mode, u32 stage, u32 stride ) {
-            graph.AddTask( FGTask::Compute( name )
+            graph.AddTask( FGTask::Compute( name, kPassGroup )
                 .Reads( info.mArguments )
                 .ReadsWrites( info.mAlphaKeys )
                 .RunsWhen( [this, stage] { return mSortSize >= eastl::max( stage, kSortBlock ); } )
@@ -545,7 +545,7 @@ namespace mikoto::particles {
 
         const auto depth{ graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget };
 
-        graph.AddTask( FGTask::Transfer( "ParticleSimulation_CollisionFrame" )
+        graph.AddTask( FGTask::Transfer( "ParticleSimulation_CollisionFrame", kPassGroup )
             .CopyDestination( info.mCollisionFrame )
             .RunsWhen( [this] { return mPublishCollision; } )
             .Executes( [this]( TransferContext &context, Blackboard &blackboard ) {
@@ -560,7 +560,7 @@ namespace mikoto::particles {
                 } );
             } ) );
 
-        graph.AddTask( FGTask::Compute( "ParticleSimulation_CollisionDepth" )
+        graph.AddTask( FGTask::Compute( "ParticleSimulation_CollisionDepth", kPassGroup )
             .Reads( depth )
             .Writes( info.mCollisionDepth )
             .RunsWhen( [this] { return mPublishCollision; } )
@@ -585,7 +585,7 @@ namespace mikoto::particles {
         info.mLightPipeline = CreateComputePipeline( graph, "ParticleSimulation_LightPipeline", "particles/ParticleLight_Comp.slang" );
         const auto &shadows{ graph.GetData<ShadowMapInfo>() };
 
-        auto task{ FGTask::Compute( "ParticleSimulation_Light" ) };
+        auto task{ FGTask::Compute( "ParticleSimulation_Light", kPassGroup ) };
         task.Reads( info.mRecords )
             .Reads( info.mSprites )
             .Reads( info.mArguments )
@@ -724,7 +724,7 @@ namespace mikoto::particles {
         }
 
         const auto &data{ graph.GetData<ParticleSimulationInfo>() };
-        auto task{ FGTask::Raster( occupancy ? "ParticleSimulation_Occupancy" : "ParticleSimulation_Splat" ) };
+        auto task{ FGTask::Raster( occupancy ? "ParticleSimulation_Occupancy" : "ParticleSimulation_Splat", kPassGroup ) };
         UseBillboards( task, graph, data );
         task.Reads( transparency.mFrame )
             .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead );
@@ -790,7 +790,7 @@ namespace mikoto::particles {
         const auto emissive{ graph.GetData<PrepassModuleInfo>().mGBufferEmissiveTarget };
 
         if ( !orderIndependent ) {
-            auto task{ FGTask::Raster( "ParticleSimulation_Graphics" ) };
+            auto task{ FGTask::Raster( "ParticleSimulation_Graphics", kPassGroup ) };
             UseBillboards( task, graph, data );
 
             graph.AddTask( task.DepthAttachment( depth, FGResourceAccess::eRead )
@@ -827,7 +827,7 @@ namespace mikoto::particles {
             .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
             .AddColorFormat( transparency->mExtinctionFormat ) );
 
-        auto task{ FGTask::Raster( "ParticleSimulation_Transparency" ) };
+        auto task{ FGTask::Raster( "ParticleSimulation_Transparency", kPassGroup ) };
         UseBillboards( task, graph, data );
 
         graph.AddTask( task.Reads( transparency->mFrame )
@@ -864,7 +864,7 @@ namespace mikoto::particles {
         const auto &data{ graph.GetData<ParticleSimulationInfo>() };
         const auto &transparency{ graph.GetData<TransparencyModuleInfo>() };
 
-        auto task{ FGTask::Raster( "ParticleSimulation_Graphics" ) };
+        auto task{ FGTask::Raster( "ParticleSimulation_Graphics", kPassGroup ) };
         UseBillboards( task, graph, data );
 
         graph.AddTask( task.Reads( transparency.mFrame )
@@ -890,7 +890,7 @@ namespace mikoto::particles {
     auto ParticleSimulationModule::RegisterAfterDepthOfField( FrameGraph &graph ) -> void {
         mAfterDepthOfField = true;
 
-        auto task{ FGTask::Raster( "ParticleSimulation_AfterDepthOfField" ) };
+        auto task{ FGTask::Raster( "ParticleSimulation_AfterDepthOfField", kPassGroup ) };
         UseBillboards( task, graph, graph.GetData<ParticleSimulationInfo>() );
 
         graph.AddTask( task.DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )

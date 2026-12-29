@@ -429,17 +429,17 @@ namespace mikoto::particles {
         }
     }
 
-    static auto EmitSequence( YAML::Emitter &out, const f32 *values, usize count ) -> void {
-        out << YAML::Flow << YAML::BeginSeq;
+    static auto EmitSequence( yaml::Emitter &out, const f32 *values, usize count ) -> void {
+        out << yaml::kFlow << yaml::kBeginSequence;
 
         for ( usize index{}; index < count; ++index ) {
             out << values[index];
         }
 
-        out << YAML::EndSeq;
+        out << yaml::kEndSequence;
     }
 
-    static auto ReadSequence( const YAML::Node &node, usize count, core::cstr key ) -> float4 {
+    static auto ReadSequence( const yaml::Node &node, usize count, core::cstr key ) -> float4 {
         if ( !node.IsSequence() || node.size() != count ) {
             MKT_THROW_RUNTIME_ERROR( string::Format( "Particle parameter '{}' needs {} numbers.", key, count ).c_str() );
         }
@@ -453,7 +453,7 @@ namespace mikoto::particles {
         return value;
     }
 
-    auto WriteParticleValue( YAML::Emitter &out, ParticleParameterKind kind, const float4 &value ) -> void {
+    auto WriteParticleValue( yaml::Emitter &out, ParticleParameterKind kind, const float4 &value ) -> void {
         switch ( kind ) {
             case Kind::eFloat:
                 out << value.x;
@@ -475,7 +475,7 @@ namespace mikoto::particles {
         }
     }
 
-    auto ReadParticleValue( const YAML::Node &node, ParticleParameterKind kind, core::cstr key ) -> float4 {
+    auto ReadParticleValue( const yaml::Node &node, ParticleParameterKind kind, core::cstr key ) -> float4 {
         switch ( kind ) {
             case Kind::eFloat:
             case Kind::eInteger:
@@ -491,16 +491,16 @@ namespace mikoto::particles {
         }
     }
 
-    auto ParticleGraphPosition::Serialize( YAML::Emitter &out ) const -> void {
+    auto ParticleGraphPosition::Serialize( yaml::Emitter &out ) const -> void {
         if ( mPlaced ) {
             EmitSequence( out, &mPosition.x, 2 );
         }
         else {
-            out << YAML::Null;
+            out << yaml::kNull;
         }
     }
 
-    auto ParticleGraphPosition::Deserialize( const YAML::Node &node ) -> ParticleGraphPosition {
+    auto ParticleGraphPosition::Deserialize( const yaml::Node &node ) -> ParticleGraphPosition {
         if ( !node || !node.IsSequence() || node.size() != 2 ) {
             return {};
         }
@@ -508,15 +508,15 @@ namespace mikoto::particles {
         return { .mPosition = { node[0].as<f32>(), node[1].as<f32>() }, .mPlaced = true };
     }
 
-    auto ParticleModule::Serialize( YAML::Emitter &out ) const -> void {
+    auto ParticleModule::Serialize( yaml::Emitter &out ) const -> void {
         const auto &descriptor{ GetDescriptor() };
 
-        out << YAML::BeginMap;
-        out << YAML::Key << "Type" << YAML::Value << descriptor.mKey;
-        out << YAML::Key << "Enabled" << YAML::Value << mEnabled;
+        out << yaml::kBeginMap;
+        out << yaml::kKey << "Type" << yaml::kValue << descriptor.mKey;
+        out << yaml::kKey << "Enabled" << yaml::kValue << mEnabled;
 
         if ( mGraph.mPlaced ) {
-            out << YAML::Key << "Graph" << YAML::Value;
+            out << yaml::kKey << "Graph" << yaml::kValue;
             mGraph.Serialize( out );
         }
 
@@ -524,10 +524,10 @@ namespace mikoto::particles {
             const auto &parameter{ descriptor.mParameters[index] };
             const auto &value{ mParameters[index].mValue };
 
-            out << YAML::Key << parameter.mKey << YAML::Value;
+            out << yaml::kKey << parameter.mKey << yaml::kValue;
 
             if ( const auto &link{ mParameters[index].mLink }; !link.empty() ) {
-                out << YAML::Flow << YAML::BeginMap << YAML::Key << kLinkKey << YAML::Value << link.c_str() << YAML::EndMap;
+                out << yaml::kFlow << yaml::kBeginMap << yaml::kKey << kLinkKey << yaml::kValue << link.c_str() << yaml::kEndMap;
                 continue;
             }
 
@@ -548,7 +548,7 @@ namespace mikoto::particles {
                     const auto &curve{ mParameters[index].mCurve };
                     const usize components{ parameter.mKind == Kind::eCurve ? 1u : 4u };
 
-                    out << YAML::BeginSeq;
+                    out << yaml::kBeginSequence;
 
                     for ( u32 key{}; key < curve.mCount; ++key ) {
                         f32 entry[5]{ curve.mTimes[key] };
@@ -560,16 +560,16 @@ namespace mikoto::particles {
                         EmitSequence( out, entry, 1 + components );
                     }
 
-                    out << YAML::EndSeq;
+                    out << yaml::kEndSequence;
                     break;
                 }
             }
         }
 
-        out << YAML::EndMap;
+        out << yaml::kEndMap;
     }
 
-    auto ParticleModule::Deserialize( const YAML::Node &node ) -> ParticleModule {
+    auto ParticleModule::Deserialize( const yaml::Node &node ) -> ParticleModule {
         if ( !node.IsMap() || !node["Type"] ) {
             MKT_THROW_RUNTIME_ERROR( "A particle module needs a type." );
         }

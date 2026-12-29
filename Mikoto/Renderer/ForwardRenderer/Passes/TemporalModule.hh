@@ -62,6 +62,9 @@ namespace mikoto::renderer {
      */
     class TemporalModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Anti-aliasing" };
+
         TemporalModule( rhi::RenderResolution resolution, TemporalQuality quality, bool usesNetwork );
 
         /** 0 leaves the picture as soft as averaging makes it, 1 sharpens the most. */

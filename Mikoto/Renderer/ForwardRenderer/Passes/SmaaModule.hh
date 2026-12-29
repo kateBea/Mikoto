@@ -32,6 +32,9 @@ namespace mikoto::renderer {
     /** SMAA: smooths the edges of one finished picture by their shape ( base/Smaa_Helpers.slang ). */
     class SmaaModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Anti-aliasing" };
+
         explicit SmaaModule( rhi::RenderResolution resolution );
 
         /** After tone mapping, before anything that draws over the picture. Replaces GeomShadingModuleInfo::mTonemapColor. */

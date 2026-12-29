@@ -70,7 +70,7 @@ namespace mikoto::renderer {
         mToneMapPipeline = CreateCompatibilityFullscreenPipeline( graph, "Compatibility.ToneMapPipeline",
             "../compatibility/slang/CompatibilityTonemap_Frag.slang", kCompatibilityOutputFormat );
 
-        graph.AddTask( FGTask::Raster( "Compatibility.ToneMap" )
+        graph.AddTask( FGTask::Raster( "Compatibility.ToneMap", kPassGroup )
             .Samples( targets.mSceneColor )
             .ColorAttachment( targets.mToneMapped )
             .Executes( [this, &targets]( RasterContext &context ) {
@@ -131,19 +131,19 @@ namespace mikoto::renderer {
             context.EndRender();
         } };
 
-        graph.AddTask( FGTask::Raster( "Compatibility.SmaaEdges" )
+        graph.AddTask( FGTask::Raster( "Compatibility.SmaaEdges", kPassGroup )
             .Samples( targets.mToneMapped )
             .ColorAttachment( targets.mSmaaEdges )
             .Executes( [this, &targets, draw]( RasterContext &context ) {
                 draw( context, mSmaaEdgePipeline, targets.mToneMapped, {}, targets.mSmaaEdges );
             } ) );
-        graph.AddTask( FGTask::Raster( "Compatibility.SmaaWeights" )
+        graph.AddTask( FGTask::Raster( "Compatibility.SmaaWeights", kPassGroup )
             .Samples( targets.mSmaaEdges )
             .ColorAttachment( targets.mSmaaWeights )
             .Executes( [this, &targets, draw]( RasterContext &context ) {
                 draw( context, mSmaaWeightPipeline, targets.mSmaaEdges, {}, targets.mSmaaWeights );
             } ) );
-        graph.AddTask( FGTask::Raster( "Compatibility.SmaaBlend" )
+        graph.AddTask( FGTask::Raster( "Compatibility.SmaaBlend", kPassGroup )
             .Samples( targets.mToneMapped )
             .Samples( targets.mSmaaWeights )
             .ColorAttachment( targets.mSmaa )
@@ -157,7 +157,7 @@ namespace mikoto::renderer {
         mAberrationPipeline = CreateCompatibilityFullscreenPipeline( graph, "Compatibility.ChromaticAberrationPipeline",
             "../compatibility/slang/CompatibilityChromaticAberration_Frag.slang", kCompatibilityOutputFormat );
 
-        graph.AddTask( FGTask::Raster( "Compatibility.ChromaticAberration" )
+        graph.AddTask( FGTask::Raster( "Compatibility.ChromaticAberration", kPassGroup )
             .Samples( GetSmoothed( targets ) )
             .ColorAttachment( targets.mAberration )
             .Executes( [this, &targets]( RasterContext &context ) {

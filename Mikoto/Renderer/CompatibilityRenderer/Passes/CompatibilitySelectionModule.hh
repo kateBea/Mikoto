@@ -40,6 +40,9 @@ namespace mikoto::renderer {
     /** Visible entity IDs ( picking, rectangle selection ), the scene's outlines and the selection's. */
     class CompatibilitySelectionModule {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Selection" };
+
         static constexpr eastl::string_view kSelectionPass{ "Compatibility.Selection" };
         static constexpr eastl::string_view kOutlinePass{ "Compatibility.Outline" };
 

@@ -376,7 +376,7 @@ namespace mikoto::renderer {
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "Nrd_Pack_Comp.slang", FGStageType::eCompute ) ) };
 
-        auto task{ FGTask::Compute( "NRD_Pack" ) };
+        auto task{ FGTask::Compute( "NRD_Pack", kPassGroup ) };
 
         for ( const auto texture: { state.mFrame.mSignals.mDiffuse, state.mFrame.mSignals.mSpecular, state.mFrame.mSignals.mBase,
                   state.mFrame.mGuides.mNormalRoughness, state.mFrame.mGuides.mDiffuseAlbedo, state.mFrame.mGuides.mSpecularAlbedo,
@@ -433,7 +433,7 @@ namespace mikoto::renderer {
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "Nrd_Confidence_Comp.slang", FGStageType::eCompute ) ) };
 
-        auto task{ FGTask::Compute( "NRD_Confidence" ) };
+        auto task{ FGTask::Compute( "NRD_Confidence", kPassGroup ) };
         task.Writes( state.mConfidence );
 
         if ( state.mFrame.mLightChange.mHandle ) {
@@ -470,7 +470,7 @@ namespace mikoto::renderer {
 
     auto NrdDenoiser::RegisterFilter( FrameGraph &graph, IGpuDevice & ) -> void {
         const auto &state{ *mState };
-        auto upload{ FGTask::Transfer( "NRD_Upload" ) };
+        auto upload{ FGTask::Transfer( "NRD_Upload", kPassGroup ) };
 
         for ( const auto constants: state.mConstants ) {
             upload.CopyDestination( constants );
@@ -488,7 +488,7 @@ namespace mikoto::renderer {
 
         // The library's dispatches read and write its images in turn: this pass moves them between the
         // two states itself. REBLUR patches the motion in place, so that image is written too.
-        auto filter{ FGTask::Compute( "NRD_Filter" ) };
+        auto filter{ FGTask::Compute( "NRD_Filter", kPassGroup ) };
 
         for ( const auto constants: state.mConstants ) {
             filter.Reads( FGPipelineStage::eConstantBuffer, constants );
@@ -540,7 +540,7 @@ namespace mikoto::renderer {
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "Nrd_Composite_Comp.slang", FGStageType::eCompute ) ) };
 
-        graph.AddTask( FGTask::Compute( "NRD_Composite" )
+        graph.AddTask( FGTask::Compute( "NRD_Composite", kPassGroup )
             .Reads( state.mDiffuse )
             .Reads( state.mSpecular )
             .Reads( state.mFrame.mGuides.mDiffuseAlbedo )
@@ -592,7 +592,7 @@ namespace mikoto::renderer {
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "Nrd_Resolve_Comp.slang", FGStageType::eCompute ) ) };
 
-        graph.AddTask( FGTask::Compute( "NRD_Resolve" )
+        graph.AddTask( FGTask::Compute( "NRD_Resolve", kPassGroup )
             .Reads( state.mComposited )
             .Reads( state.mResolveHistory )
             .Reads( state.mViewDepth )
@@ -640,7 +640,7 @@ namespace mikoto::renderer {
                 context.Dispatch( GetGroupCount( state.mFrame.mInputSize.x ), GetGroupCount( state.mFrame.mInputSize.y ), 1 );
             } ) );
 
-        graph.AddTask( FGTask::Transfer( "NRD_KeepResolved" )
+        graph.AddTask( FGTask::Transfer( "NRD_KeepResolved", kPassGroup )
             .CopySource( state.mOutput )
             .CopyDestination( state.mResolveHistory )
             .Executes( [this]( TransferContext &context, Blackboard & ) {

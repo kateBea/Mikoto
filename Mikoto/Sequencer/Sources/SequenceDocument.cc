@@ -20,9 +20,8 @@
 
 #include <glm/glm.hpp>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Animation/AnimationDocument.hh>
+#include <Core/YamlParser.hh>
 #include <Scripting/Api/AnimatableProperties.hh>
 #include <Sequencer/SequenceDocument.hh>
 
@@ -270,24 +269,24 @@ namespace mikoto::sequencer {
 
     // ---------------------------------------------------------------- The file
 
-    static auto MakeFlow() -> YAML::Node {
-        YAML::Node node{ YAML::NodeType::Sequence };
-        node.SetStyle( YAML::EmitterStyle::Flow );
+    static auto MakeFlow() -> yaml::Node {
+        yaml::Node node{ yaml::NodeType::eSequence };
+        node.SetStyle( yaml::NodeStyle::eFlow );
         return node;
     }
 
-    static auto ToPath( const filesystem::Path &file, const YAML::Node &node ) -> filesystem::Path {
+    static auto ToPath( const filesystem::Path &file, const yaml::Node &node ) -> filesystem::Path {
         return node && node.IsScalar() && !node.Scalar().empty() ? animation::FromDocumentPath( file, node.Scalar() ) : filesystem::Path{};
     }
 
-    static auto ToNode( const TickRange &range ) -> YAML::Node {
+    static auto ToNode( const TickRange &range ) -> yaml::Node {
         auto node{ MakeFlow() };
         node.push_back( range.mStart );
         node.push_back( range.mEnd );
         return node;
     }
 
-    static auto ToRange( const YAML::Node &node, const TickRange &fallback ) -> TickRange {
+    static auto ToRange( const yaml::Node &node, const TickRange &fallback ) -> TickRange {
         if ( !node || !node.IsSequence() || node.size() != 2 ) {
             return fallback;
         }
@@ -299,7 +298,7 @@ namespace mikoto::sequencer {
 
     // A key is [ time, value ], with its interpolation after it unless that is Cubic, and its tangents after
     // that where they are set by hand.
-    static auto ToNode( const CurveKey &key ) -> YAML::Node {
+    static auto ToNode( const CurveKey &key ) -> yaml::Node {
         auto node{ MakeFlow() };
         node.push_back( key.mTime );
         node.push_back( key.mValue );
@@ -319,8 +318,8 @@ namespace mikoto::sequencer {
         return node;
     }
 
-    static auto ToKey( const YAML::Node &node ) -> CurveKey {
-        const auto finite{ []( const YAML::Node &value ) {
+    static auto ToKey( const yaml::Node &node ) -> CurveKey {
+        const auto finite{ []( const yaml::Node &value ) {
             const auto number{ value.as<f64>( 0.0 ) };
             return std::isfinite( number ) ? number : 0.0;
         } };
@@ -339,8 +338,8 @@ namespace mikoto::sequencer {
         return key;
     }
 
-    static auto ToNode( const Curve &curve ) -> YAML::Node {
-        YAML::Node node{};
+    static auto ToNode( const Curve &curve ) -> yaml::Node {
+        yaml::Node node{};
 
         if ( curve.GetEndBefore() != CurveEnd::eHold ) {
             node["Before"] = kEnds[static_cast<usize>( curve.GetEndBefore() )];
@@ -360,7 +359,7 @@ namespace mikoto::sequencer {
         return node;
     }
 
-    static auto ToCurve( const YAML::Node &node ) -> Curve {
+    static auto ToCurve( const yaml::Node &node ) -> Curve {
         Curve curve{};
         eastl::vector<CurveKey> keys{};
 
@@ -375,9 +374,9 @@ namespace mikoto::sequencer {
         return curve;
     }
 
-    static auto ToNode( const SequenceTrack &track, const SequenceSection &section, const filesystem::Path &file ) -> YAML::Node {
+    static auto ToNode( const SequenceTrack &track, const SequenceSection &section, const filesystem::Path &file ) -> yaml::Node {
         static const SequenceSection kDefaults{};
-        YAML::Node node{};
+        yaml::Node node{};
         node["ID"] = section.mID;
         node["Range"] = ToNode( section.mRange );
 
@@ -420,7 +419,7 @@ namespace mikoto::sequencer {
         return node;
     }
 
-    static auto ToSection( const SequenceTrack &track, const YAML::Node &node, const filesystem::Path &file ) -> SequenceSection {
+    static auto ToSection( const SequenceTrack &track, const yaml::Node &node, const filesystem::Path &file ) -> SequenceSection {
         SequenceSection section{
             .mID = node["ID"].as<SequenceID>( 0 ),
             .mRange = ToRange( node["Range"], { 0, kTicksPerSecond } ),
@@ -439,7 +438,7 @@ namespace mikoto::sequencer {
         section.mColor = { animation::ToFloat3( node["Color"], float3{ section.mColor } ), node["Alpha"].as<f32>( 1.0f ) };
 
         for ( const auto &channel: track.GetChannels() ) {
-            const auto curve{ node["Curves"] ? node["Curves"][channel.mName] : YAML::Node{} };
+            const auto curve{ node["Curves"] ? node["Curves"][channel.mName] : yaml::Node{} };
             section.mCurves.push_back( curve && curve.IsMap() ? ToCurve( curve ) : Curve{} );
         }
 
@@ -447,13 +446,13 @@ namespace mikoto::sequencer {
     }
 
     auto SequenceDocument::Save( const filesystem::Path &path ) const -> bool {
-        YAML::Node document{};
+        yaml::Node document{};
         document[kVersionKey] = kVersion;
         document["FrameLength"] = mFrameLength;
         document["Range"] = ToNode( mRange );
 
         for ( const auto &binding: mBindings ) {
-            YAML::Node node{};
+            yaml::Node node{};
             node["ID"] = binding.mID;
             node["Name"] = binding.mName.c_str();
 
@@ -469,7 +468,7 @@ namespace mikoto::sequencer {
         }
 
         for ( const auto &track: mTracks ) {
-            YAML::Node node{};
+            yaml::Node node{};
             node["ID"] = track.mID;
             node["Type"] = SequenceTrack::GetTypeName( track.mType );
 
@@ -494,7 +493,7 @@ namespace mikoto::sequencer {
             }
 
             for ( const auto &event: track.mEvents ) {
-                YAML::Node moment{};
+                yaml::Node moment{};
                 moment["Time"] = event.mTime;
                 moment["Name"] = event.mName.c_str();
                 node["Events"].push_back( moment );
@@ -504,7 +503,7 @@ namespace mikoto::sequencer {
         }
 
         for ( const auto &marker: mMarkers ) {
-            YAML::Node node{};
+            yaml::Node node{};
             node["Time"] = marker.mTime;
             node["Name"] = marker.mName.c_str();
             document["Markers"].push_back( node );

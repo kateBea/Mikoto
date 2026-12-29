@@ -84,7 +84,7 @@ namespace mikoto::renderer {
         const auto materials{ graph.GetData<GeometrySceneInfo>().mMaterialBuffer };
         const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
 
-        graph.AddTask( FGTask::Raster( "Subsurface_Scatter" )
+        graph.AddTask( FGTask::Raster( "Subsurface_Scatter", kPassGroup )
             .Reads( original )
             .Reads( metadata )
             .Reads( materials )
@@ -142,7 +142,7 @@ namespace mikoto::renderer {
 
         const auto pipeline{ CreateFullscreenPipeline( graph, "Subsurface_Composite", "SubsurfaceComposite_Frag.slang" ) };
 
-        auto task{ FGTask::Raster( "Subsurface_Composite" ) };
+        auto task{ FGTask::Raster( "Subsurface_Composite", kPassGroup ) };
 
         for ( const auto handle: { original, scattered, specular, ambient, metadata, scene } ) {
             task.Reads( handle );
@@ -206,7 +206,7 @@ namespace mikoto::renderer {
             .PushShader( "SubsurfaceCompositeMSAA_Vert.slang", FGStageType::eVertex )
             .PushShader( "SubsurfaceCompositeMSAA_Frag.slang", FGStageType::ePixel ) ) };
 
-        auto task{ FGTask::Raster( "Subsurface_Composite_MSAA" ) };
+        auto task{ FGTask::Raster( "Subsurface_Composite_MSAA", kPassGroup ) };
 
         for ( const auto handle: { original, scattered, specular, ambient, metadata } ) {
             task.Reads( handle );
@@ -276,7 +276,7 @@ namespace mikoto::renderer {
         const auto scene{ graph.GetData<GeomShadingModuleInfo>().mColorImage };
 
         // Read and write different images during composition; store only afterwards.
-        graph.AddTask( FGTask::Transfer( "Subsurface_Store" )
+        graph.AddTask( FGTask::Transfer( "Subsurface_Store", kPassGroup )
             .CopySource( composite )
             .CopyDestination( scene )
             .Executes( [=]( TransferContext& ctx, Blackboard& ) {

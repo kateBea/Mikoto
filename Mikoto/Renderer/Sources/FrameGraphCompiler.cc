@@ -21,6 +21,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Core/Exception.hh>
+#include <Core/WorkStatus.hh>
 
 #include <Memory/HeapAllocator.hh>
 
@@ -119,6 +120,7 @@ namespace mikoto::renderer {
             // the graph compilation thread do not propagate through Taskflow.
             const memory::AllocationScope allocations{ "Renderer/Render targets" };
             auto& build{ builds[index] };
+            const core::WorkScope work{ "Preparing", build.mDescription->mName };
 
             if ( build.mTarget->mType == FGResourceType::eAccelerationStructure ) {
                 // Its description only reserves a slot. Geometry-dependent

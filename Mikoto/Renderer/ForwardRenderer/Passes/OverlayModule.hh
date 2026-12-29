@@ -87,6 +87,9 @@ namespace mikoto::renderer {
      */
     class OverlayModule {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Overlays" };
+
         explicit OverlayModule( rhi::RenderResolution resolution );
 
         auto SetInfo( bool isShown, OverlayCorner corner ) -> void;

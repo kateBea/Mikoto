@@ -66,7 +66,7 @@ namespace mikoto::renderer {
         MKT_BEGIN_PROFILER();
         const auto pipeline{ CreatePipeline( graph, "OverlayPipeline", "OutlineOverlay_Frag.slang", rhi::Format::eBGRA8_UNORM, true ) };
 
-        graph.AddTask( FGTask::Raster( GetName( "Overlay" ) )
+        graph.AddTask( FGTask::Raster( GetName( "Overlay" ), kPassGroup )
             .Reads( mStyleBuffer )
             .Reads( mSilhouette )
             .Reads( mSeeds[0] )
@@ -112,7 +112,7 @@ namespace mikoto::renderer {
             .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopySource | rhi::BufferUsageFlagsBits::CopyDest )
             .SetSizeBytes( kInitialStyles * sizeof( OutlineStyle ) ) );
 
-        graph.AddTask( FGTask::Transfer( GetName( "PrepareStyles" ) )
+        graph.AddTask( FGTask::Transfer( GetName( "PrepareStyles" ), kPassGroup )
             .CopyDestination( mStyleBuffer )
             .RunsWhen( [this] { return !mSet.IsEmpty(); } )
             .Executes( [this]( TransferContext &context ) {
@@ -123,7 +123,7 @@ namespace mikoto::renderer {
                 context.EnsureBufferCapacity( mStyleBuffer, bytes );
                 mUploads.Upload( mStyleBuffer, 0, styles.data(), bytes );
             } ) );
-        graph.AddTask( FGTask::Transfer( GetName( "UploadStyles" ) )
+        graph.AddTask( FGTask::Transfer( GetName( "UploadStyles" ), kPassGroup )
             .CopyDestination( mStyleBuffer )
             .RunsWhen( [this] { return !mSet.IsEmpty(); } )
             .Executes( [this]( TransferContext &context ) {
@@ -175,7 +175,7 @@ namespace mikoto::renderer {
             .PushShader( kFullscreenVertexShader, FGStageType::eVertex )
             .PushShader( "OutlineOccluders_Frag.slang", FGStageType::ePixel ) ) };
 
-        graph.AddTask( FGTask::Raster( GetName( "Occluders" ) )
+        graph.AddTask( FGTask::Raster( GetName( "Occluders" ), kPassGroup )
             .Reads( sceneDepth )
             .Reads( cameraData )
             .DepthAttachment( mVisibleDepth )
@@ -216,7 +216,7 @@ namespace mikoto::renderer {
         const auto pipeline{ CreatePipeline( graph, "ResolvePipeline",
             samples == rhi::Multisampling::eMsaaX1 ? "OutlineResolve_Frag.slang" : "OutlineResolveMSAA_Frag.slang", kSilhouetteFormat ) };
 
-        graph.AddTask( FGTask::Raster( GetName( "Resolve" ) )
+        graph.AddTask( FGTask::Raster( GetName( "Resolve" ), kPassGroup )
             .Reads( mMask )
             .Reads( mVisibleActors )
             .Reads( mVisibleDepth )
@@ -249,7 +249,7 @@ namespace mikoto::renderer {
         mSeeds[0] = CreateTarget( graph, "Seeds0", kSeedFormat );
         const auto pipeline{ CreatePipeline( graph, "SeedPipeline", "OutlineSeed_Frag.slang", kSeedFormat ) };
 
-        graph.AddTask( FGTask::Raster( GetName( "Seeds" ) )
+        graph.AddTask( FGTask::Raster( GetName( "Seeds" ), kPassGroup )
             .Reads( mSilhouette )
             .ColorAttachment( mSeeds[0] )
             .RunsWhen( [this] { return !mSet.IsEmpty(); } )
@@ -278,7 +278,7 @@ namespace mikoto::renderer {
                 const auto input{ mSeeds[axis] };
                 const auto output{ mSeeds[1 - axis] };
 
-                graph.AddTask( FGTask::Raster( GetName( string::Format( "Jump{}{}", step, axis == 0 ? "X" : "Y" ) ) )
+                graph.AddTask( FGTask::Raster( GetName( string::Format( "Jump{}{}", step, axis == 0 ? "X" : "Y" ) ), kPassGroup )
                     .Reads( input )
                     .ColorAttachment( output )
                     .RunsWhen( [this, step] { return !mSet.IsEmpty() && step <= GetFirstJump( mSet.GetMaxWidth() ); } )

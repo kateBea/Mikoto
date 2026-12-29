@@ -110,6 +110,9 @@ namespace mikoto::imgui {
         /** Puts the cursor at the start of @p line, counted from 0, and scrolls to it. */
         auto GoToLine( core::i32 line ) -> void;
 
+        /** The same without taking the keyboard, for a text that somebody only looks at. */
+        auto ShowLine( core::i32 line ) -> void;
+
         /** Opens the find and replace box with the selected word. */
         auto OpenFind() -> void;
         auto FindNext() -> void;

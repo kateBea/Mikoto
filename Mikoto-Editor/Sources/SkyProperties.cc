@@ -13,17 +13,22 @@
 // limitations under the License.
 
 
+#include <cmath>
+
+#include <EASTL/array.h>
 #include <EASTL/span.h>
 #include <EASTL/utility.h>
 
 #include <imgui.h>
 
+#include <Application/ChoiceCards.hh>
 #include <Application/EditorState.hh>
 #include <Application/LightSourceWidgets.hh>
 #include <Application/PropertyWidgets.hh>
 #include <Application/SceneUndo.hh>
+#include <Application/SettingsForm.hh>
 #include <Application/SkyProperties.hh>
-#include <Application/TextureTooltip.hh>
+#include <Application/TextureSlot.hh>
 
 #include <Assets/AssetRegistryService.hh>
 
@@ -36,6 +41,7 @@
 
 #include <ImGui/ImGuiService.hh>
 #include <ImGui/ImGuiWidget.hh>
+#include <ImGui/Theme.hh>
 
 #include <Material/SkyboxMaterial.hh>
 
@@ -70,56 +76,18 @@ namespace mikoto::editor {
         return {};
     }
 
-    // A picture as a button: a click opens a dialog, and the Content Browser's pictures can be dropped on it. It is enlarged
-    // while the mouse rests there. One of another shape than the button shows its middle.
     // @returns The one picked just now.
     static auto DrawPicture( const eastl::string_view name, const PictureHandle &current, const ImVec2 &size ) -> PictureHandle {
-        const auto id{ PropertyLabel( name ) };
         const auto resource{ current.GetIfReady() };
-        const auto view{ resource ? resource->GetResource() : renderer::rhi::TextureHandle{} };
-        const auto texture{ view ? view : asset::AssetRegistryService::Get()->GetDummyTexture() };
-        const auto width{ static_cast<f32>( texture->GetWidth() ) };
-        const auto height{ static_cast<f32>( texture->GetHeight() ) };
-        const auto shown{ glm::min( width / size.x, height / size.y ) };
-        const ImVec2 margin{ ( 1.0f - shown * size.x / width ) * 0.5f, ( 1.0f - shown * size.y / height ) * 0.5f };
-        bool isClicked{};
-
-        {
-            // As PushImageButton draws the other texture slots.
-            const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, ImVec2{ 2.0f, 2.0f } };
-            const imgui::ImGuiScopedStyleVar border{ ImGuiStyleVar_FrameBorderSize, 0.0f };
-            isClicked = ImGui::ImageButton( id.c_str(), imgui::ImGuiService::Get()->GetTextureID( texture ), size,
-                margin, ImVec2{ 1.0f - margin.x, 1.0f - margin.y } );
-        }
-
-        PictureHandle picked{};
-
-        if ( ImGui::BeginDragDropTarget() ) {
-            if ( const auto *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_IMAGE" ) } ) {
-                picked = LoadPicture( filesystem::Path{ static_cast<cstr>( payload->Data ) } );
-            }
-
-            ImGui::EndDragDropTarget();
-        }
-
-        imgui::SetCursorHandOnLastItemHovered();
-
-        if ( view ) {
-            ShowTextureHoverTooltip( view );
-        }
-        else {
-            imgui::widget::ItemTooltip( "%s", MKT_LOC( "sky_picture_help" ).c_str() );
-        }
-
-        if ( isClicked ) {
-            const auto path{ filesystem::OpenFileDialog( { { MKT_LOC( "material_editor_image" ).c_str(), "hdr,exr,png,jpg,jpeg,tga,ktx2" } } ) };
-
-            if ( !path.IsEmpty() ) {
-                picked = LoadPicture( path );
-            }
-        }
-
-        return picked;
+        const auto edit{ DrawTextureSlot( {
+            .mName = name,
+            .mTexture = resource ? resource->GetResource() : renderer::rhi::TextureHandle{},
+            .mPath = current.GetRef().GetPath(),
+            .mSize = size,
+            .mPatterns = "hdr,exr,png,jpg,jpeg,tga,ktx2",
+            .mCanBeRemoved = false,
+        } ) };
+        return edit.mPicked.IsEmpty() ? PictureHandle{} : LoadPicture( edit.mPicked );
     }
 
     static auto DrawPictures( material::SkyboxMaterial &sky ) -> bool {
@@ -179,7 +147,7 @@ namespace mikoto::editor {
         return 0;
     }
 
-    static auto PointSun( scene::Actor &actor, const float3 &toSun ) -> void {
+    auto PointSun( scene::Actor &actor, const float3 &toSun ) -> void {
         const float3x3 world{ actor.GetComponent<scene::TransformComponent>().GetWorldTransform() };
         actor.GetComponent<scene::LightComponent>().Get<renderer::DirectionalLight>().SetDirection( glm::normalize( glm::inverse( world ) * -toSun ) );
     }
@@ -232,53 +200,68 @@ namespace mikoto::editor {
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "sky_aim_sun_help" ).c_str() );
     }
 
-    static auto DrawLight( scene::SkyLightComponent &sky ) -> void {
-        bool isEnabled{ sky.IsEnabled() };
+    auto DrawSkyBrightness( scene::SkyLightComponent &sky ) -> void {
+        static constexpr SettingRange kStrengthRange{
+            .mMaximum = 10.0f,
+            .mFormat = "%.3f",
+        };
+        static constexpr SettingRange kDistanceRange{
+            .mMinimum = 0.1f,
+            .mMaximum = 1000.0f,
+            .mFormat = "%.1f m",
+            .mFlags = ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic,
+        };
+        static constexpr SettingCountRange kSampleRange{
+            .mMinimum = 1,
+            .mMaximum = 64,
+        };
 
-        if ( DrawSwitchProperty( MKT_LOC( "sky_lights_scene" ), isEnabled ) ) {
+        const scene::SkyLightComponent standard{};
+        bool isEnabled{ sky.IsEnabled() };
+        bool isOccluded{ sky.IsOcclusionEnabled() };
+        auto intensity{ sky.GetIntensity() };
+        auto distance{ sky.GetOcclusionDistance() };
+        auto samples{ sky.GetOcclusionSamplesPerFrame() };
+
+        SettingsForm form{};
+        form.BeginPage( "sky_light" );
+
+        if ( form.Switch( "sky_lights_scene", isEnabled, standard.IsEnabled(), "sky_lights_scene_help" ) ) {
             sky.SetEnabled( isEnabled );
         }
 
-        imgui::widget::ItemTooltip( "%s", MKT_LOC( "sky_lights_scene_help" ).c_str() );
-        ImGui::BeginDisabled( !isEnabled );
+        const SettingsForm::Enabled lightsScene{ form, isEnabled };
 
-        if ( auto intensity{ sky.GetIntensity() }; DrawFloatProperty( MKT_LOC( "sky_strength" ), &intensity, { 0.0f, 10.0f }, "%.3f", true ) ) {
+        if ( form.Slider( "sky_strength", intensity, standard.GetIntensity(), kStrengthRange, "inspector_sky_intensity_help" ) ) {
             sky.SetIntensity( intensity );
         }
 
-        imgui::widget::TooltipText( MKT_LOC( "inspector_sky_intensity_help" ) );
-
-        bool isOccluded{ sky.IsOcclusionEnabled() };
-
-        if ( DrawSwitchProperty( MKT_LOC( "sky_occlusion" ), isOccluded ) ) {
+        if ( form.Switch( "sky_occlusion", isOccluded, standard.IsOcclusionEnabled(), "sky_occlusion_help" ) ) {
             sky.SetOcclusionEnabled( isOccluded );
         }
 
-        imgui::widget::ItemTooltip( "%s", MKT_LOC( "sky_occlusion_help" ).c_str() );
-        ImGui::BeginDisabled( !isOccluded );
+        const SettingsForm::Enabled isBlocked{ form, isOccluded };
 
-        if ( auto distance{ sky.GetOcclusionDistance() }; DrawFloatProperty( MKT_LOC( "sky_occlusion_distance" ), &distance, { 0.1f, 1000.0f }, "%.1f m", true ) ) {
+        if ( form.Slider( "sky_occlusion_distance", distance, standard.GetOcclusionDistance(), kDistanceRange ) ) {
             sky.SetOcclusionDistance( distance );
         }
 
-        if ( auto samples{ static_cast<i32>( sky.GetOcclusionSamplesPerFrame() ) };
-             imgui::widget::CircleInt( PropertyLabel( MKT_LOC( "sky_occlusion_samples" ) ).c_str(), &samples, 1, 64 ) ) {
-            sky.SetOcclusionSamplesPerFrame( static_cast<u32>( samples ) );
+        if ( form.Count( "sky_occlusion_samples", samples, standard.GetOcclusionSamplesPerFrame(), kSampleRange ) ) {
+            sky.SetOcclusionSamplesPerFrame( samples );
         }
-
-        ImGui::EndDisabled();
-        ImGui::EndDisabled();
     }
 
     // A sky that is set but not seen is easily taken for a mistake.
-    static auto DrawCameraHint( EditorState &state ) -> void {
+    auto DrawSkyCameraHint( EditorState &state ) -> void {
         const auto *camera{ state.mActiveScene->GetMainCamera() };
 
         if ( !camera || camera->GetComponent<scene::CameraComponent>().GetClearFlags() != scene::CameraClearFlags::eClearColor ) {
             return;
         }
 
+        ImGui::PushStyleColor( ImGuiCol_Text, imgui::GetColor( imgui::ThemeColor::eWarning ) );
         ImGui::TextWrapped( "%s", MKT_LOC( "sky_hidden" ).c_str() );
+        ImGui::PopStyleColor();
 
         if ( ImGui::Button( MKT_LOC( "sky_show" ).c_str() ) ) {
             const u64 id{ camera->GetComponent<scene::TagComponent>().GetGuid() };
@@ -287,7 +270,46 @@ namespace mikoto::editor {
         }
     }
 
-    auto DrawSkyLight( EditorState &state, scene::SkyLightComponent &sky ) -> void {
+    static auto DrawGradient( ImDrawList &draw, const ImVec2 &minimum, const ImVec2 &maximum, const ImU32 top, const ImU32 bottom ) -> void {
+        draw.AddRectFilledMultiColor( minimum, maximum, top, top, bottom, bottom );
+    }
+
+    // Three cards that look like what they stand for.
+    static auto DrawSourceCards( scene::SkyLightComponent &sky ) -> void {
+        // In the order of SkyLightSource.
+        const eastl::array cards{
+            ChoiceCard{
+                .mName = MKT_LOC( "lighting_atmosphere" ).c_str(),
+                .mPicture = []( ImDrawList &draw, const ImVec2 &minimum, const ImVec2 &maximum ) {
+                    DrawGradient( draw, minimum, maximum, IM_COL32( 47, 111, 181, 255 ), IM_COL32( 185, 214, 236, 255 ) );
+                },
+            },
+            ChoiceCard{
+                .mName = MKT_LOC( "sky_picture" ).c_str(),
+                .mPicture = []( ImDrawList &draw, const ImVec2 &minimum, const ImVec2 &maximum ) {
+                    // An evening over a field.
+                    const auto horizon{ std::lerp( minimum.y, maximum.y, 0.65f ) };
+                    DrawGradient( draw, minimum, { maximum.x, horizon }, IM_COL32( 65, 97, 143, 255 ), IM_COL32( 233, 185, 138, 255 ) );
+                    DrawGradient( draw, { minimum.x, horizon }, maximum, IM_COL32( 74, 66, 56, 255 ), IM_COL32( 44, 40, 34, 255 ) );
+                },
+            },
+            ChoiceCard{
+                .mName = MKT_LOC( "sky_none" ).c_str(),
+                .mHelp = MKT_LOC( "sky_none_help" ).c_str(),
+                .mPicture = []( ImDrawList &draw, const ImVec2 &minimum, const ImVec2 &maximum ) {
+                    draw.AddRectFilled( minimum, maximum, ImGui::GetColorU32( ImGuiCol_FrameBg ) );
+                },
+            },
+        };
+
+        auto source{ static_cast<usize>( sky.GetSource() ) };
+
+        if ( DrawChoiceCards( "Sources", cards, {}, source ) ) {
+            sky.SetSource( static_cast<scene::SkyLightSource>( source ) );
+        }
+    }
+
+    auto DrawSkySource( EditorState &state, scene::SkyLightComponent &sky ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !state.mActiveScene ) {
@@ -299,25 +321,23 @@ namespace mikoto::editor {
                 used->GetComponent<scene::TagComponent>().GetTag() ).c_str() );
         }
 
-        auto source{ static_cast<i32>( sky.GetSource() ) };
+        DrawSourceCards( sky );
 
-        if ( DrawComboProperty( MKT_LOC( "sky_source" ), &source, MKT_LOC( "sky_sources" ).c_str() ) ) {
-            sky.SetSource( static_cast<scene::SkyLightSource>( source ) );
+        if ( sky.GetSource() == scene::SkyLightSource::ePicture ) {
+            DrawPictureSky( state, sky );
         }
-
-        switch ( sky.GetSource() ) {
-            case scene::SkyLightSource::ePicture:
-                DrawPictureSky( state, sky );
-                break;
-            case scene::SkyLightSource::eNone:
-                ImGui::TextWrapped( "%s", MKT_LOC( "sky_none_help" ).c_str() );
-                return;
-            default:
-                break;
+        else if ( sky.GetSource() == scene::SkyLightSource::eNone ) {
+            ImGui::TextWrapped( "%s", MKT_LOC( "sky_none_help" ).c_str() );
         }
+    }
 
-        DrawLight( sky );
-        DrawCameraHint( state );
+    auto DrawSkyLight( EditorState &state, scene::SkyLightComponent &sky ) -> void {
+        DrawSkySource( state, sky );
+
+        if ( state.mActiveScene && sky.GetSource() != scene::SkyLightSource::eNone ) {
+            DrawSkyBrightness( sky );
+            DrawSkyCameraHint( state );
+        }
     }
 
     auto AddSkyLight( EditorState &state ) -> void {

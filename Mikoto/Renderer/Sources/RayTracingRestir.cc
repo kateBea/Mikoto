@@ -173,7 +173,7 @@ namespace mikoto::renderer {
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "SparsePathsFill_Comp.slang", FGStageType::eCompute ) ) };
 
-        auto task{ FGTask::Compute( "SparsePaths_Fill" ) };
+        auto task{ FGTask::Compute( "SparsePaths_Fill", kPassGroup ) };
         for ( const auto image: { mSignals.mColor, mSignals.mDiffuse, mSignals.mSpecular, mSignals.mBase, mGuides.mDiffuseAlbedo, mGuides.mSpecularAlbedo, mGuides.mNormalRoughness, mGuides.mDepth } ) {
             if ( image.mHandle ) {
                 task.Writes( kStage, image );
@@ -255,7 +255,7 @@ namespace mikoto::renderer {
 
         for ( const auto &[name, pipeline]: passes ) {
             const auto stage{ FGPipelineStage::eComputeShader };
-            auto task{ FGTask::Compute( name ) };
+            auto task{ FGTask::Compute( name, kPassGroup ) };
 
             DeclareSceneReads( task, stage, graph, atmosphere, mTracePassUsesPathTracing );
             DeclareRestirBuffers( task, stage, false );

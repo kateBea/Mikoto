@@ -31,68 +31,68 @@
 
 namespace mikoto::scene {
 
-    static auto SerializeComponent( const CloudInteractionComponent &component, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap
-                << YAML::Key << "Enabled" << YAML::Value << component.IsEnabled()
-                << YAML::Key << "Shape" << YAML::Value << core::as<core::u32>( component.GetShape() )
-                << YAML::Key << "Dimensions" << YAML::Value << component.GetDimensions()
-                << YAML::Key << "Strength" << YAML::Value << component.GetStrength()
-                << YAML::Key << "Feather" << YAML::Value << component.GetFeather() << YAML::EndMap;
+    static auto SerializeComponent( const CloudInteractionComponent &component, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap
+                << yaml::kKey << "Enabled" << yaml::kValue << component.IsEnabled()
+                << yaml::kKey << "Shape" << yaml::kValue << core::as<core::u32>( component.GetShape() )
+                << yaml::kKey << "Dimensions" << yaml::kValue << component.GetDimensions()
+                << yaml::kKey << "Strength" << yaml::kValue << component.GetStrength()
+                << yaml::kKey << "Feather" << yaml::kValue << component.GetFeather() << yaml::kEndMap;
     }
 
     template<typename T>
-    static auto SerializeVolumeComponent( const T &component, YAML::Emitter &emitter, ActorMaterialFiles &materials ) -> void {
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "Shape" << YAML::Value << core::as<core::u32>( component.GetShape() );
-        emitter << YAML::Key << "Dimensions" << YAML::Value << component.GetDimensions();
-        emitter << YAML::Key << "HorizonRadius" << YAML::Value << component.GetHorizonRadius();
-        emitter << YAML::Key << "DensityMultiplier" << YAML::Value << component.GetDensityMultiplier();
-        emitter << YAML::Key << "CastShadows" << YAML::Value << component.IsShadowCaster();
-        emitter << YAML::Key << "ReceiveShadows" << YAML::Value << component.IsShadowReceiver();
+    static auto SerializeVolumeComponent( const T &component, yaml::Emitter &emitter, ActorMaterialFiles &materials ) -> void {
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "Shape" << yaml::kValue << core::as<core::u32>( component.GetShape() );
+        emitter << yaml::kKey << "Dimensions" << yaml::kValue << component.GetDimensions();
+        emitter << yaml::kKey << "HorizonRadius" << yaml::kValue << component.GetHorizonRadius();
+        emitter << yaml::kKey << "DensityMultiplier" << yaml::kValue << component.GetDensityMultiplier();
+        emitter << yaml::kKey << "CastShadows" << yaml::kValue << component.IsShadowCaster();
+        emitter << yaml::kKey << "ReceiveShadows" << yaml::kValue << component.IsShadowReceiver();
 
         if ( const auto material{ component.GetMaterial() } ) {
-            emitter << YAML::Key << "MaterialPath" << YAML::Value << materials.Save( material ).GetC_Str();
+            emitter << yaml::kKey << "MaterialPath" << yaml::kValue << materials.Save( material ).GetC_Str();
         }
 
         if constexpr ( std::is_same_v<T, CloudComponent> ) {
-            emitter << YAML::Key << "BottomAltitude" << YAML::Value << component.GetBottomAltitude();
-            emitter << YAML::Key << "LayerThickness" << YAML::Value << component.GetLayerThickness();
-            emitter << YAML::Key << "WindDirection" << YAML::Value << YAML::Flow << YAML::BeginSeq
-                    << component.GetWindDirection().x << component.GetWindDirection().y << YAML::EndSeq;
-            emitter << YAML::Key << "WindSpeed" << YAML::Value << component.GetWindSpeed();
+            emitter << yaml::kKey << "BottomAltitude" << yaml::kValue << component.GetBottomAltitude();
+            emitter << yaml::kKey << "LayerThickness" << yaml::kValue << component.GetLayerThickness();
+            emitter << yaml::kKey << "WindDirection" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence
+                    << component.GetWindDirection().x << component.GetWindDirection().y << yaml::kEndSequence;
+            emitter << yaml::kKey << "WindSpeed" << yaml::kValue << component.GetWindSpeed();
 
             if ( !component.GetPath().empty() ) {
-                emitter << YAML::Key << "Path" << YAML::Value << YAML::BeginSeq;
+                emitter << yaml::kKey << "Path" << yaml::kValue << yaml::kBeginSequence;
 
                 for ( const auto &point: component.GetPath() ) {
                     emitter << point;
                 }
 
-                emitter << YAML::EndSeq;
-                emitter << YAML::Key << "PathWidth" << YAML::Value << component.GetPathWidth();
+                emitter << yaml::kEndSequence;
+                emitter << yaml::kKey << "PathWidth" << yaml::kValue << component.GetPathWidth();
             }
 
             const auto &lightning{ component.GetLightning() };
-            emitter << YAML::Key << "Lightning" << YAML::Value << YAML::BeginMap
-                    << YAML::Key << "Enabled" << YAML::Value << lightning.mEnabled
-                    << YAML::Key << "Automatic" << YAML::Value << lightning.mAutomatic
-                    << YAML::Key << "Position" << YAML::Value << lightning.mPosition
-                    << YAML::Key << "Color" << YAML::Value << lightning.mColor
-                    << YAML::Key << "Intensity" << YAML::Value << lightning.mIntensity
-                    << YAML::Key << "Radius" << YAML::Value << lightning.mRadius
-                    << YAML::Key << "Interval" << YAML::Value << lightning.mInterval
-                    << YAML::Key << "Duration" << YAML::Value << lightning.mDuration
-                    << YAML::Key << "Seed" << YAML::Value << lightning.mSeed
-                    << YAML::Key << "BoltsEnabled" << YAML::Value << lightning.mBoltsEnabled
-                    << YAML::Key << "BoltLength" << YAML::Value << lightning.mBoltLength
-                    << YAML::Key << "BoltWidth" << YAML::Value << lightning.mBoltWidth
-                    << YAML::Key << "BoltBranches" << YAML::Value << lightning.mBoltBranches << YAML::EndMap;
+            emitter << yaml::kKey << "Lightning" << yaml::kValue << yaml::kBeginMap
+                    << yaml::kKey << "Enabled" << yaml::kValue << lightning.mEnabled
+                    << yaml::kKey << "Automatic" << yaml::kValue << lightning.mAutomatic
+                    << yaml::kKey << "Position" << yaml::kValue << lightning.mPosition
+                    << yaml::kKey << "Color" << yaml::kValue << lightning.mColor
+                    << yaml::kKey << "Intensity" << yaml::kValue << lightning.mIntensity
+                    << yaml::kKey << "Radius" << yaml::kValue << lightning.mRadius
+                    << yaml::kKey << "Interval" << yaml::kValue << lightning.mInterval
+                    << yaml::kKey << "Duration" << yaml::kValue << lightning.mDuration
+                    << yaml::kKey << "Seed" << yaml::kValue << lightning.mSeed
+                    << yaml::kKey << "BoltsEnabled" << yaml::kValue << lightning.mBoltsEnabled
+                    << yaml::kKey << "BoltLength" << yaml::kValue << lightning.mBoltLength
+                    << yaml::kKey << "BoltWidth" << yaml::kValue << lightning.mBoltWidth
+                    << yaml::kKey << "BoltBranches" << yaml::kValue << lightning.mBoltBranches << yaml::kEndMap;
         }
-        emitter << YAML::EndMap;
+        emitter << yaml::kEndMap;
     }
 
     template<typename T>
-    static auto ReadVolumeComponent( const YAML::Node &node, ActorMaterialFiles &materials ) -> T {
+    static auto ReadVolumeComponent( const yaml::Node &node, ActorMaterialFiles &materials ) -> T {
         T result{};
         result.SetShape( core::as<decltype( result.GetShape() )>( node["Shape"].as<core::u32>( 0 ) ) );
 
@@ -163,41 +163,41 @@ namespace mikoto::scene {
         return result;
     }
 
-    static auto WriteTerrainMaps( YAML::Emitter &emitter, const renderer::TerrainMaps &maps ) -> void {
+    static auto WriteTerrainMaps( yaml::Emitter &emitter, const renderer::TerrainMaps &maps ) -> void {
         const auto writeBytes{ [&emitter]( const char *key, const void *data, const core::usize size ) {
-            emitter << YAML::Key << key << YAML::Value << YAML::Binary{ static_cast<const unsigned char *>( data ), size };
+            emitter << yaml::kKey << key << yaml::kValue << yaml::Binary{ static_cast<const unsigned char *>( data ), size };
         } };
 
         if ( const auto &heights{ maps.mHeights } ) {
             const auto range{ heights->GetRange() };
-            emitter << YAML::Key << "SculptedHeightmap" << YAML::Value << YAML::BeginMap
-                    << YAML::Key << "Width" << YAML::Value << heights->GetWidth()
-                    << YAML::Key << "Height" << YAML::Value << heights->GetHeight()
-                    << YAML::Key << "Range" << YAML::Value << YAML::Flow << YAML::BeginSeq << range.x << range.y << YAML::EndSeq;
+            emitter << yaml::kKey << "SculptedHeightmap" << yaml::kValue << yaml::kBeginMap
+                    << yaml::kKey << "Width" << yaml::kValue << heights->GetWidth()
+                    << yaml::kKey << "Height" << yaml::kValue << heights->GetHeight()
+                    << yaml::kKey << "Range" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << range.x << range.y << yaml::kEndSequence;
             writeBytes( "Pixels", heights->GetData().data(), heights->GetData().size() );
-            emitter << YAML::EndMap;
+            emitter << yaml::kEndMap;
         }
 
         if ( const auto &paint{ maps.mPaint } ) {
-            emitter << YAML::Key << "PaintMap" << YAML::Value << YAML::BeginMap
-                    << YAML::Key << "Width" << YAML::Value << paint->mWidth
-                    << YAML::Key << "Height" << YAML::Value << paint->mHeight;
+            emitter << yaml::kKey << "PaintMap" << yaml::kValue << yaml::kBeginMap
+                    << yaml::kKey << "Width" << yaml::kValue << paint->mWidth
+                    << yaml::kKey << "Height" << yaml::kValue << paint->mHeight;
             writeBytes( "Weights", paint->mWeights.data(), paint->mWeights.size() * sizeof( renderer::TerrainWeights ) );
-            emitter << YAML::EndMap;
+            emitter << yaml::kEndMap;
         }
 
         if ( const auto &holes{ maps.mHoles } ) {
-            emitter << YAML::Key << "Holes" << YAML::Value << YAML::BeginMap
-                    << YAML::Key << "Width" << YAML::Value << holes->mWidth
-                    << YAML::Key << "Height" << YAML::Value << holes->mHeight;
+            emitter << yaml::kKey << "Holes" << yaml::kValue << yaml::kBeginMap
+                    << yaml::kKey << "Width" << yaml::kValue << holes->mWidth
+                    << yaml::kKey << "Height" << yaml::kValue << holes->mHeight;
             writeBytes( "Bits", holes->mBits.data(), holes->mBits.size() * sizeof( core::u32 ) );
-            emitter << YAML::EndMap;
+            emitter << yaml::kEndMap;
         }
     }
 
-    static auto ReadTerrainMaps( const YAML::Node &node ) -> renderer::TerrainMaps {
+    static auto ReadTerrainMaps( const yaml::Node &node ) -> renderer::TerrainMaps {
         renderer::TerrainMaps maps{};
-        const auto getSize{ []( const YAML::Node &map ) {
+        const auto getSize{ []( const yaml::Node &map ) {
             const core::uint2 size{ map["Width"].as<core::u32>( 0 ), map["Height"].as<core::u32>( 0 ) };
 
             if ( glm::any( glm::lessThan( size, core::uint2{ 1 } ) ) || glm::any( glm::greaterThan( size, core::uint2{ asset::kMaxHeightmapSize } ) ) ) {
@@ -209,7 +209,7 @@ namespace mikoto::scene {
 
         if ( const auto edited{ node["SculptedHeightmap"] } ) {
             const auto size{ getSize( edited ) };
-            const auto bytes{ edited["Pixels"].as<YAML::Binary>() };
+            const auto bytes{ edited["Pixels"].as<yaml::Binary>() };
             const auto range{ edited["Range"] };
 
             // Samples are floats when there are four bytes of each.
@@ -221,7 +221,7 @@ namespace mikoto::scene {
 
         if ( const auto painted{ node["PaintMap"] } ) {
             const auto size{ getSize( painted ) };
-            const auto bytes{ painted["Weights"].as<YAML::Binary>() };
+            const auto bytes{ painted["Weights"].as<yaml::Binary>() };
             const auto count{ core::usize{ size.x } * size.y };
             auto map{ eastl::make_shared<renderer::TerrainPaintMap>() };
             map->mWidth = size.x;
@@ -251,7 +251,7 @@ namespace mikoto::scene {
 
         if ( const auto open{ node["Holes"] } ) {
             const auto size{ getSize( open ) };
-            const auto bytes{ open["Bits"].as<YAML::Binary>() };
+            const auto bytes{ open["Bits"].as<yaml::Binary>() };
             auto map{ eastl::make_shared<renderer::TerrainHoleMap>() };
             map->mWidth = size.x;
             map->mHeight = size.y;
@@ -268,32 +268,32 @@ namespace mikoto::scene {
         return maps;
     }
 
-    static auto WriteEditLayer( YAML::Emitter &emitter, const renderer::TerrainEditLayer &layer ) -> void {
-        emitter << YAML::BeginMap
-                << YAML::Key << "Name" << YAML::Value << layer.mName.c_str()
-                << YAML::Key << "Kind" << YAML::Value << static_cast<core::u32>( layer.mKind )
-                << YAML::Key << "Visible" << YAML::Value << layer.mIsVisible
-                << YAML::Key << "Locked" << YAML::Value << layer.mIsLocked
-                << YAML::Key << "Opacity" << YAML::Value << layer.mOpacity;
+    static auto WriteEditLayer( yaml::Emitter &emitter, const renderer::TerrainEditLayer &layer ) -> void {
+        emitter << yaml::kBeginMap
+                << yaml::kKey << "Name" << yaml::kValue << layer.mName.c_str()
+                << yaml::kKey << "Kind" << yaml::kValue << static_cast<core::u32>( layer.mKind )
+                << yaml::kKey << "Visible" << yaml::kValue << layer.mIsVisible
+                << yaml::kKey << "Locked" << yaml::kValue << layer.mIsLocked
+                << yaml::kKey << "Opacity" << yaml::kValue << layer.mOpacity;
 
         switch ( layer.mKind ) {
             case renderer::TerrainEditLayerKind::ePath:
-                emitter << YAML::Key << "Spline" << YAML::Value << layer.mSpline
-                        << YAML::Key << "Width" << YAML::Value << layer.mWidth
-                        << YAML::Key << "Falloff" << YAML::Value << layer.mFalloff
-                        << YAML::Key << "Depth" << YAML::Value << layer.mDepth
-                        << YAML::Key << "Paints" << YAML::Value << layer.mPaints
-                        << YAML::Key << "PaintLayer" << YAML::Value << layer.mPaintLayer;
+                emitter << yaml::kKey << "Spline" << yaml::kValue << layer.mSpline
+                        << yaml::kKey << "Width" << yaml::kValue << layer.mWidth
+                        << yaml::kKey << "Falloff" << yaml::kValue << layer.mFalloff
+                        << yaml::kKey << "Depth" << yaml::kValue << layer.mDepth
+                        << yaml::kKey << "Paints" << yaml::kValue << layer.mPaints
+                        << yaml::kKey << "PaintLayer" << yaml::kValue << layer.mPaintLayer;
                 break;
 
             case renderer::TerrainEditLayerKind::eErosion:
-                emitter << YAML::Key << "Rain" << YAML::Value << layer.mIsRain
-                        << YAML::Key << "Seconds" << YAML::Value << layer.mSeconds
-                        << YAML::Key << "Angle" << YAML::Value << layer.mSlide.mAngle
-                        << YAML::Key << "Depth" << YAML::Value << ( layer.mIsRain ? layer.mRain.mDepth : layer.mSlide.mDepth )
-                        << YAML::Key << "Amount" << YAML::Value << layer.mRain.mRain
-                        << YAML::Key << "Capacity" << YAML::Value << layer.mRain.mCapacity
-                        << YAML::Key << "Softness" << YAML::Value << layer.mRain.mSoftness;
+                emitter << yaml::kKey << "Rain" << yaml::kValue << layer.mIsRain
+                        << yaml::kKey << "Seconds" << yaml::kValue << layer.mSeconds
+                        << yaml::kKey << "Angle" << yaml::kValue << layer.mSlide.mAngle
+                        << yaml::kKey << "Depth" << yaml::kValue << ( layer.mIsRain ? layer.mRain.mDepth : layer.mSlide.mDepth )
+                        << yaml::kKey << "Amount" << yaml::kValue << layer.mRain.mRain
+                        << yaml::kKey << "Capacity" << yaml::kValue << layer.mRain.mCapacity
+                        << yaml::kKey << "Softness" << yaml::kValue << layer.mRain.mSoftness;
                 break;
 
             default:
@@ -301,10 +301,10 @@ namespace mikoto::scene {
                 break;
         }
 
-        emitter << YAML::EndMap;
+        emitter << yaml::kEndMap;
     }
 
-    static auto ReadEditLayer( const YAML::Node &node ) -> renderer::TerrainEditLayer {
+    static auto ReadEditLayer( const yaml::Node &node ) -> renderer::TerrainEditLayer {
         renderer::TerrainEditLayer layer{};
         layer.mName = node["Name"].as<std::string>( layer.mName.c_str() ).c_str();
         layer.mKind = static_cast<renderer::TerrainEditLayerKind>( glm::min( node["Kind"].as<core::u32>( 0 ), static_cast<core::u32>( renderer::TerrainEditLayerKind::eCount ) - 1 ) );
@@ -340,7 +340,7 @@ namespace mikoto::scene {
         return layer;
     }
 
-    static auto ReadLandscapeColor( const YAML::Node &node, const char *key, core::float3 fallback ) -> core::float3 {
+    static auto ReadLandscapeColor( const yaml::Node &node, const char *key, core::float3 fallback ) -> core::float3 {
         const auto color{ node[key] };
 
         if ( !color ) {
@@ -354,149 +354,149 @@ namespace mikoto::scene {
         return { color[0].as<float>(), color[1].as<float>(), color[2].as<float>() };
     }
 
-    static auto SerializeComponent( const LandscapeComponent &landscape, YAML::Emitter &emitter, ActorMaterialFiles& materialFiles ) -> void {
+    static auto SerializeComponent( const LandscapeComponent &landscape, yaml::Emitter &emitter, ActorMaterialFiles& materialFiles ) -> void {
         const auto world{ landscape.GetWorldDescription() };
-        emitter << YAML::BeginMap;
+        emitter << yaml::kBeginMap;
         if ( const auto material{ landscape.GetMaterial() } ) {
-            emitter << YAML::Key << "MaterialPath" << YAML::Value << materialFiles.Save( material ).GetC_Str();
+            emitter << yaml::kKey << "MaterialPath" << yaml::kValue << materialFiles.Save( material ).GetC_Str();
         }
-        emitter << YAML::Key << "Origin" << YAML::Value << YAML::Flow << YAML::BeginSeq << world.mOrigin.x << world.mOrigin.y << YAML::EndSeq;
-        emitter << YAML::Key << "QuadsPerSection" << YAML::Value << world.mQuadsPerSection;
-        emitter << YAML::Key << "SectionsPerComponent" << YAML::Value << world.mSectionsPerComponent;
-        emitter << YAML::Key << "ComponentsX" << YAML::Value << world.mComponentsX;
-        emitter << YAML::Key << "ComponentsY" << YAML::Value << world.mComponentsY;
-        emitter << YAML::Key << "VertexSpacing" << YAML::Value << world.mVertexSpacing;
-        emitter << YAML::Key << "HeightScale" << YAML::Value << world.mHeightScale;
-        emitter << YAML::Key << "BaseElevation" << YAML::Value << world.mBaseElevation;
-        emitter << YAML::Key << "LowColor" << YAML::Value << YAML::Flow << YAML::BeginSeq << world.mLowColor.x << world.mLowColor.y << world.mLowColor.z << YAML::EndSeq;
-        emitter << YAML::Key << "MiddleColor" << YAML::Value << YAML::Flow << YAML::BeginSeq << world.mMiddleColor.x << world.mMiddleColor.y << world.mMiddleColor.z << YAML::EndSeq;
-        emitter << YAML::Key << "HighColor" << YAML::Value << YAML::Flow << YAML::BeginSeq << world.mHighColor.x << world.mHighColor.y << world.mHighColor.z << YAML::EndSeq;
-        emitter << YAML::Key << "HeightBits" << YAML::Value << ( world.mPrecision == asset::HeightPrecision::e32Bit ? 32 : 16 );
-        emitter << YAML::Key << "ShowGrid" << YAML::Value << landscape.IsGridVisible();
-        emitter << YAML::Key << "ShowVertices" << YAML::Value << landscape.AreVerticesVisible();
+        emitter << yaml::kKey << "Origin" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << world.mOrigin.x << world.mOrigin.y << yaml::kEndSequence;
+        emitter << yaml::kKey << "QuadsPerSection" << yaml::kValue << world.mQuadsPerSection;
+        emitter << yaml::kKey << "SectionsPerComponent" << yaml::kValue << world.mSectionsPerComponent;
+        emitter << yaml::kKey << "ComponentsX" << yaml::kValue << world.mComponentsX;
+        emitter << yaml::kKey << "ComponentsY" << yaml::kValue << world.mComponentsY;
+        emitter << yaml::kKey << "VertexSpacing" << yaml::kValue << world.mVertexSpacing;
+        emitter << yaml::kKey << "HeightScale" << yaml::kValue << world.mHeightScale;
+        emitter << yaml::kKey << "BaseElevation" << yaml::kValue << world.mBaseElevation;
+        emitter << yaml::kKey << "LowColor" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << world.mLowColor.x << world.mLowColor.y << world.mLowColor.z << yaml::kEndSequence;
+        emitter << yaml::kKey << "MiddleColor" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << world.mMiddleColor.x << world.mMiddleColor.y << world.mMiddleColor.z << yaml::kEndSequence;
+        emitter << yaml::kKey << "HighColor" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << world.mHighColor.x << world.mHighColor.y << world.mHighColor.z << yaml::kEndSequence;
+        emitter << yaml::kKey << "HeightBits" << yaml::kValue << ( world.mPrecision == asset::HeightPrecision::e32Bit ? 32 : 16 );
+        emitter << yaml::kKey << "ShowGrid" << yaml::kValue << landscape.IsGridVisible();
+        emitter << yaml::kKey << "ShowVertices" << yaml::kValue << landscape.AreVerticesVisible();
         const auto &surface{ landscape.GetSurfaceSettings() };
-        emitter << YAML::Key << "Surface" << YAML::Value << YAML::BeginMap;
-        emitter << YAML::Key << "BlendWidth" << YAML::Value << surface.mBlendWidth;
-        emitter << YAML::Key << "HeightBlendWidth" << YAML::Value << surface.mHeightBlendWidth;
-        emitter << YAML::Key << "HeightBlend" << YAML::Value << surface.mHeightBlendEnabled;
-        emitter << YAML::Key << "ElevationDebug" << YAML::Value << surface.mShowElevationColors;
-        emitter << YAML::Key << "VirtualTexture" << YAML::Value << surface.mVirtualTexture;
-        emitter << YAML::Key << "DecalLayers" << YAML::Value << ( surface.mDecalLayers & kDecalLayersAll );
-        emitter << YAML::Key << "DecalChannels" << YAML::Value << ( surface.mDecalChannels & kDecalChannelAll );
-        emitter << YAML::Key << "ElevationGradient" << YAML::Value << material::SerializeColorGradient( surface.mElevationGradient );
+        emitter << yaml::kKey << "Surface" << yaml::kValue << yaml::kBeginMap;
+        emitter << yaml::kKey << "BlendWidth" << yaml::kValue << surface.mBlendWidth;
+        emitter << yaml::kKey << "HeightBlendWidth" << yaml::kValue << surface.mHeightBlendWidth;
+        emitter << yaml::kKey << "HeightBlend" << yaml::kValue << surface.mHeightBlendEnabled;
+        emitter << yaml::kKey << "ElevationDebug" << yaml::kValue << surface.mShowElevationColors;
+        emitter << yaml::kKey << "VirtualTexture" << yaml::kValue << surface.mVirtualTexture;
+        emitter << yaml::kKey << "DecalLayers" << yaml::kValue << ( surface.mDecalLayers & kDecalLayersAll );
+        emitter << yaml::kKey << "DecalChannels" << yaml::kValue << ( surface.mDecalChannels & kDecalChannelAll );
+        emitter << yaml::kKey << "ElevationGradient" << yaml::kValue << material::SerializeColorGradient( surface.mElevationGradient );
         const auto &grass{ surface.mGrass };
-        emitter << YAML::Key << "Grass" << YAML::Value << YAML::BeginMap;
-        emitter << YAML::Key << "Enabled" << YAML::Value << grass.mEnabled;
-        emitter << YAML::Key << "UseCustomMesh" << YAML::Value << grass.mUseCustomMesh;
-        emitter << YAML::Key << "ModelPath" << YAML::Value << grass.mMesh.GetPath().GetC_Str();
-        emitter << YAML::Key << "MeshIndex" << YAML::Value << grass.mMeshIndex;
-        emitter << YAML::Key << "MeshWeight" << YAML::Value << grass.mMeshWeight;
-        emitter << YAML::Key << "MeshVariants" << YAML::Value << YAML::BeginSeq;
+        emitter << yaml::kKey << "Grass" << yaml::kValue << yaml::kBeginMap;
+        emitter << yaml::kKey << "Enabled" << yaml::kValue << grass.mEnabled;
+        emitter << yaml::kKey << "UseCustomMesh" << yaml::kValue << grass.mUseCustomMesh;
+        emitter << yaml::kKey << "ModelPath" << yaml::kValue << grass.mMesh.GetPath().GetC_Str();
+        emitter << yaml::kKey << "MeshIndex" << yaml::kValue << grass.mMeshIndex;
+        emitter << yaml::kKey << "MeshWeight" << yaml::kValue << grass.mMeshWeight;
+        emitter << yaml::kKey << "MeshVariants" << yaml::kValue << yaml::kBeginSequence;
         for ( const auto &variant: grass.mMeshVariants ) {
-            emitter << YAML::BeginMap
-                    << YAML::Key << "ModelPath" << YAML::Value << variant.mMesh.GetPath().GetC_Str()
-                    << YAML::Key << "MeshIndex" << YAML::Value << variant.mMeshIndex
-                    << YAML::Key << "Weight" << YAML::Value << variant.mWeight
-                    << YAML::Key << "HeightScale" << YAML::Value << variant.mHeightScale
-                    << YAML::Key << "WidthScale" << YAML::Value << variant.mWidthScale << YAML::EndMap;
+            emitter << yaml::kBeginMap
+                    << yaml::kKey << "ModelPath" << yaml::kValue << variant.mMesh.GetPath().GetC_Str()
+                    << yaml::kKey << "MeshIndex" << yaml::kValue << variant.mMeshIndex
+                    << yaml::kKey << "Weight" << yaml::kValue << variant.mWeight
+                    << yaml::kKey << "HeightScale" << yaml::kValue << variant.mHeightScale
+                    << yaml::kKey << "WidthScale" << yaml::kValue << variant.mWidthScale << yaml::kEndMap;
         }
-        emitter << YAML::EndSeq;
-        emitter << YAML::Key << "OcclusionEnabled" << YAML::Value << grass.mOcclusionEnabled;
-        emitter << YAML::Key << "ClumpStrength" << YAML::Value << grass.mClumpStrength;
-        emitter << YAML::Key << "HeightVariation" << YAML::Value << grass.mHeightVariation;
-        emitter << YAML::Key << "FarLodDistance" << YAML::Value << grass.mFarLodDistance;
-        emitter << YAML::Key << "MinDensity" << YAML::Value << grass.mMinDensity;
-        emitter << YAML::Key << "WidthCompensation" << YAML::Value << grass.mWidthCompensation;
-        emitter << YAML::Key << "WindFrequency" << YAML::Value << grass.mWindFrequency;
-        emitter << YAML::Key << "WindFlutter" << YAML::Value << grass.mWindFlutter;
-        emitter << YAML::Key << "WindDistance" << YAML::Value << grass.mWindDistance;
-        emitter << YAML::Key << "Translucency" << YAML::Value << grass.mTranslucency;
-        emitter << YAML::Key << "TranslucencyPower" << YAML::Value << grass.mTranslucencyPower;
-        emitter << YAML::Key << "NormalRounding" << YAML::Value << grass.mNormalRounding;
-        emitter << YAML::Key << "DryAmount" << YAML::Value << grass.mDryAmount;
-        emitter << YAML::Key << "ColorVariation" << YAML::Value << grass.mColorVariation;
-        emitter << YAML::Key << "Layer" << YAML::Value << grass.mLayer;
-        emitter << YAML::Key << "Seed" << YAML::Value << grass.mSeed;
-        emitter << YAML::Key << "Density" << YAML::Value << grass.mDensity;
-        emitter << YAML::Key << "Height" << YAML::Value << grass.mHeight;
-        emitter << YAML::Key << "Width" << YAML::Value << grass.mWidth;
-        emitter << YAML::Key << "Bend" << YAML::Value << grass.mBend;
-        emitter << YAML::Key << "ClumpSize" << YAML::Value << grass.mClumpSize;
-        emitter << YAML::Key << "ViewDistance" << YAML::Value << grass.mViewDistance;
-        emitter << YAML::Key << "LodDistance" << YAML::Value << grass.mLodDistance;
-        emitter << YAML::Key << "MaxSlope" << YAML::Value << grass.mMaxSlope;
-        emitter << YAML::Key << "MinElevation" << YAML::Value << grass.mMinElevation;
-        emitter << YAML::Key << "MaxElevation" << YAML::Value << grass.mMaxElevation;
-        emitter << YAML::Key << "WindSpeed" << YAML::Value << grass.mWindSpeed;
-        emitter << YAML::Key << "WindStrength" << YAML::Value << grass.mWindStrength;
-        emitter << YAML::Key << "AmbientOcclusion" << YAML::Value << grass.mAmbientOcclusion;
-        emitter << YAML::Key << "SelfShadow" << YAML::Value << grass.mSelfShadow;
-        emitter << YAML::Key << "CastShadows" << YAML::Value << grass.mCastShadows;
-        emitter << YAML::Key << "ContactShadows" << YAML::Value << grass.mContactShadows;
-        emitter << YAML::Key << "ShadowDensity" << YAML::Value << grass.mShadowDensity;
-        emitter << YAML::Key << "Roughness" << YAML::Value << grass.mRoughness;
-        emitter << YAML::Key << "WindDirection" << YAML::Value << YAML::Flow << YAML::BeginSeq << grass.mWindDirection.x << grass.mWindDirection.y << YAML::EndSeq;
+        emitter << yaml::kEndSequence;
+        emitter << yaml::kKey << "OcclusionEnabled" << yaml::kValue << grass.mOcclusionEnabled;
+        emitter << yaml::kKey << "ClumpStrength" << yaml::kValue << grass.mClumpStrength;
+        emitter << yaml::kKey << "HeightVariation" << yaml::kValue << grass.mHeightVariation;
+        emitter << yaml::kKey << "FarLodDistance" << yaml::kValue << grass.mFarLodDistance;
+        emitter << yaml::kKey << "MinDensity" << yaml::kValue << grass.mMinDensity;
+        emitter << yaml::kKey << "WidthCompensation" << yaml::kValue << grass.mWidthCompensation;
+        emitter << yaml::kKey << "WindFrequency" << yaml::kValue << grass.mWindFrequency;
+        emitter << yaml::kKey << "WindFlutter" << yaml::kValue << grass.mWindFlutter;
+        emitter << yaml::kKey << "WindDistance" << yaml::kValue << grass.mWindDistance;
+        emitter << yaml::kKey << "Translucency" << yaml::kValue << grass.mTranslucency;
+        emitter << yaml::kKey << "TranslucencyPower" << yaml::kValue << grass.mTranslucencyPower;
+        emitter << yaml::kKey << "NormalRounding" << yaml::kValue << grass.mNormalRounding;
+        emitter << yaml::kKey << "DryAmount" << yaml::kValue << grass.mDryAmount;
+        emitter << yaml::kKey << "ColorVariation" << yaml::kValue << grass.mColorVariation;
+        emitter << yaml::kKey << "Layer" << yaml::kValue << grass.mLayer;
+        emitter << yaml::kKey << "Seed" << yaml::kValue << grass.mSeed;
+        emitter << yaml::kKey << "Density" << yaml::kValue << grass.mDensity;
+        emitter << yaml::kKey << "Height" << yaml::kValue << grass.mHeight;
+        emitter << yaml::kKey << "Width" << yaml::kValue << grass.mWidth;
+        emitter << yaml::kKey << "Bend" << yaml::kValue << grass.mBend;
+        emitter << yaml::kKey << "ClumpSize" << yaml::kValue << grass.mClumpSize;
+        emitter << yaml::kKey << "ViewDistance" << yaml::kValue << grass.mViewDistance;
+        emitter << yaml::kKey << "LodDistance" << yaml::kValue << grass.mLodDistance;
+        emitter << yaml::kKey << "MaxSlope" << yaml::kValue << grass.mMaxSlope;
+        emitter << yaml::kKey << "MinElevation" << yaml::kValue << grass.mMinElevation;
+        emitter << yaml::kKey << "MaxElevation" << yaml::kValue << grass.mMaxElevation;
+        emitter << yaml::kKey << "WindSpeed" << yaml::kValue << grass.mWindSpeed;
+        emitter << yaml::kKey << "WindStrength" << yaml::kValue << grass.mWindStrength;
+        emitter << yaml::kKey << "AmbientOcclusion" << yaml::kValue << grass.mAmbientOcclusion;
+        emitter << yaml::kKey << "SelfShadow" << yaml::kValue << grass.mSelfShadow;
+        emitter << yaml::kKey << "CastShadows" << yaml::kValue << grass.mCastShadows;
+        emitter << yaml::kKey << "ContactShadows" << yaml::kValue << grass.mContactShadows;
+        emitter << yaml::kKey << "ShadowDensity" << yaml::kValue << grass.mShadowDensity;
+        emitter << yaml::kKey << "Roughness" << yaml::kValue << grass.mRoughness;
+        emitter << yaml::kKey << "WindDirection" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << grass.mWindDirection.x << grass.mWindDirection.y << yaml::kEndSequence;
         for ( const auto &[name, color]: { std::pair{ "RootColor", grass.mRootColor }, std::pair{ "MidColor", grass.mMidColor },
                   std::pair{ "TipColor", grass.mTipColor }, std::pair{ "DryColor", grass.mDryColor } } ) {
-            emitter << YAML::Key << name << YAML::Value << YAML::Flow << YAML::BeginSeq << color.x << color.y << color.z << YAML::EndSeq;
+            emitter << yaml::kKey << name << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << color.x << color.y << color.z << yaml::kEndSequence;
         }
-        emitter << YAML::EndMap;
-        emitter << YAML::Key << "Layers" << YAML::Value << YAML::BeginSeq;
+        emitter << yaml::kEndMap;
+        emitter << yaml::kKey << "Layers" << yaml::kValue << yaml::kBeginSequence;
         for ( const auto &layer: surface.mLayers ) {
-            emitter << YAML::BeginMap;
-            emitter << YAML::Key << "Name" << YAML::Value << layer.mName.c_str();
-            emitter << YAML::Key << "Tint" << YAML::Value << YAML::Flow << YAML::BeginSeq << layer.mTint.x << layer.mTint.y << layer.mTint.z << YAML::EndSeq;
-            emitter << YAML::Key << "UVScale" << YAML::Value << YAML::Flow << YAML::BeginSeq << layer.mUVScale.x << layer.mUVScale.y << YAML::EndSeq;
-            emitter << YAML::Key << "HeightRange" << YAML::Value << YAML::Flow << YAML::BeginSeq << layer.mHeightRange.x << layer.mHeightRange.y << YAML::EndSeq;
-            emitter << YAML::Key << "Roughness" << YAML::Value << layer.mRoughness;
-            emitter << YAML::Key << "NormalStrength" << YAML::Value << layer.mNormalStrength;
-            emitter << YAML::Key << "SlopeInfluence" << YAML::Value << layer.mSlopeInfluence;
-            emitter << YAML::Key << "Automatic" << YAML::Value << layer.mIsAutomatic;
-            emitter << YAML::Key << "Relief" << YAML::Value << layer.mRelief;
+            emitter << yaml::kBeginMap;
+            emitter << yaml::kKey << "Name" << yaml::kValue << layer.mName.c_str();
+            emitter << yaml::kKey << "Tint" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << layer.mTint.x << layer.mTint.y << layer.mTint.z << yaml::kEndSequence;
+            emitter << yaml::kKey << "UVScale" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << layer.mUVScale.x << layer.mUVScale.y << yaml::kEndSequence;
+            emitter << yaml::kKey << "HeightRange" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << layer.mHeightRange.x << layer.mHeightRange.y << yaml::kEndSequence;
+            emitter << yaml::kKey << "Roughness" << yaml::kValue << layer.mRoughness;
+            emitter << yaml::kKey << "NormalStrength" << yaml::kValue << layer.mNormalStrength;
+            emitter << yaml::kKey << "SlopeInfluence" << yaml::kValue << layer.mSlopeInfluence;
+            emitter << yaml::kKey << "Automatic" << yaml::kValue << layer.mIsAutomatic;
+            emitter << yaml::kKey << "Relief" << yaml::kValue << layer.mRelief;
             // Nested TexturePath keys use the scene's existing relative-path walker.
             for ( const auto &[key, reference]: { std::pair{ "Albedo", layer.mAlbedo },
                       std::pair{ "Normal", layer.mNormal }, std::pair{ "Height", layer.mHeight } } ) {
-                emitter << YAML::Key << key << YAML::Value << YAML::BeginMap
-                        << YAML::Key << "TexturePath" << YAML::Value << reference.GetPath().GetAbsolute().c_str() << YAML::EndMap;
+                emitter << yaml::kKey << key << yaml::kValue << yaml::kBeginMap
+                        << yaml::kKey << "TexturePath" << yaml::kValue << reference.GetPath().GetAbsolute().c_str() << yaml::kEndMap;
             }
-            emitter << YAML::EndMap;
+            emitter << yaml::kEndMap;
         }
-        emitter << YAML::EndSeq << YAML::EndMap;
+        emitter << yaml::kEndSequence << yaml::kEndMap;
         const renderer::TerrainMaps maps{ .mHeights = landscape.GetSculptedHeightmap(), .mPaint = landscape.GetPaintMap(), .mHoles = landscape.GetHoleMap() };
         WriteTerrainMaps( emitter, maps );
 
         if ( const auto &editLayers{ landscape.GetEditLayers() }; !editLayers.empty() ) {
-            emitter << YAML::Key << "BelowEditLayers" << YAML::Value << YAML::BeginMap;
+            emitter << yaml::kKey << "BelowEditLayers" << yaml::kValue << yaml::kBeginMap;
             WriteTerrainMaps( emitter, landscape.GetMapsBelowLayers() );
-            emitter << YAML::EndMap;
-            emitter << YAML::Key << "EditLayers" << YAML::Value << YAML::BeginSeq;
+            emitter << yaml::kEndMap;
+            emitter << yaml::kKey << "EditLayers" << yaml::kValue << yaml::kBeginSequence;
 
             for ( const auto &layer: editLayers ) {
                 WriteEditLayer( emitter, layer );
             }
 
-            emitter << YAML::EndSeq;
+            emitter << yaml::kEndSequence;
         }
 
         // TexturePath participates in the existing scene-relative asset path conversion.
-        emitter << YAML::Key << "TexturePath" << YAML::Value << landscape.GetHeightmapReference().GetPath().GetAbsolute().c_str();
+        emitter << yaml::kKey << "TexturePath" << yaml::kValue << landscape.GetHeightmapReference().GetPath().GetAbsolute().c_str();
 
         if ( landscape.GetNoiseGeneration() ) {
             const auto noise{ landscape.GetNoiseSettings() };
-            emitter << YAML::Key << "GeneratedNoise" << YAML::Value << YAML::BeginMap;
-            emitter << YAML::Key << "Frequency" << YAML::Value << noise.mFBM.mFrequency;
-            emitter << YAML::Key << "Amplitude" << YAML::Value << noise.mFBM.mAmplitude;
-            emitter << YAML::Key << "Persistence" << YAML::Value << noise.mFBM.mPersistence;
-            emitter << YAML::Key << "Lacunarity" << YAML::Value << noise.mFBM.mLacunarity;
-            emitter << YAML::Key << "Octaves" << YAML::Value << noise.mFBM.mOctaves;
-            emitter << YAML::Key << "PerlinFrequency" << YAML::Value << noise.mPerlinFrequency;
-            emitter << YAML::Key << "PerlinAmplitude" << YAML::Value << noise.mPerlinAmplitude;
-            emitter << YAML::Key << "PerlinBlend" << YAML::Value << noise.mPerlinBlend;
-            emitter << YAML::Key << "Offset" << YAML::Value << YAML::Flow << YAML::BeginSeq << noise.mOffset.x << noise.mOffset.y << YAML::EndSeq;
-            emitter << YAML::EndMap;
+            emitter << yaml::kKey << "GeneratedNoise" << yaml::kValue << yaml::kBeginMap;
+            emitter << yaml::kKey << "Frequency" << yaml::kValue << noise.mFBM.mFrequency;
+            emitter << yaml::kKey << "Amplitude" << yaml::kValue << noise.mFBM.mAmplitude;
+            emitter << yaml::kKey << "Persistence" << yaml::kValue << noise.mFBM.mPersistence;
+            emitter << yaml::kKey << "Lacunarity" << yaml::kValue << noise.mFBM.mLacunarity;
+            emitter << yaml::kKey << "Octaves" << yaml::kValue << noise.mFBM.mOctaves;
+            emitter << yaml::kKey << "PerlinFrequency" << yaml::kValue << noise.mPerlinFrequency;
+            emitter << yaml::kKey << "PerlinAmplitude" << yaml::kValue << noise.mPerlinAmplitude;
+            emitter << yaml::kKey << "PerlinBlend" << yaml::kValue << noise.mPerlinBlend;
+            emitter << yaml::kKey << "Offset" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << noise.mOffset.x << noise.mOffset.y << yaml::kEndSequence;
+            emitter << yaml::kEndMap;
         }
 
-        emitter << YAML::EndMap;
+        emitter << yaml::kEndMap;
     }
 
     // Path layers name the actors with their splines.
@@ -517,16 +517,16 @@ namespace mikoto::scene {
         }
     }
 
-    static auto SerializeComponent( const SplineComponent &spline, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "Closed" << YAML::Value << spline.IsClosed();
-        emitter << YAML::Key << "Points" << YAML::Value << YAML::BeginSeq;
+    static auto SerializeComponent( const SplineComponent &spline, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "Closed" << yaml::kValue << spline.IsClosed();
+        emitter << yaml::kKey << "Points" << yaml::kValue << yaml::kBeginSequence;
 
         for ( const auto &point: spline.GetPoints() ) {
             emitter << core::float4{ point.mPosition, point.mWidth };
         }
 
-        emitter << YAML::EndSeq << YAML::EndMap;
+        emitter << yaml::kEndSequence << yaml::kEndMap;
     }
 
     static auto ReadSpline( const ComponentReader &reader ) -> ComponentInstaller {
@@ -543,17 +543,17 @@ namespace mikoto::scene {
         return InstallComponent( eastl::move( spline ) );
     }
 
-    static auto SerializeComponent( const RiverComponent &river, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const RiverComponent &river, yaml::Emitter &emitter ) -> void {
         const auto &settings{ river.GetSettings() };
-        emitter << YAML::BeginMap
-                << YAML::Key << "Width" << YAML::Value << settings.mWidth
-                << YAML::Key << "Depth" << YAML::Value << settings.mDepth
-                << YAML::Key << "Speed" << YAML::Value << settings.mSpeed
-                << YAML::Key << "BankFoam" << YAML::Value << settings.mBankFoam
-                << YAML::Key << "RapidsFoam" << YAML::Value << settings.mRapidsFoam
-                << YAML::Key << "JoinLength" << YAML::Value << settings.mJoinLength
-                << YAML::Key << "FlowPath" << YAML::Value << river.GetFlowPath().GetC_Str()
-                << YAML::EndMap;
+        emitter << yaml::kBeginMap
+                << yaml::kKey << "Width" << yaml::kValue << settings.mWidth
+                << yaml::kKey << "Depth" << yaml::kValue << settings.mDepth
+                << yaml::kKey << "Speed" << yaml::kValue << settings.mSpeed
+                << yaml::kKey << "BankFoam" << yaml::kValue << settings.mBankFoam
+                << yaml::kKey << "RapidsFoam" << yaml::kValue << settings.mRapidsFoam
+                << yaml::kKey << "JoinLength" << yaml::kValue << settings.mJoinLength
+                << yaml::kKey << "FlowPath" << yaml::kValue << river.GetFlowPath().GetC_Str()
+                << yaml::kEndMap;
     }
 
     static auto ReadRiver( const ComponentReader &reader ) -> ComponentInstaller {
@@ -572,13 +572,13 @@ namespace mikoto::scene {
         return InstallComponent( eastl::move( river ) );
     }
 
-    static auto SerializeComponent( const DryAreaComponent &area, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap
-                << YAML::Key << "Shape" << YAML::Value << static_cast<core::u32>( area.mShape )
-                << YAML::Key << "HalfExtents" << YAML::Value << area.mHalfExtents
-                << YAML::Key << "Margin" << YAML::Value << area.mMargin
-                << YAML::Key << "Enabled" << YAML::Value << area.mEnabled
-                << YAML::EndMap;
+    static auto SerializeComponent( const DryAreaComponent &area, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap
+                << yaml::kKey << "Shape" << yaml::kValue << static_cast<core::u32>( area.mShape )
+                << yaml::kKey << "HalfExtents" << yaml::kValue << area.mHalfExtents
+                << yaml::kKey << "Margin" << yaml::kValue << area.mMargin
+                << yaml::kKey << "Enabled" << yaml::kValue << area.mEnabled
+                << yaml::kEndMap;
     }
 
     static auto ReadDryArea( const ComponentReader &reader ) -> ComponentInstaller {
@@ -591,119 +591,119 @@ namespace mikoto::scene {
         return InstallComponent( eastl::move( area ) );
     }
 
-    static auto SerializeComponent( const WaterRenderComponent &water, YAML::Emitter &emitter, ActorMaterialFiles &materialFiles ) -> void {
+    static auto SerializeComponent( const WaterRenderComponent &water, yaml::Emitter &emitter, ActorMaterialFiles &materialFiles ) -> void {
         const auto size{ water.GetPlaneDimensions() }, resolution{ water.GetPlaneResolution() };
         const auto debugColor{ water.GetDebugPreviewColor() };
         const auto &appearance{ water.GetAppearance() };
-        emitter << YAML::BeginMap
-                << YAML::Key << "Shape" << YAML::Value << static_cast<core::u32>( water.GetShape() )
-                << YAML::Key << "Dimensions" << YAML::Value << YAML::Flow << YAML::BeginSeq << size.x << size.y << YAML::EndSeq
-                << YAML::Key << "Resolution" << YAML::Value << YAML::Flow << YAML::BeginSeq << resolution.x << resolution.y << YAML::EndSeq
-                << YAML::Key << "ShowGrid" << YAML::Value << water.IsGridVisible()
-                << YAML::Key << "ShowVertices" << YAML::Value << water.AreVerticesVisible()
-                << YAML::Key << "DebugPreviewColor" << YAML::Value << YAML::Flow << YAML::BeginSeq << debugColor.x << debugColor.y << debugColor.z << YAML::EndSeq
-                << YAML::Key << "FoamTexture" << YAML::Value << YAML::BeginMap
-                << YAML::Key << "TexturePath" << YAML::Value << water.GetFoamTexture().GetRef().GetPath().GetC_Str() << YAML::EndMap
-                << YAML::Key << "DetailNormal" << YAML::Value << YAML::BeginMap
-                << YAML::Key << "TexturePath" << YAML::Value << water.GetDetailNormalTexture().GetRef().GetPath().GetC_Str() << YAML::EndMap
-                << YAML::Key << "FoamAmount" << YAML::Value << water.GetFoamAmount()
-                << YAML::Key << "Appearance" << YAML::Value << YAML::BeginMap
-                << YAML::Key << "InfiniteOcean" << YAML::Value << appearance.mInfiniteOcean
-                << YAML::Key << "AdaptiveGeometry" << YAML::Value << appearance.mAdaptiveGeometry
-                << YAML::Key << "QuadtreeGeometry" << YAML::Value << appearance.mQuadtreeGeometry
-                << YAML::Key << "GeometryFocusRadius" << YAML::Value << appearance.mGeometryFocusRadius
-                << YAML::Key << "DepthBasedRefraction" << YAML::Value << appearance.mDepthBasedRefractionEnabled
-                << YAML::Key << "ScreenSpaceReflections" << YAML::Value << appearance.mScreenSpaceReflectionsEnabled
-                << YAML::Key << "ScreenSpaceRefraction" << YAML::Value << appearance.mScreenSpaceRefractionEnabled
-                << YAML::Key << "ScreenTraceDistance" << YAML::Value << appearance.mScreenTraceDistance
-                << YAML::Key << "ScreenTraceThickness" << YAML::Value << appearance.mScreenTraceThickness
-                << YAML::Key << "ShoreFoam" << YAML::Value << appearance.mShoreFoamEnabled
-                << YAML::Key << "UnderwaterScattering" << YAML::Value << appearance.mUnderwaterScatteringEnabled
-                << YAML::Key << "Caustics" << YAML::Value << appearance.mCausticsEnabled
-                << YAML::Key << "ShoreFoamDepth" << YAML::Value << appearance.mShoreFoamDepth
-                << YAML::Key << "ShoreFoamAmount" << YAML::Value << appearance.mShoreFoamAmount
-                << YAML::Key << "FoamSpread" << YAML::Value << appearance.mFoamSpread
-                << YAML::Key << "FoamWaveAdvection" << YAML::Value << appearance.mFoamWaveAdvection
-                << YAML::Key << "Interactions" << YAML::Value << appearance.mInteractionsEnabled
-                << YAML::Key << "RippleSpeed" << YAML::Value << appearance.mRippleSpeed
-                << YAML::Key << "RippleDamping" << YAML::Value << appearance.mRippleDamping
-                << YAML::Key << "DistantReflectionFiltering" << YAML::Value << appearance.mDistantReflectionFiltering
-                << YAML::Key << "FoamTextureTiling" << YAML::Value << appearance.mFoamTextureTiling
-                << YAML::Key << "FoamTextureStrength" << YAML::Value << appearance.mFoamTextureStrength
-                << YAML::Key << "FoamTextureContrast" << YAML::Value << appearance.mFoamTextureContrast
-                << YAML::Key << "DetailNormalTiling" << YAML::Value << appearance.mDetailNormalTiling
-                << YAML::Key << "DetailNormalStrength" << YAML::Value << appearance.mDetailNormalStrength
-                << YAML::Key << "TextureScrollX" << YAML::Value << appearance.mTextureScroll.x
-                << YAML::Key << "TextureScrollY" << YAML::Value << appearance.mTextureScroll.y
-                << YAML::Key << "FoamLifetime" << YAML::Value << appearance.mFoamLifetime
-                << YAML::Key << "WaveDepth" << YAML::Value << appearance.mWaveDepth
-                << YAML::Key << "ShoreWaveSpeed" << YAML::Value << appearance.mShoreWaveSpeed
-                << YAML::Key << "Scattering" << YAML::Value << YAML::Flow << YAML::BeginSeq << appearance.mScattering.x << appearance.mScattering.y << appearance.mScattering.z << YAML::EndSeq
-                << YAML::Key << "Anisotropy" << YAML::Value << appearance.mAnisotropy
-                << YAML::Key << "MaximumDepth" << YAML::Value << appearance.mMaximumDepth
-                << YAML::Key << "CausticsStrength" << YAML::Value << appearance.mCausticsStrength
-                << YAML::Key << "CausticsScale" << YAML::Value << appearance.mCausticsScale
-                << YAML::Key << "CausticsDepth" << YAML::Value << appearance.mCausticsDepth
-                << YAML::Key << "WaveCaustics" << YAML::Value << appearance.mWaveCausticsEnabled
-                << YAML::Key << "CrestLight" << YAML::Value << appearance.mCrestLight
-                << YAML::Key << "UnderwaterBlend" << YAML::Value << appearance.mUnderwaterBlend
-                << YAML::EndMap
-                << YAML::Key << "MaterialPath" << YAML::Value << materialFiles.Save( water.GetMaterial() ).GetC_Str() << YAML::EndMap;
+        emitter << yaml::kBeginMap
+                << yaml::kKey << "Shape" << yaml::kValue << static_cast<core::u32>( water.GetShape() )
+                << yaml::kKey << "Dimensions" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << size.x << size.y << yaml::kEndSequence
+                << yaml::kKey << "Resolution" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << resolution.x << resolution.y << yaml::kEndSequence
+                << yaml::kKey << "ShowGrid" << yaml::kValue << water.IsGridVisible()
+                << yaml::kKey << "ShowVertices" << yaml::kValue << water.AreVerticesVisible()
+                << yaml::kKey << "DebugPreviewColor" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << debugColor.x << debugColor.y << debugColor.z << yaml::kEndSequence
+                << yaml::kKey << "FoamTexture" << yaml::kValue << yaml::kBeginMap
+                << yaml::kKey << "TexturePath" << yaml::kValue << water.GetFoamTexture().GetRef().GetPath().GetC_Str() << yaml::kEndMap
+                << yaml::kKey << "DetailNormal" << yaml::kValue << yaml::kBeginMap
+                << yaml::kKey << "TexturePath" << yaml::kValue << water.GetDetailNormalTexture().GetRef().GetPath().GetC_Str() << yaml::kEndMap
+                << yaml::kKey << "FoamAmount" << yaml::kValue << water.GetFoamAmount()
+                << yaml::kKey << "Appearance" << yaml::kValue << yaml::kBeginMap
+                << yaml::kKey << "InfiniteOcean" << yaml::kValue << appearance.mInfiniteOcean
+                << yaml::kKey << "AdaptiveGeometry" << yaml::kValue << appearance.mAdaptiveGeometry
+                << yaml::kKey << "QuadtreeGeometry" << yaml::kValue << appearance.mQuadtreeGeometry
+                << yaml::kKey << "GeometryFocusRadius" << yaml::kValue << appearance.mGeometryFocusRadius
+                << yaml::kKey << "DepthBasedRefraction" << yaml::kValue << appearance.mDepthBasedRefractionEnabled
+                << yaml::kKey << "ScreenSpaceReflections" << yaml::kValue << appearance.mScreenSpaceReflectionsEnabled
+                << yaml::kKey << "ScreenSpaceRefraction" << yaml::kValue << appearance.mScreenSpaceRefractionEnabled
+                << yaml::kKey << "ScreenTraceDistance" << yaml::kValue << appearance.mScreenTraceDistance
+                << yaml::kKey << "ScreenTraceThickness" << yaml::kValue << appearance.mScreenTraceThickness
+                << yaml::kKey << "ShoreFoam" << yaml::kValue << appearance.mShoreFoamEnabled
+                << yaml::kKey << "UnderwaterScattering" << yaml::kValue << appearance.mUnderwaterScatteringEnabled
+                << yaml::kKey << "Caustics" << yaml::kValue << appearance.mCausticsEnabled
+                << yaml::kKey << "ShoreFoamDepth" << yaml::kValue << appearance.mShoreFoamDepth
+                << yaml::kKey << "ShoreFoamAmount" << yaml::kValue << appearance.mShoreFoamAmount
+                << yaml::kKey << "FoamSpread" << yaml::kValue << appearance.mFoamSpread
+                << yaml::kKey << "FoamWaveAdvection" << yaml::kValue << appearance.mFoamWaveAdvection
+                << yaml::kKey << "Interactions" << yaml::kValue << appearance.mInteractionsEnabled
+                << yaml::kKey << "RippleSpeed" << yaml::kValue << appearance.mRippleSpeed
+                << yaml::kKey << "RippleDamping" << yaml::kValue << appearance.mRippleDamping
+                << yaml::kKey << "DistantReflectionFiltering" << yaml::kValue << appearance.mDistantReflectionFiltering
+                << yaml::kKey << "FoamTextureTiling" << yaml::kValue << appearance.mFoamTextureTiling
+                << yaml::kKey << "FoamTextureStrength" << yaml::kValue << appearance.mFoamTextureStrength
+                << yaml::kKey << "FoamTextureContrast" << yaml::kValue << appearance.mFoamTextureContrast
+                << yaml::kKey << "DetailNormalTiling" << yaml::kValue << appearance.mDetailNormalTiling
+                << yaml::kKey << "DetailNormalStrength" << yaml::kValue << appearance.mDetailNormalStrength
+                << yaml::kKey << "TextureScrollX" << yaml::kValue << appearance.mTextureScroll.x
+                << yaml::kKey << "TextureScrollY" << yaml::kValue << appearance.mTextureScroll.y
+                << yaml::kKey << "FoamLifetime" << yaml::kValue << appearance.mFoamLifetime
+                << yaml::kKey << "WaveDepth" << yaml::kValue << appearance.mWaveDepth
+                << yaml::kKey << "ShoreWaveSpeed" << yaml::kValue << appearance.mShoreWaveSpeed
+                << yaml::kKey << "Scattering" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << appearance.mScattering.x << appearance.mScattering.y << appearance.mScattering.z << yaml::kEndSequence
+                << yaml::kKey << "Anisotropy" << yaml::kValue << appearance.mAnisotropy
+                << yaml::kKey << "MaximumDepth" << yaml::kValue << appearance.mMaximumDepth
+                << yaml::kKey << "CausticsStrength" << yaml::kValue << appearance.mCausticsStrength
+                << yaml::kKey << "CausticsScale" << yaml::kValue << appearance.mCausticsScale
+                << yaml::kKey << "CausticsDepth" << yaml::kValue << appearance.mCausticsDepth
+                << yaml::kKey << "WaveCaustics" << yaml::kValue << appearance.mWaveCausticsEnabled
+                << yaml::kKey << "CrestLight" << yaml::kValue << appearance.mCrestLight
+                << yaml::kKey << "UnderwaterBlend" << yaml::kValue << appearance.mUnderwaterBlend
+                << yaml::kEndMap
+                << yaml::kKey << "MaterialPath" << yaml::kValue << materialFiles.Save( water.GetMaterial() ).GetC_Str() << yaml::kEndMap;
     }
 
-    static auto SerializeComponent( const WaterInteractorComponent &interaction, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap
-            << YAML::Key << "Enabled" << YAML::Value << interaction.mEnabled
-            << YAML::Key << "Radius" << YAML::Value << interaction.mRadius
-            << YAML::Key << "Strength" << YAML::Value << interaction.mStrength
-            << YAML::Key << "FoamAmount" << YAML::Value << interaction.mFoamAmount
-            << YAML::Key << "Offset" << YAML::Value << YAML::Flow << YAML::BeginSeq
-            << interaction.mOffset.x << interaction.mOffset.y << interaction.mOffset.z << YAML::EndSeq
-            << YAML::EndMap;
+    static auto SerializeComponent( const WaterInteractorComponent &interaction, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap
+            << yaml::kKey << "Enabled" << yaml::kValue << interaction.mEnabled
+            << yaml::kKey << "Radius" << yaml::kValue << interaction.mRadius
+            << yaml::kKey << "Strength" << yaml::kValue << interaction.mStrength
+            << yaml::kKey << "FoamAmount" << yaml::kValue << interaction.mFoamAmount
+            << yaml::kKey << "Offset" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence
+            << interaction.mOffset.x << interaction.mOffset.y << interaction.mOffset.z << yaml::kEndSequence
+            << yaml::kEndMap;
     }
 
-    static auto SerializeComponent( const WaterSimulationComponent &water, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const WaterSimulationComponent &water, yaml::Emitter &emitter ) -> void {
         const auto &fft{ water.GetFftSettings() };
 
-        emitter << YAML::BeginMap
-                << YAML::Key << "Type" << YAML::Value << static_cast<core::u32>( water.GetType() )
-                << YAML::Key << "TimeScale" << YAML::Value << water.GetTimeScale()
-                << YAML::Key << "Steepness" << YAML::Value << water.GetSteepness()
-                << YAML::Key << "FFT" << YAML::Value << YAML::BeginMap
-                << YAML::Key << "PatchLength" << YAML::Value << fft.mPatchLength
-                << YAML::Key << "WindSpeed" << YAML::Value << fft.mWindSpeed
-                << YAML::Key << "WindDirection" << YAML::Value << fft.mWindDirection
-                << YAML::Key << "Amplitude" << YAML::Value << fft.mAmplitude
-                << YAML::Key << "Choppiness" << YAML::Value << fft.mChoppiness
-                << YAML::Key << "Seed" << YAML::Value << fft.mSeed
-                << YAML::Key << "Spectrum" << YAML::Value << static_cast<core::u32>( fft.mSpectrum )
-                << YAML::Key << "CascadeCount" << YAML::Value << fft.mCascadeCount
-                << YAML::Key << "WindFetch" << YAML::Value << fft.mWindFetch
-                << YAML::Key << "PeakEnhancement" << YAML::Value << fft.mPeakEnhancement
-                << YAML::Key << "DirectionalSpread" << YAML::Value << fft.mDirectionalSpread
-                << YAML::Key << "WaterDepth" << YAML::Value << fft.mWaterDepth
-                << YAML::Key << "SwellHeight" << YAML::Value << fft.mSwellHeight
-                << YAML::Key << "SwellPeriod" << YAML::Value << fft.mSwellPeriod
-                << YAML::Key << "SwellDirection" << YAML::Value << fft.mSwellDirection
-                << YAML::Key << "Spreading" << YAML::Value << static_cast<core::u32>( fft.mSpreading )
-                << YAML::Key << "SwellElongation" << YAML::Value << fft.mSwellElongation
-                << YAML::Key << "FoamThreshold" << YAML::Value << fft.mFoamThreshold
-                << YAML::Key << "FoamGrowth" << YAML::Value << fft.mFoamGrowth
-                << YAML::Key << "FoamDecay" << YAML::Value << fft.mFoamDecay
-                << YAML::Key << "Spray" << YAML::Value << fft.mSpray
-                << YAML::Key << "UseWorldWind" << YAML::Value << fft.mUseWorldWind << YAML::EndMap
-                << YAML::Key << "Waves" << YAML::Value << YAML::BeginSeq;
+        emitter << yaml::kBeginMap
+                << yaml::kKey << "Type" << yaml::kValue << static_cast<core::u32>( water.GetType() )
+                << yaml::kKey << "TimeScale" << yaml::kValue << water.GetTimeScale()
+                << yaml::kKey << "Steepness" << yaml::kValue << water.GetSteepness()
+                << yaml::kKey << "FFT" << yaml::kValue << yaml::kBeginMap
+                << yaml::kKey << "PatchLength" << yaml::kValue << fft.mPatchLength
+                << yaml::kKey << "WindSpeed" << yaml::kValue << fft.mWindSpeed
+                << yaml::kKey << "WindDirection" << yaml::kValue << fft.mWindDirection
+                << yaml::kKey << "Amplitude" << yaml::kValue << fft.mAmplitude
+                << yaml::kKey << "Choppiness" << yaml::kValue << fft.mChoppiness
+                << yaml::kKey << "Seed" << yaml::kValue << fft.mSeed
+                << yaml::kKey << "Spectrum" << yaml::kValue << static_cast<core::u32>( fft.mSpectrum )
+                << yaml::kKey << "CascadeCount" << yaml::kValue << fft.mCascadeCount
+                << yaml::kKey << "WindFetch" << yaml::kValue << fft.mWindFetch
+                << yaml::kKey << "PeakEnhancement" << yaml::kValue << fft.mPeakEnhancement
+                << yaml::kKey << "DirectionalSpread" << yaml::kValue << fft.mDirectionalSpread
+                << yaml::kKey << "WaterDepth" << yaml::kValue << fft.mWaterDepth
+                << yaml::kKey << "SwellHeight" << yaml::kValue << fft.mSwellHeight
+                << yaml::kKey << "SwellPeriod" << yaml::kValue << fft.mSwellPeriod
+                << yaml::kKey << "SwellDirection" << yaml::kValue << fft.mSwellDirection
+                << yaml::kKey << "Spreading" << yaml::kValue << static_cast<core::u32>( fft.mSpreading )
+                << yaml::kKey << "SwellElongation" << yaml::kValue << fft.mSwellElongation
+                << yaml::kKey << "FoamThreshold" << yaml::kValue << fft.mFoamThreshold
+                << yaml::kKey << "FoamGrowth" << yaml::kValue << fft.mFoamGrowth
+                << yaml::kKey << "FoamDecay" << yaml::kValue << fft.mFoamDecay
+                << yaml::kKey << "Spray" << yaml::kValue << fft.mSpray
+                << yaml::kKey << "UseWorldWind" << yaml::kValue << fft.mUseWorldWind << yaml::kEndMap
+                << yaml::kKey << "Waves" << yaml::kValue << yaml::kBeginSequence;
 
         for ( const auto &wave: water.GetWaves() ) {
-            emitter << YAML::BeginMap
-                    << YAML::Key << "Direction" << YAML::Value << YAML::Flow << YAML::BeginSeq << wave.mDirection.x << wave.mDirection.y << YAML::EndSeq
-                    << YAML::Key << "Amplitude" << YAML::Value << wave.mAmplitude
-                    << YAML::Key << "Wavelength" << YAML::Value << wave.mWavelength
-                    << YAML::Key << "Speed" << YAML::Value << wave.mSpeed
-                    << YAML::Key << "PhaseOffset" << YAML::Value << wave.mPhaseOffset << YAML::EndMap;
+            emitter << yaml::kBeginMap
+                    << yaml::kKey << "Direction" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << wave.mDirection.x << wave.mDirection.y << yaml::kEndSequence
+                    << yaml::kKey << "Amplitude" << yaml::kValue << wave.mAmplitude
+                    << yaml::kKey << "Wavelength" << yaml::kValue << wave.mWavelength
+                    << yaml::kKey << "Speed" << yaml::kValue << wave.mSpeed
+                    << yaml::kKey << "PhaseOffset" << yaml::kValue << wave.mPhaseOffset << yaml::kEndMap;
         }
 
-        emitter << YAML::EndSeq << YAML::EndMap;
+        emitter << yaml::kEndSequence << yaml::kEndMap;
     }
 
     static auto ReadCloudInteraction( const ComponentReader &reader ) -> ComponentInstaller {

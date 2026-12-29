@@ -36,24 +36,24 @@
 
 namespace mikoto::scene {
 
-    static auto SerializeComponent( const MeshComponent &meshComponent, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const MeshComponent &meshComponent, yaml::Emitter &emitter ) -> void {
         MKT_BEGIN_PROFILER();
-        emitter << YAML::BeginMap;
+        emitter << yaml::kBeginMap;
 
-        emitter << YAML::Key << "MeshIndex" << YAML::Value << meshComponent.GetMeshIndex();
-        emitter << YAML::Key << "ModelPath" << YAML::Value << meshComponent.GetModelPath().GetC_Str();
+        emitter << yaml::kKey << "MeshIndex" << yaml::kValue << meshComponent.GetMeshIndex();
+        emitter << yaml::kKey << "ModelPath" << yaml::kValue << meshComponent.GetModelPath().GetC_Str();
 
         // Only chosen layers are written; automatic is the default.
         if ( meshComponent.GetDecalLayers() != MeshComponent::kDecalLayersAutomatic ) {
-            emitter << YAML::Key << "DecalLayers" << YAML::Value << meshComponent.GetDecalLayers();
+            emitter << yaml::kKey << "DecalLayers" << yaml::kValue << meshComponent.GetDecalLayers();
         }
 
         if ( meshComponent.IsDecalMesh() ) {
-            emitter << YAML::Key << "DecalMeshMode" << YAML::Value << static_cast<core::u32>( meshComponent.GetDecalMeshMode() );
-            emitter << YAML::Key << "DecalMeshChannels" << YAML::Value << meshComponent.GetDecalMeshChannels();
+            emitter << yaml::kKey << "DecalMeshMode" << yaml::kValue << static_cast<core::u32>( meshComponent.GetDecalMeshMode() );
+            emitter << yaml::kKey << "DecalMeshChannels" << yaml::kValue << meshComponent.GetDecalMeshChannels();
         }
 
-        emitter << YAML::EndMap;
+        emitter << yaml::kEndMap;
     }
 
     // Each light's intensity is saved under the name of its unit's quantity ( LightUnits.hh ).
@@ -61,12 +61,12 @@ namespace mikoto::scene {
     static constexpr core::cstr kPowerKey{ "LuminousPower" };       // point and spot, lm
     static constexpr core::cstr kLuminanceKey{ "Luminance" };       // area, nits
 
-    static auto SerializeLight( const LightComponent &component ) -> YAML::Node {
+    static auto SerializeLight( const LightComponent &component ) -> yaml::Node {
         MKT_BEGIN_PROFILER();
-        YAML::Node node;
+        yaml::Node node;
         node["Type"] = static_cast<int>( component.GetActiveType() );
         const auto write = [&]( const auto &light, const core::cstr intensityKey ) {
-            YAML::Node item;
+            yaml::Node item;
 
             for ( int i = 0; i < 3; ++i ) {
                 item["Color"].push_back( light.GetColor()[i] );
@@ -127,7 +127,7 @@ namespace mikoto::scene {
         return node;
     }
 
-    static auto DeserializeLight( const YAML::Node &node ) -> LightComponent {
+    static auto DeserializeLight( const yaml::Node &node ) -> LightComponent {
         MKT_BEGIN_PROFILER();
         LightComponent result;
 
@@ -141,18 +141,18 @@ namespace mikoto::scene {
             result.SetActiveType( static_cast<renderer::LightType>( type ) );
         }
 
-        const auto scalar = []( const YAML::Node &value ) {
+        const auto scalar = []( const yaml::Node &value ) {
             const float f = value.as<float>();
             return f;
         };
-        const auto vector = [&]( const YAML::Node &value ) {
+        const auto vector = [&]( const yaml::Node &value ) {
             if ( !value.IsSequence() || value.size() != 3 ) {
                 MKT_THROW_RUNTIME_ERROR( "Light vectors require three numbers." );
             }
 
             return core::float3{ scalar( value[0] ), scalar( value[1] ), scalar( value[2] ) };
         };
-        const auto read = [&]( auto &light, const YAML::Node &item, const core::cstr intensityKey ) {
+        const auto read = [&]( auto &light, const yaml::Node &item, const core::cstr intensityKey ) {
             if ( !item ) {
                 return;
             }
@@ -253,29 +253,29 @@ namespace mikoto::scene {
         return result;
     }
 
-    static auto SerializeComponent( const LightComponent &lightComponent, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const LightComponent &lightComponent, yaml::Emitter &emitter ) -> void {
         MKT_BEGIN_PROFILER();
         emitter << SerializeLight( lightComponent );
     }
 
-    static auto SerializeComponent( const SkyLightComponent &sky, YAML::Emitter &emitter, ActorMaterialFiles &materialFiles ) -> void {
-        emitter << YAML::BeginMap
-                << YAML::Key << "Enabled" << YAML::Value << sky.IsEnabled()
-                << YAML::Key << "Source" << YAML::Value << core::as<core::u32>( sky.GetSource() )
-                << YAML::Key << "Intensity" << YAML::Value << sky.GetIntensity()
-                << YAML::Key << "OcclusionEnabled" << YAML::Value << sky.IsOcclusionEnabled()
-                << YAML::Key << "OcclusionDistance" << YAML::Value << sky.GetOcclusionDistance()
-                << YAML::Key << "OcclusionSamplesPerFrame" << YAML::Value << sky.GetOcclusionSamplesPerFrame();
+    static auto SerializeComponent( const SkyLightComponent &sky, yaml::Emitter &emitter, ActorMaterialFiles &materialFiles ) -> void {
+        emitter << yaml::kBeginMap
+                << yaml::kKey << "Enabled" << yaml::kValue << sky.IsEnabled()
+                << yaml::kKey << "Source" << yaml::kValue << core::as<core::u32>( sky.GetSource() )
+                << yaml::kKey << "Intensity" << yaml::kValue << sky.GetIntensity()
+                << yaml::kKey << "OcclusionEnabled" << yaml::kValue << sky.IsOcclusionEnabled()
+                << yaml::kKey << "OcclusionDistance" << yaml::kValue << sky.GetOcclusionDistance()
+                << yaml::kKey << "OcclusionSamplesPerFrame" << yaml::kValue << sky.GetOcclusionSamplesPerFrame();
 
         if ( sky.GetPicture() ) {
-            emitter << YAML::Key << "MaterialPath" << YAML::Value << materialFiles.Save( sky.GetPicture() ).GetC_Str();
+            emitter << yaml::kKey << "MaterialPath" << yaml::kValue << materialFiles.Save( sky.GetPicture() ).GetC_Str();
         }
 
-        emitter << YAML::EndMap;
+        emitter << yaml::kEndMap;
     }
 
-    static auto SerializeComponent( const PostProcessMaterialComponent &component, YAML::Emitter &emitter, ActorMaterialFiles &materialFiles ) -> void {
-        YAML::Node node{};
+    static auto SerializeComponent( const PostProcessMaterialComponent &component, yaml::Emitter &emitter, ActorMaterialFiles &materialFiles ) -> void {
+        yaml::Node node{};
         node["CameraEntityID"] = component.GetCameraEntityID();
 
         if ( const auto material{ component.GetMaterial() } ) {
@@ -285,7 +285,7 @@ namespace mikoto::scene {
         emitter << node;
     }
 
-    static auto SerializeComponent( const PostProcessVolumeComponent &component, YAML::Emitter &emitter, ActorMaterialFiles &materialFiles ) -> void {
+    static auto SerializeComponent( const PostProcessVolumeComponent &component, yaml::Emitter &emitter, ActorMaterialFiles &materialFiles ) -> void {
         auto node{ SerializePostProcessVolume( component.GetSettings() ) };
         node["SceneMaterialEntityID"] = component.GetSceneMaterialEntityID();
         if ( const auto material{ component.GetMaterial() } ) {
@@ -294,46 +294,46 @@ namespace mikoto::scene {
         emitter << node;
     }
 
-    static auto SerializeComponent( const DecalComponent &decal, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const DecalComponent &decal, yaml::Emitter &emitter ) -> void {
         const auto &settings{ decal.mSettings };
 
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "DecalPath" << YAML::Value << decal.mAsset.GetC_Str();
-        emitter << YAML::Key << "Size" << YAML::Value;
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "DecalPath" << yaml::kValue << decal.mAsset.GetC_Str();
+        emitter << yaml::kKey << "Size" << yaml::kValue;
         EmitFloats( emitter, { decal.mSize.x, decal.mSize.y, decal.mSize.z } );
-        emitter << YAML::Key << "Tint" << YAML::Value;
+        emitter << yaml::kKey << "Tint" << yaml::kValue;
         EmitFloats( emitter, { decal.mTint.r, decal.mTint.g, decal.mTint.b, decal.mTint.a } );
-        emitter << YAML::Key << "SortOrder" << YAML::Value << decal.mSortOrder;
-        emitter << YAML::Key << "Layers" << YAML::Value << decal.mLayers;
-        emitter << YAML::Key << "FadeDistance" << YAML::Value << decal.mFadeDistance;
-        emitter << YAML::Key << "FadeLength" << YAML::Value << decal.mFadeLength;
-        emitter << YAML::Key << "Frame" << YAML::Value << decal.mFrame;
+        emitter << yaml::kKey << "SortOrder" << yaml::kValue << decal.mSortOrder;
+        emitter << yaml::kKey << "Layers" << yaml::kValue << decal.mLayers;
+        emitter << yaml::kKey << "FadeDistance" << yaml::kValue << decal.mFadeDistance;
+        emitter << yaml::kKey << "FadeLength" << yaml::kValue << decal.mFadeLength;
+        emitter << yaml::kKey << "Frame" << yaml::kValue << decal.mFrame;
 
-        emitter << YAML::Key << "BaseColorPath" << YAML::Value << settings.GetTexture( DecalTexture::eBaseColor ).GetC_Str();
-        emitter << YAML::Key << "NormalPath" << YAML::Value << settings.GetTexture( DecalTexture::eNormal ).GetC_Str();
-        emitter << YAML::Key << "OrmPath" << YAML::Value << settings.GetTexture( DecalTexture::eOrm ).GetC_Str();
-        emitter << YAML::Key << "EmissionPath" << YAML::Value << settings.GetTexture( DecalTexture::eEmission ).GetC_Str();
-        emitter << YAML::Key << "DecalMaterialPath" << YAML::Value << settings.mMaterial.GetC_Str();
-        emitter << YAML::Key << "AlbedoMix" << YAML::Value << settings.mAlbedoMix;
-        emitter << YAML::Key << "NormalStrength" << YAML::Value << settings.mNormalStrength;
-        emitter << YAML::Key << "EmissionStrength" << YAML::Value << settings.mEmissionStrength;
-        emitter << YAML::Key << "Roughness" << YAML::Value << settings.mRoughness;
-        emitter << YAML::Key << "Metallic" << YAML::Value << settings.mMetallic;
-        emitter << YAML::Key << "Channels" << YAML::Value << settings.mChannels;
-        emitter << YAML::Key << "AngleFadeStart" << YAML::Value << settings.mAngleFadeStart;
-        emitter << YAML::Key << "AngleFadeEnd" << YAML::Value << settings.mAngleFadeEnd;
-        emitter << YAML::Key << "DepthFade" << YAML::Value << settings.mDepthFade;
-        emitter << YAML::Key << "Tiling" << YAML::Value;
+        emitter << yaml::kKey << "BaseColorPath" << yaml::kValue << settings.GetTexture( DecalTexture::eBaseColor ).GetC_Str();
+        emitter << yaml::kKey << "NormalPath" << yaml::kValue << settings.GetTexture( DecalTexture::eNormal ).GetC_Str();
+        emitter << yaml::kKey << "OrmPath" << yaml::kValue << settings.GetTexture( DecalTexture::eOrm ).GetC_Str();
+        emitter << yaml::kKey << "EmissionPath" << yaml::kValue << settings.GetTexture( DecalTexture::eEmission ).GetC_Str();
+        emitter << yaml::kKey << "DecalMaterialPath" << yaml::kValue << settings.mMaterial.GetC_Str();
+        emitter << yaml::kKey << "AlbedoMix" << yaml::kValue << settings.mAlbedoMix;
+        emitter << yaml::kKey << "NormalStrength" << yaml::kValue << settings.mNormalStrength;
+        emitter << yaml::kKey << "EmissionStrength" << yaml::kValue << settings.mEmissionStrength;
+        emitter << yaml::kKey << "Roughness" << yaml::kValue << settings.mRoughness;
+        emitter << yaml::kKey << "Metallic" << yaml::kValue << settings.mMetallic;
+        emitter << yaml::kKey << "Channels" << yaml::kValue << settings.mChannels;
+        emitter << yaml::kKey << "AngleFadeStart" << yaml::kValue << settings.mAngleFadeStart;
+        emitter << yaml::kKey << "AngleFadeEnd" << yaml::kValue << settings.mAngleFadeEnd;
+        emitter << yaml::kKey << "DepthFade" << yaml::kValue << settings.mDepthFade;
+        emitter << yaml::kKey << "Tiling" << yaml::kValue;
         EmitFloats( emitter, { settings.mTiling.x, settings.mTiling.y } );
-        emitter << YAML::Key << "Offset" << YAML::Value;
+        emitter << yaml::kKey << "Offset" << yaml::kValue;
         EmitFloats( emitter, { settings.mOffset.x, settings.mOffset.y } );
-        emitter << YAML::Key << "AffectsTransparent" << YAML::Value << settings.mAffectsTransparent;
-        emitter << YAML::Key << "Frames" << YAML::Value;
+        emitter << yaml::kKey << "AffectsTransparent" << yaml::kValue << settings.mAffectsTransparent;
+        emitter << yaml::kKey << "Frames" << yaml::kValue;
         WriteDecalFrames( emitter, settings.mFrames, settings.mFrames.mSheet.GetPathTyped<std::string>() );
-        emitter << YAML::EndMap;
+        emitter << yaml::kEndMap;
     }
 
-    static auto ReadDecalFloats( const YAML::Node &node, core::usize count, core::f32 *values ) -> void {
+    static auto ReadDecalFloats( const yaml::Node &node, core::usize count, core::f32 *values ) -> void {
         if ( node && node.IsSequence() && node.size() == count ) {
             for ( core::usize index{}; index < count; ++index ) {
                 values[index] = node[index].as<core::f32>();
@@ -341,7 +341,7 @@ namespace mikoto::scene {
         }
     }
 
-    static auto DeserializeDecal( const YAML::Node &node ) -> DecalComponent {
+    static auto DeserializeDecal( const yaml::Node &node ) -> DecalComponent {
         DecalComponent decal{};
         auto &settings{ decal.mSettings };
         const auto path{ [&]( const char *key ) { return filesystem::Path{ node[key].as<std::string>( "" ).c_str() }; } };
@@ -376,32 +376,32 @@ namespace mikoto::scene {
         return decal;
     }
 
-    static auto SerializeComponent( const ReflectionProbeComponent &probe, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "Shape" << YAML::Value << static_cast<core::u32>( probe.mShape );
-        emitter << YAML::Key << "ProxySize" << YAML::Value;
+    static auto SerializeComponent( const ReflectionProbeComponent &probe, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "Shape" << yaml::kValue << static_cast<core::u32>( probe.mShape );
+        emitter << yaml::kKey << "ProxySize" << yaml::kValue;
         EmitFloats( emitter, { probe.mProxySize.x, probe.mProxySize.y, probe.mProxySize.z } );
-        emitter << YAML::Key << "ProxyRadius" << YAML::Value << probe.mProxyRadius;
-        emitter << YAML::Key << "InfluenceSize" << YAML::Value;
+        emitter << yaml::kKey << "ProxyRadius" << yaml::kValue << probe.mProxyRadius;
+        emitter << yaml::kKey << "InfluenceSize" << yaml::kValue;
         EmitFloats( emitter, { probe.mInfluenceSize.x, probe.mInfluenceSize.y, probe.mInfluenceSize.z } );
-        emitter << YAML::Key << "InfluenceRadius" << YAML::Value << probe.mInfluenceRadius;
-        emitter << YAML::Key << "BlendDistance" << YAML::Value << probe.mBlendDistance;
-        emitter << YAML::Key << "CaptureOffset" << YAML::Value;
+        emitter << yaml::kKey << "InfluenceRadius" << yaml::kValue << probe.mInfluenceRadius;
+        emitter << yaml::kKey << "BlendDistance" << yaml::kValue << probe.mBlendDistance;
+        emitter << yaml::kKey << "CaptureOffset" << yaml::kValue;
         EmitFloats( emitter, { probe.mCaptureOffset.x, probe.mCaptureOffset.y, probe.mCaptureOffset.z } );
-        emitter << YAML::Key << "NearPlane" << YAML::Value << probe.mNearPlane;
-        emitter << YAML::Key << "FarPlane" << YAML::Value << probe.mFarPlane;
-        emitter << YAML::Key << "Resolution" << YAML::Value << static_cast<core::u32>( probe.mResolution );
-        emitter << YAML::Key << "Intensity" << YAML::Value << probe.mIntensity;
-        emitter << YAML::Key << "SkyVisibility" << YAML::Value << probe.mSkyVisibility;
-        emitter << YAML::Key << "Priority" << YAML::Value << probe.mPriority;
-        emitter << YAML::Key << "BoxProjection" << YAML::Value << probe.mBoxProjection;
-        emitter << YAML::Key << "Mode" << YAML::Value << static_cast<core::u32>( probe.mMode );
-        emitter << YAML::Key << "Refresh" << YAML::Value << static_cast<core::u32>( probe.mRefresh );
-        emitter << YAML::Key << "TimeSlicing" << YAML::Value << static_cast<core::u32>( probe.mTimeSlicing );
-        emitter << YAML::EndMap;
+        emitter << yaml::kKey << "NearPlane" << yaml::kValue << probe.mNearPlane;
+        emitter << yaml::kKey << "FarPlane" << yaml::kValue << probe.mFarPlane;
+        emitter << yaml::kKey << "Resolution" << yaml::kValue << static_cast<core::u32>( probe.mResolution );
+        emitter << yaml::kKey << "Intensity" << yaml::kValue << probe.mIntensity;
+        emitter << yaml::kKey << "SkyVisibility" << yaml::kValue << probe.mSkyVisibility;
+        emitter << yaml::kKey << "Priority" << yaml::kValue << probe.mPriority;
+        emitter << yaml::kKey << "BoxProjection" << yaml::kValue << probe.mBoxProjection;
+        emitter << yaml::kKey << "Mode" << yaml::kValue << static_cast<core::u32>( probe.mMode );
+        emitter << yaml::kKey << "Refresh" << yaml::kValue << static_cast<core::u32>( probe.mRefresh );
+        emitter << yaml::kKey << "TimeSlicing" << yaml::kValue << static_cast<core::u32>( probe.mTimeSlicing );
+        emitter << yaml::kEndMap;
     }
 
-    static auto DeserializeReflectionProbe( const YAML::Node &node ) -> ReflectionProbeComponent {
+    static auto DeserializeReflectionProbe( const yaml::Node &node ) -> ReflectionProbeComponent {
         ReflectionProbeComponent probe{};
 
         ReadDecalFloats( node["ProxySize"], 3, &probe.mProxySize.x );
@@ -425,17 +425,17 @@ namespace mikoto::scene {
         return probe;
     }
 
-    static auto SerializeComponent( const ProbeVolumeComponent &volume, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "Size" << YAML::Value;
+    static auto SerializeComponent( const ProbeVolumeComponent &volume, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "Size" << yaml::kValue;
         EmitFloats( emitter, { volume.mSize.x, volume.mSize.y, volume.mSize.z } );
-        emitter << YAML::Key << "Spacing" << YAML::Value << volume.mSpacing;
-        emitter << YAML::Key << "Levels" << YAML::Value << volume.mLevels;
-        emitter << YAML::Key << "BlendDistance" << YAML::Value << volume.mBlendDistance;
-        emitter << YAML::EndMap;
+        emitter << yaml::kKey << "Spacing" << yaml::kValue << volume.mSpacing;
+        emitter << yaml::kKey << "Levels" << yaml::kValue << volume.mLevels;
+        emitter << yaml::kKey << "BlendDistance" << yaml::kValue << volume.mBlendDistance;
+        emitter << yaml::kEndMap;
     }
 
-    static auto DeserializeProbeVolume( const YAML::Node &node ) -> ProbeVolumeComponent {
+    static auto DeserializeProbeVolume( const yaml::Node &node ) -> ProbeVolumeComponent {
         ProbeVolumeComponent volume{};
         ReadDecalFloats( node["Size"], 3, &volume.mSize.x );
         volume.mSpacing = node["Spacing"].as<core::f32>( volume.mSpacing );
@@ -445,52 +445,52 @@ namespace mikoto::scene {
         return volume;
     }
 
-    static auto SerializeComponent( const SmokeComponent &smoke, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const SmokeComponent &smoke, yaml::Emitter &emitter ) -> void {
         const auto emitVector{ [&emitter]( const char *key, const core::float3 &value ) {
-            emitter << YAML::Key << key << YAML::Value;
+            emitter << yaml::kKey << key << yaml::kValue;
             EmitFloats( emitter, { value.x, value.y, value.z } );
         } };
 
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "Mode" << YAML::Value << static_cast<core::u32>( smoke.mMode );
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "Mode" << yaml::kValue << static_cast<core::u32>( smoke.mMode );
         emitVector( "Color", smoke.mLook.mColor );
-        emitter << YAML::Key << "Density" << YAML::Value << smoke.mLook.mDensity;
-        emitter << YAML::Key << "Anisotropy" << YAML::Value << smoke.mLook.mAnisotropy;
-        emitter << YAML::Key << "Fire" << YAML::Value << smoke.mLook.mFire;
-        emitter << YAML::Key << "CastsShadows" << YAML::Value << smoke.mLook.mCastsShadows;
-        emitter << YAML::Key << "ReceivesShadows" << YAML::Value << smoke.mLook.mReceivesShadows;
+        emitter << yaml::kKey << "Density" << yaml::kValue << smoke.mLook.mDensity;
+        emitter << yaml::kKey << "Anisotropy" << yaml::kValue << smoke.mLook.mAnisotropy;
+        emitter << yaml::kKey << "Fire" << yaml::kValue << smoke.mLook.mFire;
+        emitter << yaml::kKey << "CastsShadows" << yaml::kValue << smoke.mLook.mCastsShadows;
+        emitter << yaml::kKey << "ReceivesShadows" << yaml::kValue << smoke.mLook.mReceivesShadows;
         emitVector( "Size", smoke.mSize );
-        emitter << YAML::Key << "VoxelSize" << YAML::Value << smoke.mVoxelSize;
-        emitter << YAML::Key << "Lift" << YAML::Value << smoke.mMotion.mLift;
-        emitter << YAML::Key << "Swirl" << YAML::Value << smoke.mMotion.mSwirl;
-        emitter << YAML::Key << "Turbulence" << YAML::Value << smoke.mMotion.mTurbulence;
-        emitter << YAML::Key << "Wind" << YAML::Value << smoke.mMotion.mWind;
-        emitter << YAML::Key << "Cooling" << YAML::Value << smoke.mMotion.mCooling;
-        emitter << YAML::Key << "Fading" << YAML::Value << smoke.mMotion.mFading;
-        emitter << YAML::Key << "Iterations" << YAML::Value << smoke.mMotion.mIterations;
-        emitter << YAML::Key << "Sources" << YAML::Value << YAML::BeginSeq;
+        emitter << yaml::kKey << "VoxelSize" << yaml::kValue << smoke.mVoxelSize;
+        emitter << yaml::kKey << "Lift" << yaml::kValue << smoke.mMotion.mLift;
+        emitter << yaml::kKey << "Swirl" << yaml::kValue << smoke.mMotion.mSwirl;
+        emitter << yaml::kKey << "Turbulence" << yaml::kValue << smoke.mMotion.mTurbulence;
+        emitter << yaml::kKey << "Wind" << yaml::kValue << smoke.mMotion.mWind;
+        emitter << yaml::kKey << "Cooling" << yaml::kValue << smoke.mMotion.mCooling;
+        emitter << yaml::kKey << "Fading" << yaml::kValue << smoke.mMotion.mFading;
+        emitter << yaml::kKey << "Iterations" << yaml::kValue << smoke.mMotion.mIterations;
+        emitter << yaml::kKey << "Sources" << yaml::kValue << yaml::kBeginSequence;
 
         for ( const auto &source: smoke.mSources ) {
-            emitter << YAML::BeginMap;
+            emitter << yaml::kBeginMap;
             emitVector( "Position", source.mPosition );
-            emitter << YAML::Key << "Radius" << YAML::Value << source.mRadius;
+            emitter << yaml::kKey << "Radius" << yaml::kValue << source.mRadius;
             emitVector( "Velocity", source.mVelocity );
-            emitter << YAML::Key << "Spread" << YAML::Value << source.mSpread;
-            emitter << YAML::Key << "Density" << YAML::Value << source.mDensity;
-            emitter << YAML::Key << "Heat" << YAML::Value << source.mHeat;
-            emitter << YAML::Key << "Unevenness" << YAML::Value << source.mUnevenness;
-            emitter << YAML::EndMap;
+            emitter << yaml::kKey << "Spread" << yaml::kValue << source.mSpread;
+            emitter << yaml::kKey << "Density" << yaml::kValue << source.mDensity;
+            emitter << yaml::kKey << "Heat" << yaml::kValue << source.mHeat;
+            emitter << yaml::kKey << "Unevenness" << yaml::kValue << source.mUnevenness;
+            emitter << yaml::kEndMap;
         }
 
-        emitter << YAML::EndSeq;
-        emitter << YAML::Key << "ClipPath" << YAML::Value << smoke.mClip.GetC_Str();
-        emitter << YAML::Key << "Speed" << YAML::Value << smoke.mSpeed;
-        emitter << YAML::Key << "Loops" << YAML::Value << smoke.mIsLooping;
-        emitter << YAML::EndMap;
+        emitter << yaml::kEndSequence;
+        emitter << yaml::kKey << "ClipPath" << yaml::kValue << smoke.mClip.GetC_Str();
+        emitter << yaml::kKey << "Speed" << yaml::kValue << smoke.mSpeed;
+        emitter << yaml::kKey << "Loops" << yaml::kValue << smoke.mIsLooping;
+        emitter << yaml::kEndMap;
     }
 
-    static auto DeserializeSmoke( const YAML::Node &node ) -> SmokeComponent {
-        const auto read{ []( const YAML::Node &from, const char *key, auto &value ) {
+    static auto DeserializeSmoke( const yaml::Node &node ) -> SmokeComponent {
+        const auto read{ []( const yaml::Node &from, const char *key, auto &value ) {
             if ( from[key] ) {
                 value = from[key].as<std::remove_cvref_t<decltype( value )>>();
             }
@@ -536,30 +536,30 @@ namespace mikoto::scene {
         return smoke;
     }
 
-    static auto SerializeComponent( const WeatherComponent &weather, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "IsEverywhere" << YAML::Value << weather.mIsEverywhere;
-        emitter << YAML::Key << "Size" << YAML::Value;
+    static auto SerializeComponent( const WeatherComponent &weather, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "IsEverywhere" << yaml::kValue << weather.mIsEverywhere;
+        emitter << yaml::kKey << "Size" << yaml::kValue;
         EmitFloats( emitter, { weather.mSize.x, weather.mSize.y, weather.mSize.z } );
-        emitter << YAML::Key << "BlendDistance" << YAML::Value << weather.mBlendDistance;
-        emitter << YAML::Key << "Priority" << YAML::Value << weather.mPriority;
-        emitter << YAML::Key << "Precipitation" << YAML::Value << weather.mState.mPrecipitation;
-        emitter << YAML::Key << "Temperature" << YAML::Value << weather.mState.mTemperature;
-        emitter << YAML::Key << "Visibility" << YAML::Value << weather.mState.mVisibility;
-        emitter << YAML::Key << "LightningPerMinute" << YAML::Value << weather.mState.mLightningPerMinute;
-        emitter << YAML::Key << "CloudCoverage" << YAML::Value << weather.mState.mCloudCoverage;
-        emitter << YAML::Key << "FogColor" << YAML::Value;
+        emitter << yaml::kKey << "BlendDistance" << yaml::kValue << weather.mBlendDistance;
+        emitter << yaml::kKey << "Priority" << yaml::kValue << weather.mPriority;
+        emitter << yaml::kKey << "Precipitation" << yaml::kValue << weather.mState.mPrecipitation;
+        emitter << yaml::kKey << "Temperature" << yaml::kValue << weather.mState.mTemperature;
+        emitter << yaml::kKey << "Visibility" << yaml::kValue << weather.mState.mVisibility;
+        emitter << yaml::kKey << "LightningPerMinute" << yaml::kValue << weather.mState.mLightningPerMinute;
+        emitter << yaml::kKey << "CloudCoverage" << yaml::kValue << weather.mState.mCloudCoverage;
+        emitter << yaml::kKey << "FogColor" << yaml::kValue;
         EmitFloats( emitter, { weather.mState.mFogColor.x, weather.mState.mFogColor.y, weather.mState.mFogColor.z } );
-        emitter << YAML::Key << "Wetness" << YAML::Value << weather.mGround.mWetness;
-        emitter << YAML::Key << "Puddles" << YAML::Value << weather.mGround.mPuddles;
-        emitter << YAML::Key << "SnowDepth" << YAML::Value << weather.mGround.mSnowDepth;
-        emitter << YAML::Key << "ChangesGround" << YAML::Value << weather.mChangesGround;
-        emitter << YAML::Key << "GroundSpeed" << YAML::Value << weather.mGroundSpeed;
-        emitter << YAML::Key << "DryingMinutes" << YAML::Value << weather.mDryingMinutes;
-        emitter << YAML::EndMap;
+        emitter << yaml::kKey << "Wetness" << yaml::kValue << weather.mGround.mWetness;
+        emitter << yaml::kKey << "Puddles" << yaml::kValue << weather.mGround.mPuddles;
+        emitter << yaml::kKey << "SnowDepth" << yaml::kValue << weather.mGround.mSnowDepth;
+        emitter << yaml::kKey << "ChangesGround" << yaml::kValue << weather.mChangesGround;
+        emitter << yaml::kKey << "GroundSpeed" << yaml::kValue << weather.mGroundSpeed;
+        emitter << yaml::kKey << "DryingMinutes" << yaml::kValue << weather.mDryingMinutes;
+        emitter << yaml::kEndMap;
     }
 
-    static auto DeserializeWeather( const YAML::Node &node ) -> WeatherComponent {
+    static auto DeserializeWeather( const yaml::Node &node ) -> WeatherComponent {
         WeatherComponent weather{};
         const auto read{ [&node]( const char *key, auto &value ) {
             if ( node[key] ) {
@@ -588,18 +588,18 @@ namespace mikoto::scene {
         return weather;
     }
 
-    static auto SerializeComponent( const OutlineComponent &outline, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "Enabled" << YAML::Value << outline.mEnabled;
-        emitter << YAML::Key << "Color" << YAML::Value << outline.mColor;
-        emitter << YAML::Key << "Width" << YAML::Value << outline.mWidth;
-        emitter << YAML::Key << "Fade" << YAML::Value << outline.mFade;
-        emitter << YAML::Key << "BehindObjects" << YAML::Value << outline.mBehindObjects;
-        emitter << YAML::Key << "Group" << YAML::Value << outline.mGroup;
-        emitter << YAML::EndMap;
+    static auto SerializeComponent( const OutlineComponent &outline, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "Enabled" << yaml::kValue << outline.mEnabled;
+        emitter << yaml::kKey << "Color" << yaml::kValue << outline.mColor;
+        emitter << yaml::kKey << "Width" << yaml::kValue << outline.mWidth;
+        emitter << yaml::kKey << "Fade" << yaml::kValue << outline.mFade;
+        emitter << yaml::kKey << "BehindObjects" << yaml::kValue << outline.mBehindObjects;
+        emitter << yaml::kKey << "Group" << yaml::kValue << outline.mGroup;
+        emitter << yaml::kEndMap;
     }
 
-    static auto DeserializeOutline( const YAML::Node &node ) -> OutlineComponent {
+    static auto DeserializeOutline( const yaml::Node &node ) -> OutlineComponent {
         OutlineComponent outline{};
         outline.mEnabled = node["Enabled"].as<bool>( outline.mEnabled );
         outline.mColor = node["Color"].as<core::float4>( outline.mColor );
@@ -611,36 +611,36 @@ namespace mikoto::scene {
         return outline;
     }
 
-    static auto SerializeComponent( const particles::ParticleSimulatorComponent &component, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const particles::ParticleSimulatorComponent &component, yaml::Emitter &emitter ) -> void {
         // Simulation is per entity, while a reusable effect remains backend neutral.
-        emitter << YAML::BeginMap << YAML::Key << "SimulationMode" << YAML::Value
+        emitter << yaml::kBeginMap << yaml::kKey << "SimulationMode" << yaml::kValue
                 << static_cast<core::u32>( component.GetSimulationMode() )
-                << YAML::Key << "Effect" << YAML::Value;
+                << yaml::kKey << "Effect" << yaml::kValue;
         if ( const auto &effect{ component.GetEffect() } ) {
             effect->Serialize( emitter );
         }
         else {
-            emitter << YAML::BeginMap << YAML::Key << "Version" << YAML::Value << 2
-                    << YAML::Key << "Emitters" << YAML::Value << YAML::BeginSeq << YAML::EndSeq << YAML::EndMap;
+            emitter << yaml::kBeginMap << yaml::kKey << "Version" << yaml::kValue << 2
+                    << yaml::kKey << "Emitters" << yaml::kValue << yaml::kBeginSequence << yaml::kEndSequence << yaml::kEndMap;
         }
 
         if ( const auto source{ component.GetMeshSource() }; source != 0 ) {
-            emitter << YAML::Key << "MeshSource" << YAML::Value << source;
+            emitter << yaml::kKey << "MeshSource" << yaml::kValue << source;
         }
 
         // The actor's own values for the effect's user parameters, by name.
         if ( const auto overrides{ component.GetOverrides() }; !overrides.empty() ) {
-            emitter << YAML::Key << "Parameters" << YAML::Value << YAML::BeginMap;
+            emitter << yaml::kKey << "Parameters" << yaml::kValue << yaml::kBeginMap;
 
             for ( const auto &entry: overrides ) {
                 const auto &value{ entry.mValue };
-                emitter << YAML::Key << entry.mName.c_str() << YAML::Value << YAML::Flow << YAML::BeginSeq << value.x << value.y << value.z << value.w << YAML::EndSeq;
+                emitter << yaml::kKey << entry.mName.c_str() << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << value.x << value.y << value.z << value.w << yaml::kEndSequence;
             }
 
-            emitter << YAML::EndMap;
+            emitter << yaml::kEndMap;
         }
 
-        emitter << YAML::EndMap;
+        emitter << yaml::kEndMap;
     }
 
     static auto ReadMesh( const ComponentReader &reader ) -> ComponentInstaller {
@@ -681,14 +681,14 @@ namespace mikoto::scene {
         const auto [slot, added]{ table.mIndices.try_emplace( source.GetPtr(), static_cast<core::u32>( table.mIndices.size() ) ) };
 
         if ( added ) {
-            YAML::Node reference{};
+            yaml::Node reference{};
             reference["MaterialPath"] = writer.mMaterialFiles.Save( source ).GetC_Str();
             table.mReferences.push_back( reference );
         }
 
-        writer.mOutput << YAML::BeginMap;
-        writer.mOutput << YAML::Key << "Reference" << YAML::Value << slot->second;
-        writer.mOutput << YAML::EndMap;
+        writer.mOutput << yaml::kBeginMap;
+        writer.mOutput << yaml::kKey << "Reference" << yaml::kValue << slot->second;
+        writer.mOutput << yaml::kEndMap;
     }
 
     static auto ReadMaterial( const ComponentReader &reader ) -> ComponentInstaller {

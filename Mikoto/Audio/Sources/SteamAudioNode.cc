@@ -148,6 +148,25 @@ namespace mikoto::audio {
         }
     }
 
+    // Solo comes and goes within this time.
+    static constexpr float kFadeSeconds{ 0.01f };
+
+    static auto Fade( SteamAudioNode& node, float* samples, const ma_uint32 frames ) -> void {
+        const float target{ node.mIsSilenced.load( std::memory_order_relaxed ) ? 0.0f : 1.0f };
+
+        if ( target == 1.0f && node.mFade == 1.0f ) {
+            return;
+        }
+
+        const float step{ 1.0f / ( kFadeSeconds * node.mSampleRate ) };
+
+        for ( ma_uint32 frame{}; frame < frames; ++frame ) {
+            node.mFade += glm::clamp( target - node.mFade, -step, step );
+            samples[frame * 2] *= node.mFade;
+            samples[frame * 2 + 1] *= node.mFade;
+        }
+    }
+
     static auto Process( ma_node* base, const float** input, ma_uint32* inputFrames,
         float** output, ma_uint32* outputFrames ) -> void {
         auto& node{ *reinterpret_cast<SteamAudioNode*>( base ) };
@@ -194,6 +213,12 @@ namespace mikoto::audio {
                 node.mCursor = 0;
             }
         }
+
+        Fade( node, output[0], *outputFrames );
+        node.mLevels.Measure( output[0], *outputFrames, ma_engine_get_time_in_pcm_frames( ma_sound_get_engine( node.mSound ) ) );
+
+        // The sound was read right before, so this counts its decoding and pitch as well.
+        node.mLoad.Measure( node.mClock->EndPart(), *outputFrames );
     }
 
     static const ma_node_vtable kBinauralVTable{
@@ -201,12 +226,13 @@ namespace mikoto::audio {
     };
 
 
-    auto SteamAudioNode::Initialize( ma_engine& engine, ma_sound& sound, IPLContext context, IPLHRTF hrtf ) -> bool {
+    auto SteamAudioNode::Initialize( ma_engine& engine, ma_sound& sound, MixClock& clock, IPLContext context, IPLHRTF hrtf ) -> bool {
         if ( mInitialized ) {
             return false;
         }
 
         mSound = &sound;
+        mClock = &clock;
         mContext = context;
         mHrtf = hrtf;
         mSampleRate = float( ma_engine_get_sample_rate( &engine ) );

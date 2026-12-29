@@ -18,10 +18,9 @@
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 #include <Material/Material.hh>
 #include <Material/Graph/MaterialGraphState.hh>
@@ -65,9 +64,9 @@ namespace mikoto::material {
 
     private:
         // [Internal usage]
-        auto RestoreProperties( const YAML::Node& node ) -> void;
+        auto RestoreProperties( const yaml::Node& node ) -> void;
 
-        MKT_NODISCARD auto SerializeProperties( bool includeGraph = true ) const -> YAML::Node;
+        MKT_NODISCARD auto SerializeProperties( bool includeGraph = true ) const -> yaml::Node;
 
     private:
         graph::MaterialGraphState mGraph{ graph::MaterialDomain::eText };

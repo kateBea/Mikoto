@@ -40,8 +40,6 @@ namespace mikoto::engine {
     /** Runs a set of services in an order that respects their dependencies, side by side where that allows it. */
     class ServiceSchedule final {
     public:
-        static constexpr core::usize kNoNode{ ~core::usize{} };
-
         ServiceSchedule() = default;
 
         DISABLE_COPY_AND_MOVE_FOR( ServiceSchedule );
@@ -51,11 +49,10 @@ namespace mikoto::engine {
         /**
          * Runs every batch in order.
          * @param executor Runs the worker batches.
-         * @param poll Called on the calling thread while a worker batch runs ( with kNoNode ) and
-         * before each main-thread call ( with its node ), so the caller can keep a window
-         * responsive ( the editor's splash ).
+         * @param poll Called on the calling thread while a worker batch runs and before each
+         * main-thread call, so the caller can keep a window responsive ( the editor's splash ).
          */
-        auto Run( tf::Executor& executor, const eastl::function<void( core::usize )>& poll = {} ) -> void;
+        auto Run( tf::Executor& executor, const eastl::function<void()>& poll = {} ) -> void;
 
         auto Clear() -> void;
 

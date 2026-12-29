@@ -41,6 +41,9 @@ namespace mikoto::renderer {
      */
     class SubsurfaceScatteringModule {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Shading" };
+
         /** After the lighting, before the composition. @param isTemporal The picture is averaged over time: fewer samples, others each frame. */
         auto RegisterScatterPass( FrameGraph& graph, rhi::RenderResolution resolution, bool isTemporal ) -> void;
         auto RegisterCompositePass( FrameGraph& graph,

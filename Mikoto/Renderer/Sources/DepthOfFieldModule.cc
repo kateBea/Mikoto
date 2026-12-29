@@ -270,7 +270,7 @@ namespace mikoto::renderer {
 
     // This frame's lens and settings, the kernel derived from them, and empty sprite lists.
     auto DepthOfFieldModule::RegisterFrame( FrameGraph &graph ) -> void {
-        graph.AddTask( FGTask::Transfer( "DepthOfField_Upload" )
+        graph.AddTask( FGTask::Transfer( "DepthOfField_Upload", kPassGroup )
             .CopyDestination( mResources.mFrame )
             .CopyDestination( mResources.mArguments )
             .Executes( [this]( TransferContext &ctx, Blackboard &blackboard ) {
@@ -290,7 +290,7 @@ namespace mikoto::renderer {
                 blackboard.Get<DepthOfFieldModuleInfo>().mVisualized = frame.mVisualize != 0;
             } ) );
 
-        auto kernel{ FGTask::Compute( "DepthOfField_Kernel" ) };
+        auto kernel{ FGTask::Compute( "DepthOfField_Kernel", kPassGroup ) };
         const auto pipeline{ CreatePipeline( graph, kernel, "DepthOfFieldKernel_Comp.slang" ) };
 
         graph.AddTask( kernel.ReadsWrites( mResources.mFrame )
@@ -321,7 +321,7 @@ namespace mikoto::renderer {
             u32 mPadding{};
         };
 
-        AddImagePass( graph, *this, FGTask::Compute( "DepthOfField_Setup" )
+        AddImagePass( graph, *this, FGTask::Compute( "DepthOfField_Setup", kPassGroup )
             .Reads( resources.mFrame )
             .Reads( resources.mScene )
             .Reads( resources.mDepth )
@@ -347,7 +347,7 @@ namespace mikoto::renderer {
 
         resources.mSource[0] = CreateTarget( graph, "DepthOfField_Source0", mHalfSize );
 
-        AddImagePass( graph, *this, FGTask::Compute( "DepthOfField_Highlights" )
+        AddImagePass( graph, *this, FGTask::Compute( "DepthOfField_Highlights", kPassGroup )
             .Reads( resources.mFrame )
             .Reads( resources.mScene )
             .Reads( resources.mDepth )
@@ -380,7 +380,7 @@ namespace mikoto::renderer {
             size = GetHalf( size );
             resources.mSource[level] = CreateTarget( graph, string::Format( "DepthOfField_Source{}", level ).c_str(), size );
 
-            AddImagePass( graph, *this, FGTask::Compute( string::Format( "DepthOfField_Reduce{}", level ) )
+            AddImagePass( graph, *this, FGTask::Compute( string::Format( "DepthOfField_Reduce{}", level ), kPassGroup )
                 .Reads( resources.mSource[level - 1] )
                 .Writes( resources.mSource[level] ),
                 "DepthOfFieldReduce_Comp.slang", size, [this, level, size]( ComputeContext &ctx ) {
@@ -405,7 +405,7 @@ namespace mikoto::renderer {
             u32 mOutput{};
         };
 
-        AddImagePass( graph, *this, FGTask::Compute( "DepthOfField_Tiles" )
+        AddImagePass( graph, *this, FGTask::Compute( "DepthOfField_Tiles", kPassGroup )
             .Reads( mResources.mHalf )
             .Writes( own ),
             "DepthOfFieldTiles_Comp.slang", mHalfSize, [this, own]( ComputeContext &ctx ) {
@@ -421,7 +421,7 @@ namespace mikoto::renderer {
             u32 mOutput{};
         };
 
-        AddImagePass( graph, *this, FGTask::Compute( "DepthOfField_TileReach" )
+        AddImagePass( graph, *this, FGTask::Compute( "DepthOfField_TileReach", kPassGroup )
             .Reads( mResources.mFrame )
             .Reads( own )
             .Writes( reach ),
@@ -441,7 +441,7 @@ namespace mikoto::renderer {
             u32 mPadding{};
         };
 
-        AddImagePass( graph, *this, FGTask::Compute( "DepthOfField_TileBounds" )
+        AddImagePass( graph, *this, FGTask::Compute( "DepthOfField_TileBounds", kPassGroup )
             .Reads( mResources.mFrame )
             .Reads( own )
             .Reads( reach )
@@ -485,7 +485,7 @@ namespace mikoto::renderer {
             u32 mOutput{};
         };
 
-        auto foreground{ FGTask::Compute( "DepthOfField_GatherForeground" ) };
+        auto foreground{ FGTask::Compute( "DepthOfField_GatherForeground", kPassGroup ) };
         addSource( foreground );
         foreground.Reads( resources.mFrame )
             .Reads( resources.mTiles )
@@ -509,7 +509,7 @@ namespace mikoto::renderer {
             u32 mPadding{};
         };
 
-        auto background{ FGTask::Compute( "DepthOfField_GatherBackground" ) };
+        auto background{ FGTask::Compute( "DepthOfField_GatherBackground", kPassGroup ) };
         addSource( background );
         background.Reads( resources.mFrame )
             .Reads( resources.mTiles )
@@ -534,7 +534,7 @@ namespace mikoto::renderer {
         };
 
         const auto addPostfilter{ [&]( const cstr name, const FGTextureHandle input, const FGTextureHandle output ) {
-            AddImagePass( graph, *this, FGTask::Compute( name )
+            AddImagePass( graph, *this, FGTask::Compute( name, kPassGroup )
                 .Reads( input )
                 .Writes( output ),
                 "DepthOfFieldPostfilter_Comp.slang", mHalfSize, [size = mHalfSize, input, output]( ComputeContext &ctx ) {
@@ -558,7 +558,7 @@ namespace mikoto::renderer {
             u32 mOutput{};
         };
 
-        AddImagePass( graph, *this, FGTask::Compute( "DepthOfField_HoleFill" )
+        AddImagePass( graph, *this, FGTask::Compute( "DepthOfField_HoleFill", kPassGroup )
             .Reads( resources.mFrame )
             .Reads( resources.mSource[0] )
             .Reads( resources.mTiles )
@@ -597,7 +597,7 @@ namespace mikoto::renderer {
             .PushShader( "DepthOfFieldSprite_Frag.slang", FGStageType::ePixel ) ) };
 
         const auto addLayer{ [&]( const cstr name, const DepthOfFieldLayer layer, const FGTextureHandle target ) {
-            graph.AddTask( FGTask::Raster( name )
+            graph.AddTask( FGTask::Raster( name, kPassGroup )
                 .Reads( FGPipelineStage::eVertexShader, mResources.mFrame )
                 .Reads( FGPipelineStage::eVertexShader, mResources.mSprites )
                 .Reads( mResources.mFrame )
@@ -638,7 +638,7 @@ namespace mikoto::renderer {
 
     // Puts the scene and the layers together, or copies the scene while the camera blurs nothing.
     auto DepthOfFieldModule::RegisterRecombine( FrameGraph &graph ) -> void {
-        auto task{ FGTask::Compute( "DepthOfField_Recombine" ) };
+        auto task{ FGTask::Compute( "DepthOfField_Recombine", kPassGroup ) };
         const auto pipeline{ CreatePipeline( graph, task, "DepthOfFieldRecombine_Comp.slang" ) };
 
         for ( const auto image: { mResources.mScene, mResources.mDepth, mResources.mHalf, mResources.mTiles, mResources.mForeground, mResources.mBackground, mResources.mHoleFill } ) {

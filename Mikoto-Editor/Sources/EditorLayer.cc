@@ -59,6 +59,7 @@
 #include <Core/Exception.hh>
 #include <Text/LocalizationService.hh>
 #include <Core/Profiler.hh>
+#include <Core/WorkStatus.hh>
 
 #include <Memory/HeapAllocator.hh>
 
@@ -92,6 +93,7 @@
 #include <Panels/GamePreviewPanel.hh>
 #include <Panels/FaceShadowPanel.hh>
 #include <Panels/FracturePanel.hh>
+#include <Panels/FrameGraphPanel.hh>
 #include <Panels/NetworkPanel.hh>
 #include <Panels/GpuProfilerPanel.hh>
 #include <Panels/HierarchyPanel.hh>
@@ -106,7 +108,7 @@
 #include <Panels/RendererPanel.hh>
 #include <Panels/SceneControls.hh>
 #include <Panels/ScriptGraphPanel.hh>
-#include <Panels/SettingsPanel.hh>
+#include <Panels/EditorCameraPanel.hh>
 #include <Panels/StatsPanel.hh>
 #include <Panels/ViewportPanel.hh>
 #include <Panels/WaterPanel.hh>
@@ -149,7 +151,6 @@
 #include <Panels/MaterialFunctionPanel.hh>
 #include <Panels/ParameterCollectionPanel.hh>
 #include <Panels/ParticleSimulationPanel.hh>
-#include <Panels/PassVisualizerPanel.hh>
 #include <Panels/RuntimeConsolePanel.hh>
 #include <Panels/SimulationSettingsPanel.hh>
 
@@ -221,6 +222,10 @@ namespace mikoto::editor {
         mContext.mWorkspaceOperation.Reset();
         mContext.mBackgroundTasks.Wait();
         mContext.mPlaySession->StopPlay();
+
+        if ( auto *preferences{ mContext.mPanelRegistry.Get<PreferencesPanel>() } ) {
+            preferences->SaveChanges();
+        }
 
         mContext.mPanelRegistry.Clear();
         mContext.mTitleBarIcon.Reset();
@@ -762,10 +767,10 @@ namespace mikoto::editor {
         };
 
         mContext.mEditorState->mCommands.mShowPass = [this]( const eastl::string_view pass ) {
-            mContext.mPanelRegistry.Get<PassVisualizerPanel>()->ShowPass( pass );
+            mContext.mPanelRegistry.Get<FrameGraphPanel>()->ShowPass( pass );
         };
 
-        mContext.mEditorState->mCommands.mRestartWithDebugger = [this]( const renderer::FrameDebuggerType debugger ) {
+        mContext.mEditorState->mCommands.mRestart = [this]( const renderer::FrameDebuggerType debugger ) {
             RequestRestart( debugger, mContext.mProject ? mContext.mProject->GetLocation() : filesystem::Path{} );
             mContext.mWindow->RequestClose();
         };
@@ -850,6 +855,8 @@ namespace mikoto::editor {
 
     auto EditorLayer::InitSceneRenderers() -> void {
         MKT_BEGIN_PROFILER();
+
+        const core::WorkScope work{ "Preparing", "the scene view" };
 
         // Editor renderer
         mContext.mEditorRenderer = ISceneRenderer::Create()
@@ -948,6 +955,234 @@ namespace mikoto::editor {
 
     auto EditorLayer::InitEditorPanels() -> void {
         MKT_BEGIN_PROFILER();
+        // In the order of the Window menu.
+
+        mContext.mPanelRegistry.Register<ViewportPanel>( ViewportPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGpuDevice = mContext.mDevice,
+            .mGroup = kPanelGroupFirst,
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<GamePreviewPanel>( GamePreviewPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = kPanelGroupFirst,
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<HierarchyPanel>( HierarchyPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = kPanelGroupFirst,
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<InspectorPanel>( InspectorPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mBackgroundTasks = &mContext.mBackgroundTasks,
+            .mGroup = kPanelGroupFirst,
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<ContentBrowserPanel>( ContentBrowserPanelDescription{
+            .mDevice = renderer::RenderSystem::Get()->GetGpuDevice(),
+            .mState = mContext.mEditorState.get(),
+            .mBackgroundTasks = &mContext.mBackgroundTasks,
+            .mProjectBasePath = ".",
+            .mGroup = kPanelGroupFirst,
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<RuntimeConsolePanel>( RuntimeConsolePanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = kPanelGroupFirst,
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<MaterialsBrowserPanel>( MaterialsBrowserPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_assets",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<PrefabsBrowserPanel>( PrefabsBrowserPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_assets",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<AnimationsBrowserPanel>( AnimationsBrowserPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_assets",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<RendererPanel>( RendererPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mOpenGpuProfiler = [this]() {
+                mContext.mPanelRegistry.Get<GpuProfilerPanel>()->SetVisible( true );
+            },
+            .mGroup = "panel_group_rendering",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<LightingPanel>( LightingPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_rendering",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<ShaderPanel>( ShaderPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mDevice = mContext.mDevice,
+            .mGroup = "panel_group_rendering",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<EditorCameraPanel>( EditorCameraPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_rendering",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<MaterialEditorPanel>( MaterialEditorPanelDescription{
+            .mState = mContext.mEditorState.get(),
+            .mDevice = mContext.mDevice,
+            .mGroup = "panel_group_materials",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<MaterialFunctionPanel>( MaterialFunctionPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_materials",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<ParameterCollectionPanel>( ParameterCollectionPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_materials",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<FaceShadowPanel>( FaceShadowPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mTasks = &mContext.mBackgroundTasks,
+            .mGroup = "panel_group_materials",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<LandscapePanel>( LandscapePanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_world",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<WaterPanel>( WaterPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_world",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<WorldPartitionPanel>( WorldPartitionPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_world",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<ParticleSimulationPanel>( ParticleSimulationPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_world",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<FracturePanel>( FracturePanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mTasks = &mContext.mBackgroundTasks,
+            .mGroup = "panel_group_world",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<SimulationSettingsPanel>( SimulationSettingsPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_world",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<SequencerPanel>( SequencerPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_animation",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<AnimationGraphPanel>( AnimationGraphPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_animation",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<RigPanel>( RigPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_animation",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<ClipSettingsPanel>( ClipSettingsPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_animation",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<AudioMixerPanel>( AudioMixerPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_audio",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<AudioPanel>( AudioPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_audio",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<AudioProfilerPanel>( AudioProfilerPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_audio",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<VideoViewerPanel>( VideoViewerPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mDevice = mContext.mDevice,
+            .mGroup = "panel_group_audio",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<ScriptGraphPanel>( ScriptGraphPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_scripting",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<CompilerStatusPanel>( CompilerStatusPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_scripting",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<StatsPanel>( StatsPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_performance",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<GpuProfilerPanel>( GpuProfilerPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGpuDevice = mContext.mDevice,
+            .mGroup = "panel_group_performance",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<FrameGraphPanel>( FrameGraphPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_performance",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<NetworkPanel>( NetworkPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_performance",
+            .mIsToggleable = true } );
+
+#if defined( MIKOTO_EDITOR_TRACY_VIEWER )
+        mContext.mPanelRegistry.Register<InstrumentationPanel>();
+#endif
+
+        mContext.mPanelRegistry.Register<SequenceRenderPanel>( SequenceRenderPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mDevice = mContext.mDevice,
+            .mGroup = "panel_group_render_to_file",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<ReferenceRenderPanel>( ReferenceRenderPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mDevice = mContext.mDevice,
+            .mGroup = "panel_group_render_to_file",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<HistoryPanel>( HistoryPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = kPanelGroupLast,
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<AssistantPanel>( AssistantPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mMcp = mContext.mMcp,
+            .mGroup = kPanelGroupLast,
+            .mIsToggleable = true } );
+
         mContext.mPanelRegistry.Register<LayoutsPanel>( LayoutsPanelCreateInfo{
             .mCaptureVisibility = [this]() {
                 LayoutPanelVisibility visibility{};
@@ -963,246 +1198,24 @@ namespace mikoto::editor {
             },
             .mResetLayout = [this]() {
                 mContext.mResetLayoutRequested = true;
-            } } );
+            },
+            .mGroup = kPanelGroupLast } );
 
-        mContext.mPanelRegistry.Register<StatsPanel>( StatsPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Diagnostics",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<GpuProfilerPanel>( GpuProfilerPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGpuDevice = mContext.mDevice,
-            .mGroup = "Diagnostics",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<NetworkPanel>( NetworkPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Diagnostics",
-            .mIsToggleable = true } );
-
-#if defined( MIKOTO_EDITOR_TRACY_VIEWER )
-        mContext.mPanelRegistry.Register<InstrumentationPanel>();
-#endif
-
-        mContext.mPanelRegistry.Register<CompilerStatusPanel>( CompilerStatusPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Diagnostics",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<SimulationSettingsPanel>( SimulationSettingsPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Settings",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<AudioPanel>( AudioPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mDevice = mContext.mDevice,
-            .mGroup = "Audio",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<VideoViewerPanel>( VideoViewerPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mDevice = mContext.mDevice,
-            .mGroup = "Audio",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<AudioMixerPanel>( AudioMixerPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Audio",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<AudioProfilerPanel>( AudioProfilerPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Audio",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<AboutPanel>( AboutPanelCreateInfo{
-            .mGroup = "Settings",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<AssistantPanel>( AssistantPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mMcp = mContext.mMcp,
-            .mGroup = "Tools",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<MaterialEditorPanel>( MaterialEditorPanelDescription{
-            .mState = mContext.mEditorState.get(),
-            .mDevice = mContext.mDevice,
-            .mGroup = "Rendering",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<MaterialFunctionPanel>( MaterialFunctionPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Rendering",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<ParameterCollectionPanel>( ParameterCollectionPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Rendering",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<ParticleSimulationPanel>( ParticleSimulationPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Rendering",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<RuntimeConsolePanel>( RuntimeConsolePanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Diagnostics",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<ViewportPanel>( ViewportPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGpuDevice = mContext.mDevice,
-            .mGroup = "Scene",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<GamePreviewPanel>( GamePreviewPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Scene",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<InspectorPanel>( InspectorPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mBackgroundTasks = &mContext.mBackgroundTasks,
-            .mGroup = "Scene",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<HierarchyPanel>( HierarchyPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Scene",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<SettingsPanel>( SettingsPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Settings",
-            .mIsToggleable = true } );
-
+        // The Edit and Help menus open these.
         mContext.mPanelRegistry.Register<PreferencesPanel>( PreferencesPanelCreateInfo{
             .mState = mContext.mEditorState.get(),
             .mMcp = mContext.mMcp,
             .mViewportPanel = mContext.mPanelRegistry.Get<ViewportPanel>(),
-            .mCameraPanel = mContext.mPanelRegistry.Get<SettingsPanel>(),
+            .mCameraPanel = mContext.mPanelRegistry.Get<EditorCameraPanel>(),
             .mActions = mContext.mActionManager.get(),
-            .mGroup = "Settings",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<ContentBrowserPanel>( ContentBrowserPanelDescription{
-            .mDevice = renderer::RenderSystem::Get()->GetGpuDevice(),
-            .mState = mContext.mEditorState.get(),
-            .mBackgroundTasks = &mContext.mBackgroundTasks,
-            .mProjectBasePath = ".",
-            .mGroup = "Assets",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<RendererPanel>( RendererPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mOpenGpuProfiler = [this]() {
-                mContext.mPanelRegistry.Get<GpuProfilerPanel>()->SetVisible( true );
+            .mOpenRenderer = [this]() {
+                mContext.mPanelRegistry.Get<RendererPanel>()->SetVisible( true );
             },
-            .mGroup = "Rendering",
+            .mGroup = "",
             .mIsToggleable = true } );
 
-        mContext.mPanelRegistry.Register<ReferenceRenderPanel>( ReferenceRenderPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mDevice = mContext.mDevice,
-            .mGroup = "Rendering",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<SequenceRenderPanel>( SequenceRenderPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mDevice = mContext.mDevice,
-            .mGroup = "Rendering",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<LightingPanel>( LightingPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Rendering",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<WorldPartitionPanel>( WorldPartitionPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Scene",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<HistoryPanel>( HistoryPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Other",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<ShaderPanel>( ShaderPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mDevice = mContext.mDevice,
-            .mGroup = "Rendering",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<PassVisualizerPanel>( PassVisualizerDescription{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Rendering",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<AnimationGraphPanel>( AnimationGraphPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Animation",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<RigPanel>( RigPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Animation",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<ClipSettingsPanel>( ClipSettingsPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Animation",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<ScriptGraphPanel>( ScriptGraphPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Scripting",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<SequencerPanel>( SequencerPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Animation",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<PrefabsBrowserPanel>( PrefabsBrowserPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Assets",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<MaterialsBrowserPanel>( MaterialsBrowserPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Assets",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<AnimationsBrowserPanel>( AnimationsBrowserPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Assets",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<LandscapePanel>( LandscapePanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Rendering",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<FaceShadowPanel>( FaceShadowPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mTasks = &mContext.mBackgroundTasks,
-            .mGroup = "Rendering",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<FracturePanel>( FracturePanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mTasks = &mContext.mBackgroundTasks,
-            .mGroup = "Other",
-            .mIsToggleable = true } );
-
-        mContext.mPanelRegistry.Register<WaterPanel>( WaterPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
-            .mGroup = "Rendering",
+        mContext.mPanelRegistry.Register<AboutPanel>( AboutPanelCreateInfo{
+            .mGroup = "",
             .mIsToggleable = true } );
     }
 
@@ -1268,10 +1281,23 @@ namespace mikoto::editor {
         },
             "editor_layer_save_project" );
 
-        mContext.mActionManager->Bind( platform::KeyCode::Key_A, platform::ModKey::eControl, []() {
-            MKT_CORE_LOGGER_DEBUG( "You pressed Ctrl + A (Select all entities)" );
-        },
-            "shortcut_select_all_placeholder" );
+        // In other panels these keys are for what is picked there.
+        const auto bindToActors{ [this]( const platform::KeyCode key, const cstr description, eastl::function<void( EditorState & )> action ) {
+            mContext.mActionManager->Bind( key, platform::ModKey::eControl, [this, action = eastl::move( action )]() {
+                auto &state{ *mContext.mEditorState };
+                const bool isFocused{ mContext.mPanelRegistry.Get<ViewportPanel>()->IsFocused() || mContext.mPanelRegistry.Get<HierarchyPanel>()->IsFocused() };
+
+                if ( isFocused && state.mActiveScene && !state.mRuntimeActive ) {
+                    action( state );
+                }
+            },
+                description );
+        } };
+
+        bindToActors( platform::KeyCode::Key_A, "editor_layer_select_all", []( EditorState &state ) { state.SelectAll(); } );
+        bindToActors( platform::KeyCode::Key_X, "editor_layer_cut", [this]( EditorState &state ) { mContext.mClipboard.Cut( state ); } );
+        bindToActors( platform::KeyCode::Key_C, "editor_layer_copy", [this]( EditorState &state ) { mContext.mClipboard.Copy( state ); } );
+        bindToActors( platform::KeyCode::Key_V, "editor_layer_paste", [this]( EditorState &state ) { mContext.mClipboard.Paste( state ); } );
 
         mContext.mActionManager->Bind( platform::KeyCode::Key_I, platform::ModKey::eControl, [this]() {
             MKT_CORE_LOGGER_DEBUG( "You pressed Ctrl + I (ImguiDebugInfo)" );
@@ -1280,10 +1306,12 @@ namespace mikoto::editor {
         },
             "editor_layer_display_imgui_debug_info" );
 
-        mContext.mActionManager->Bind( platform::KeyCode::Key_N, platform::ModKey::eControl | platform::ModKey::eAlt, []() {
-            MKT_CORE_LOGGER_DEBUG( "You pressed Ctrl + Alt + N (New entity)" );
+        mContext.mActionManager->Bind( platform::KeyCode::Key_N, platform::ModKey::eControl | platform::ModKey::eAlt, [this]() {
+            if ( mContext.mEditorState->mActiveScene && !mContext.mEditorState->mRuntimeActive ) {
+                mContext.mPanelRegistry.Get<HierarchyPanel>()->CreateEmpty();
+            }
         },
-            "shortcut_new_entity_placeholder" );
+            "hierarchy_empty_object" );
 
         mContext.mActionManager->Bind( platform::KeyCode::Key_C, platform::ModKey::eControl | platform::ModKey::eShift, [this]() {
             mContext.mPanelRegistry.Get<RuntimeConsolePanel>()->FocusCommandInput();

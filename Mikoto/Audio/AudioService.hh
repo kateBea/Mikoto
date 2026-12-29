@@ -67,6 +67,15 @@ namespace mikoto::audio {
          */
         auto Shutdown() -> void override;
 
+        // Solo: while something is soloed, only that is heard. Sources, groups and mixers go by their actors' IDs, so it
+        // holds for the running copy of a scene too. It lasts as long as the program.
+
+        auto ClearSolo() -> void;
+        auto SetSolo( core::u64 id, bool isSoloed ) -> void;
+
+        MKT_NODISCARD auto HasSolo() const -> bool;
+        MKT_NODISCARD auto IsSoloed( core::u64 id ) const -> bool;
+
         /**
          * Releases a claimed listener slot for reuse.
          *
@@ -117,6 +126,8 @@ namespace mikoto::audio {
         AudioDeviceDescription mDescription{};
         eastl::vector<bool> mListenerUsed{};
         eastl::vector<AudioListener> mListeners{};
+
+        eastl::vector<core::u64> mSoloed{};
     };
 }// namespace mikoto::audio
 

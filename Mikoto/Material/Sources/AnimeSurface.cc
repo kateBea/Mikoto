@@ -93,6 +93,11 @@ namespace mikoto::material {
                 break;
 
             case AnimePart::eEyes:
+                settings.mEdgeLight = 0.0f;
+                settings.mHasOutline = false;
+                settings.mShowsThroughHair = true;
+                break;
+
             case AnimePart::eLens:
                 settings.mEdgeLight = 0.0f;
                 settings.mHasOutline = false;
@@ -153,9 +158,9 @@ namespace mikoto::material {
         return result;
     }
 
-    MKT_NODISCARD static auto WriteColor( const float3 &color ) -> YAML::Node {
-        YAML::Node node{};
-        node.SetStyle( YAML::EmitterStyle::Flow );
+    MKT_NODISCARD static auto WriteColor( const float3 &color ) -> yaml::Node {
+        yaml::Node node{};
+        node.SetStyle( yaml::NodeStyle::eFlow );
 
         for ( i32 channel{}; channel < 3; ++channel ) {
             node.push_back( color[channel] );
@@ -164,14 +169,14 @@ namespace mikoto::material {
         return node;
     }
 
-    static auto ReadColor( const YAML::Node &node, float3 &color ) -> void {
+    static auto ReadColor( const yaml::Node &node, float3 &color ) -> void {
         if ( node && node.IsSequence() && node.size() == 3 ) {
             color = float3{ node[0].as<f32>(), node[1].as<f32>(), node[2].as<f32>() };
         }
     }
 
-    auto SerializeAnimeSettings( const AnimeSettings &settings ) -> YAML::Node {
-        YAML::Node node{};
+    auto SerializeAnimeSettings( const AnimeSettings &settings ) -> yaml::Node {
+        yaml::Node node{};
         node["Part"] = GetAnimePartName( settings.mPart );
         node["Edge"] = settings.mEdge;
         node["Softness"] = settings.mSoftness;
@@ -207,7 +212,7 @@ namespace mikoto::material {
         return node;
     }
 
-    auto DeserializeAnimeSettings( const YAML::Node &node ) -> AnimeSettings {
+    auto DeserializeAnimeSettings( const yaml::Node &node ) -> AnimeSettings {
         if ( !node || !node.IsMap() ) {
             return {};
         }

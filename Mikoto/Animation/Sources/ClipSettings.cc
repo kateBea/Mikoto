@@ -17,10 +17,10 @@
 
 #include <glm/glm.hpp>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Animation/AnimationDocument.hh>
 #include <Animation/ClipSettings.hh>
+
+#include <Core/YamlParser.hh>
 
 namespace mikoto::animation {
 
@@ -158,7 +158,7 @@ namespace mikoto::animation {
     }
 
     auto ClipSettingsFile::Save( const filesystem::Path &model ) const -> bool {
-        YAML::Node document{};
+        yaml::Node document{};
         document[kClipsKey] = kClipsVersion;
 
         for ( const auto &settings: mClips ) {
@@ -166,22 +166,22 @@ namespace mikoto::animation {
                 continue;
             }
 
-            YAML::Node clip{};
+            yaml::Node clip{};
             clip["Clip"] = settings.mClip.c_str();
             clip["RootMotion"] = kRootMotionNames[static_cast<usize>( settings.mRootMotion )];
             clip["RootTurns"] = settings.mRootTurns;
 
             for ( const auto &event: settings.mEvents ) {
-                YAML::Node entry{};
+                yaml::Node entry{};
                 entry["Name"] = event.mName.c_str();
                 entry["Time"] = event.mTime;
                 entry["Value"] = event.mValue;
-                entry.SetStyle( YAML::EmitterStyle::Flow );
+                entry.SetStyle( yaml::NodeStyle::eFlow );
                 clip["Events"].push_back( entry );
             }
 
             for ( const auto &curve: settings.mCurves ) {
-                YAML::Node entry{};
+                yaml::Node entry{};
                 entry["Name"] = curve.mName.c_str();
 
                 for ( const auto &key: curve.mKeys ) {

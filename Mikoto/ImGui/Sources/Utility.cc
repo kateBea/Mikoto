@@ -48,6 +48,11 @@ namespace mikoto::imgui {
         // Restore the smaller shared padding before drawing the window's controls.
         // https://github.com/ocornut/imgui/blob/v1.92.9b-docking/imgui.cpp
         const ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, kWindowTabPadding };
+
+        // Begin also keeps the colors of the window's tab. Only a picked one has bright text, as in a TabStrip.
+        const auto *window{ ImGui::FindWindowByName( name ) };
+        const bool isBehind{ window && window->DockIsActive && !window->DockTabIsVisible };
+        const ImGuiScopedColor text{ ImGuiCol_Text, isBehind ? widget::GetQuietTextColor() : ImGui::GetStyleColorVec4( ImGuiCol_Text ) };
         return ImGui::Begin( name, open, flags );
     }
 

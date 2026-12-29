@@ -44,8 +44,9 @@ namespace mikoto::renderer {
     // The visibility buffer holds only what is solid; glass gets what suits most of it.
     static constexpr u32 kTransparentSize{ 1024 };
 
-    auto TextureRequests::CreateResources( FrameGraph &graph, const eastl::string_view name, const bool hasClusters ) -> void {
+    auto TextureRequests::CreateResources( FrameGraph &graph, const eastl::string_view name, eastl::string_view group, const bool hasClusters ) -> void {
         mName.assign( name.data(), name.size() );
+        mPassGroup.assign( group.data(), group.size() );
         mCount = kMaximumMaterials + ( hasClusters ? kClusterWords : 0u );
         const auto bytes{ usize{ mCount } * sizeof( u32 ) };
         mIsFirst = true;
@@ -72,7 +73,7 @@ namespace mikoto::renderer {
     }
 
     auto TextureRequests::RegisterReadback( FrameGraph &graph ) -> void {
-        graph.AddTask( FGTask::Compute( string::Format( "{}_TakeTextureRequests", mName ) )
+        graph.AddTask( FGTask::Compute( string::Format( "{}_TakeTextureRequests", mName ), mPassGroup )
             .Writes( mRequests )
             .Writes( mTaken )
             .Executes( [this]( ComputeContext &context, Blackboard & ) {
@@ -92,7 +93,7 @@ namespace mikoto::renderer {
                 context.Dispatch( ( mCount + kTakeGroupSize - 1 ) / kTakeGroupSize, 1, 1 );
             } ) );
 
-        graph.AddTask( FGTask::Transfer( string::Format( "{}_CopyTextureRequests", mName ) )
+        graph.AddTask( FGTask::Transfer( string::Format( "{}_CopyTextureRequests", mName ), mPassGroup )
             .CopySource( mTaken )
             .CopyDestination( mReadback )
             .KeepAlive()
@@ -147,7 +148,7 @@ namespace mikoto::renderer {
             return;
         }
 
-        mRequests.CreateResources( graph, "View" );
+        mRequests.CreateResources( graph, "View", kPassGroup );
 
         const auto pipeline{ graph.Create( FGPipelineDescription{}
             .SetName( "TextureRequest_Pipeline" )
@@ -155,7 +156,7 @@ namespace mikoto::renderer {
             .PushShader( "TextureRequest_Comp.slang", FGStageType::eCompute ) ) };
 
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
-        auto task{ FGTask::Compute( "TextureRequest" ) };
+        auto task{ FGTask::Compute( "TextureRequest", kPassGroup ) };
 
         task.Reads( prepass.mVisibilityTarget )
             .Reads( prepass.mPrepassDepthTarget )

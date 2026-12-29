@@ -19,10 +19,9 @@
 #include <EASTL/string_view.h>
 #include <EASTL/vector.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 #include <Material/Graph/MaterialNodeLibrary.hh>
 
@@ -155,7 +154,7 @@ namespace mikoto::material::graph {
         /** Mutable access for editor moves and renames; pins and links go through the edits above. */
         MKT_NODISCARD auto GetNodes() -> eastl::vector<GraphNode> & { return mNodes; }
 
-        MKT_NODISCARD auto Write() const -> YAML::Node;
+        MKT_NODISCARD auto Write() const -> yaml::Node;
 
         /** A new material: just the domain's output node. */
         MKT_NODISCARD static auto CreateDefault( MaterialDomain domain ) -> MaterialDocument;
@@ -166,7 +165,7 @@ namespace mikoto::material::graph {
         MKT_NODISCARD static auto CreateFunction( MaterialDomain domain = MaterialDomain::eSurface ) -> MaterialDocument;
 
         /** Reads a document of this format; older material graphs go through ConvertLegacyGraph. */
-        MKT_NODISCARD static auto Read( const YAML::Node &data ) -> eastl::optional<MaterialDocument>;
+        MKT_NODISCARD static auto Read( const yaml::Node &data ) -> eastl::optional<MaterialDocument>;
 
     private:
         // [Internal usage]
@@ -195,13 +194,13 @@ namespace mikoto::material::graph {
      */
     struct LegacyConversion {
         MaterialDocument mDocument{};
-        eastl::vector<YAML::Node> mProperties{};
+        eastl::vector<yaml::Node> mProperties{};
         eastl::vector<eastl::string> mWarnings{};
         bool mNativeMaterial{}; /**< A built-in material fed the output: the graph only mirrored native settings. */
     };
 
-    MKT_NODISCARD auto IsLegacyGraph( const YAML::Node &data ) -> bool;
-    MKT_NODISCARD auto ConvertLegacyGraph( const YAML::Node &data ) -> LegacyConversion;
+    MKT_NODISCARD auto IsLegacyGraph( const yaml::Node &data ) -> bool;
+    MKT_NODISCARD auto ConvertLegacyGraph( const yaml::Node &data ) -> LegacyConversion;
 }// namespace mikoto::material::graph
 
 #endif// MIKOTO_MATERIAL_GRAPH_MATERIAL_DOCUMENT_HH

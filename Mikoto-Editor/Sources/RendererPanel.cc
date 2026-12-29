@@ -29,6 +29,7 @@
 #include <Text/LocalizationService.hh>
 
 #include <Application/EditorState.hh>
+#include <Application/PageList.hh>
 #include <Application/RendererTools.hh>
 #include <Application/SettingsUndo.hh>
 
@@ -45,11 +46,8 @@ namespace mikoto::editor {
     // In font sizes.
     static constexpr f32 kListWidth{ 13.0f };
     static constexpr f32 kNarrowestWidth{ 32.0f }; /**< below it the list becomes a menu */
-    static constexpr f32 kTitleScale{ 1.3f };
     static constexpr f32 kPagePadding{ 0.9f };
     static constexpr f32 kStripPadding{ 0.6f };
-    static constexpr f32 kTopicPadding{ 0.35f }; /**< above and below a topic's name */
-    static constexpr f32 kToolbarPadding{ 0.4f }; /**< above and below the names in the switch and the search */
 
     // In pixels, between the strips and the settings.
     static constexpr f32 kLine{ 1.0f };
@@ -67,11 +65,6 @@ namespace mikoto::editor {
     // The passes of denoisers lie among those that they clean up.
     static constexpr eastl::array<eastl::string_view, 4> kDenoiserPasses{ "NRD_", "Denoiser_", "DLSS", "OIDN" };
     static constexpr eastl::string_view kDenoisingGroup{ "Denoising" };
-
-    MKT_NODISCARD static auto GetMode( const ISceneRenderer &renderer, const SceneRenderSettings &settings ) -> RendererMode {
-        return renderer.GetType() == SceneRendererType::eCompatibility ? RendererMode::eCompatibility :
-               settings.mRayTracing.mPathTracingEnabled ? RendererMode::ePathTraced : RendererMode::eRaster;
-    }
 
     MKT_NODISCARD static auto FindTopic( const eastl::string_view name ) -> usize {
         const auto topics{ GetRendererTopics() };
@@ -123,34 +116,13 @@ namespace mikoto::editor {
         const auto capture = [this]() -> eastl::optional<eastl::string> { return CaptureProjectSettings( *mEditorState ); };
         mUndoGesture.Begin( mEditorState->mUndo, capture );
 
-        static const SceneRenderSettings standard{};
-        const auto *device{ RenderSystem::Get()->GetGpuDevice() };
-        const bool hasRayPipelines{
-            device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
-            device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
-        };
-        const bool isModern{ device->IsGraphicsApi( rhi::GraphicsAPI::eVulkan ) || device->IsGraphicsApi( rhi::GraphicsAPI::eD3D12 ) };
-
-        auto &renderer{ *mEditorState->mEditorRenderer };
-        auto settings{ renderer.GetSettings() };
-        RendererTopicContext context{
-            .mState = *mEditorState,
-            .mRenderer = renderer,
-            .mSettings = settings,
-            .mStandard = standard,
-            .mMode = GetMode( renderer, settings ),
-            .mHasRayPipelines = hasRayPipelines,
-            .mHasRays = hasRayPipelines && isModern,
-            .mCrashTestsUnlocked = mCrashTestsUnlocked,
-        };
-
+        auto settings{ mEditorState->mEditorRenderer->GetSettings() };
+        auto context{ MakeRendererTopicContext( *mEditorState, settings, mCrashTestsUnlocked ) };
         bool hasChanged{ DrawHeader( context ) };
         hasChanged |= DrawTopics( context );
 
         if ( hasChanged ) {
-            GetPicking( renderer ).CancelPick();
-            renderer.ApplySettings( settings );
-            mEditorState->mResolution = settings.mResolution;
+            ApplyRendererSettings( *mEditorState, settings );
         }
 
         mUndoGesture.End( mEditorState->mUndo, capture, [this]( eastl::string before, eastl::string after ) {
@@ -213,8 +185,7 @@ namespace mikoto::editor {
     }
 
     auto RendererPanel::DrawToolbar( const RendererTopicContext &context ) -> bool {
-        const ImVec2 framePadding{ ImGui::GetStyle().FramePadding.x, glm::floor( ImGui::GetFontSize() * kToolbarPadding ) };
-        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, framePadding };
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetToolbarPadding() };
         bool hasChanged{};
 
         if ( context.mMode != RendererMode::eCompatibility ) {
@@ -298,13 +269,6 @@ namespace mikoto::editor {
 
     auto RendererPanel::DrawTopicList( const RendererTopicContext &context ) -> void {
         const auto topics{ GetRendererTopics() };
-        const auto fontSize{ ImGui::GetFontSize() };
-        const auto inset{ fontSize * kPagePadding };
-        const auto height{ ImGui::GetTextLineHeight() + fontSize * kTopicPadding * 2.0f };
-        const auto width{ ImGui::GetContentRegionAvail().x };
-        const auto quiet{ ImGui::GetColorU32( ImGuiCol_TextDisabled ) };
-        const imgui::ImGuiScopedStyleVar spacing{ ImGuiStyleVar_ItemSpacing, ImVec2{} };
-        auto *draw{ ImGui::GetWindowDrawList() };
         auto &selected{ mTopics[static_cast<usize>( context.mMode )] };
         auto group{ RendererTopicGroup::eCount };
 
@@ -316,37 +280,16 @@ namespace mikoto::editor {
             }
 
             if ( group != topic.mGroup ) {
-                if ( group != RendererTopicGroup::eCount ) {
-                    ImGui::Dummy( { width, fontSize * kStripPadding } );
-                }
-
                 group = topic.mGroup;
-                const auto position{ ImGui::GetCursorScreenPos() };
-                draw->AddText( { position.x + inset, position.y + fontSize * kTopicPadding * 0.5f }, quiet, MKT_LOC( kGroupNames[static_cast<usize>( group )] ).c_str() );
-                ImGui::Dummy( { width, ImGui::GetTextLineHeight() + fontSize * kTopicPadding } );
+                DrawPageListGroup( kGroupNames[static_cast<usize>( group )] );
             }
 
-            // The row reaches both edges, and its texts are drawn over it.
-            const bool isSelected{ !mSearch.IsActive() && index == selected };
-            ImGui::PushID( topic.mName );
+            // What is chosen shows beside the name.
+            const auto state{ topic.mGetState ? topic.mGetState( context ) : eastl::string{} };
 
-            if ( ImGui::Selectable( "##Topic", isSelected, ImGuiSelectableFlags_None, { width, height } ) ) {
+            if ( DrawPageListEntry( { .mNameKey = topic.mName, .mNote = state }, !mSearch.IsActive() && index == selected ) ) {
                 selected = index;
                 mSearch.Clear();
-            }
-
-            ImGui::PopID();
-            const auto minimum{ ImGui::GetItemRectMin() };
-            const auto top{ minimum.y + fontSize * kTopicPadding };
-            const auto &name{ MKT_LOC( topic.mName ) };
-            draw->AddText( { minimum.x + inset, top }, ImGui::GetColorU32( ImGuiCol_Text ), name.c_str() );
-
-            // What is chosen, at the right end if there is room.
-            const auto state{ topic.mGetState ? topic.mGetState( context ) : eastl::string{} };
-            const auto stateWidth{ ImGui::CalcTextSize( state.c_str() ).x };
-
-            if ( ImGui::CalcTextSize( name.c_str() ).x + stateWidth + inset * 2.5f <= width ) {
-                draw->AddText( { minimum.x + width - inset - stateWidth, top }, quiet, state.c_str() );
             }
         }
     }
@@ -375,14 +318,7 @@ namespace mikoto::editor {
 
         if ( !form.IsSearching() ) {
             const auto &topic{ GetTopic( context.mMode ) };
-            ImGui::PushFont( nullptr, ImGui::GetStyle().FontSizeBase * kTitleScale );
-            imgui::widget::StrongText( MKT_LOC( topic.mName ).c_str() );
-            ImGui::PopFont();
-            ImGui::PushStyleColor( ImGuiCol_Text, ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );
-            ImGui::TextWrapped( "%s", MKT_LOC( topic.mAbout ).c_str() );
-            ImGui::PopStyleColor();
-            ImGui::Spacing();
-
+            DrawPageTitle( topic.mName, topic.mAbout );
             form.BeginPage( topic.mName );
             topic.mDraw( form, context );
             return form.HasChanged();

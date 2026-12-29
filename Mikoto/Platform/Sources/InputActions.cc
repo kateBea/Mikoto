@@ -16,7 +16,7 @@
 
 #include <EASTL/algorithm.h>
 
-#include <yaml-cpp/yaml.h>
+#include <Core/YamlParser.hh>
 
 #include <Platform/GamepadCodes.hh>
 #include <Platform/InputActions.hh>
@@ -87,25 +87,25 @@ namespace mikoto::platform {
         }
     }
 
-    auto InputActionMap::Serialize( YAML::Emitter &out ) const -> void {
-        out << YAML::BeginSeq;
+    auto InputActionMap::Serialize( yaml::Emitter &out ) const -> void {
+        out << yaml::kBeginSequence;
 
         for ( const auto &action: mActions ) {
-            out << YAML::BeginMap << YAML::Key << "Name" << YAML::Value << action.mName.c_str() << YAML::Key << "Bindings" << YAML::Value << YAML::BeginSeq;
+            out << yaml::kBeginMap << yaml::kKey << "Name" << yaml::kValue << action.mName.c_str() << yaml::kKey << "Bindings" << yaml::kValue << yaml::kBeginSequence;
 
             for ( const auto &binding: action.mBindings ) {
-                out << YAML::Flow << YAML::BeginMap << YAML::Key << "Kind" << YAML::Value << GetInputControlKindName( binding.mKind ) << YAML::Key << "Control"
-                    << YAML::Value << binding.mControl << YAML::Key << "Scale" << YAML::Value << binding.mScale << YAML::EndMap;
+                out << yaml::kFlow << yaml::kBeginMap << yaml::kKey << "Kind" << yaml::kValue << GetInputControlKindName( binding.mKind ) << yaml::kKey << "Control"
+                    << yaml::kValue << binding.mControl << yaml::kKey << "Scale" << yaml::kValue << binding.mScale << yaml::kEndMap;
             }
 
-            out << YAML::EndSeq << YAML::EndMap;
+            out << yaml::kEndSequence << yaml::kEndMap;
         }
 
-        out << YAML::EndSeq;
+        out << yaml::kEndSequence;
     }
 
     // A binding of an unknown kind is skipped, so a newer project still opens.
-    auto InputActionMap::Deserialize( const YAML::Node &node ) -> InputActionMap {
+    auto InputActionMap::Deserialize( const yaml::Node &node ) -> InputActionMap {
         InputActionMap map{};
 
         for ( const auto &entry: node ) {

@@ -50,16 +50,31 @@ namespace mikoto::editor {
     SettingsForm::SettingsForm( const ImGuiTextFilter *search ) : mSearch{ search } {
     }
 
+    SettingsForm::SettingsForm( const SettingsFormMode mode ) : mMode{ mode } {
+    }
+
     SettingsForm::~SettingsForm() {
         CloseTable();
 
-        if ( mPage ) {
+        if ( mPage && IsDrawing() ) {
             ImGui::PopID();
         }
     }
 
     auto SettingsForm::IsSearching() const -> bool {
         return mSearch && mSearch->IsActive();
+    }
+
+    auto SettingsForm::IsDrawing() const -> bool {
+        return mMode == SettingsFormMode::eDraw;
+    }
+
+    auto SettingsForm::HasCustomValues() const -> bool {
+        return mHasCustomValues;
+    }
+
+    auto SettingsForm::LeaveOutAdvanced() -> void {
+        mLeavesOutAdvanced = true;
     }
 
     auto SettingsForm::HasChanged() const -> bool {
@@ -78,15 +93,19 @@ namespace mikoto::editor {
         return mPageMatches || mHeadingMatches || mSearch->PassFilter( name.c_str() );
     }
 
-    auto SettingsForm::BeginPage( const cstr nameKey ) -> void {
+    auto SettingsForm::BeginPage( const cstr nameKey, const bool showsName ) -> void {
         CloseTable();
 
-        if ( mPage ) {
-            ImGui::PopID();
+        if ( IsDrawing() ) {
+            if ( mPage ) {
+                ImGui::PopID();
+            }
+
+            ImGui::PushID( nameKey );
         }
 
-        ImGui::PushID( nameKey );
         mPage = nameKey;
+        mPendingPage = showsName ? nameKey : nullptr;
         mPendingHeading = nullptr;
         mHeadingMatches = false;
         mIsHidden = false;
@@ -106,7 +125,12 @@ namespace mikoto::editor {
         mPendingHeading = nullptr;
         mHeadingMatches = false;
 
-        if ( IsSearching() ) {
+        if ( mLeavesOutAdvanced ) {
+            mIsHidden = true;
+            return;
+        }
+
+        if ( IsSearching() || !IsDrawing() ) {
             return;
         }
 
@@ -123,10 +147,7 @@ namespace mikoto::editor {
         }
 
         // The same columns everywhere, so every piece of a page lines up.
-        ImGui::PushStyleVar( ImGuiStyleVar_CellPadding, ImVec2{ ImGui::GetStyle().CellPadding.x, ImGui::GetFontSize() * kRowPadding } );
-
         if ( !ImGui::BeginTable( "##Settings", 3, ImGuiTableFlags_NoSavedSettings ) ) {
-            ImGui::PopStyleVar();
             return;
         }
 
@@ -139,7 +160,6 @@ namespace mikoto::editor {
     auto SettingsForm::CloseTable() -> void {
         if ( mIsTableOpen ) {
             ImGui::EndTable();
-            ImGui::PopStyleVar();
             mIsTableOpen = false;
         }
     }
@@ -179,7 +199,12 @@ namespace mikoto::editor {
 
         mHasRows = true;
         mHelp = helpKey;
-        ImGui::TableNextRow();
+
+        {
+            const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_CellPadding, ImVec2{ ImGui::GetStyle().CellPadding.x, ImGui::GetFontSize() * kRowPadding } };
+            ImGui::TableNextRow();
+        }
+
         ImGui::TableNextColumn();
         ImGui::AlignTextToFramePadding();
         ImGui::BeginDisabled( !mIsEnabled );
@@ -341,6 +366,13 @@ namespace mikoto::editor {
         return index != before;
     }
 
+    auto SettingsForm::Segments( const cstr key, const eastl::span<const imgui::widget::Segment> segments, usize &selected, const eastl::optional<usize> standard, const cstr helpKey ) -> bool {
+        // Around the whole row, so that the name stands beside the names of the choices.
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetToolbarPadding() };
+        const auto reset{ standard.value_or( selected ) };
+        return Row( key, selected == reset, helpKey, [&] { return imgui::widget::SegmentedControl( "##Value", segments, selected ); }, [&] { selected = reset; } );
+    }
+
     auto SettingsForm::Action( const cstr key, const cstr buttonKey, const cstr helpKey ) -> bool {
         bool isPressed{};
         ( void )Row( key, true, helpKey, [&] {
@@ -362,7 +394,7 @@ namespace mikoto::editor {
     // Between rows
 
     auto SettingsForm::BeginBetweenRows() -> bool {
-        if ( mIsHidden || IsSearching() ) {
+        if ( mIsHidden || IsSearching() || !IsDrawing() ) {
             return false;
         }
 

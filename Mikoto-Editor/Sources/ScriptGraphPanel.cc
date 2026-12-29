@@ -93,13 +93,7 @@ namespace mikoto::editor {
         }
 
         try {
-            std::ifstream file{ std::filesystem::u8path( path.GetC_Str() ) };
-
-            if ( !file ) {
-                MKT_THROW_RUNTIME_ERROR( "Could not open script graph." );
-            }
-
-            if ( mGraph.Deserialize( YAML::Load( file ), mMessage ) ) {
+            if ( mGraph.Deserialize( core::YamlParser::ParseFile( std::filesystem::u8path( path.GetC_Str() ) ), mMessage ) ) {
                 mPath = path;
                 mNodeSearch.Reset();
                 mContext.Reset();
@@ -128,7 +122,7 @@ namespace mikoto::editor {
                 path += ".mkscriptgraph";
             }
 
-            const auto source{ YAML::Dump( mGraph.Serialize() ) };
+            const auto source{ core::YamlParser::Write( mGraph.Serialize() ) };
             std::ofstream file{ path };
             file << source;
             file.flush();
@@ -308,7 +302,7 @@ namespace mikoto::editor {
     }
 
     auto ScriptGraphPanel::CaptureUndoState() const -> UndoState {
-        const auto text{ YAML::Dump( mGraph.Serialize() ) };
+        const auto text{ core::YamlParser::Write( mGraph.Serialize() ) };
         return { .mPath = mPath, .mText = eastl::string{ text.data(), text.size() } };
     }
 
@@ -318,7 +312,7 @@ namespace mikoto::editor {
             MKT_THROW_RUNTIME_ERROR( "The Script Graph has unsaved changes to another file." );
         }
 
-        if ( !mGraph.Deserialize( YAML::Load( state.mText.c_str() ), mMessage ) ) {
+        if ( !mGraph.Deserialize( core::YamlParser::Parse( state.mText.c_str() ), mMessage ) ) {
             MKT_THROW_RUNTIME_ERROR( mMessage.c_str() );
         }
 

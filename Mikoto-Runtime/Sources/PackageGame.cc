@@ -19,11 +19,10 @@
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Core/Exception.hh>
+#include <Core/YamlParser.hh>
 
 #include <Assets/TextureCook.hh>
 #include <Assets/Utility.hh>
@@ -55,7 +54,7 @@ namespace mikoto::runtime {
 
     struct PackagedScene {
         fs::path mDestination{};
-        YAML::Node mDocument{};
+        yaml::Node mDocument{};
         filesystem::FileCompression mCompression{ filesystem::FileCompression::eNone };
     };
 
@@ -69,7 +68,7 @@ namespace mikoto::runtime {
         return !relative.empty() && !relative.is_absolute() && *relative.begin() != "..";
     }
 
-    MKT_NODISCARD static auto ReadYaml( const fs::path& path, filesystem::FileCompression* compression = nullptr ) -> YAML::Node {
+    MKT_NODISCARD static auto ReadYaml( const fs::path& path, filesystem::FileCompression* compression = nullptr ) -> yaml::Node {
         const auto file{ filesystem::FileHandle::New( filesystem::Path{ path } ) };
 
         if ( compression ) {
@@ -77,13 +76,13 @@ namespace mikoto::runtime {
         }
 
         constexpr core::usize kMaximumDocumentBytes{ 1024ull * 1024 * 1024 };
-        return YAML::Load( file->GetDecodedContents( kMaximumDocumentBytes ).c_str() );
+        return core::YamlParser::Parse( file->GetDecodedContents( kMaximumDocumentBytes ) );
     }
 
-    static auto WriteYaml( const fs::path& path, const YAML::Node& document,
+    static auto WriteYaml( const fs::path& path, const yaml::Node& document,
         filesystem::FileCompression compression = filesystem::FileCompression::eNone ) -> void {
         auto file{ filesystem::FileHandle::New( filesystem::Path{ path }, true ) };
-        const auto contents{ YAML::Dump( document ) };
+        const auto contents{ core::YamlParser::Write( document ) };
         file->Write( eastl::string_view{ contents.data(), contents.size() }, compression );
     }
 
@@ -112,7 +111,7 @@ namespace mikoto::runtime {
         MKT_THROW_RUNTIME_ERROR( string::Format( "Import this external asset into the project before shipping: {}", Utf8( asset ) ) );
     }
 
-    static auto RewriteSceneAssets( YAML::Node node, const PackagePaths& paths, const fs::path& destination,
+    static auto RewriteSceneAssets( yaml::Node node, const PackagePaths& paths, const fs::path& destination,
         core::usize& visited, core::u32 depth = 0 ) -> void {
         constexpr core::u32 kMaximumDepth{ 256 };
         // Match the scene loader budget, including large instancing scenes.
@@ -413,7 +412,7 @@ namespace mikoto::runtime {
             CookTextures( paths, CollectTextures( paths, files ) );
         }
 
-        YAML::Node manifest{};
+        yaml::Node manifest{};
         manifest["Project"] = Utf8( fs::path{ kGameFolder } / projectFile.filename() ).c_str();
 
         if ( start.mRole != multiplayer::NetworkRole::eOffline ) {

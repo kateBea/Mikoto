@@ -29,6 +29,7 @@
 #include <Application/ScriptClassCatalog.hh>
 
 namespace mikoto::editor {
+    class SettingsForm;
 
     /** Project Settings > Game classes: the project's Game Instance, default
      * GameMode and GameState, and the open scene's own GameMode and GameState ( Unreal's World
@@ -36,20 +37,23 @@ namespace mikoto::editor {
      */
     class GameClassesEditor final {
     public:
-        /** Draws the project's classes; returns them in the frame they change. */
-        MKT_NODISCARD static auto DrawProject( const scripting::GameClasses &classes, eastl::span<const ScriptClassEntry> catalog, bool editable )
+        /** Rows for the project's classes; returns them in the frame they change. */
+        MKT_NODISCARD static auto DrawProject( SettingsForm &form, const scripting::GameClasses &classes, eastl::span<const ScriptClassEntry> catalog )
                 -> eastl::optional<scripting::GameClasses>;
 
-        /** Draws a scene's override; returns it in the frame it changes. */
-        MKT_NODISCARD static auto DrawScene( const scene::SceneGameRules &rules, eastl::span<const ScriptClassEntry> catalog, bool editable )
+        /** Rows for what a scene has instead; returns it in the frame it changes. */
+        MKT_NODISCARD static auto DrawScene( SettingsForm &form, const scene::SceneGameRules &rules, eastl::span<const ScriptClassEntry> catalog )
                 -> eastl::optional<scene::SceneGameRules>;
 
     private:
         // [Internal usage]
 
-        /** A combo of the classes of @p kind, with None first; the pick in the frame it changes. */
-        MKT_NODISCARD static auto DrawPicker( const char *label, const scene::GameClassReference &current, scripting::BehaviourClassKind kind,
-            eastl::span<const ScriptClassEntry> catalog, bool editable ) -> eastl::optional<scene::GameClassReference>;
+        /**
+         * A row to pick one of the classes of @p kind, or none.
+         * @return Whether another one was picked.
+         */
+        MKT_NODISCARD static auto DrawPicker( SettingsForm &form, core::cstr nameKey, scene::GameClassReference &picked, scripting::BehaviourClassKind kind,
+            eastl::span<const ScriptClassEntry> catalog ) -> bool;
     };
 
 }// namespace mikoto::editor

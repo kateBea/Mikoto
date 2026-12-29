@@ -18,9 +18,15 @@
 #include <stdexcept>
 #include <unordered_set>
 
-#include <yaml-cpp/yaml.h>
+#include <c4/yml/yml.hpp>
 
 #include "../ScriptApiSchema.hh"
+
+// What ryml.hpp does. Where that header is depends on who installed the library; this one is always in the same place.
+namespace ryml {
+    using namespace c4;
+    using namespace c4::yml;
+}// namespace ryml
 
 namespace mikoto::scriptgen {
 
@@ -44,8 +50,43 @@ namespace mikoto::scriptgen {
         return hash;
     }
 
-    static auto ReadString( const YAML::Node &node, const char *key, bool required = true ) -> std::string {
-        if ( !node[key] ) {
+    using Node = ryml::ConstNodeRef;
+
+    static auto ToText( const ryml::csubstr text ) -> std::string {
+        return { text.str, text.len };
+    }
+
+    // rapidyaml reports through functions that must not return.
+    static auto MakeCallbacks() -> ryml::Callbacks {
+        ryml::Callbacks callbacks{};
+
+        callbacks.set_error_basic( []( const ryml::csubstr message, const ryml::ErrorDataBasic &, void * ) {
+            Fail( ToText( message ) );
+        } );
+        callbacks.set_error_parse( []( const ryml::csubstr message, const ryml::ErrorDataParse &error, void * ) {
+            Fail( "line " + std::to_string( error.ymlloc.line + 1 ) + ": " + ToText( message ) );
+        } );
+        callbacks.set_error_visit( []( const ryml::csubstr message, const ryml::ErrorDataVisit &, void * ) {
+            Fail( ToText( message ) );
+        } );
+
+        return callbacks;
+    }
+
+    static auto HasKey( const Node &node, const char *key ) -> bool {
+        return node.is_map() && node.has_child( ryml::to_csubstr( key ) );
+    }
+
+    static auto ReadText( const Node &node ) -> std::string {
+        if ( !node.has_val() ) {
+            Fail( "a list or a map where text was expected" );
+        }
+
+        return ToText( node.val() );
+    }
+
+    static auto ReadString( const Node &node, const char *key, bool required = true ) -> std::string {
+        if ( !HasKey( node, key ) ) {
             if ( required ) {
                 Fail( std::string{ "missing '" } + key + "'" );
             }
@@ -53,7 +94,30 @@ namespace mikoto::scriptgen {
             return {};
         }
 
-        return node[key].as<std::string>();
+        return ReadText( node[ryml::to_csubstr( key )] );
+    }
+
+    static auto ReadFlag( const Node &node, const char *key ) -> bool {
+        const auto text{ ReadString( node, key, false ) };
+
+        if ( !text.empty() && text != "true" && text != "false" ) {
+            Fail( std::string{ "'" } + key + "' is neither true nor false" );
+        }
+
+        return text == "true";
+    }
+
+    /** The entries of a list, of which there are none when the key is missing. */
+    static auto ReadList( const Node &node, const char *key ) -> std::vector<Node> {
+        std::vector<Node> entries{};
+
+        if ( HasKey( node, key ) ) {
+            for ( const auto &entry: node[ryml::to_csubstr( key )].children() ) {
+                entries.push_back( entry );
+            }
+        }
+
+        return entries;
     }
 
     static auto ReadKind( const std::string &kind ) -> TypeKind {
@@ -81,17 +145,17 @@ namespace mikoto::scriptgen {
         return {};
     }
 
-    static auto ReadParameters( const YAML::Node &node ) -> std::vector<Parameter> {
+    static auto ReadParameters( const Node &node ) -> std::vector<Parameter> {
         std::vector<Parameter> parameters{};
 
-        for ( const auto &entry: node ) {
+        for ( const auto &entry: ReadList( node, "params" ) ) {
             Parameter parameter{ .mName = ReadString( entry, "name" ), .mType = ReadString( entry, "type" ) };
 
-            if ( entry["default"] ) {
-                parameter.mDefault = entry["default"].as<std::string>();
+            if ( HasKey( entry, "default" ) ) {
+                parameter.mDefault = ReadString( entry, "default" );
             }
 
-            parameter.mOut = entry["out"] && entry["out"].as<bool>();
+            parameter.mOut = ReadFlag( entry, "out" );
 
             parameters.push_back( parameter );
         }
@@ -99,18 +163,18 @@ namespace mikoto::scriptgen {
         return parameters;
     }
 
-    static auto ReadMember( const YAML::Node &node ) -> Member {
+    static auto ReadMember( const Node &node ) -> Member {
         Member member{ .mDoc = ReadString( node, "doc" ) };
 
-        if ( node["property"] ) {
+        if ( HasKey( node, "property" ) ) {
             member.mKind = MemberKind::eProperty;
-            member.mName = node["property"].as<std::string>();
+            member.mName = ReadString( node, "property" );
             member.mType = ReadString( node, "type" );
-            member.mReadOnly = node["readonly"] && node["readonly"].as<bool>();
+            member.mReadOnly = ReadFlag( node, "readonly" );
         }
-        else if ( node["method"] ) {
+        else if ( HasKey( node, "method" ) ) {
             member.mKind = MemberKind::eMethod;
-            member.mName = node["method"].as<std::string>();
+            member.mName = ReadString( node, "method" );
             member.mType = ReadString( node, "returns", false );
 
             // "Actor[]": a list of the element type.
@@ -118,23 +182,19 @@ namespace mikoto::scriptgen {
                 member.mType.resize( member.mType.size() - 2 );
                 member.mList = true;
             }
-            member.mParameters = ReadParameters( node["params"] );
+            member.mParameters = ReadParameters( node );
         }
         else {
             Fail( "a member needs 'property' or 'method'" );
         }
 
-        member.mStatic = node["static"] && node["static"].as<bool>();
-        member.mInternal = node["internal"] && node["internal"].as<bool>();
+        member.mStatic = ReadFlag( node, "static" );
+        member.mInternal = ReadFlag( node, "internal" );
         return member;
     }
 
-    static auto ReadMessage( const YAML::Node &node ) -> Message {
-        return { .mName = ReadString( node, "message" ), .mParameters = ReadParameters( node["params"] ), .mDoc = ReadString( node, "doc" ) };
-    }
-
-    static auto ReadFlag( const YAML::Node &node, const char *key ) -> bool {
-        return node[key] && node[key].as<bool>();
+    static auto ReadMessage( const Node &node ) -> Message {
+        return { .mName = ReadString( node, "message" ), .mParameters = ReadParameters( node ), .mDoc = ReadString( node, "doc" ) };
     }
 
     auto Function::HasSelf() const -> bool {
@@ -185,9 +245,14 @@ namespace mikoto::scriptgen {
             schema.mPrimitives.push_back( { .mName = name, .mKind = TypeKind::ePrimitive, .mPrimitive = primitive } );
         }
 
-        const auto root{ YAML::Load( text.str() ) };
+        const auto callbacks{ MakeCallbacks() };
+        ryml::Tree tree{ callbacks };
+        ryml::EventHandlerTree handler{ callbacks };
+        ryml::Parser parser{ &handler };
+        const auto document{ text.str() };
+        ryml::parse_in_arena( &parser, ryml::csubstr{ document.data(), document.size() }, &tree );
 
-        for ( const auto &node: root["types"] ) {
+        for ( const auto &node: ReadList( tree.crootref(), "types" ) ) {
             Type type{ .mName = ReadString( node, "name" ), .mKind = ReadKind( ReadString( node, "kind" ) ), .mDoc = ReadString( node, "doc" ) };
             type.mComponent = ReadFlag( node, "component" );
             type.mInstanced = ReadFlag( node, "instanced" );
@@ -195,19 +260,19 @@ namespace mikoto::scriptgen {
             type.mInternal = ReadFlag( node, "internal" );
             type.mGenerated = ReadString( node, "generated", false );
 
-            for ( const auto &field: node["fields"] ) {
+            for ( const auto &field: ReadList( node, "fields" ) ) {
                 type.mFields.push_back( { .mName = ReadString( field, "name" ), .mType = ReadString( field, "type" ) } );
             }
 
-            for ( const auto &value: node["values"] ) {
-                type.mValues.push_back( value.as<std::string>() );
+            for ( const auto &value: ReadList( node, "values" ) ) {
+                type.mValues.push_back( ReadText( value ) );
             }
 
-            for ( const auto &member: node["members"] ) {
+            for ( const auto &member: ReadList( node, "members" ) ) {
                 type.mMembers.push_back( ReadMember( member ) );
             }
 
-            for ( const auto &message: node["messages"] ) {
+            for ( const auto &message: ReadList( node, "messages" ) ) {
                 type.mMessages.push_back( ReadMessage( message ) );
             }
 

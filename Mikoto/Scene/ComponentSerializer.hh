@@ -32,13 +32,12 @@
 #include <EASTL/utility.h>
 #include <EASTL/vector.h>
 
-#include <yaml-cpp/yaml.h>
-
 
 #include <Assets/AssetModel.hh>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 #include <Material/Material.hh>
 
@@ -54,7 +53,7 @@ namespace mikoto::scene {
     class AnimatorArchive {
     public:
         /** Decodes an AnimatorComponent record. False for one without a model, which adds nothing. */
-        auto Read( const YAML::Node &node ) -> bool;
+        auto Read( const yaml::Node &node ) -> bool;
 
         /** The world's animator for a saved id, made on first use. Throws when the document has none. */
         auto Acquire( World &world, core::u64 savedID ) -> core::u64;
@@ -65,7 +64,7 @@ namespace mikoto::scene {
     private:
         // [Internal types]
         struct Entry {
-            YAML::Node mNode{};
+            yaml::Node mNode{};
             asset::ModelHandle mModel{};
             core::u64 mID{};// in the world, once made
         };
@@ -77,14 +76,14 @@ namespace mikoto::scene {
     /** The surface materials of a document, which actors refer to by index. */
     struct ActorMaterialTable {
         ankerl::unordered_dense::map<const material::IMaterial *, core::u32> mIndices{};
-        YAML::Node mReferences{ YAML::NodeType::Sequence };
+        yaml::Node mReferences{ yaml::NodeType::eSequence };
     };
 
     /** What a component is written with; the key is written already. */
     struct ComponentWriter {
         const World &mWorld;
         const Actor &mActor;
-        YAML::Emitter &mOutput;
+        yaml::Emitter &mOutput;
         ActorMaterialFiles &mMaterialFiles;
         ActorMaterialTable &mMaterials;
     };
@@ -93,12 +92,12 @@ namespace mikoto::scene {
     auto OpenActorRecord( ComponentWriter &writer ) -> void;
 
     /** Ends the record, once those of the children are written. */
-    auto CloseActorRecord( YAML::Emitter &emitter ) -> void;
+    auto CloseActorRecord( yaml::Emitter &emitter ) -> void;
 
     /** What a component is read with. */
     struct ComponentReader {
-        const YAML::Node &mNode;  /**< the component's own record */
-        const YAML::Node &mObject; /**< its actor's */
+        const yaml::Node &mNode;  /**< the component's own record */
+        const yaml::Node &mObject; /**< its actor's */
         core::i32 mVersion{};     /**< of the document */
         ActorMaterialFiles &mMaterialFiles;
         eastl::span<const material::MaterialHandle> mMaterials{};
@@ -197,7 +196,7 @@ namespace mikoto::scene {
     auto AddEnvironmentSerializers( ComponentSerializers &serializers ) -> void;
 
     /** A transform's record, for a pose the actor does not have. */
-    MKT_NODISCARD auto SerializeTransform( const TransformComponent &transform ) -> YAML::Node;
+    MKT_NODISCARD auto SerializeTransform( const TransformComponent &transform ) -> yaml::Node;
 
     // The usual callbacks of a component that is plain data.
 

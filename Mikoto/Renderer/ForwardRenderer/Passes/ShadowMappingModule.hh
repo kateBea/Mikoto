@@ -195,6 +195,9 @@ namespace mikoto::renderer {
     /** Draws shadow maps for the lights of a view. */
     class ShadowMappingModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Shadows" };
+
         explicit ShadowMappingModule( ShadowMapQuality quality = ShadowMapQuality::eMedium );
 
         auto SetScene( const scene::World* scene ) -> void;

@@ -21,8 +21,6 @@
 #include <string>
 #include <system_error>
 
-#include <yaml-cpp/yaml.h>
-
 #include <EASTL/algorithm.h>
 
 #include <Core/Core.hh>
@@ -30,6 +28,8 @@
 #include <Core/Profiler.hh>
 #include <Core/String.hh>
 #include <Core/Types.hh>
+#include <Core/WorkStatus.hh>
+#include <Core/YamlParser.hh>
 
 #include <Memory/HeapAllocator.hh>
 
@@ -222,7 +222,7 @@ namespace mikoto::renderer {
     // the same and the code itself is intact; anything else is an ordinary miss.
     static auto LoadCache( const std::filesystem::path &metadataPath, const std::string &identity, ShaderLanguage language ) -> eastl::vector<ubyte> {
         try {
-            const auto node{ YAML::LoadFile( metadataPath.string() ) };
+            const auto node{ core::YamlParser::ParseFile( metadataPath.string() ) };
 
             if ( node["Version"].as<i32>() != kCacheVersion || node["Identity"].as<std::string>() != identity || !node["Dependencies"].IsSequence() ) {
                 return {};
@@ -288,14 +288,14 @@ namespace mikoto::renderer {
             }
         } };
 
-        YAML::Node metadata{};
+        yaml::Node metadata{};
         metadata["Version"] = kCacheVersion;
         metadata["Identity"] = identity;
         metadata["CodeFile"] = codeExtension;
         metadata["CodeHash"] = Hash( code, codeSize );
 
         for ( const auto &dependency: dependencies ) {
-            YAML::Node entry{};
+            yaml::Node entry{};
             // Keys instead of absolute paths, so builds in other folders share the cache.
             entry["Path"] = filesystem::CacheDirectories::GetKey( filesystem::Path{ dependency } ).c_str();
             entry["Hash"] = HashFile( dependency.c_str() );
@@ -305,7 +305,7 @@ namespace mikoto::renderer {
         std::filesystem::create_directories( metadataPath.parent_path() );
         publish( std::filesystem::path{ metadataPath }.replace_extension( codeExtension ), code, codeSize );
 
-        const auto text{ YAML::Dump( metadata ) };
+        const auto text{ core::YamlParser::Write( metadata ) };
         publish( metadataPath, text.data(), text.size() );
     }
 
@@ -442,6 +442,7 @@ namespace mikoto::renderer {
         }
 
         const auto request{ MakeRequest( path, stage, entryPoint, macros ) };
+        const core::WorkScope work{ "Compiling", path.GetStem() };
         auto compiled{ mCompiler->Compile( request ) };
 
         if ( dependencies ) {

@@ -38,7 +38,7 @@ namespace mikoto::renderer {
 
     public:
         /** @param hasClusters Makes room for a bit per group of clusters, too. */
-        auto CreateResources( FrameGraph &graph, eastl::string_view name, bool hasClusters = false ) -> void;
+        auto CreateResources( FrameGraph &graph, eastl::string_view name, eastl::string_view group, bool hasClusters = false ) -> void;
 
         /** After the last pass that raises a number. */
         auto RegisterReadback( FrameGraph &graph ) -> void;
@@ -54,6 +54,7 @@ namespace mikoto::renderer {
 
     private:
         eastl::string mName{};
+        eastl::string mPassGroup{};
 
         FGBufferHandle mRequests{};
         FGBufferHandle mTaken{};
@@ -75,6 +76,9 @@ namespace mikoto::renderer {
      */
     class TextureRequestModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Texture streaming" };
+
         auto SetWorld( const GeometryWorld *world ) -> void;
 
         /** After the visibility buffer is complete, which is this large. */

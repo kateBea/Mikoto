@@ -101,7 +101,7 @@ namespace mikoto::renderer {
             .PushShader( "CloudsShadowMap_Comp.slang", FGStageType::eCompute ) ) };
 
         const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
-        auto task{ FGTask::Compute( "Pass_Clouds_ShadowMap" ) };
+        auto task{ FGTask::Compute( "Pass_Clouds_ShadowMap", kPassGroup ) };
 
         for ( const auto handle: { clouds.mFrame, clouds.mModels, clouds.mInteractions, clouds.mHullPlanes, clouds.mPaths, clouds.mDistanceFields } ) {
             task.Reads( handle );

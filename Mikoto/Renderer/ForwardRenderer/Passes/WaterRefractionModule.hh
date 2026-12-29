@@ -60,6 +60,9 @@ namespace mikoto::renderer {
     /** Per-view underwater backgrounds. Coplanar water surfaces share one layer. */
     class WaterRefractionModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Water" };
+
         explicit WaterRefractionModule( rhi::RenderResolution resolution );
 
         auto SetWorld( const scene::World *world ) -> void;

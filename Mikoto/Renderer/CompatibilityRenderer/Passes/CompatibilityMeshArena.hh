@@ -45,6 +45,9 @@ namespace mikoto::renderer {
      */
     class CompatibilityMeshArena {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Geometry" };
+
         static constexpr eastl::string_view kUploadPass{ "Compatibility.MeshUpload" };
 
         /** The streams the compatibility vertex shader reads, in MeshStream order; a skin adds its joints and weights. */

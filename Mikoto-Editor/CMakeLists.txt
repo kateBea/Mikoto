@@ -16,7 +16,6 @@ project(MikotoEditor
         VERSION 1.0
         LANGUAGES CXX)
 
-option(MIKOTO_ENABLE_DOTNET_SCRIPTING "Enable C# scripting through CoreCLR/hostfxr" ON)
 option(MIKOTO_EDITOR_TRACY_VIEWER "Embed the Tracy profiler in the editor" ON)
 
 file(GLOB SOURCE_FILES CONFIGURE_DEPENDS Sources/*.cc)

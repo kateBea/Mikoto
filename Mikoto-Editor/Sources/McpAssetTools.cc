@@ -432,9 +432,9 @@ namespace mikoto::editor::mcp {
                 std::string updated{};
 
                 try {
-                    auto document{ YAML::Load( *text ) };
+                    auto document{ core::YamlParser::Parse( *text ) };
                     MergeFields( document, call.Argument( "fields" ), path.filename().string() );
-                    YAML::Emitter emitter{};
+                    yaml::Emitter emitter{};
                     emitter << document;
                     updated = std::string{ emitter.c_str() } + "\n";
                 } catch ( const std::exception& exception ) {
@@ -745,7 +745,7 @@ namespace mikoto::editor::mcp {
 
                 const auto slotId{ slot->mId };
                 const RecordEdit edit{
-                    .mRecords = [&]( YAML::Node objects ) {
+                    .mRecords = [&]( yaml::Node objects ) {
                         for ( auto entry: FindActorRecord( objects, id )[kBehavioursKey] ) {
                             if ( entry["Id"].as<core::u64>() != slotId ) {
                                 continue;

@@ -40,7 +40,7 @@
 namespace mikoto::imgui {
 
     /** Window titles and docking tabs retain their larger padding independently of controls. */
-    inline const ImVec2 kWindowTabPadding{ 10.0f, 6.0f };
+    inline const ImVec2 kWindowTabPadding{ 10.0f, 9.0f };
 
     /**
      * Begins a window with the larger title/tab sizing, then restores control sizing.

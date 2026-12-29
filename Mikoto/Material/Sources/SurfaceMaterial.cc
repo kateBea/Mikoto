@@ -375,6 +375,10 @@ namespace mikoto::material {
         SetOpenPbr( parameters );
     }
 
+    auto SurfaceMaterial::HasAnimeSettings() const -> bool {
+        return mAnime != AnimeSettings{};
+    }
+
     auto SurfaceMaterial::GetAnime() const -> const AnimeSettings & {
         return mAnime;
     }
@@ -978,9 +982,9 @@ namespace mikoto::material {
     // Serialization
     // ===============================
 
-    MKT_NODISCARD static auto WriteFloat3( const float3 &value ) -> YAML::Node {
-        YAML::Node node{};
-        node.SetStyle( YAML::EmitterStyle::Flow );
+    MKT_NODISCARD static auto WriteFloat3( const float3 &value ) -> yaml::Node {
+        yaml::Node node{};
+        node.SetStyle( yaml::NodeStyle::eFlow );
 
         for ( u32 channel{}; channel < 3; ++channel ) {
             node.push_back( value[channel] );
@@ -989,16 +993,16 @@ namespace mikoto::material {
         return node;
     }
 
-    static auto ReadFloat3( const YAML::Node &node, float3 &value ) -> void {
+    static auto ReadFloat3( const yaml::Node &node, float3 &value ) -> void {
         if ( node && node.IsSequence() && node.size() == 3 ) {
             value = float3{ node[0].as<f32>(), node[1].as<f32>(), node[2].as<f32>() };
         }
     }
 
-    auto SurfaceMaterial::SerializeProperties( const bool includeGraph ) const -> YAML::Node {
+    auto SurfaceMaterial::SerializeProperties( const bool includeGraph ) const -> yaml::Node {
         MKT_BEGIN_PROFILER();
 
-        YAML::Node node{};
+        yaml::Node node{};
         node["Name"] = GetName().c_str();
         node["Model"] = kModelNames[static_cast<usize>( mModel )];
         node["OpenPBR"] = SerializeOpenPbr( mOpenPbr );
@@ -1050,7 +1054,7 @@ namespace mikoto::material {
         surface["FoliageWind"]["BranchMotion"] = mFoliageWind.mBranchMotion;
         surface["FoliageWind"]["LeafFlutter"] = mFoliageWind.mLeafFlutter;
         surface["FoliageWind"]["Frequency"] = mFoliageWind.mFrequency;
-        surface["UvTransform"].SetStyle( YAML::EmitterStyle::Flow );
+        surface["UvTransform"].SetStyle( yaml::NodeStyle::eFlow );
 
         for ( u32 component{}; component < 4; ++component ) {
             surface["UvTransform"].push_back( mUvTransform[component] );
@@ -1066,7 +1070,7 @@ namespace mikoto::material {
         raster["Subsurface"]["LightThrough"] = mSubsurface.mTranslucency;
         raster["Subsurface"]["ThicknessMetres"] = mSubsurface.mThickness;
 
-        if ( mModel == SurfaceModel::eAnime || mAnime != AnimeSettings{} ) {
+        if ( mModel == SurfaceModel::eAnime || HasAnimeSettings() ) {
             node["Anime"] = SerializeAnimeSettings( mAnime );
         }
 
@@ -1082,7 +1086,7 @@ namespace mikoto::material {
                 continue;
             }
 
-            YAML::Node texture{};
+            yaml::Node texture{};
             texture["Role"] = kMapTypeNames[index];
             texture["Used"] = static_cast<bool>( mUseTextures[index] );
             texture["UVSet"] = mUvSets[index];
@@ -1110,7 +1114,7 @@ namespace mikoto::material {
         return node;
     }
 
-    auto SurfaceMaterial::RestoreProperties( const YAML::Node &node ) -> void {
+    auto SurfaceMaterial::RestoreProperties( const yaml::Node &node ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( node["Name"] ) {
@@ -1283,7 +1287,7 @@ namespace mikoto::material {
 
         MKT_BEGIN_PROFILER();
 
-        YAML::Node root{};
+        yaml::Node root{};
         root["Version"] = kSurfaceMaterialVersion;
         root["Type"] = "SurfaceMaterial";
         root["Name"] = GetName().c_str();
@@ -1292,7 +1296,7 @@ namespace mikoto::material {
         // Texture paths in a file are relative to it; in memory they're absolute.
         graph::RelativizeMaterialPaths( root["Material"], filename.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path() );
 
-        YAML::Emitter emitter{};
+        yaml::Emitter emitter{};
         emitter << root;
 
         if ( !emitter.good() ) {
@@ -1328,7 +1332,7 @@ namespace mikoto::material {
 
         MKT_BEGIN_PROFILER();
 
-        auto root{ YAML::Load( file->GetContentsString().c_str() ) };
+        auto root{ core::YamlParser::Parse( file->GetContentsString() ) };
 
         if ( !root.IsMap() || root["Type"].as<std::string>( "" ) != "SurfaceMaterial" || !root["Material"].IsMap() ) {
             MKT_THROW_RUNTIME_ERROR( "Not a surface material file." );
@@ -1385,12 +1389,12 @@ namespace mikoto::material {
     }
 
     auto SurfaceMaterial::CaptureSnapshot() const -> eastl::string {
-        const auto text{ YAML::Dump( SerializeProperties() ) };
+        const auto text{ core::YamlParser::Write( SerializeProperties() ) };
         return { text.data(), text.size() };
     }
 
     auto SurfaceMaterial::RestoreSnapshot( const eastl::string_view snapshot ) -> void {
-        RestoreProperties( YAML::Load( std::string{ snapshot.data(), snapshot.size() } ) );
+        RestoreProperties( core::YamlParser::Parse( std::string{ snapshot.data(), snapshot.size() } ) );
     }
 
     auto SurfaceMaterial::GetSharingKey() const -> eastl::string {
@@ -1407,7 +1411,7 @@ namespace mikoto::material {
         auto properties{ SerializeProperties() };
         ( void )properties.remove( "Name" );
 
-        const auto text{ YAML::Dump( properties ) };
+        const auto text{ core::YamlParser::Write( properties ) };
         return { text.data(), text.size() };
     }
 }// namespace mikoto::material

@@ -20,6 +20,8 @@
 #include <Core/String.hh>
 #include <Core/SystemStats.hh>
 
+#include <Application/PartColors.hh>
+
 #include <Diagnostics/MemoryOwners.hh>
 
 #include <Math/Math.hh>
@@ -49,31 +51,24 @@ namespace mikoto::editor {
 
     static constexpr float3 kGrey{ 0.60f, 0.60f, 0.60f };
     static constexpr float3 kDarkGrey{ 0.43f, 0.43f, 0.43f };
-    static constexpr float3 kBlue{ 0.20f, 0.55f, 0.93f };
-    static constexpr float3 kOrange{ 0.91f, 0.40f, 0.14f };
-    static constexpr float3 kTeal{ 0.0f, 0.66f, 0.53f };
-    static constexpr float3 kAmber{ 0.82f, 0.56f, 0.02f };
-    static constexpr float3 kPink{ 0.89f, 0.30f, 0.55f };
-    static constexpr float3 kViolet{ 0.58f, 0.45f, 0.90f };
-    static constexpr float3 kGreen{ 0.44f, 0.66f, 0.22f };
 
     static constexpr OwnerColor kColors[]{
         // Main memory, by area.
-        { "Assets", kBlue },
-        { "Renderer", kOrange },
-        { "Physics", kTeal },
-        { "Scene", kAmber },
-        { "Editor", kPink },
-        { "Engine", kViolet },
-        { "Scripts", kGreen },
+        { "Assets", part_color::kBlue },
+        { "Renderer", part_color::kOrange },
+        { "Physics", part_color::kTeal },
+        { "Scene", part_color::kAmber },
+        { "Editor", part_color::kPink },
+        { "Engine", part_color::kViolet },
+        { "Scripts", part_color::kGreen },
         // The graphics card, by part.
-        { "Textures", kBlue },
-        { "Clusters", kOrange },
-        { "Ray tracing", kTeal },
-        { "Meshes", kAmber },
-        { "Models", kPink },
-        { "Render targets", kViolet },
-        { "Views", kGreen },
+        { "Textures", part_color::kBlue },
+        { "Clusters", part_color::kOrange },
+        { "Ray tracing", part_color::kTeal },
+        { "Meshes", part_color::kAmber },
+        { "Models", part_color::kPink },
+        { "Render targets", part_color::kViolet },
+        { "Views", part_color::kGreen },
     };
 
     MKT_NODISCARD static auto GetOwnerColor( const eastl::string_view title ) -> float3 {

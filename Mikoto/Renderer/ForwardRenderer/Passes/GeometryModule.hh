@@ -272,9 +272,9 @@ namespace mikoto::renderer {
         /** Buffers that the views name and culling reads ( GeometryCullView::mShadowPages ). Before Register. */
         auto SetReads( eastl::span<const FGBufferHandle> buffers ) -> void;
 
-        /** Registers the batch's lists and its reset, cull and finalize passes.
+        /** Registers the batch's lists and its reset, cull and finalize passes, as a part of @p group.
          * @param after Written by the pass that prepares the views; the upload follows it. */
-        auto Register( FrameGraph &graph, eastl::string_view name, core::u32 maxViews,
+        auto Register( FrameGraph &graph, eastl::string_view name, eastl::string_view group, core::u32 maxViews,
             GeometryDrawSet set = GeometryDrawSet::eLight, FGBufferHandle after = {} ) -> void;
 
         /** Sets this frame's views ( at most the registered maximum ). */
@@ -301,6 +301,7 @@ namespace mikoto::renderer {
 
     private:
         eastl::string mName{};
+        eastl::string mPassGroup{};
         GeometryDrawSet mSet{};
 
         // Views to cull for.
@@ -346,6 +347,9 @@ namespace mikoto::renderer {
      */
     class GeometryModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Geometry" };
+
         GeometryModule();
 
         auto RegisterScene( FrameGraph &graph ) -> void;

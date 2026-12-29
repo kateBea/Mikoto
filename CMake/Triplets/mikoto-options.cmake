@@ -28,6 +28,11 @@ if(PORT MATCHES "^(shader-slang|shaderc|glslang|spirv-tools)$")
         "-DCMAKE_CXX_FLAGS_DEBUG=${mikoto_debug_flags}")
 endif()
 
+# The compiler is a DLL of its own ( see its port ).
+if(PORT STREQUAL "shader-slang")
+    set(VCPKG_LIBRARY_LINKAGE dynamic)
+endif()
+
 # ImPlot includes ImGui's font types in its ABI. Keep it in lockstep with the
 # wchar32 ImGui feature selected by the engine manifest.
 if(PORT STREQUAL "implot")

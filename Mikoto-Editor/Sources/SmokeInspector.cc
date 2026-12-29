@@ -157,8 +157,8 @@ namespace mikoto::editor {
         for ( core::usize index{}; index < smoke.mSources.size(); ++index ) {
             auto &source{ smoke.mSources[index] };
             ImGui::PushID( static_cast<int>( index ) );
-            const bool isOpen{ ImGui::TreeNodeEx( "##source", ImGuiTreeNodeFlags_AllowOverlap | ImGuiTreeNodeFlags_SpanAvailWidth |
-                ( smoke.mSources.size() == 1 ? ImGuiTreeNodeFlags_DefaultOpen : 0 ), "%s", string::Format( "{} {}", MKT_LOC( "smoke_source" ), index + 1 ).c_str() ) };
+            const bool isOpen{ imgui::widget::Header( "Source", string::Format( "{} {}", MKT_LOC( "smoke_source" ), index + 1 ).c_str(),
+                ImGuiTreeNodeFlags_AllowOverlap | ( smoke.mSources.size() == 1 ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None ) ) };
             ImGui::SameLine( ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight() );
 
             if ( imgui::widget::IconButton( "##remove", ICON_MD_DELETE, ImVec2{ ImGui::GetFrameHeight(), ImGui::GetFrameHeight() } ) ) {
@@ -175,7 +175,6 @@ namespace mikoto::editor {
                 isChanged |= DrawFloat( "smoke_source_density", source.mDensity, { 0.0f, 1.0f }, "%.2f" );
                 isChanged |= DrawFloat( "smoke_source_heat", source.mHeat, { 0.0f, 1.0f }, "%.2f" );
                 isChanged |= DrawFloat( "smoke_source_unevenness", source.mUnevenness, { 0.0f, 1.0f }, "%.2f" );
-                ImGui::TreePop();
             }
 
             ImGui::PopID();
@@ -234,7 +233,8 @@ namespace mikoto::editor {
 
         if ( mActor == actor && !mSettings.mSource.IsEmpty() && !mImport ) {
             int side{ static_cast<int>( mSettings.mMaxSide ) };
-            ImGui::SeparatorText( eastl::string{ mSettings.mSource.GetFilename() }.c_str() );
+            imgui::widget::ReadOnlyField( "##ImportFile", mSettings.mSource.GetFilename() );
+            imgui::widget::TooltipText( mSettings.mSource.GetC_Str() );
             DrawFloat( "smoke_import_rate", mSettings.mFramesPerSecond, { 1.0f, 240.0f }, "%.2f", false );
 
             if ( ImGui::SliderInt( PropertyLabel( MKT_LOC( "smoke_import_side" ) ).c_str(), &side, 32, static_cast<int>( asset::kMaxSmokeSide ) ) ) {

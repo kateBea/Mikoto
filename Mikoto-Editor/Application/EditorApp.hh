@@ -28,8 +28,8 @@
 
 namespace mikoto::editor {
 
-    /** Startup progress for the splash window: a fraction from 0 to 1 and the current step. */
-    using StartupProgressTask = eastl::function<void( core::f32, eastl::string_view )>;
+    /** Startup progress for the splash window: a fraction from 0 to 1. */
+    using StartupProgressTask = eastl::function<void( core::f32 )>;
 
     /** The splash's progress bar: the engine's services fill the first part, then the editor. */
     inline constexpr core::f32 kStartupEngineShare{ 0.8f };

@@ -73,7 +73,6 @@ namespace mikoto::imgui {
         eViewportBackground,
         eViewportEmpty,
         eOverlayBackground,
-        eOverlayDivider,
         eOverlayOutline,
         eOverlayText,
 

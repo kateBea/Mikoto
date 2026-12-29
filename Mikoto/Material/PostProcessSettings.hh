@@ -16,10 +16,10 @@
 #define MIKOTO_MATERIAL_POST_PROCESS_SETTINGS_HH
 
 #include <EASTL/array.h>
-#include <yaml-cpp/yaml.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 namespace mikoto::material {
 
@@ -99,15 +99,15 @@ namespace mikoto::material {
     auto SanitizeFilmGrain( FilmGrainSettings &settings ) -> void;
     auto SanitizeLensDistortion( LensDistortionSettings &settings ) -> void;
 
-    MKT_NODISCARD auto SerializeColorCorrection( const ColorCorrectionSettings &settings ) -> YAML::Node;
-    MKT_NODISCARD auto SerializeColorGrading( const ColorGradingSettings &settings ) -> YAML::Node;
-    MKT_NODISCARD auto SerializeFilmGrain( const FilmGrainSettings &settings ) -> YAML::Node;
-    MKT_NODISCARD auto SerializeLensDistortion( const LensDistortionSettings &settings ) -> YAML::Node;
+    MKT_NODISCARD auto SerializeColorCorrection( const ColorCorrectionSettings &settings ) -> yaml::Node;
+    MKT_NODISCARD auto SerializeColorGrading( const ColorGradingSettings &settings ) -> yaml::Node;
+    MKT_NODISCARD auto SerializeFilmGrain( const FilmGrainSettings &settings ) -> yaml::Node;
+    MKT_NODISCARD auto SerializeLensDistortion( const LensDistortionSettings &settings ) -> yaml::Node;
 
-    MKT_NODISCARD auto DeserializeColorCorrection( const YAML::Node &node ) -> ColorCorrectionSettings;
-    MKT_NODISCARD auto DeserializeColorGrading( const YAML::Node &node ) -> ColorGradingSettings;
-    MKT_NODISCARD auto DeserializeFilmGrain( const YAML::Node &node ) -> FilmGrainSettings;
-    MKT_NODISCARD auto DeserializeLensDistortion( const YAML::Node &node ) -> LensDistortionSettings;
+    MKT_NODISCARD auto DeserializeColorCorrection( const yaml::Node &node ) -> ColorCorrectionSettings;
+    MKT_NODISCARD auto DeserializeColorGrading( const yaml::Node &node ) -> ColorGradingSettings;
+    MKT_NODISCARD auto DeserializeFilmGrain( const yaml::Node &node ) -> FilmGrainSettings;
+    MKT_NODISCARD auto DeserializeLensDistortion( const yaml::Node &node ) -> LensDistortionSettings;
 
 }// namespace mikoto::material
 

@@ -149,7 +149,7 @@ namespace mikoto::renderer {
             .SetFormat( kCompatibilityDepthFormat )
             .SetUsage( rhi::TextureUsageFlagsBits::DepthTarget ) );
 
-        auto task{ FGTask::Raster( kPass ) };
+        auto task{ FGTask::Raster( kPass, kPassGroup ) };
         CompatibilityEnvironmentModule::DeclareReads( task, targets );
         geometry.DeclareMeshReads( task );
 

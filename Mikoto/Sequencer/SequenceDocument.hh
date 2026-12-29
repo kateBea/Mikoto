@@ -22,8 +22,6 @@
 #include <EASTL/string_view.h>
 #include <EASTL/vector.h>
 
-#include <yaml-cpp/node/node.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Filesystem/Path.hh>

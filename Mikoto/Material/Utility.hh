@@ -15,7 +15,7 @@
 #ifndef MIKOTO_MATERIAL_UTILITY_HH
 #define MIKOTO_MATERIAL_UTILITY_HH
 
-#include <yaml-cpp/yaml.h>
+#include <Core/YamlParser.hh>
 
 #include <Filesystem/Path.hh>
 #include <Filesystem/File.hh>

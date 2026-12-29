@@ -27,76 +27,76 @@
 
 namespace mikoto::scene {
 
-    static auto SerializeComponent( const TagComponent &tag, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const TagComponent &tag, yaml::Emitter &emitter ) -> void {
         MKT_BEGIN_PROFILER();
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "Name" << YAML::Value << tag.GetTag().c_str();
-        emitter << YAML::Key << "Visibility" << YAML::Value << tag.IsActive();
-        emitter << YAML::Key << "Static" << YAML::Value << tag.IsStatic();
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "Name" << yaml::kValue << tag.GetTag().c_str();
+        emitter << yaml::kKey << "Visibility" << yaml::kValue << tag.IsActive();
+        emitter << yaml::kKey << "Static" << yaml::kValue << tag.IsStatic();
 
         if ( !tag.IsPickable() ) {
-            emitter << YAML::Key << "Pickable" << YAML::Value << false;
+            emitter << yaml::kKey << "Pickable" << yaml::kValue << false;
         }
 
         // Untagged actors on the default layer, most of them, write neither.
         if ( !tag.GetActorTag().empty() ) {
-            emitter << YAML::Key << "Tag" << YAML::Value << tag.GetActorTag().c_str();
+            emitter << yaml::kKey << "Tag" << yaml::kValue << tag.GetActorTag().c_str();
         }
 
         if ( tag.GetLayer() != kDefaultLayer ) {
-            emitter << YAML::Key << "Layer" << YAML::Value << tag.GetLayer();
+            emitter << yaml::kKey << "Layer" << yaml::kValue << tag.GetLayer();
         }
 
-        emitter << YAML::EndMap;
+        emitter << yaml::kEndMap;
     }
 
-    static auto SerializeComponent( const TransformComponent &transform, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const TransformComponent &transform, yaml::Emitter &emitter ) -> void {
         MKT_BEGIN_PROFILER();
         const auto &position{ transform.GetTranslation() };
         const auto &rotation{ transform.GetRotation() };
         const auto &scale{ transform.GetScale() };
         const auto &uniformScale{ transform.HasUniformScale() };
 
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "Position" << YAML::Value << position;
-        emitter << YAML::Key << "Rotation" << YAML::Value << rotation;
-        emitter << YAML::Key << "Scale" << YAML::Value << scale;
-        emitter << YAML::Key << "Uniform Scale" << YAML::Value << uniformScale;
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "Position" << yaml::kValue << position;
+        emitter << yaml::kKey << "Rotation" << yaml::kValue << rotation;
+        emitter << yaml::kKey << "Scale" << yaml::kValue << scale;
+        emitter << yaml::kKey << "Uniform Scale" << yaml::kValue << uniformScale;
 
         // TRS alone cannot preserve a mirrored or sheared imported/gizmo basis.
-        emitter << YAML::Key << "Local Transform" << YAML::Value << transform.GetTransform();
+        emitter << yaml::kKey << "Local Transform" << yaml::kValue << transform.GetTransform();
 
-        emitter << YAML::EndMap;
+        emitter << yaml::kEndMap;
     }
 
-    auto SerializeTransform( const TransformComponent &transform ) -> YAML::Node {
-        YAML::Emitter emitter{};
+    auto SerializeTransform( const TransformComponent &transform ) -> yaml::Node {
+        yaml::Emitter emitter{};
         SerializeComponent( transform, emitter );
-        return YAML::Load( emitter.c_str() );
+        return core::YamlParser::Parse( emitter.c_str() );
     }
 
-    static auto SerializeComponent( const GroupComponent &group, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "Members" << YAML::Value << YAML::BeginSeq;
+    static auto SerializeComponent( const GroupComponent &group, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "Members" << yaml::kValue << yaml::kBeginSequence;
 
         for ( const auto member: group.GetChildren() ) {
             emitter << member;
         }
 
-        emitter << YAML::EndSeq << YAML::EndMap;
+        emitter << yaml::kEndSequence << yaml::kEndMap;
     }
 
-    static auto SerializeComponent( const StreamingComponent &streaming, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "Policy" << YAML::Value << static_cast<core::i32>( streaming.GetPolicy() );
-        emitter << YAML::EndMap;
+    static auto SerializeComponent( const StreamingComponent &streaming, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "Policy" << yaml::kValue << static_cast<core::i32>( streaming.GetPolicy() );
+        emitter << yaml::kEndMap;
     }
 
-    static auto SerializeComponent( const PrefabInstanceComponent &prefab, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "PrefabPath" << YAML::Value << prefab.GetSourcePath().GetC_Str();
-        emitter << YAML::Key << "Name" << YAML::Value << prefab.GetPrefabName().data();
-        emitter << YAML::EndMap;
+    static auto SerializeComponent( const PrefabInstanceComponent &prefab, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "PrefabPath" << yaml::kValue << prefab.GetSourcePath().GetC_Str();
+        emitter << yaml::kKey << "Name" << yaml::kValue << prefab.GetPrefabName().data();
+        emitter << yaml::kEndMap;
     }
 
     static auto ReadStreaming( const ComponentReader &reader ) -> ComponentInstaller {
@@ -177,10 +177,10 @@ namespace mikoto::scene {
     // A model still being created: its root carries on from the next mesh.
     static auto WriteStreamedModel( ComponentWriter &writer ) -> void {
         const auto pending{ writer.mWorld.GetModelCreationProgress( writer.mActor.GetComponent<TagComponent>().GetGuid() ) };
-        writer.mOutput << YAML::BeginMap;
-        writer.mOutput << YAML::Key << "ModelPath" << YAML::Value << pending->mReference.GetPath().GetC_Str();
-        writer.mOutput << YAML::Key << "NextMesh" << YAML::Value << pending->mNextMesh;
-        writer.mOutput << YAML::EndMap;
+        writer.mOutput << yaml::kBeginMap;
+        writer.mOutput << yaml::kKey << "ModelPath" << yaml::kValue << pending->mReference.GetPath().GetC_Str();
+        writer.mOutput << yaml::kKey << "NextMesh" << yaml::kValue << pending->mNextMesh;
+        writer.mOutput << yaml::kEndMap;
     }
 
     static auto ReadStreamedModel( const ComponentReader &reader ) -> ComponentInstaller {

@@ -44,11 +44,10 @@ namespace mikoto::platform {
 
 namespace mikoto::engine {
 
-    /** How far Initialize has come: services started out of the total, and the one starting. */
+    /** How far Initialize has come: services started out of the total. */
     struct EngineProgress {
         core::usize mStarted{};
         core::usize mTotal{};
-        eastl::string_view mService{}; /**< its class name without namespaces; empty before the first */
     };
 
     /** Which parts of the engine to start, and with what. */
@@ -126,7 +125,6 @@ namespace mikoto::engine {
             bool mRunsOnMainThread{ false };
         };
 
-        static constexpr core::usize kNoService{ ~core::usize{} };
 
     private:
         // [Internal usage]
@@ -165,7 +163,6 @@ namespace mikoto::engine {
         // Startup progress: workers write, the owning thread reads.
         eastl::function<void( const EngineProgress& )> mProgress{};
         std::atomic<core::usize> mStartedServices{};
-        std::atomic<core::usize> mStartingService{ kNoService };
 
         core::f32 mTimeStep{};
 

@@ -22,6 +22,8 @@
 
 #include <Core/String.hh>
 
+#include <Diagnostics/MemoryOwners.hh>
+
 #include <Filesystem/FileSystem.hh>
 
 #include <Logging/Logger.hh>
@@ -29,6 +31,7 @@
 #include <ImGui/IconsMaterialDesign.h>
 #include <ImGui/ImGuiService.hh>
 #include <ImGui/ImGuiWidget.hh>
+#include <ImGui/Theme.hh>
 #include <ImGui/Utility.hh>
 
 #include <Material/VideoMaterial.hh>
@@ -39,11 +42,12 @@
 
 #include <Text/LocalizationService.hh>
 
+#include <Application/AudioWidgets.hh>
 #include <Application/EditorPaths.hh>
 #include <Application/EditorState.hh>
-#include <Application/PropertyWidgets.hh>
 #include <Application/RendererTools.hh>
 #include <Application/SceneUndo.hh>
+#include <Application/SettingsForm.hh>
 #include <Application/VideoMaterialProperties.hh>
 
 #include <Panels/VideoViewerPanel.hh>
@@ -59,76 +63,37 @@ namespace mikoto::editor {
     static constexpr f32 kCameraDistance{ 2.8f };
     // Frame steps when the clip's rate is unknown.
     static constexpr f64 kDefaultFrameSeconds{ 1.0 / 30.0 };
-    static constexpr f32 kSecondsPerMinute{ 60.0f };
 
-    static auto GetStateKey( PlaybackState state ) -> cstr {
-        switch ( state ) {
-            case PlaybackState::ePlaying: return "inspector_playing";
-            case PlaybackState::ePaused: return "inspector_paused";
-            case PlaybackState::eEnded: return "inspector_video_ended";
-            case PlaybackState::eLoading: return "inspector_video_loading";
-            default: return "inspector_stopped";
-        }
-    }
+    static constexpr SettingRange kSpeedRange{ .mMinimum = 0.25f, .mMaximum = 4.0f, .mFormat = "%.2fx" };
+    static constexpr SettingRange kRoomRange{ .mMinimum = -6.0f, .mMaximum = 6.0f, .mFormat = "%.1f EV" };
 
-    static auto GetTransferName( u32 transfer ) -> cstr {
+    // In font sizes.
+    static constexpr f32 kPadding{ 0.6f };
+    static constexpr f32 kSideWidth{ 25.0f };
+    static constexpr f32 kNarrowWidth{ 62.0f };
+    static constexpr f32 kStripHeight{ 5.0f };
+    static constexpr f32 kShortestPicture{ 10.0f };
+
+    MKT_NODISCARD static auto GetTransferName( const u32 transfer ) -> cstr {
         switch ( transfer ) {
             case 1: return "BT.709";
             case 6: return "BT.601";
             case 13: return "sRGB";
             case 14:
             case 15: return "BT.2020";
-            case 16: return "PQ ( HDR )";
-            case 18: return "HLG ( HDR )";
-            default: return "BT.709 ( assumed )";
+            case 16: return "PQ (HDR)";
+            case 18: return "HLG (HDR)";
+            default: return "BT.709 (assumed)";
         }
     }
 
-    static auto GetMatrixName( u32 matrix ) -> cstr {
+    MKT_NODISCARD static auto GetMatrixName( const u32 matrix ) -> cstr {
         switch ( matrix ) {
             case 5:
             case 6: return "BT.601";
             case 9: return "BT.2020";
             default: return "BT.709";
         }
-    }
-
-    // The playback speeds the slider offers ( the media clock accepts 0.25 to 4 ).
-    static constexpr f32 kMinSpeed{ 0.25f };
-    static constexpr f32 kMaxSpeed{ 4.0f };
-
-    // Chooses among the clip's sound tracks by language; hidden for a clip with one track or none.
-    static auto DrawAudioTrackCombo( const core::Ref<asset::VideoClip> &clip, mediaplayer::PlaybackSettings &settings ) -> bool {
-        const auto tracks{ clip ? eastl::span<const mediaplayer::AudioTrackInfo>{ clip->GetInfo().mAudioTracks.data(), clip->GetInfo().mAudioTracks.size() }
-                                : eastl::span<const mediaplayer::AudioTrackInfo>{} };
-
-        if ( tracks.size() < 2 ) {
-            return false;
-        }
-
-        const auto selected{ settings.mAudioTrack < tracks.size() ? settings.mAudioTrack : 0u };
-        const auto label{ [&]( u32 index ) { return string::Format( "{} ( {} )", index + 1, tracks[index].mLanguage.c_str() ); } };
-        bool changed{};
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth( ImGui::GetFontSize() * 7 );
-
-        if ( ImGui::BeginCombo( "##ViewerAudioTrack", label( selected ).c_str() ) ) {
-            for ( u32 index{}; index < tracks.size(); ++index ) {
-                if ( ImGui::Selectable( label( index ).c_str(), index == selected ) ) {
-                    settings.mAudioTrack = index;
-                    changed = true;
-                }
-            }
-
-            ImGui::EndCombo();
-        }
-
-        return changed;
-    }
-
-    static auto FormatTimecode( f64 seconds ) -> eastl::string {
-        const auto minutes{ static_cast<i32>( seconds / kSecondsPerMinute ) };
-        return string::Format( "{:02}:{:06.3f}", minutes, seconds - minutes * kSecondsPerMinute );
     }
 
     VideoViewerPanel::VideoViewerPanel( const VideoViewerPanelCreateInfo &description )
@@ -144,6 +109,7 @@ namespace mikoto::editor {
     }
 
     auto VideoViewerPanel::Close() -> void {
+        mStrip.Reset();
         mScreen = entt::null;
         mWorld.reset();
 
@@ -205,7 +171,7 @@ namespace mikoto::editor {
         return mWorld && mScreen != entt::null ? mWorld->GetRegistry().try_get<scene::VideoComponent>( mScreen ) : nullptr;
     }
 
-    auto VideoViewerPanel::GetScreen() const -> const scene::VideoScreen * {
+    auto VideoViewerPanel::GetScreen() const -> scene::VideoScreen * {
         return mWorld && mScreen != entt::null ? mWorld->GetRegistry().try_get<scene::VideoScreen>( mScreen ) : nullptr;
     }
 
@@ -216,7 +182,6 @@ namespace mikoto::editor {
 
         mClip = clip;
         auto *video{ GetVideo() };
-        const auto *screen{ GetScreen() };
 
         // The viewer plays the soundtrack as is, not from the screen's position.
         mediaplayer::PlaybackSettings settings{ video->GetPlaybackSettings() };
@@ -225,120 +190,57 @@ namespace mikoto::editor {
         video->SetClip( asset::AssetRef<asset::VideoClip>{ clip } );
     }
 
-    auto VideoViewerPanel::DrawControls() -> void {
-        auto *video{ GetVideo() };
+    auto VideoViewerPanel::GetPlayback() const -> mediaplayer::VideoPlaybackHandle {
         const auto *screen{ GetScreen() };
-        auto playback{ screen ? screen->GetPlayback() : mediaplayer::VideoPlaybackHandle{} };
-        const auto clip{ playback ? playback->GetClip() : core::Ref<asset::VideoClip>{} };
-        const bool ready{ clip && playback->GetState() != PlaybackState::eFailed };
-        const auto state{ playback ? playback->GetState() : PlaybackState::eLoading };
-
-        const auto samples{ clip ? clip->GetSamples( mediaplayer::TrackKind::eVideo ).size() : 0 };
-        const auto duration{ clip ? clip->GetInfo().mDurationSeconds : 0.0 };
-        const auto frameSeconds{ samples && duration > 0 ? duration / samples : kDefaultFrameSeconds };
-
-        ImGui::BeginDisabled( !ready );
-
-        if ( state == PlaybackState::ePlaying ) {
-            if ( ImGui::Button( ICON_MD_PAUSE ) ) {
-                playback->Pause();
-            }
-        }
-        else if ( ImGui::Button( ICON_MD_PLAY_ARROW ) ) {
-            playback->Play();
-        }
-
-        ImGui::SameLine();
-
-        if ( ImGui::Button( ICON_MD_STOP ) ) {
-            playback->Stop();
-        }
-
-        // Stepping pauses, then moves by one frame of the clip's average rate.
-        ImGui::SameLine();
-
-        if ( ImGui::Button( ICON_MD_SKIP_PREVIOUS ) ) {
-            playback->Pause();
-            playback->Seek( glm::max( 0.0, playback->GetTimeSeconds() - frameSeconds ) );
-        }
-
-        ImGui::SameLine();
-
-        if ( ImGui::Button( ICON_MD_SKIP_NEXT ) ) {
-            playback->Pause();
-            playback->Seek( glm::min( duration, playback->GetTimeSeconds() + frameSeconds ) );
-        }
-
-        ImGui::EndDisabled();
-
-        if ( video ) {
-            auto settings{ video->GetPlaybackSettings() };
-            bool changed{};
-            ImGui::SameLine();
-            changed |= DrawInlineSwitch( MKT_LOC( "inspector_loop" ), settings.mLooping );
-            ImGui::SameLine();
-            changed |= DrawInlineSwitch( MKT_LOC( "video_viewer_sound" ), settings.mAudioEnabled );
-
-            if ( settings.mAudioEnabled ) {
-                ImGui::SameLine();
-                ImGui::SetNextItemWidth( ImGui::GetFontSize() * 8 );
-                changed |= ImGui::SliderFloat( "##ViewerVolume", &settings.mAudio.mVolume, 0.0f, 2.0f, "%.2f" );
-            }
-
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth( ImGui::GetFontSize() * 6 );
-            changed |= ImGui::SliderFloat( "##ViewerSpeed", &settings.mSpeed, kMinSpeed, kMaxSpeed, "%.2fx" );
-            changed |= DrawAudioTrackCombo( clip, settings );
-
-            if ( changed ) {
-                video->SetPlaybackSettings( settings );
-            }
-        }
-
-        auto cursor{ playback ? playback->GetTimeSeconds() : 0.0 };
-        ImGui::BeginDisabled( !ready );
-
-        if ( imgui::widget::MediaTimeline( "##ViewerTimeline", cursor, ready ? duration : 0.0 ) ) {
-            playback->Seek( cursor );
-        }
-
-        ImGui::EndDisabled();
-        // The exact position, to the millisecond, for frame-accurate notes.
-        ImGui::TextDisabled( "%s  %s", FormatTimecode( cursor ).c_str(), MKT_LOC( GetStateKey( state ) ).c_str() );
-
-        ImGui::SameLine();
-
-        if ( ImGui::SmallButton( MKT_LOC( "video_viewer_copy_timecode" ).c_str() ) ) {
-            ImGui::SetClipboardText( FormatTimecode( cursor ).c_str() );
-        }
-
-        if ( playback && playback->GetState() == PlaybackState::eFailed ) {
-            ImGui::TextWrapped( "%s", playback->GetError().c_str() );
-        }
+        return screen ? screen->GetPlayback() : mediaplayer::VideoPlaybackHandle{};
     }
 
-    auto VideoViewerPanel::DrawPicture( f32 timeStep ) -> void {
-        const auto *screen{ GetScreen() };
+    auto VideoViewerPanel::GetClip() const -> core::Ref<asset::VideoClip> {
+        const auto playback{ GetPlayback() };
+        return playback ? playback->GetClip() : core::Ref<asset::VideoClip>{};
+    }
 
-        ImGui::RadioButton( MKT_LOC( "video_viewer_on_screen" ).c_str(), reinterpret_cast<int *>( &mView ), static_cast<int>( View::eScreen ) );
-        ImGui::SameLine();
-        ImGui::RadioButton( MKT_LOC( "video_viewer_frame" ).c_str(), reinterpret_cast<int *>( &mView ), static_cast<int>( View::eFrame ) );
-        ImGui::SameLine();
-        ImGui::RadioButton( MKT_LOC( "video_viewer_side_by_side" ).c_str(), reinterpret_cast<int *>( &mView ), static_cast<int>( View::eSideBySide ) );
+    // =================================================
+    // Picture
 
-        if ( mView != View::eFrame ) {
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth( ImGui::GetFontSize() * 8 );
-            ImGui::SliderFloat( "##ViewerExposure", &mExposure, -6.0f, 6.0f, "EV %.1f" );
+    // Which picture shows, and how bright the room around the screen is.
+    auto VideoViewerPanel::DrawViews() -> void {
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetToolbarPadding() };
+        const eastl::array segments{
+            imgui::widget::Segment{ .mName = MKT_LOC( "video_viewer_on_screen" ).c_str() },
+            imgui::widget::Segment{ .mName = MKT_LOC( "video_viewer_frame" ).c_str() },
+            imgui::widget::Segment{ .mName = MKT_LOC( "video_viewer_side_by_side" ).c_str() },
+        };
+        auto view{ static_cast<usize>( mView ) };
+
+        if ( imgui::widget::SegmentedControl( "View", segments, view ) ) {
+            mView = static_cast<View>( view );
         }
 
-        const auto available{ ImGui::GetContentRegionAvail() };
-        const auto height{ glm::max( available.y * 0.6f, ImGui::GetFontSize() * 8 ) };
-        const bool both{ mView == View::eSideBySide };
-        const ImVec2 size{ both ? available.x * 0.5f - ImGui::GetStyle().ItemSpacing.x : available.x, height };
+        const auto fontSize{ ImGui::GetFontSize() };
+        const auto &name{ MKT_LOC( "video_viewer_room" ) };
+        ImGui::SameLine( 0.0f, fontSize );
+        ImGui::BeginDisabled( mView == View::eFrame );
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted( name.c_str() );
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth( glm::clamp( ImGui::GetContentRegionAvail().x, fontSize * 4.0f, fontSize * 12.0f ) );
+        ImGui::SliderFloat( "##Room", &mExposure, kRoomRange.mMinimum, kRoomRange.mMaximum, kRoomRange.mFormat, kRoomRange.mFlags );
+
+        if ( ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+            mExposure = 0.0f;
+        }
+
+        ImGui::EndDisabled();
+    }
+
+    auto VideoViewerPanel::DrawPicture( const f32 timeStep, const ImVec2 &size ) -> void {
+        const bool showsBoth{ mView == View::eSideBySide };
+        const auto gap{ ImGui::GetStyle().ItemSpacing.x };
+        const ImVec2 each{ glm::max( showsBoth ? ( size.x - gap ) * 0.5f : size.x, 1.0f ), glm::max( size.y, 1.0f ) };
 
         // The world advances the playback and composes the frame every time it renders.
-        mCamera.SetViewportSize( glm::max( size.x, 1.0f ), glm::max( size.y, 1.0f ) );
+        mCamera.SetViewportSize( each.x, each.y );
         mCamera.LookAt( { 0.0f, 0.0f, kCameraDistance }, {} );
         auto look{ kDefaultViewLook };
         look.mClearFlags = scene::CameraClearFlags::eClearColor;
@@ -349,84 +251,238 @@ namespace mikoto::editor {
         mRenderer->PrepareView( { .mWorld = mWorld.get(), .mCamera = &mCamera } );
         mRenderer->Render();
 
-        if ( mView != View::eFrame ) {
-            if ( const auto image{ mRenderer->GetFinalImage() } ) {
-                imgui::widget::Image( image, size );
-            }
+        const auto start{ ImGui::GetCursorPos() };
+        ImGui::Dummy( size );
+        const auto end{ ImGui::GetCursorPos() };
 
-            if ( both ) {
-                ImGui::SameLine();
-            }
+        if ( const auto image{ mRenderer->GetFinalImage() }; image && mView != View::eFrame ) {
+            ImGui::SetCursorPos( start );
+            imgui::widget::Image( image, each );
         }
 
-        if ( mView != View::eScreen ) {
-            const auto player{ screen ? screen->GetPlayer() : mediaplayer::VideoPlayerHandle{} };
+        const auto *screen{ GetScreen() };
+        const auto player{ screen ? screen->GetPlayer() : mediaplayer::VideoPlayerHandle{} };
 
-            if ( player && player->GetPicture()->HasPicture() ) {
-                // Fit the composed frame inside the area, keeping its aspect.
-                const auto frame{ player->GetPicture()->GetTexture() };
-                const auto aspect{ static_cast<f32>( frame->GetWidth() ) / static_cast<f32>( frame->GetHeight() ) };
-                const ImVec2 fitted{ glm::min( size.x, size.y * aspect ), glm::min( size.y, size.x / aspect ) };
-                imgui::widget::Image( frame, fitted );
+        // The frame in its own shape, in the middle of its half.
+        if ( mView != View::eScreen && player && player->GetPicture()->HasPicture() ) {
+            const auto frame{ player->GetPicture()->GetTexture() };
+            const auto aspect{ as<f32>( frame->GetWidth() ) / as<f32>( glm::max( frame->GetHeight(), 1u ) ) };
+            const ImVec2 fitted{ glm::min( each.x, each.y * aspect ), glm::min( each.y, each.x / aspect ) };
+            ImGui::SetCursorPos( { start.x + ( showsBoth ? each.x + gap : 0.0f ) + ( each.x - fitted.x ) * 0.5f, start.y + ( each.y - fitted.y ) * 0.5f } );
+            imgui::widget::Image( frame, fitted );
+        }
+
+        ImGui::SetCursorPos( end );
+    }
+
+    // =================================================
+    // Controls
+
+    // What the clip plays with, in one row while there is room.
+    auto VideoViewerPanel::DrawSettings() -> void {
+        const auto fontSize{ ImGui::GetFontSize() };
+        const ImVec2 buttonSize{ ImGui::GetFrameHeight() * 1.4f, ImGui::GetFrameHeight() };
+        const auto clip{ GetClip() };
+        auto *video{ GetVideo() };
+        auto settings{ video->GetPlaybackSettings() };
+        bool isEdited{};
+
+        const auto makeRoom{ [&]( const f32 width ) {
+            ImGui::SameLine();
+
+            if ( ImGui::GetContentRegionAvail().x < width ) {
+                ImGui::NewLine();
             }
-            else {
-                ImGui::Dummy( size );
-            }
+        } };
+
+        if ( imgui::widget::ToggleIconButton( "Loop", ICON_MD_LOOP, settings.mLooping, buttonSize ) ) {
+            settings.mLooping = !settings.mLooping;
+            isEdited = true;
+        }
+
+        imgui::widget::TooltipText( MKT_LOC( "inspector_loop" ) );
+        makeRoom( buttonSize.x + fontSize * 8.0f );
+
+        if ( imgui::widget::ToggleIconButton( "Sound", settings.mAudioEnabled ? ICON_MD_VOLUME_UP : ICON_MD_VOLUME_OFF, settings.mAudioEnabled, buttonSize ) ) {
+            settings.mAudioEnabled = !settings.mAudioEnabled;
+            isEdited = true;
+        }
+
+        imgui::widget::TooltipText( MKT_LOC( "video_viewer_sound" ) );
+        ImGui::SameLine( 0.0f, 2.0f );
+        ImGui::BeginDisabled( !settings.mAudioEnabled );
+        ImGui::SetNextItemWidth( fontSize * 7.0f );
+        isEdited |= DrawVolume( "##Volume", settings.mAudio.mVolume );
+        imgui::widget::TooltipText( MKT_LOC( "sound_volume_help" ) );
+        ImGui::EndDisabled();
+
+        makeRoom( fontSize * 6.0f );
+        ImGui::SetNextItemWidth( fontSize * 6.0f );
+        isEdited |= ImGui::SliderFloat( "##Speed", &settings.mSpeed, kSpeedRange.mMinimum, kSpeedRange.mMaximum, kSpeedRange.mFormat, kSpeedRange.mFlags );
+        imgui::widget::TooltipText( MKT_LOC( "inspector_speed" ) );
+
+        if ( clip && clip->GetInfo().mAudioTracks.size() > 1 ) {
+            makeRoom( fontSize * 8.0f );
+            ImGui::SetNextItemWidth( fontSize * 8.0f );
+            isEdited |= DrawSoundTracks( "##Track", *clip, settings.mAudioTrack );
+            imgui::widget::TooltipText( MKT_LOC( "inspector_audio_track" ) );
+        }
+
+        if ( isEdited ) {
+            video->SetPlaybackSettings( settings );
         }
     }
 
-    auto VideoViewerPanel::DrawDetails() -> void {
-        const auto *screen{ GetScreen() };
-        const auto playback{ screen ? screen->GetPlayback() : mediaplayer::VideoPlaybackHandle{} };
-        const auto clip{ playback ? playback->GetClip() : core::Ref<asset::VideoClip>{} };
+    auto VideoViewerPanel::DrawControls() -> void {
+        const auto clip{ GetClip() };
+        auto playback{ GetPlayback() };
+        const auto state{ playback ? playback->GetState() : PlaybackState::eLoading };
+        const bool hasFailed{ state == PlaybackState::eFailed };
+        const bool isReady{ clip && !hasFailed };
+        const auto fontSize{ ImGui::GetFontSize() };
 
-        if ( !clip || !ImGui::CollapsingHeader( MKT_LOC( "video_viewer_details" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
+        ImGui::BeginDisabled( !isReady );
+        mStrip.Draw( "##Strip", *mDevice, playback, GetVideo()->GetPlaybackSettings().mAudioTrack, { ImGui::GetContentRegionAvail().x, fontSize * kStripHeight } );
+
+        // Stepping pauses, then moves by one frame of the clip's average rate.
+        const auto rate{ isReady ? GetFrameRate( *clip ) : 0.0 };
+        const auto step{ [&]( const f64 frames ) {
+            playback->Pause();
+            playback->Seek( glm::clamp( playback->GetTimeSeconds() + frames * ( rate > 0.0 ? 1.0 / rate : kDefaultFrameSeconds ), 0.0, clip->GetInfo().mDurationSeconds ) );
+        } };
+
+        const ImVec2 buttonSize{ ImGui::GetFrameHeight() * 1.4f, ImGui::GetFrameHeight() };
+        const bool isPlaying{ state == PlaybackState::ePlaying };
+
+        if ( imgui::widget::IconButton( "Back", ICON_MD_SKIP_PREVIOUS, buttonSize ) ) {
+            step( -1.0 );
+        }
+
+        imgui::widget::TooltipText( MKT_LOC( "video_viewer_frame_back" ) );
+        ImGui::SameLine( 0.0f, 2.0f );
+
+        if ( imgui::widget::IconButton( "Play", isPlaying ? ICON_MD_PAUSE : ICON_MD_PLAY_ARROW, buttonSize ) ) {
+            isPlaying ? playback->Pause() : playback->Play();
+        }
+
+        imgui::widget::TooltipText( MKT_LOC( isPlaying ? "inspector_pause" : "inspector_play" ) );
+        ImGui::SameLine( 0.0f, 2.0f );
+
+        if ( imgui::widget::IconButton( "Forward", ICON_MD_SKIP_NEXT, buttonSize ) ) {
+            step( 1.0 );
+        }
+
+        imgui::widget::TooltipText( MKT_LOC( "video_viewer_frame_forward" ) );
+        ImGui::SameLine( 0.0f, 2.0f );
+
+        if ( imgui::widget::IconButton( "Stop", ICON_MD_STOP, buttonSize ) ) {
+            playback->Stop();
+        }
+
+        imgui::widget::TooltipText( MKT_LOC( "inspector_stop" ) );
+        ImGui::EndDisabled();
+        ImGui::SameLine( 0.0f, 2.0f );
+        DrawSettings();
+
+        // The exact position, for notes about a single frame.
+        const auto time{ FormatTimecode( isReady ? playback->GetTimeSeconds() : 0.0 ) };
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted( time.c_str() );
+        ImGui::SameLine();
+
+        if ( ImGui::Button( MKT_LOC( "video_viewer_copy_timecode" ).c_str() ) ) {
+            ImGui::SetClipboardText( time.c_str() );
+        }
+
+        ImGui::SameLine();
+        ImGui::TextDisabled( "%s", MKT_LOC( GetPlaybackStateKey( state ) ).c_str() );
+
+        if ( hasFailed ) {
+            ImGui::PushStyleColor( ImGuiCol_Text, imgui::GetColor( imgui::ThemeColor::eError ) );
+            ImGui::TextWrapped( "%s", playback->GetError().c_str() );
+            ImGui::PopStyleColor();
+        }
+    }
+
+    // =================================================
+    // Side
+
+    auto VideoViewerPanel::DrawFile() -> void {
+        const auto clip{ GetClip() };
+        SettingsForm form{};
+        form.BeginPage( "video_viewer_details" );
+
+        if ( !clip ) {
+            form.Note( MKT_LOC( "inspector_video_loading" ) );
             return;
         }
 
         const auto &info{ clip->GetInfo() };
-        const auto samples{ clip->GetSamples( mediaplayer::TrackKind::eVideo ).size() };
-        const auto rate{ info.mDurationSeconds > 0 ? samples / info.mDurationSeconds : 0.0 };
-        // The resident bytes are the compressed file ( plus its small sample table ).
+        const auto &video{ info.mVideo };
+        // What it holds in memory is the compressed file with its table of samples.
         const auto bytes{ clip->GetResidentMemoryUsage().mCpuBytes };
-        const auto bitrate{ info.mDurationSeconds > 0 ? bytes * 8.0 / info.mDurationSeconds / 1.0e6 : 0.0 };
+        const auto bitrate{ info.mDurationSeconds > 0.0 ? as<f64>( bytes ) * 8.0 / info.mDurationSeconds / 1.0e6 : 0.0 };
+        form.Metric( "video_file_size", string::Format( "{}, {:.2f} Mbit/s", FormatMemory( bytes ), bitrate ) );
+        form.Metric( "video_file_picture", string::Format( "H.264, {} x {}", video.mWidth, video.mHeight ) );
+        form.Metric( "video_file_rate", string::Format( "{:.3f} fps", GetFrameRate( *clip ) ) );
+        form.Metric( "video_file_length", FormatTimecode( info.mDurationSeconds ) );
+        form.Metric( "video_file_color", string::Format( "{}, {}, {}", GetMatrixName( video.mMatrixCoefficients ), GetTransferName( video.mTransferCharacteristics ), MKT_LOC( video.mFullRange ? "video_viewer_full_range" : "video_viewer_limited_range" ) ) );
 
-        ImGui::TextUnformatted( clip->GetPath().GetFilename().data() );
-        ImGui::Text( "H.264  %u x %u  %.3f fps  %.2f Mbit/s", info.mVideo.mWidth, info.mVideo.mHeight, rate, bitrate );
-        ImGui::Text( "%s  %s  %s", GetMatrixName( info.mVideo.mMatrixCoefficients ), GetTransferName( info.mVideo.mTransferCharacteristics ),
-            info.mVideo.mFullRange ? MKT_LOC( "video_viewer_full_range" ).c_str() : MKT_LOC( "video_viewer_limited_range" ).c_str() );
+        eastl::string sound{};
 
         for ( const auto &track: info.mAudioTracks ) {
-            ImGui::Text( "%s  %u Hz  %u ch  %s", track.mCodec == mediaplayer::AudioCodec::eAac ? "AAC" : "?", track.mSampleRate, track.mChannels, track.mLanguage.c_str() );
+            sound += string::Format( "{}{}, {:g} kHz, {}, {}", sound.empty() ? "" : "\n", track.mCodec == mediaplayer::AudioCodec::eAac ? "AAC" : "?", as<f32>( track.mSampleRate ) / 1000.0f, string::Format( fmt::runtime( MKT_LOC( "sound_channels" ).c_str() ), track.mChannels ), track.mLanguage );
         }
 
-        if ( info.mAudioTracks.empty() ) {
-            ImGui::TextDisabled( "%s", MKT_LOC( "video_viewer_no_audio" ).c_str() );
+        form.Metric( "video_file_sound", sound.empty() ? MKT_LOC( "video_viewer_no_audio" ) : sound );
+
+        if ( const auto player{ GetScreen()->GetPlayer() } ) {
+            form.Metric( "video_viewer_skipped", string::Format( "{}", player->GetSkippedPictureCount() ) );
+        }
+    }
+
+    // From the material in use, shaped like the clip so that it fills a screen of the same shape.
+    auto VideoViewerPanel::SaveMaterial() -> void {
+        const auto *screen{ GetScreen() };
+        const auto resource{ screen->GetMaterial().GetResource() };
+        material::VideoMaterial created{ resource ? material::VideoMaterial{ *resource } : material::VideoMaterial{ "Video", {} } };
+        auto settings{ screen->GetMaterial().GetSettings() };
+
+        if ( const auto clip{ GetClip() }; clip && clip->GetInfo().mVideo.mHeight > 0 ) {
+            settings.mScreenAspect = as<f32>( clip->GetInfo().mVideo.mWidth ) / as<f32>( clip->GetInfo().mVideo.mHeight );
         }
 
-        if ( const auto player{ screen->GetPlayer() } ) {
-            ImGui::TextDisabled( "%s: %llu", MKT_LOC( "video_viewer_skipped" ).c_str(), static_cast<unsigned long long>( player->GetSkippedPictureCount() ) );
+        created.SetAuthored( settings );
+
+        if ( const auto file{ SaveVideoMaterialAs( created ) }; !file.IsEmpty() ) {
+            GetVideo()->SetMaterialAsset( file );
         }
     }
 
     auto VideoViewerPanel::DrawMaterial() -> void {
         auto *video{ GetVideo() };
-        const auto *screen{ GetScreen() };
+        auto *screen{ GetScreen() };
 
-        if ( !video || !ImGui::CollapsingHeader( MKT_LOC( "video_material" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
+        if ( !screen ) {
             return;
         }
 
-        eastl::string path{ video->GetMaterialAsset().GetC_Str() };
-        ImGui::SetNextItemWidth( -FLT_MIN );
-        ImGui::InputTextWithHint( "##ViewerMaterial", MKT_LOC( "video_material_default" ).c_str(), path.data(), path.size() + 1, ImGuiInputTextFlags_ReadOnly );
+        const auto &settings{ screen->GetMaterial().GetSettings() };
+
+        // Only for this panel until it is saved.
+        if ( const auto kind{ DrawScreenKinds( settings, mStrip.GetPictures() ) }; kind != material::VideoMaterialPreset::eCount ) {
+            screen->GetMaterial().Edit() = MakeScreenKind( kind, settings.mScreenAspect );
+        }
+
+        ImGui::Spacing();
+        imgui::widget::ReadOnlyField( "##Material", video->GetMaterialAsset().GetFilename(), MKT_LOC( "video_material_default" ).c_str() );
+        imgui::widget::TooltipText( video->GetMaterialAsset().IsEmpty() ? MKT_LOC( "video_viewer_material_help" ) : eastl::string{ video->GetMaterialAsset().GetC_Str() } );
 
         if ( ImGui::BeginDragDropTarget() ) {
             if ( const auto *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_MATERIAL" ) } ) {
-                const filesystem::Path file{ static_cast<const char *>( payload->Data ) };
-
-                if ( IsVideoMaterialFile( file ) ) {
-                    video->SetMaterialAsset( file );
+                if ( const filesystem::Path dropped{ static_cast<const char *>( payload->Data ) }; IsVideoMaterialFile( dropped ) ) {
+                    screen->GetMaterial().ClearOverride();
+                    video->SetMaterialAsset( dropped );
                 }
             }
 
@@ -434,43 +490,51 @@ namespace mikoto::editor {
         }
 
         if ( ImGui::Button( MKT_LOC( "video_viewer_create_material" ).c_str() ) ) {
-            // Start from the material in use, shaped like the clip so it fills a matching screen.
-            const auto current{ screen ? screen->GetMaterial().GetResource() : material::VideoMaterialHandle{} };
-            material::VideoMaterial created{ current ? material::VideoMaterial{ *current } : material::VideoMaterial{ "Video", screen ? screen->GetMaterial().GetSettings() : material::VideoMaterialDescription{} } };
-            auto settings{ created.GetAuthored() };
-            const auto playback{ screen ? screen->GetPlayback() : mediaplayer::VideoPlaybackHandle{} };
-
-            if ( const auto clip{ playback ? playback->GetClip() : core::Ref<asset::VideoClip>{} } ) {
-                const auto &info{ clip->GetInfo().mVideo };
-                settings.mScreenAspect = info.mHeight ? static_cast<f32>( info.mWidth ) / static_cast<f32>( info.mHeight ) : settings.mScreenAspect;
-            }
-
-            created.SetAuthored( settings );
-
-            if ( const auto file{ SaveVideoMaterialAs( created ) }; !file.IsEmpty() ) {
-                video->SetMaterialAsset( file );
-            }
+            SaveMaterial();
         }
 
         ImGui::SameLine();
 
         if ( ImGui::Button( MKT_LOC( "video_viewer_clear_material" ).c_str() ) ) {
+            screen->GetMaterial().ClearOverride();
             video->SetMaterialAsset( {} );
         }
 
-        ImGui::SameLine();
-        ImGui::BeginDisabled( !mState || !mState->mActiveScene || mState->mRuntimeActive );
+        ImGui::PushStyleColor( ImGuiCol_Text, ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );
+        ImGui::TextWrapped( "%s", MKT_LOC( "video_viewer_material_help" ).c_str() );
+        ImGui::PopStyleColor();
+    }
 
-        if ( ImGui::Button( MKT_LOC( "video_viewer_add_to_scene" ).c_str() ) ) {
+    auto VideoViewerPanel::DrawSide() -> void {
+        const auto clip{ GetClip() };
+        imgui::widget::ReadOnlyField( "##Name", mClip.GetFilename() );
+        imgui::widget::TooltipText( mClip.GetC_Str() );
+        ImGui::PushStyleColor( ImGuiCol_Text, ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );
+        imgui::widget::FittedText( clip ? DescribeVideo( *clip ).c_str() : MKT_LOC( "inspector_video_loading" ).c_str() );
+        ImGui::PopStyleColor();
+        ImGui::Spacing();
+        ImGui::BeginDisabled( !mState->mActiveScene || mState->mRuntimeActive );
+
+        if ( imgui::widget::AccentButton( MKT_LOC( "video_viewer_add_to_scene" ).c_str(), { ImGui::GetContentRegionAvail().x, 0.0f } ) ) {
             AddToScene();
         }
 
         ImGui::EndDisabled();
+
+        if ( imgui::widget::Section( "video_viewer_screen", true ) ) {
+            DrawMaterial();
+        }
+
+        if ( imgui::widget::Section( "video_viewer_details", true ) ) {
+            DrawFile();
+        }
     }
+
+    // =================================================
+    // Scene
 
     auto VideoViewerPanel::AddToScene() -> void {
         auto *video{ GetVideo() };
-        const auto *screen{ GetScreen() };
         auto &scene{ *mState->mActiveScene };
 
         try {
@@ -534,7 +598,14 @@ namespace mikoto::editor {
             return;
         }
 
-        if ( !imgui::BeginWindow( GetHeaderName().data(), &mPanelIsVisible ) ) {
+        ImGui::SetNextWindowSize( { 1180.0f, 760.0f }, ImGuiCond_FirstUseEver );
+        const auto fontSize{ ImGui::GetFontSize() };
+        const ImVec2 padding{ fontSize * kPadding, fontSize * kPadding };
+        ImGui::PushStyleVar( ImGuiStyleVar_WindowPadding, ImVec2{} );
+        const bool isOpen{ imgui::BeginWindow( GetHeaderName().data(), &mPanelIsVisible ) };
+        ImGui::PopStyleVar();
+
+        if ( !isOpen ) {
             ImGui::End();
             return;
         }
@@ -543,15 +614,44 @@ namespace mikoto::editor {
         mPanelIsFocused = ImGui::IsWindowFocused( ImGuiFocusedFlags_ChildWindows );
 
         if ( mClip.IsEmpty() || !EnsureWorld() ) {
+            ImGui::SetCursorPos( { ImGui::GetCursorPosX() + padding.x, ImGui::GetCursorPosY() + padding.y } );
             ImGui::TextDisabled( "%s", MKT_LOC( "video_viewer_empty" ).c_str() );
             ImGui::End();
             return;
         }
 
-        DrawControls();
-        DrawPicture( timeStep );
-        DrawDetails();
-        DrawMaterial();
+        // The side comes below where both don't fit beside each other.
+        const auto width{ ImGui::GetContentRegionAvail().x };
+        const bool isNarrow{ width < fontSize * kNarrowWidth };
+        ImGui::PushStyleVar( ImGuiStyleVar_WindowPadding, padding );
+        const bool isVisible{ ImGui::BeginChild( "Video", { isNarrow ? 0.0f : width - fontSize * kSideWidth, 0.0f }, ImGuiChildFlags_AlwaysUseWindowPadding ) };
+        ImGui::PopStyleVar();
+
+        if ( isVisible ) {
+            DrawViews();
+            const auto available{ ImGui::GetContentRegionAvail() };
+            const auto below{ fontSize * kStripHeight + ImGui::GetFrameHeightWithSpacing() * 2.0f + ImGui::GetStyle().ItemSpacing.y };
+            const auto height{ isNarrow ? available.x * 9.0f / 16.0f : available.y - below };
+            DrawPicture( timeStep, { available.x, glm::max( height, fontSize * kShortestPicture ) } );
+            DrawControls();
+
+            if ( isNarrow ) {
+                ImGui::Separator();
+                DrawSide();
+            }
+        }
+
+        ImGui::EndChild();
+
+        if ( !isNarrow ) {
+            ImGui::SameLine( 0.0f, 0.0f );
+
+            if ( imgui::widget::BeginStrip( "Side", {}, padding ) ) {
+                DrawSide();
+            }
+
+            ImGui::EndChild();
+        }
 
         ImGui::End();
     }

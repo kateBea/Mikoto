@@ -77,7 +77,7 @@ namespace mikoto::editor {
     }
 
     InstrumentationPanel::InstrumentationPanel()
-        : Panel{ "Instrumentation", "Instrumentation", "Diagnostics", true },
+        : Panel{ "Instrumentation", "Instrumentation", "panel_group_performance", true },
           mState{ eastl::make_unique<State>() } {
         mPanelIsVisible = false;
 

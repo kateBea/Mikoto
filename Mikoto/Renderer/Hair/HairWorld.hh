@@ -124,6 +124,9 @@ namespace mikoto::renderer {
     /** A world's hair on the graphics card, simulated once a frame before any view draws it. */
     class HairWorld {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Hair" };
+
         /** One groom of the world this frame, in record order. */
         struct Groom {
             entt::entity mEntity{ entt::null };

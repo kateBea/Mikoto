@@ -78,7 +78,7 @@ namespace mikoto::renderer {
         mUploadedMarks.clear();
 
         // Two passes: growing a buffer replaces it, so the copies are recorded after.
-        graph.AddTask( FGTask::Transfer( GetName( "Prepare" ) )
+        graph.AddTask( FGTask::Transfer( GetName( "Prepare" ), kPassGroup )
             .CopyDestination( mDrawBuffer )
             .CopyDestination( mInstanceBuffer )
             .CopyDestination( mQuadBuffer )
@@ -103,7 +103,7 @@ namespace mikoto::renderer {
                 upload( mQuadBuffer, mQuads );
                 UploadMarks( context );
             } ) );
-        graph.AddTask( FGTask::Transfer( GetName( "Upload" ) )
+        graph.AddTask( FGTask::Transfer( GetName( "Upload" ), kPassGroup )
             .CopyDestination( mDrawBuffer )
             .CopyDestination( mInstanceBuffer )
             .CopyDestination( mQuadBuffer )
@@ -130,7 +130,7 @@ namespace mikoto::renderer {
         } );
 
         const auto name{ GetName( "Clusters" ) };
-        mClusters.Register( graph, VirtualCullingDescription{ .mName = name, .mAfter = mMarkBuffer } );
+        mClusters.Register( graph, VirtualCullingDescription{ .mName = name, .mPassGroup = kPassGroup, .mAfter = mMarkBuffer } );
         mClusters.RegisterPhase( graph, VirtualPhase::eFirst );
         mClusters.RegisterReadback( graph );
     }
@@ -155,7 +155,7 @@ namespace mikoto::renderer {
 
         // Mesh and quad draws.
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
-        auto task{ FGTask::Raster( GetName( description.mName ) ) };
+        auto task{ FGTask::Raster( GetName( description.mName ), kPassGroup ) };
         task.Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData );
         task.IndexBuffer( scene.mIndexBuffer );
         UseGeometryScene( task, scene, FGPipelineStage::eVertexShader );

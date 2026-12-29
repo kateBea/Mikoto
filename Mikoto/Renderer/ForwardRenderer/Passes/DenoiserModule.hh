@@ -31,6 +31,9 @@ namespace mikoto::renderer {
      */
     class DenoiserModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Denoising" };
+
         explicit DenoiserModule( rhi::RenderResolution resolution );
         DenoiserModule( core::uint2 inputSize, core::uint2 outputSize );
 

@@ -26,6 +26,9 @@ namespace mikoto::renderer {
     /** Blurs what moved while the shutter was open, along the motion that TemporalModule finds. */
     class MotionBlurModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Motion blur" };
+
         explicit MotionBlurModule( rhi::RenderResolution resolution );
 
         /** The part of a frame that the shutter stays open, from 0 to 1. */

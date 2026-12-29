@@ -143,7 +143,7 @@ namespace mikoto::renderer {
         // Each capture culls the camera draw table on the GPU: its guard-banded frustum, clipped
         // below its water plane. Main-camera Hi-Z cannot reject hidden underwater receivers or
         // overscan, so these views use the frustum and plane only.
-        mViews.Register( graph, "WaterRefraction_Views", capacity, GeometryDrawSet::eCamera );
+        mViews.Register( graph, "WaterRefraction_Views", kPassGroup, capacity, GeometryDrawSet::eCamera );
         mViews.SetViewSource( [this, capacity, width = info.mWidth, height = info.mHeight]( eastl::vector<GeometryCullView> &views ) {
             auto scale{ core::float4x4{ 1 } };
             scale[0][0] = 1.0f / kWaterRefractionGuardBand;
@@ -163,7 +163,7 @@ namespace mikoto::renderer {
         info.mViews = &mViews;
 
         {
-            auto task{ FGTask::Transfer( "WaterRefraction_UploadPlanes" ) };
+            auto task{ FGTask::Transfer( "WaterRefraction_UploadPlanes", kPassGroup ) };
 
             for ( const auto &layer: graph.GetData<WaterRefractionInfo>().mLayers ) {
                 task.CopyDestination( layer.mPlane );
@@ -184,7 +184,7 @@ namespace mikoto::renderer {
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "WaterRefractionFrame_Comp.slang", FGStageType::eCompute ) ) };
         {
-            auto task{ FGTask::Compute( "WaterRefraction_PrepareFrames" ) };
+            auto task{ FGTask::Compute( "WaterRefraction_PrepareFrames", kPassGroup ) };
 
             task.Reads( graph.GetData<CameraModuleInfo>().mCameraData );
 

@@ -347,7 +347,7 @@ namespace mikoto::renderer {
             .SetElementsSize( kMaxShadowRecords + kShadowPageRecords, sizeof( ShadowMapParameters ) )
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) );
 
-        graph.AddTask( FGTask::Transfer( "ShadowMaps_Upload" )
+        graph.AddTask( FGTask::Transfer( "ShadowMaps_Upload", kPassGroup )
             // Orders the CPU light snapshot before the shadow records and caster views.
             .CopySource( graph.GetData<PrepassModuleInfo>().mLightReaches )
             .CopyDestination( info.mRecordsBuffer )
@@ -402,7 +402,7 @@ namespace mikoto::renderer {
 
         // One GPU cull for every map: each map is a view of the light draw table.
         mCasters.SetCondition( [this] { return HasShadows(); } );
-        mCasters.Register( graph, "ShadowCasters", core::as<core::u32>( kMaxShadowViews ), GeometryDrawSet::eLight, info.mRecordsBuffer );
+        mCasters.Register( graph, "ShadowCasters", kPassGroup, core::as<core::u32>( kMaxShadowViews ), GeometryDrawSet::eLight, info.mRecordsBuffer );
         mCasters.SetViewSource( [this]( eastl::vector<GeometryCullView> &views ) {
             BuildCasterViews( views );
         } );
@@ -416,6 +416,7 @@ namespace mikoto::renderer {
             } );
             mClusters.Register( graph, VirtualCullingDescription{
                 .mName = "ShadowClusters",
+                .mPassGroup = kPassGroup,
                 .mMaximumViews = core::as<core::u32>( kMaxShadowViews ),
                 .mIsLight = true,
                 .mAfter = info.mRecordsBuffer,
@@ -431,7 +432,7 @@ namespace mikoto::renderer {
 
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
         const auto addTask{ [&]( const char *name, const eastl::span<const FGTextureHandle> targets, const bool isKept ) {
-            auto render{ FGTask::Raster( name ) };
+            auto render{ FGTask::Raster( name, kPassGroup ) };
 
             for ( const auto target: targets ) {
                 if ( target.mHandle ) {

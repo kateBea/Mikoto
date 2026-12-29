@@ -58,6 +58,9 @@ namespace mikoto::renderer {
      */
     class DepthOfFieldModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Depth of field" };
+
         explicit DepthOfFieldModule( rhi::RenderResolution resolution );
 
         auto SetCamera( const scene::Camera *camera ) -> void;

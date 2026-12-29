@@ -106,6 +106,9 @@ namespace mikoto::particles {
      */
     class ParticleSimulationModule final : public renderer::IViewFeature {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Particles" };
+
         explicit ParticleSimulationModule( renderer::rhi::RenderResolution resolution );
 
         /** Adds the world's GPU simulation to the world graph once the scene has a GPU emitter. */

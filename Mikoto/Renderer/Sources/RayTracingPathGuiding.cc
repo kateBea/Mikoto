@@ -98,7 +98,7 @@ namespace mikoto::renderer {
             .PushShader( kPathGuidingShader, FGStageType::eCompute ) );
 
         const auto stage{ FGPipelineStage::eComputeShader };
-        auto task{ FGTask::Compute( "PathGuiding_Resolve" ) };
+        auto task{ FGTask::Compute( "PathGuiding_Resolve", kPassGroup ) };
         task.Reads( stage, mPathGuidingFrameBuffer )
             .Writes( stage, mPathGuidingKeys )
             .Writes( stage, mPathGuidingSums )

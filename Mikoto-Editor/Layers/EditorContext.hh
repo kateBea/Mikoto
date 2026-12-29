@@ -63,6 +63,7 @@
 #include <Scene/World.hh>
 #include <Scene/SceneCamera.hh>
 
+#include <Application/ActorClipboard.hh>
 #include <Application/EditorState.hh>
 
 namespace mikoto::editor {
@@ -98,6 +99,7 @@ namespace mikoto::editor {
 
         /** State the panels share. */
         eastl::unique_ptr<EditorState> mEditorState{};
+        ActorClipboard mClipboard{};
 
         /** The editor's camera and the renderers of its views. */
         eastl::unique_ptr<scene::SceneCamera> mEditorCamera{};
@@ -134,7 +136,6 @@ namespace mikoto::editor {
         // Renderer display settings
         bool mShowImGuiDebugInfo{};
         bool mShowPolygonComplexity{};
-        bool mShowPerformanceOverlay{};
 
         /** The parts, set by the EditorLayer at construction. */
         EditorLayer *mLayer{};

@@ -55,6 +55,7 @@
 
 namespace mikoto::editor {
 
+    class SettingsForm;
     struct EditorState;
 
     /** What the Viewport panel is made with. */
@@ -86,8 +87,12 @@ namespace mikoto::editor {
         auto SetEnableUtilityOverlay( bool enable ) -> void;
         auto SetEnablePerformanceOverlay( bool enable ) -> void;
 
-        /** The view settings, into the current window: the toolbar's menu and the preferences show the same ones. */
-        auto DrawViewSettings() -> void;
+        // The view settings. The toolbars' menus and the preferences show the same ones.
+
+        auto DrawToolbarSettings( SettingsForm &form ) -> void;
+
+        /** What the view draws over the scene, and how one selects and moves things in it. */
+        auto DrawSceneSettings( SettingsForm &form ) -> void;
 
         MKT_NODISCARD auto GetWidth() const -> float;
         MKT_NODISCARD auto GetHeight() const -> float;
@@ -263,14 +268,15 @@ namespace mikoto::editor {
         auto ToggleCursorTool( CursorTool tool ) -> void;
 
         // The view settings, all of them or one group. The toolbars' arrows open single groups.
+        auto DrawViewSettings() -> void;
         auto DrawAspectRatios() -> void;
-        auto DrawSnapSettings() -> void;
-        auto DrawOverlaySettings() -> void;
-        auto DrawPhysicsSettings() -> void;
-        auto DrawToolbarSettings() -> void;
-        auto DrawSelectionSettings() -> void;
-        auto DrawSimulationSettings() -> void;
-        auto DrawCameraLightSettings() -> void;
+        auto DrawSettingsMenu( core::cstr nameKey, void ( ViewportPanel::*draw )( SettingsForm & ) ) -> void;
+        auto DrawSnapSettings( SettingsForm &form ) -> void;
+        auto DrawOverlaySettings( SettingsForm &form ) -> void;
+        auto DrawPhysicsSettings( SettingsForm &form ) -> void;
+        auto DrawSelectionSettings( SettingsForm &form ) -> void;
+        auto DrawSimulationSettings( SettingsForm &form ) -> void;
+        auto DrawCameraLightSettings( SettingsForm &form ) -> void;
 
         MKT_NODISCARD auto IsOrthographic() const -> bool;
         MKT_NODISCARD auto GetPivotTooltipKey() const -> core::cstr;

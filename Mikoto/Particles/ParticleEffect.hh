@@ -19,9 +19,9 @@
 #include <EASTL/string_view.h>
 #include <EASTL/vector.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Assets/Asset.hh>
+
+#include <Core/YamlParser.hh>
 
 #include <Particles/ParticleEmitter.hh>
 #include <Particles/ParticleUserParameters.hh>
@@ -48,7 +48,7 @@ namespace mikoto::particles {
         /** Writes the effect file; save through AssetRegistryService::Save so loaded copies refresh. */
         auto Save( const filesystem::Path& path ) const -> void;
 
-        auto Serialize( YAML::Emitter& out, const filesystem::Path& effectFile = {} ) const -> void;
+        auto Serialize( yaml::Emitter& out, const filesystem::Path& effectFile = {} ) const -> void;
 
         MKT_NODISCARD auto GetResidentMemoryUsage() const -> asset::AssetMemoryUsage;
         MKT_NODISCARD auto GetEmitters() const -> const eastl::vector<ParticleEmitterHandle>&;
@@ -62,7 +62,7 @@ namespace mikoto::particles {
          */
         MKT_NODISCARD auto ResolveEmitters( eastl::span<const ParticleParameterOverride> overrides = {} ) const -> eastl::vector<ParticleEmitterHandle>;
 
-        MKT_NODISCARD static auto Deserialize( const YAML::Node& node, const filesystem::Path& effectFile = {} ) -> core::Ref<ParticleEffect>;
+        MKT_NODISCARD static auto Deserialize( const yaml::Node& node, const filesystem::Path& effectFile = {} ) -> core::Ref<ParticleEffect>;
 
     private:
         eastl::vector<ParticleEmitterHandle> mEmitters{};

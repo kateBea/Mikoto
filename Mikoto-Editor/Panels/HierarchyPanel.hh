@@ -61,6 +61,15 @@ namespace mikoto::editor {
 
         MKT_NODISCARD auto GetScriptEditor() -> ScriptEditor&;
 
+        /**
+         * The entries of a menu that create actors: the Actor menu, and the ones of this panel.
+         * @param parent What the new actor goes below; none puts it at the top of the scene.
+         */
+        auto DrawCreateMenu( scene::Actor* parent = nullptr ) -> void;
+
+        /** Adds an actor without anything. */
+        auto CreateEmpty( scene::Actor* parent = nullptr ) -> void;
+
         ~HierarchyPanel() override = default;
 
     private:
@@ -79,8 +88,6 @@ namespace mikoto::editor {
     private:
         // [Internal usage]
         auto BlankSpacePopupMenu() -> void;
-        /** Draws the entity creation actions shared by the toolbar and context menu. */
-        auto DrawCreateMenu() -> void;
         auto CreateGroup( scene::Actor* container = nullptr ) -> void;
         auto BuildVisibleRows() -> void;
         auto ObserveScene() -> void;
@@ -103,14 +110,17 @@ namespace mikoto::editor {
         auto DrawSearchBarItems( core::f32 width ) -> void;
         auto BuildSearchResults() -> void;
         auto RefreshProjectScripts() -> void;
-        auto DrawTextMenu( scene::Actor* entity = nullptr ) -> void;
-        auto DrawPrefabMenu( scene::Actor* root = nullptr ) -> void;
-        auto DrawCanvasMenu( scene::Actor* root = nullptr ) -> void;
-        auto DrawAudioMenu( scene::Actor* entity = nullptr ) -> void;
-        auto DrawVideoMenu( scene::Actor* entity = nullptr ) -> void;
-        auto DrawTerrainMenu( scene::Actor* parent = nullptr ) -> void;
-        auto DrawModelLoadMenu( scene::Actor* root = nullptr ) -> void;
-        auto DrawLightMenuItems( scene::Actor* root = nullptr ) const -> void;
+        // The parts of DrawCreateMenu.
+        auto DrawObjectMenu( scene::Actor* parent ) -> void;
+        auto DrawLightMenu( scene::Actor* parent ) -> void;
+        auto DrawSimulationMenu( scene::Actor* parent ) -> void;
+        auto DrawAudioMenu( scene::Actor* parent ) -> void;
+        auto DrawInterfaceMenu( scene::Actor* parent ) -> void;
+        auto CreateText( bool isInWorld, scene::Actor* parent ) -> void;
+
+        /** An actor with one component, named after the entry that made it. */
+        template<typename Component>
+        auto CreateWith( core::cstr nameKey, scene::ActorType type, scene::Actor* parent ) -> void;
 
         auto AddEntityWithModel( scene::Actor* root = nullptr ) -> void;
         auto AddEntityWithModel( eastl::string_view uri, scene::Actor* root = nullptr ) -> void;

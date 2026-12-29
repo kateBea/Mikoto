@@ -13,7 +13,6 @@
 // limitations under the License.
 
 #include <filesystem>
-#include <fstream>
 #include <tuple>
 
 #include <EASTL/algorithm.h>
@@ -21,13 +20,12 @@
 #include <glm/glm.hpp>
 #include <glm/gtx/compatibility.hpp>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
 #include <Core/Exception.hh>
 #include <Core/Platform.hh>
 #include <Core/Profiler.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 #include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/File.hh>
@@ -54,8 +52,8 @@ namespace mikoto::project {
     using namespace mikoto::filesystem;
 
     // Its exposure, lens effects and background aren't here: they follow the scene's main camera.
-    MKT_NODISCARD static auto SerializeCameraSettings( const scene::SceneCamera &camera ) -> YAML::Node {
-        YAML::Node node;
+    MKT_NODISCARD static auto SerializeCameraSettings( const scene::SceneCamera &camera ) -> yaml::Node {
+        yaml::Node node;
         node["NavigationMode"] = camera.GetNavigationMode() == scene::CameraNavigationMode::eOrbit ? "Orbit" : "Fly";
         node["OrbitDistance"] = camera.GetOrbitDistance();
 
@@ -64,8 +62,8 @@ namespace mikoto::project {
             node["Direction"].push_back( camera.GetTargetForward()[axis] );
         }
 
-        node["Position"].SetStyle( YAML::EmitterStyle::Flow );
-        node["Direction"].SetStyle( YAML::EmitterStyle::Flow );
+        node["Position"].SetStyle( yaml::NodeStyle::eFlow );
+        node["Direction"].SetStyle( yaml::NodeStyle::eFlow );
         node["Projection"] = camera.IsOrthographic() ? "Orthographic" : "Perspective";
         node["FieldOfView"] = camera.GetFOV();
         node["OrthographicHeight"] = camera.GetOrthographicHeight();
@@ -82,13 +80,13 @@ namespace mikoto::project {
 
     MKT_NODISCARD static auto CaptureCameraSettings( const scene::Camera *camera ) -> eastl::string {
         if ( const auto *sceneCamera{ dynamic_cast<const scene::SceneCamera *>( camera ) } ) {
-            return YAML::Dump( SerializeCameraSettings( *sceneCamera ) ).c_str();
+            return core::YamlParser::Write( SerializeCameraSettings( *sceneCamera ) ).c_str();
         }
 
         return {};
     }
 
-    static auto DeserializeCameraSettings( scene::SceneCamera &camera, const YAML::Node &node ) -> void {
+    static auto DeserializeCameraSettings( scene::SceneCamera &camera, const yaml::Node &node ) -> void {
         camera.ResetSettings();
         camera.ResetView();
         camera.SetFilmGrainSettings( {} );
@@ -139,24 +137,24 @@ namespace mikoto::project {
         camera.SetOrbitDistance( scalar( "OrbitDistance", camera.GetOrbitDistance(), 0.01f, 1000000.0f ) );
     }
 
-    static auto WriteGtao( YAML::Emitter &out, const renderer::GtaoSettings &gtao ) -> void {
-        out << YAML::Key << "GTAO" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "Slices" << YAML::Value << gtao.mSlices;
-        out << YAML::Key << "StepsPerSlice" << YAML::Value << gtao.mStepsPerSlice;
-        out << YAML::Key << "DenoisePasses" << YAML::Value << gtao.mDenoisePasses;
-        out << YAML::Key << "Radius" << YAML::Value << gtao.mRadius;
-        out << YAML::Key << "Intensity" << YAML::Value << gtao.mIntensity;
-        out << YAML::Key << "RadiusMultiplier" << YAML::Value << gtao.mRadiusMultiplier;
-        out << YAML::Key << "FalloffRange" << YAML::Value << gtao.mFalloffRange;
-        out << YAML::Key << "SampleDistributionPower" << YAML::Value << gtao.mSampleDistributionPower;
-        out << YAML::Key << "ThinOccluderCompensation" << YAML::Value << gtao.mThinOccluderCompensation;
-        out << YAML::Key << "FinalValuePower" << YAML::Value << gtao.mFinalValuePower;
-        out << YAML::Key << "DepthMipOffset" << YAML::Value << gtao.mDepthMipOffset;
-        out << YAML::Key << "DenoiseStrength" << YAML::Value << gtao.mDenoiseStrength;
-        out << YAML::EndMap;
+    static auto WriteGtao( yaml::Emitter &out, const renderer::GtaoSettings &gtao ) -> void {
+        out << yaml::kKey << "GTAO" << yaml::kValue << yaml::kBeginMap;
+        out << yaml::kKey << "Slices" << yaml::kValue << gtao.mSlices;
+        out << yaml::kKey << "StepsPerSlice" << yaml::kValue << gtao.mStepsPerSlice;
+        out << yaml::kKey << "DenoisePasses" << yaml::kValue << gtao.mDenoisePasses;
+        out << yaml::kKey << "Radius" << yaml::kValue << gtao.mRadius;
+        out << yaml::kKey << "Intensity" << yaml::kValue << gtao.mIntensity;
+        out << yaml::kKey << "RadiusMultiplier" << yaml::kValue << gtao.mRadiusMultiplier;
+        out << yaml::kKey << "FalloffRange" << yaml::kValue << gtao.mFalloffRange;
+        out << yaml::kKey << "SampleDistributionPower" << yaml::kValue << gtao.mSampleDistributionPower;
+        out << yaml::kKey << "ThinOccluderCompensation" << yaml::kValue << gtao.mThinOccluderCompensation;
+        out << yaml::kKey << "FinalValuePower" << yaml::kValue << gtao.mFinalValuePower;
+        out << yaml::kKey << "DepthMipOffset" << yaml::kValue << gtao.mDepthMipOffset;
+        out << yaml::kKey << "DenoiseStrength" << yaml::kValue << gtao.mDenoiseStrength;
+        out << yaml::kEndMap;
     }
 
-    static auto ReadGtao( const YAML::Node &gtao, renderer::GtaoSettings &settings ) -> void {
+    static auto ReadGtao( const yaml::Node &gtao, renderer::GtaoSettings &settings ) -> void {
         if ( !gtao || !gtao.IsMap() ) {
             return;
         }
@@ -175,37 +173,37 @@ namespace mikoto::project {
         settings.mDenoiseStrength = gtao["DenoiseStrength"].as<float>( settings.mDenoiseStrength );
     }
 
-    static auto WriteAmbientOcclusion( YAML::Emitter &out, const renderer::AmbientOcclusionSettings &settings ) -> void {
+    static auto WriteAmbientOcclusion( yaml::Emitter &out, const renderer::AmbientOcclusionSettings &settings ) -> void {
         const auto &ssao{ settings.mSsao };
         const auto &cortao{ settings.mCortao };
 
-        out << YAML::Key << "AmbientOcclusion" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "Method" << YAML::Value << core::as<unsigned>( settings.mMethod );
-        out << YAML::Key << "SSAO" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "Intensity" << YAML::Value << ssao.mIntensity;
-        out << YAML::Key << "Samples" << YAML::Value << ssao.mSamples;
-        out << YAML::Key << "Radius" << YAML::Value << ssao.mRadius;
-        out << YAML::Key << "Bias" << YAML::Value << ssao.mBias;
-        out << YAML::Key << "BlurRadius" << YAML::Value << ssao.mBlurRadius;
-        out << YAML::Key << "BlurDepthSigma" << YAML::Value << ssao.mBlurDepthSigma;
-        out << YAML::EndMap;
-        out << YAML::Key << "CORTAO" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "Intensity" << YAML::Value << cortao.mIntensity;
-        out << YAML::Key << "MaxScreenRadius" << YAML::Value << cortao.mMaxScreenRadius;
-        out << YAML::Key << "MipBias" << YAML::Value << cortao.mMipBias;
-        out << YAML::Key << "MaxSlopeCompensation" << YAML::Value << cortao.mMaxSlopeCompensation;
-        out << YAML::Key << "BackfaceThreshold" << YAML::Value << cortao.mBackfaceThreshold;
-        out << YAML::Key << "BackfaceBoost" << YAML::Value << cortao.mBackfaceBoost;
-        out << YAML::Key << "FilterDepthSensitivity" << YAML::Value << cortao.mFilterDepthSensitivity;
-        out << YAML::Key << "FilterNormalSensitivity" << YAML::Value << cortao.mFilterNormalSensitivity;
-        out << YAML::EndMap;
+        out << yaml::kKey << "AmbientOcclusion" << yaml::kValue << yaml::kBeginMap;
+        out << yaml::kKey << "Method" << yaml::kValue << core::as<unsigned>( settings.mMethod );
+        out << yaml::kKey << "SSAO" << yaml::kValue << yaml::kBeginMap;
+        out << yaml::kKey << "Intensity" << yaml::kValue << ssao.mIntensity;
+        out << yaml::kKey << "Samples" << yaml::kValue << ssao.mSamples;
+        out << yaml::kKey << "Radius" << yaml::kValue << ssao.mRadius;
+        out << yaml::kKey << "Bias" << yaml::kValue << ssao.mBias;
+        out << yaml::kKey << "BlurRadius" << yaml::kValue << ssao.mBlurRadius;
+        out << yaml::kKey << "BlurDepthSigma" << yaml::kValue << ssao.mBlurDepthSigma;
+        out << yaml::kEndMap;
+        out << yaml::kKey << "CORTAO" << yaml::kValue << yaml::kBeginMap;
+        out << yaml::kKey << "Intensity" << yaml::kValue << cortao.mIntensity;
+        out << yaml::kKey << "MaxScreenRadius" << yaml::kValue << cortao.mMaxScreenRadius;
+        out << yaml::kKey << "MipBias" << yaml::kValue << cortao.mMipBias;
+        out << yaml::kKey << "MaxSlopeCompensation" << yaml::kValue << cortao.mMaxSlopeCompensation;
+        out << yaml::kKey << "BackfaceThreshold" << yaml::kValue << cortao.mBackfaceThreshold;
+        out << yaml::kKey << "BackfaceBoost" << yaml::kValue << cortao.mBackfaceBoost;
+        out << yaml::kKey << "FilterDepthSensitivity" << yaml::kValue << cortao.mFilterDepthSensitivity;
+        out << yaml::kKey << "FilterNormalSensitivity" << yaml::kValue << cortao.mFilterNormalSensitivity;
+        out << yaml::kEndMap;
         WriteGtao( out, settings.mGtao );
-        out << YAML::EndMap;
+        out << yaml::kEndMap;
     }
 
     // Projects saved before the method choice stored an SSAO toggle with its intensity and a
     // GTAO toggle, which took precedence, inside the GTAO map.
-    static auto ReadAmbientOcclusion( const YAML::Node &node, renderer::AmbientOcclusionSettings &settings ) -> void {
+    static auto ReadAmbientOcclusion( const yaml::Node &node, renderer::AmbientOcclusionSettings &settings ) -> void {
         using renderer::AmbientOcclusionMethod;
 
         if ( const auto occlusion{ node["AmbientOcclusion"] }; occlusion && occlusion.IsMap() ) {
@@ -249,182 +247,182 @@ namespace mikoto::project {
         }
     }
 
-    static auto WriteRendererSettings( YAML::Emitter &out, renderer::SceneRenderSettings settings ) -> void {
+    static auto WriteRendererSettings( yaml::Emitter &out, renderer::SceneRenderSettings settings ) -> void {
         settings.Sanitize();
-        out << YAML::Key << "Renderer" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "Version" << YAML::Value << 1;
-        out << YAML::Key << "Resolution" << YAML::Value << static_cast<unsigned>( settings.mResolution );
-        out << YAML::Key << "ShadingPath" << YAML::Value << static_cast<unsigned>( settings.mShadingPath );
-        out << YAML::Key << "AntiAliasing" << YAML::Value << static_cast<unsigned>( settings.mAntiAliasing );
-        out << YAML::Key << "TemporalQuality" << YAML::Value << static_cast<unsigned>( settings.mTemporalAntiAliasing.mQuality );
-        out << YAML::Key << "TemporalSharpness" << YAML::Value << settings.mTemporalAntiAliasing.mSharpness;
-        out << YAML::Key << "MotionBlur" << YAML::Value << settings.mMotionBlur.mEnabled;
-        out << YAML::Key << "MotionBlurShutter" << YAML::Value << settings.mMotionBlur.mShutterAngle;
-        out << YAML::Key << "GlintsSoftened" << YAML::Value << settings.mGlintsSoftened;
-        out << YAML::Key << "SharedLight" << YAML::Value << settings.mSharedLightEnabled;
-        out << YAML::Key << "Outlines" << YAML::Value << settings.mOutlinesEnabled;
-        out << YAML::Key << "Samples" << YAML::Value << ( 1u << static_cast<unsigned>( settings.mMultisampling ) );
-        out << YAML::Key << "ShadowQuality" << YAML::Value << static_cast<unsigned>( settings.mShadowQuality );
-        out << YAML::Key << "ShadowMethod" << YAML::Value << static_cast<unsigned>( settings.mShadowMethod );
-        out << YAML::Key << "ShadowDistance" << YAML::Value << settings.mShadowDistance;
-        out << YAML::Key << "ContactShadows" << YAML::Value << settings.mContactShadowsEnabled;
-        out << YAML::Key << "ContactShadowLength" << YAML::Value << settings.mContactShadowLength;
-        out << YAML::Key << "LodError" << YAML::Value << settings.mLodError;
-        out << YAML::Key << "VirtualGeometry" << YAML::Value << settings.mVirtualGeometryEnabled;
-        out << YAML::Key << "PlantClusters" << YAML::Value << settings.mPlantClustersEnabled;
-        out << YAML::Key << "ComputeClusters" << YAML::Value << settings.mComputeClustersEnabled;
-        out << YAML::Key << "ClusterMemoryShare" << YAML::Value << settings.mClusterMemoryShare;
-        out << YAML::Key << "CascadedShadows" << YAML::Value << settings.mCascadedShadowsEnabled;
+        out << yaml::kKey << "Renderer" << yaml::kValue << yaml::kBeginMap;
+        out << yaml::kKey << "Version" << yaml::kValue << 1;
+        out << yaml::kKey << "Resolution" << yaml::kValue << static_cast<unsigned>( settings.mResolution );
+        out << yaml::kKey << "ShadingPath" << yaml::kValue << static_cast<unsigned>( settings.mShadingPath );
+        out << yaml::kKey << "AntiAliasing" << yaml::kValue << static_cast<unsigned>( settings.mAntiAliasing );
+        out << yaml::kKey << "TemporalQuality" << yaml::kValue << static_cast<unsigned>( settings.mTemporalAntiAliasing.mQuality );
+        out << yaml::kKey << "TemporalSharpness" << yaml::kValue << settings.mTemporalAntiAliasing.mSharpness;
+        out << yaml::kKey << "MotionBlur" << yaml::kValue << settings.mMotionBlur.mEnabled;
+        out << yaml::kKey << "MotionBlurShutter" << yaml::kValue << settings.mMotionBlur.mShutterAngle;
+        out << yaml::kKey << "GlintsSoftened" << yaml::kValue << settings.mGlintsSoftened;
+        out << yaml::kKey << "SharedLight" << yaml::kValue << settings.mSharedLightEnabled;
+        out << yaml::kKey << "Outlines" << yaml::kValue << settings.mOutlinesEnabled;
+        out << yaml::kKey << "Samples" << yaml::kValue << ( 1u << static_cast<unsigned>( settings.mMultisampling ) );
+        out << yaml::kKey << "ShadowQuality" << yaml::kValue << static_cast<unsigned>( settings.mShadowQuality );
+        out << yaml::kKey << "ShadowMethod" << yaml::kValue << static_cast<unsigned>( settings.mShadowMethod );
+        out << yaml::kKey << "ShadowDistance" << yaml::kValue << settings.mShadowDistance;
+        out << yaml::kKey << "ContactShadows" << yaml::kValue << settings.mContactShadowsEnabled;
+        out << yaml::kKey << "ContactShadowLength" << yaml::kValue << settings.mContactShadowLength;
+        out << yaml::kKey << "LodError" << yaml::kValue << settings.mLodError;
+        out << yaml::kKey << "VirtualGeometry" << yaml::kValue << settings.mVirtualGeometryEnabled;
+        out << yaml::kKey << "PlantClusters" << yaml::kValue << settings.mPlantClustersEnabled;
+        out << yaml::kKey << "ComputeClusters" << yaml::kValue << settings.mComputeClustersEnabled;
+        out << yaml::kKey << "ClusterMemoryShare" << yaml::kValue << settings.mClusterMemoryShare;
+        out << yaml::kKey << "CascadedShadows" << yaml::kValue << settings.mCascadedShadowsEnabled;
         // Persist tracing modes beside the sampling budgets they control.
-        out << YAML::Key << "PathTracing" << YAML::Value << settings.mRayTracing.mPathTracingEnabled;
-        out << YAML::Key << "RayTracedShadows" << YAML::Value << settings.mRayTracing.mShadowsEnabled;
-        out << YAML::Key << "RayTracedReflections" << YAML::Value << settings.mRayTracing.mReflectionsEnabled;
-        out << YAML::Key << "IndirectLighting" << YAML::Value << static_cast<core::u32>( settings.mRayTracing.mIndirectLighting );
-        out << YAML::Key << "IndirectQuality" << YAML::Value << static_cast<core::u32>( settings.mRayTracing.mIndirectQuality );
-        out << YAML::Key << "RayTracedAmbientOcclusion" << YAML::Value << settings.mRayTracing.mAmbientOcclusionEnabled;
-        out << YAML::Key << "AoCosineSampling" << YAML::Value << settings.mRayTracing.mUseCosineWeightedAoSampling;
-        out << YAML::Key << "AoSamplesPerFrame" << YAML::Value << settings.mRayTracing.mAoSamplesPerFrame;
-        out << YAML::Key << "AoMaxDistance" << YAML::Value << settings.mRayTracing.mAoMaxDistance;
-        out << YAML::Key << "ShadowSamplesPerFrame" << YAML::Value << settings.mRayTracing.mShadowSamplesPerFrame;
-        out << YAML::Key << "SampledLamps" << YAML::Value << settings.mRayTracing.mSampledLampsEnabled;
-        out << YAML::Key << "ReflectionMaxBounces" << YAML::Value << settings.mRayTracing.mReflectionMaxBounces;
-        out << YAML::Key << "RayGiSamplesPerFrame" << YAML::Value << settings.mRayTracing.mRayGiSamplesPerFrame;
-        out << YAML::Key << "RayGiMaxBounces" << YAML::Value << settings.mRayTracing.mRayGiMaxBounces;
-        out << YAML::Key << "PathSamplesPerFrame" << YAML::Value << settings.mRayTracing.mPathSamplesPerFrame;
-        out << YAML::Key << "PathSampleBudget" << YAML::Value << static_cast<unsigned>( settings.mRayTracing.mPathSampleBudget );
-        out << YAML::Key << "PathDensity" << YAML::Value << static_cast<core::u32>( settings.mRayTracing.mPathDensity );
-        out << YAML::Key << "PathMaxBounces" << YAML::Value << settings.mRayTracing.mPathMaxBounces;
-        out << YAML::Key << "PathMaxSamples" << YAML::Value << settings.mRayTracing.mPathMaxSamples;
-        out << YAML::Key << "SpectralRendering" << YAML::Value << settings.mRayTracing.mSpectralRenderingEnabled;
-        out << YAML::Key << "ShaderSpecialization" << YAML::Value << settings.mRayTracing.mShaderSpecializationEnabled;
-        out << YAML::Key << "RayQueryCompute" << YAML::Value << settings.mRayTracing.mRayQueryComputeEnabled;
-        out << YAML::Key << "RayClusters" << YAML::Value << settings.mRayTracing.mClustersEnabled;
-        out << YAML::Key << "RayPartitions" << YAML::Value << settings.mRayTracing.mPartitionsEnabled;
-        out << YAML::Key << "RayHairTubes" << YAML::Value << settings.mRayTracing.mHairTubesEnabled;
-        out << YAML::Key << "FireflyClamp" << YAML::Value << static_cast<core::u32>( settings.mRayTracing.mFireflyClamp );
-        out << YAML::Key << "FireflyClampNits" << YAML::Value << settings.mRayTracing.mFireflyClampNits;
-        out << YAML::Key << "Caustics" << YAML::Value << settings.mRayTracing.mCausticsEnabled;
-        out << YAML::Key << "AdaptiveSampling" << YAML::Value << settings.mRayTracing.mAdaptiveSamplingEnabled;
-        out << YAML::Key << "AdaptiveSamplingThreshold" << YAML::Value << settings.mRayTracing.mAdaptiveSamplingThreshold;
-        out << YAML::Key << "ShadowCatcher" << YAML::Value << settings.mRayTracing.mShadowCatcherEnabled;
-        out << YAML::Key << "ShadowCatcherHeight" << YAML::Value << settings.mRayTracing.mShadowCatcherHeight;
-        out << YAML::Key << "RestirDI" << YAML::Value << settings.mRayTracing.mRestirDirectEnabled;
-        out << YAML::Key << "RestirIndirect" << YAML::Value << static_cast<core::u32>( settings.mRayTracing.mRestirIndirectMode );
-        out << YAML::Key << "RadianceCache" << YAML::Value << settings.mRayTracing.mRadianceCacheEnabled;
-        out << YAML::Key << "PathGuiding" << YAML::Value << settings.mRayTracing.mPathGuidingEnabled;
-        out << YAML::Key << "DisplayEncoding" << YAML::Value << static_cast<core::u32>( settings.mDisplay.mEncoding );
-        out << YAML::Key << "PaperWhite" << YAML::Value << settings.mDisplay.mPaperWhite;
-        out << YAML::Key << "PeakBrightness" << YAML::Value << settings.mDisplay.mPeak;
+        out << yaml::kKey << "PathTracing" << yaml::kValue << settings.mRayTracing.mPathTracingEnabled;
+        out << yaml::kKey << "RayTracedShadows" << yaml::kValue << settings.mRayTracing.mShadowsEnabled;
+        out << yaml::kKey << "RayTracedReflections" << yaml::kValue << settings.mRayTracing.mReflectionsEnabled;
+        out << yaml::kKey << "IndirectLighting" << yaml::kValue << static_cast<core::u32>( settings.mRayTracing.mIndirectLighting );
+        out << yaml::kKey << "IndirectQuality" << yaml::kValue << static_cast<core::u32>( settings.mRayTracing.mIndirectQuality );
+        out << yaml::kKey << "RayTracedAmbientOcclusion" << yaml::kValue << settings.mRayTracing.mAmbientOcclusionEnabled;
+        out << yaml::kKey << "AoCosineSampling" << yaml::kValue << settings.mRayTracing.mUseCosineWeightedAoSampling;
+        out << yaml::kKey << "AoSamplesPerFrame" << yaml::kValue << settings.mRayTracing.mAoSamplesPerFrame;
+        out << yaml::kKey << "AoMaxDistance" << yaml::kValue << settings.mRayTracing.mAoMaxDistance;
+        out << yaml::kKey << "ShadowSamplesPerFrame" << yaml::kValue << settings.mRayTracing.mShadowSamplesPerFrame;
+        out << yaml::kKey << "SampledLamps" << yaml::kValue << settings.mRayTracing.mSampledLampsEnabled;
+        out << yaml::kKey << "ReflectionMaxBounces" << yaml::kValue << settings.mRayTracing.mReflectionMaxBounces;
+        out << yaml::kKey << "RayGiSamplesPerFrame" << yaml::kValue << settings.mRayTracing.mRayGiSamplesPerFrame;
+        out << yaml::kKey << "RayGiMaxBounces" << yaml::kValue << settings.mRayTracing.mRayGiMaxBounces;
+        out << yaml::kKey << "PathSamplesPerFrame" << yaml::kValue << settings.mRayTracing.mPathSamplesPerFrame;
+        out << yaml::kKey << "PathSampleBudget" << yaml::kValue << static_cast<unsigned>( settings.mRayTracing.mPathSampleBudget );
+        out << yaml::kKey << "PathDensity" << yaml::kValue << static_cast<core::u32>( settings.mRayTracing.mPathDensity );
+        out << yaml::kKey << "PathMaxBounces" << yaml::kValue << settings.mRayTracing.mPathMaxBounces;
+        out << yaml::kKey << "PathMaxSamples" << yaml::kValue << settings.mRayTracing.mPathMaxSamples;
+        out << yaml::kKey << "SpectralRendering" << yaml::kValue << settings.mRayTracing.mSpectralRenderingEnabled;
+        out << yaml::kKey << "ShaderSpecialization" << yaml::kValue << settings.mRayTracing.mShaderSpecializationEnabled;
+        out << yaml::kKey << "RayQueryCompute" << yaml::kValue << settings.mRayTracing.mRayQueryComputeEnabled;
+        out << yaml::kKey << "RayClusters" << yaml::kValue << settings.mRayTracing.mClustersEnabled;
+        out << yaml::kKey << "RayPartitions" << yaml::kValue << settings.mRayTracing.mPartitionsEnabled;
+        out << yaml::kKey << "RayHairTubes" << yaml::kValue << settings.mRayTracing.mHairTubesEnabled;
+        out << yaml::kKey << "FireflyClamp" << yaml::kValue << static_cast<core::u32>( settings.mRayTracing.mFireflyClamp );
+        out << yaml::kKey << "FireflyClampNits" << yaml::kValue << settings.mRayTracing.mFireflyClampNits;
+        out << yaml::kKey << "Caustics" << yaml::kValue << settings.mRayTracing.mCausticsEnabled;
+        out << yaml::kKey << "AdaptiveSampling" << yaml::kValue << settings.mRayTracing.mAdaptiveSamplingEnabled;
+        out << yaml::kKey << "AdaptiveSamplingThreshold" << yaml::kValue << settings.mRayTracing.mAdaptiveSamplingThreshold;
+        out << yaml::kKey << "ShadowCatcher" << yaml::kValue << settings.mRayTracing.mShadowCatcherEnabled;
+        out << yaml::kKey << "ShadowCatcherHeight" << yaml::kValue << settings.mRayTracing.mShadowCatcherHeight;
+        out << yaml::kKey << "RestirDI" << yaml::kValue << settings.mRayTracing.mRestirDirectEnabled;
+        out << yaml::kKey << "RestirIndirect" << yaml::kValue << static_cast<core::u32>( settings.mRayTracing.mRestirIndirectMode );
+        out << yaml::kKey << "RadianceCache" << yaml::kValue << settings.mRayTracing.mRadianceCacheEnabled;
+        out << yaml::kKey << "PathGuiding" << yaml::kValue << settings.mRayTracing.mPathGuidingEnabled;
+        out << yaml::kKey << "DisplayEncoding" << yaml::kValue << static_cast<core::u32>( settings.mDisplay.mEncoding );
+        out << yaml::kKey << "PaperWhite" << yaml::kValue << settings.mDisplay.mPaperWhite;
+        out << yaml::kKey << "PeakBrightness" << yaml::kValue << settings.mDisplay.mPeak;
 
-        out << YAML::Key << "Denoiser" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "Enabled" << YAML::Value << settings.mDenoiser.mEnabled;
-        out << YAML::Key << "Type" << YAML::Value << static_cast<unsigned>( settings.mDenoiser.mType );
-        out << YAML::Key << "Backend" << YAML::Value << static_cast<unsigned>( settings.mDenoiser.mBackend );
-        out << YAML::Key << "OidnQuality" << YAML::Value << static_cast<unsigned>( settings.mDenoiser.mOidnQuality );
-        out << YAML::Key << "DlssInputResolution" << YAML::Value << static_cast<unsigned>( settings.mDenoiser.mDlssInputResolution );
-        out << YAML::Key << "DlssPreset" << YAML::Value << static_cast<unsigned>( settings.mDenoiser.mDlssPreset );
-        out << YAML::Key << "ClearSurfaces" << YAML::Value << settings.mDenoiser.mFollowsClearSurfaces;
-        out << YAML::Key << "HandOffSamples" << YAML::Value << settings.mDenoiser.mHandOffSamples;
-        out << YAML::Key << "HistoryFrames" << YAML::Value << settings.mDenoiser.mHistoryFrames;
-        out << YAML::Key << "FastHistoryFrames" << YAML::Value << settings.mDenoiser.mFastHistoryFrames;
-        out << YAML::Key << "AtrousIterations" << YAML::Value << settings.mDenoiser.mAtrousIterations;
-        out << YAML::Key << "DisocclusionThreshold" << YAML::Value << settings.mDenoiser.mDisocclusionThreshold;
-        out << YAML::Key << "AdaptiveSampling" << YAML::Value << settings.mDenoiser.mAdaptiveSampling;
-        out << YAML::Key << "ResponsiveHistory" << YAML::Value << settings.mDenoiser.mResponsiveHistory;
-        out << YAML::Key << "AntiFirefly" << YAML::Value << settings.mDenoiser.mAntiFirefly;
-        out << YAML::EndMap;
+        out << yaml::kKey << "Denoiser" << yaml::kValue << yaml::kBeginMap;
+        out << yaml::kKey << "Enabled" << yaml::kValue << settings.mDenoiser.mEnabled;
+        out << yaml::kKey << "Type" << yaml::kValue << static_cast<unsigned>( settings.mDenoiser.mType );
+        out << yaml::kKey << "Backend" << yaml::kValue << static_cast<unsigned>( settings.mDenoiser.mBackend );
+        out << yaml::kKey << "OidnQuality" << yaml::kValue << static_cast<unsigned>( settings.mDenoiser.mOidnQuality );
+        out << yaml::kKey << "DlssInputResolution" << yaml::kValue << static_cast<unsigned>( settings.mDenoiser.mDlssInputResolution );
+        out << yaml::kKey << "DlssPreset" << yaml::kValue << static_cast<unsigned>( settings.mDenoiser.mDlssPreset );
+        out << yaml::kKey << "ClearSurfaces" << yaml::kValue << settings.mDenoiser.mFollowsClearSurfaces;
+        out << yaml::kKey << "HandOffSamples" << yaml::kValue << settings.mDenoiser.mHandOffSamples;
+        out << yaml::kKey << "HistoryFrames" << yaml::kValue << settings.mDenoiser.mHistoryFrames;
+        out << yaml::kKey << "FastHistoryFrames" << yaml::kValue << settings.mDenoiser.mFastHistoryFrames;
+        out << yaml::kKey << "AtrousIterations" << yaml::kValue << settings.mDenoiser.mAtrousIterations;
+        out << yaml::kKey << "DisocclusionThreshold" << yaml::kValue << settings.mDenoiser.mDisocclusionThreshold;
+        out << yaml::kKey << "AdaptiveSampling" << yaml::kValue << settings.mDenoiser.mAdaptiveSampling;
+        out << yaml::kKey << "ResponsiveHistory" << yaml::kValue << settings.mDenoiser.mResponsiveHistory;
+        out << yaml::kKey << "AntiFirefly" << yaml::kValue << settings.mDenoiser.mAntiFirefly;
+        out << yaml::kEndMap;
 
-        out << YAML::Key << "ScreenSpaceReflections" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "Enabled" << YAML::Value << settings.mScreenSpaceReflections.mEnabled;
-        out << YAML::Key << "HalfResolution" << YAML::Value << settings.mScreenSpaceReflections.mHalfResolution;
-        out << YAML::Key << "MaxSteps" << YAML::Value << settings.mScreenSpaceReflections.mMaxSteps;
-        out << YAML::Key << "SpatialSamples" << YAML::Value << settings.mScreenSpaceReflections.mSpatialSamples;
-        out << YAML::Key << "MaxDistance" << YAML::Value << settings.mScreenSpaceReflections.mMaxDistance;
-        out << YAML::Key << "Thickness" << YAML::Value << settings.mScreenSpaceReflections.mThickness;
-        out << YAML::Key << "MaxRoughness" << YAML::Value << settings.mScreenSpaceReflections.mMaxRoughness;
-        out << YAML::Key << "HistoryWeight" << YAML::Value << settings.mScreenSpaceReflections.mHistoryWeight;
-        out << YAML::Key << "SamplingBias" << YAML::Value << settings.mScreenSpaceReflections.mSamplingBias;
-        out << YAML::Key << "Intensity" << YAML::Value << settings.mScreenSpaceReflections.mIntensity;
-        out << YAML::EndMap;
+        out << yaml::kKey << "ScreenSpaceReflections" << yaml::kValue << yaml::kBeginMap;
+        out << yaml::kKey << "Enabled" << yaml::kValue << settings.mScreenSpaceReflections.mEnabled;
+        out << yaml::kKey << "HalfResolution" << yaml::kValue << settings.mScreenSpaceReflections.mHalfResolution;
+        out << yaml::kKey << "MaxSteps" << yaml::kValue << settings.mScreenSpaceReflections.mMaxSteps;
+        out << yaml::kKey << "SpatialSamples" << yaml::kValue << settings.mScreenSpaceReflections.mSpatialSamples;
+        out << yaml::kKey << "MaxDistance" << yaml::kValue << settings.mScreenSpaceReflections.mMaxDistance;
+        out << yaml::kKey << "Thickness" << yaml::kValue << settings.mScreenSpaceReflections.mThickness;
+        out << yaml::kKey << "MaxRoughness" << yaml::kValue << settings.mScreenSpaceReflections.mMaxRoughness;
+        out << yaml::kKey << "HistoryWeight" << yaml::kValue << settings.mScreenSpaceReflections.mHistoryWeight;
+        out << yaml::kKey << "SamplingBias" << yaml::kValue << settings.mScreenSpaceReflections.mSamplingBias;
+        out << yaml::kKey << "Intensity" << yaml::kValue << settings.mScreenSpaceReflections.mIntensity;
+        out << yaml::kEndMap;
 
         // Debug views are a diagnostic of one session, not a project setting.
-        out << YAML::Key << "Transparency" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "Method" << YAML::Value << static_cast<unsigned>( settings.mTransparency.mMethod );
-        out << YAML::Key << "CellSize" << YAML::Value << settings.mTransparency.mCellSize;
-        out << YAML::Key << "Slices" << YAML::Value << settings.mTransparency.mSlices;
-        out << YAML::Key << "MaxDistance" << YAML::Value << settings.mTransparency.mMaxDistance;
-        out << YAML::Key << "Colored" << YAML::Value << settings.mTransparency.mColored;
-        out << YAML::EndMap;
+        out << yaml::kKey << "Transparency" << yaml::kValue << yaml::kBeginMap;
+        out << yaml::kKey << "Method" << yaml::kValue << static_cast<unsigned>( settings.mTransparency.mMethod );
+        out << yaml::kKey << "CellSize" << yaml::kValue << settings.mTransparency.mCellSize;
+        out << yaml::kKey << "Slices" << yaml::kValue << settings.mTransparency.mSlices;
+        out << yaml::kKey << "MaxDistance" << yaml::kValue << settings.mTransparency.mMaxDistance;
+        out << yaml::kKey << "Colored" << yaml::kValue << settings.mTransparency.mColored;
+        out << yaml::kEndMap;
 
-        out << YAML::Key << "InfiniteGrid" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "CellSize" << YAML::Value << settings.mInfiniteGrid.mCellSize;
-        out << YAML::Key << "Opacity" << YAML::Value << settings.mInfiniteGrid.mOpacity;
-        out << YAML::Key << "LineWidth" << YAML::Value << settings.mInfiniteGrid.mLineWidth;
-        out << YAML::Key << "AxisWidth" << YAML::Value << settings.mInfiniteGrid.mAxisWidth;
-        out << YAML::Key << "ShowXAxis" << YAML::Value << settings.mInfiniteGrid.mShowXAxis;
-        out << YAML::Key << "ShowYAxis" << YAML::Value << settings.mInfiniteGrid.mShowYAxis;
-        out << YAML::Key << "ShowZAxis" << YAML::Value << settings.mInfiniteGrid.mShowZAxis;
-        out << YAML::EndMap;
+        out << yaml::kKey << "InfiniteGrid" << yaml::kValue << yaml::kBeginMap;
+        out << yaml::kKey << "CellSize" << yaml::kValue << settings.mInfiniteGrid.mCellSize;
+        out << yaml::kKey << "Opacity" << yaml::kValue << settings.mInfiniteGrid.mOpacity;
+        out << yaml::kKey << "LineWidth" << yaml::kValue << settings.mInfiniteGrid.mLineWidth;
+        out << yaml::kKey << "AxisWidth" << yaml::kValue << settings.mInfiniteGrid.mAxisWidth;
+        out << yaml::kKey << "ShowXAxis" << yaml::kValue << settings.mInfiniteGrid.mShowXAxis;
+        out << yaml::kKey << "ShowYAxis" << yaml::kValue << settings.mInfiniteGrid.mShowYAxis;
+        out << yaml::kKey << "ShowZAxis" << yaml::kValue << settings.mInfiniteGrid.mShowZAxis;
+        out << yaml::kEndMap;
 
-        out << YAML::Key << "Clouds" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "Enabled" << YAML::Value << settings.mClouds.mEnabled;
-        out << YAML::Key << "TraceResolution" << YAML::Value << core::as<unsigned>( settings.mClouds.mTraceResolution );
-        out << YAML::Key << "LayerDistance" << YAML::Value << settings.mClouds.mLayerDistance;
-        out << YAML::Key << "CastSurfaceShadows" << YAML::Value << settings.mClouds.mCastSurfaceShadows;
-        out << YAML::Key << "FieldResolution" << YAML::Value << settings.mClouds.mFieldResolution;
-        out << YAML::Key << "MaxSteps" << YAML::Value << settings.mClouds.mMaxSteps;
-        out << YAML::Key << "SunSteps" << YAML::Value << settings.mClouds.mSunSteps;
-        out << YAML::Key << "StepLength" << YAML::Value << settings.mClouds.mStepLength;
-        out << YAML::Key << "MaxDistance" << YAML::Value << settings.mClouds.mMaxDistance;
-        out << YAML::Key << "DetailStrength" << YAML::Value << settings.mClouds.mDetailStrength;
-        out << YAML::Key << "DistanceFieldEnabled" << YAML::Value << settings.mClouds.mDistanceFieldEnabled;
-        out << YAML::Key << "EdgeDarkening" << YAML::Value << settings.mClouds.mEdgeDarkening;
-        out << YAML::Key << "InnerGlow" << YAML::Value << settings.mClouds.mInnerGlow;
-        out << YAML::Key << "EdgeSharpness" << YAML::Value << settings.mClouds.mEdgeSharpness;
-        out << YAML::Key << "BaseFlatness" << YAML::Value << settings.mClouds.mBaseFlatness;
-        out << YAML::Key << "BaseDarkness" << YAML::Value << settings.mClouds.mBaseDarkness;
-        out << YAML::Key << "DetailMipBias" << YAML::Value << settings.mClouds.mDetailMipBias;
-        out << YAML::Key << "AnimatedJitterDistance" << YAML::Value << settings.mClouds.mAnimatedJitterDistance;
-        out << YAML::Key << "MultipleScattering" << YAML::Value << settings.mClouds.mMultipleScattering;
-        out << YAML::Key << "AmbientIntensity" << YAML::Value << settings.mClouds.mAmbientIntensity;
-        out << YAML::Key << "HistoryWeight" << YAML::Value << settings.mClouds.mHistoryWeight;
-        out << YAML::Key << "DebugView" << YAML::Value << core::as<unsigned>( settings.mClouds.mDebugView );
-        out << YAML::Key << "PhaseModel" << YAML::Value << core::as<unsigned>( settings.mClouds.mPhaseModel );
-        out << YAML::Key << "AmbientModel" << YAML::Value << core::as<unsigned>( settings.mClouds.mAmbientModel );
-        out << YAML::Key << "AerialModel" << YAML::Value << core::as<unsigned>( settings.mClouds.mAerialModel );
-        out << YAML::Key << "JitterModel" << YAML::Value << core::as<unsigned>( settings.mClouds.mJitterModel );
-        out << YAML::Key << "NearDetailFootprint" << YAML::Value << settings.mClouds.mNearDetailFootprint;
-        out << YAML::Key << "SplitDistance" << YAML::Value << settings.mClouds.mSplitDistance;
-        out << YAML::Key << "ShadowMapResolution" << YAML::Value << settings.mClouds.mShadowMapResolution;
-        out << YAML::Key << "ShadowMapRange" << YAML::Value << settings.mClouds.mShadowMapRange;
-        out << YAML::EndMap;
+        out << yaml::kKey << "Clouds" << yaml::kValue << yaml::kBeginMap;
+        out << yaml::kKey << "Enabled" << yaml::kValue << settings.mClouds.mEnabled;
+        out << yaml::kKey << "TraceResolution" << yaml::kValue << core::as<unsigned>( settings.mClouds.mTraceResolution );
+        out << yaml::kKey << "LayerDistance" << yaml::kValue << settings.mClouds.mLayerDistance;
+        out << yaml::kKey << "CastSurfaceShadows" << yaml::kValue << settings.mClouds.mCastSurfaceShadows;
+        out << yaml::kKey << "FieldResolution" << yaml::kValue << settings.mClouds.mFieldResolution;
+        out << yaml::kKey << "MaxSteps" << yaml::kValue << settings.mClouds.mMaxSteps;
+        out << yaml::kKey << "SunSteps" << yaml::kValue << settings.mClouds.mSunSteps;
+        out << yaml::kKey << "StepLength" << yaml::kValue << settings.mClouds.mStepLength;
+        out << yaml::kKey << "MaxDistance" << yaml::kValue << settings.mClouds.mMaxDistance;
+        out << yaml::kKey << "DetailStrength" << yaml::kValue << settings.mClouds.mDetailStrength;
+        out << yaml::kKey << "DistanceFieldEnabled" << yaml::kValue << settings.mClouds.mDistanceFieldEnabled;
+        out << yaml::kKey << "EdgeDarkening" << yaml::kValue << settings.mClouds.mEdgeDarkening;
+        out << yaml::kKey << "InnerGlow" << yaml::kValue << settings.mClouds.mInnerGlow;
+        out << yaml::kKey << "EdgeSharpness" << yaml::kValue << settings.mClouds.mEdgeSharpness;
+        out << yaml::kKey << "BaseFlatness" << yaml::kValue << settings.mClouds.mBaseFlatness;
+        out << yaml::kKey << "BaseDarkness" << yaml::kValue << settings.mClouds.mBaseDarkness;
+        out << yaml::kKey << "DetailMipBias" << yaml::kValue << settings.mClouds.mDetailMipBias;
+        out << yaml::kKey << "AnimatedJitterDistance" << yaml::kValue << settings.mClouds.mAnimatedJitterDistance;
+        out << yaml::kKey << "MultipleScattering" << yaml::kValue << settings.mClouds.mMultipleScattering;
+        out << yaml::kKey << "AmbientIntensity" << yaml::kValue << settings.mClouds.mAmbientIntensity;
+        out << yaml::kKey << "HistoryWeight" << yaml::kValue << settings.mClouds.mHistoryWeight;
+        out << yaml::kKey << "DebugView" << yaml::kValue << core::as<unsigned>( settings.mClouds.mDebugView );
+        out << yaml::kKey << "PhaseModel" << yaml::kValue << core::as<unsigned>( settings.mClouds.mPhaseModel );
+        out << yaml::kKey << "AmbientModel" << yaml::kValue << core::as<unsigned>( settings.mClouds.mAmbientModel );
+        out << yaml::kKey << "AerialModel" << yaml::kValue << core::as<unsigned>( settings.mClouds.mAerialModel );
+        out << yaml::kKey << "JitterModel" << yaml::kValue << core::as<unsigned>( settings.mClouds.mJitterModel );
+        out << yaml::kKey << "NearDetailFootprint" << yaml::kValue << settings.mClouds.mNearDetailFootprint;
+        out << yaml::kKey << "SplitDistance" << yaml::kValue << settings.mClouds.mSplitDistance;
+        out << yaml::kKey << "ShadowMapResolution" << yaml::kValue << settings.mClouds.mShadowMapResolution;
+        out << yaml::kKey << "ShadowMapRange" << yaml::kValue << settings.mClouds.mShadowMapRange;
+        out << yaml::kEndMap;
 
         // Persist display effects independently of the lighting technique.
         WriteAmbientOcclusion( out, settings.mAmbientOcclusion );
-        out << YAML::Key << "FogQuality" << YAML::Value << static_cast<unsigned>( settings.mFogQuality );
-        out << YAML::Key << "DepthOfFieldQuality" << YAML::Value << static_cast<unsigned>( settings.mDepthOfFieldQuality );
-        out << YAML::Key << "BloomEnabled" << YAML::Value << settings.mBloom.mEnabled;
-        out << YAML::Key << "BloomMethod" << YAML::Value << core::as<core::u32>( settings.mBloom.mMethod );
-        out << YAML::Key << "BloomSpread" << YAML::Value << settings.mBloom.mSpread;
-        out << YAML::Key << "BloomStopsOverWhite" << YAML::Value << settings.mBloom.mThreshold;
-        out << YAML::Key << "BloomIntensity" << YAML::Value << settings.mBloom.mIntensity;
-        out << YAML::Key << "BloomScatter" << YAML::Value << settings.mBloom.mScatter;
-        out << YAML::Key << "BloomRadius" << YAML::Value << settings.mBloom.mRadius;
-        out << YAML::Key << "ChromaticAberrationEnabled" << YAML::Value << settings.mChromaticAberration.mEnabled;
-        out << YAML::Key << "ChromaticAberrationIntensity" << YAML::Value << settings.mChromaticAberration.mIntensity;
-        out << YAML::Key << "ChromaticAberrationStartOffset" << YAML::Value << settings.mChromaticAberration.mStartOffset;
+        out << yaml::kKey << "FogQuality" << yaml::kValue << static_cast<unsigned>( settings.mFogQuality );
+        out << yaml::kKey << "DepthOfFieldQuality" << yaml::kValue << static_cast<unsigned>( settings.mDepthOfFieldQuality );
+        out << yaml::kKey << "BloomEnabled" << yaml::kValue << settings.mBloom.mEnabled;
+        out << yaml::kKey << "BloomMethod" << yaml::kValue << core::as<core::u32>( settings.mBloom.mMethod );
+        out << yaml::kKey << "BloomSpread" << yaml::kValue << settings.mBloom.mSpread;
+        out << yaml::kKey << "BloomStopsOverWhite" << yaml::kValue << settings.mBloom.mThreshold;
+        out << yaml::kKey << "BloomIntensity" << yaml::kValue << settings.mBloom.mIntensity;
+        out << yaml::kKey << "BloomScatter" << yaml::kValue << settings.mBloom.mScatter;
+        out << yaml::kKey << "BloomRadius" << yaml::kValue << settings.mBloom.mRadius;
+        out << yaml::kKey << "ChromaticAberrationEnabled" << yaml::kValue << settings.mChromaticAberration.mEnabled;
+        out << yaml::kKey << "ChromaticAberrationIntensity" << yaml::kValue << settings.mChromaticAberration.mIntensity;
+        out << yaml::kKey << "ChromaticAberrationStartOffset" << yaml::kValue << settings.mChromaticAberration.mStartOffset;
 
-        out << YAML::Key << "VisualizeCascades" << YAML::Value << settings.mVisualizeCascades;
-        out << YAML::Key << "SelectionOutlineWidth" << YAML::Value << settings.mSelectionOutlineWidth;
-        out << YAML::Key << "SelectionOutlineFade" << YAML::Value << settings.mSelectionOutlineFade;
-        out << YAML::Key << "SelectionOutlineColor" << YAML::Value << YAML::Flow << YAML::BeginSeq
+        out << yaml::kKey << "VisualizeCascades" << yaml::kValue << settings.mVisualizeCascades;
+        out << yaml::kKey << "SelectionOutlineWidth" << yaml::kValue << settings.mSelectionOutlineWidth;
+        out << yaml::kKey << "SelectionOutlineFade" << yaml::kValue << settings.mSelectionOutlineFade;
+        out << yaml::kKey << "SelectionOutlineColor" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence
             << settings.mSelectionOutlineColor.x << settings.mSelectionOutlineColor.y
-            << settings.mSelectionOutlineColor.z << settings.mSelectionOutlineColor.w << YAML::EndSeq;
-        out << YAML::Key << "VisualizeFrustum" << YAML::Value << settings.mVisualizeFrustum;
-        out << YAML::EndMap;
+            << settings.mSelectionOutlineColor.z << settings.mSelectionOutlineColor.w << yaml::kEndSequence;
+        out << yaml::kKey << "VisualizeFrustum" << yaml::kValue << settings.mVisualizeFrustum;
+        out << yaml::kEndMap;
     }
 
-    MKT_NODISCARD static auto ReadRendererSettings( const YAML::Node &node ) -> renderer::SceneRenderSettings {
+    MKT_NODISCARD static auto ReadRendererSettings( const yaml::Node &node ) -> renderer::SceneRenderSettings {
         renderer::SceneRenderSettings settings{};
 
         if ( !node || !node.IsMap() ) {
@@ -666,17 +664,17 @@ namespace mikoto::project {
         cameraNode.remove( "Direction" );
         cameraNode.remove( "OrbitDistance" );
 
-        YAML::Emitter out{};
-        out << YAML::BeginMap;
-        out << YAML::Key << "EditorCamera" << YAML::Value << cameraNode;
+        yaml::Emitter out{};
+        out << yaml::kBeginMap;
+        out << yaml::kKey << "EditorCamera" << yaml::kValue << cameraNode;
         WriteRendererSettings( out, settings );
-        out << YAML::EndMap;
+        out << yaml::kEndMap;
 
         return eastl::string{ out.c_str() };
     }
 
     auto Project::ApplyEditorSettings( eastl::string_view text, scene::SceneCamera &camera, renderer::SceneRenderSettings &settings ) -> void {
-        const auto document{ YAML::Load( std::string{ text.data(), text.size() } ) };
+        const auto document{ core::YamlParser::Parse( std::string{ text.data(), text.size() } ) };
 
         // Missing keys keep the camera's current values, so its pose stays where it is.
         DeserializeCameraSettings( camera, document["EditorCamera"] );
@@ -756,13 +754,7 @@ namespace mikoto::project {
 
     auto Project::RestoreMainCamera( scene::Camera &camera ) const -> void {
         if ( auto *sceneCamera{ dynamic_cast<scene::SceneCamera *>( &camera ) } ) {
-            std::ifstream input{ mLocation.GetPathTyped<std::filesystem::path>(), std::ios::binary };
-
-            if ( !input ) {
-                MKT_THROW_RUNTIME_ERROR( "Cannot open project camera settings." );
-            }
-
-            const auto document{ YAML::Load( input ) };
+            const auto document{ core::YamlParser::ParseFile( mLocation.GetPathTyped<std::filesystem::path>() ) };
             DeserializeCameraSettings( *sceneCamera, document["EditorCamera"] );
         }
     }
@@ -782,47 +774,47 @@ namespace mikoto::project {
             return ( result.empty() ? absolute : result ).generic_string();
         };
 
-        YAML::Emitter out;
-        out << YAML::BeginMap << YAML::Key << "Version" << YAML::Value << 1;
-        out << YAML::Key << "Project" << YAML::Value << mName.c_str();
-        out << YAML::Key << "Assets" << YAML::Value << relative( mAssetsRootDirectory );
-        out << YAML::Key << "Scene" << YAML::Value << relative( mScenePath );
-        out << YAML::Key << "CompressTextures" << YAML::Value << mCompressTextures;
-        out << YAML::Key << "AutoSave" << YAML::Value << mIsAutoSaveEnabled;
-        out << YAML::Key << "AutoSaveIntervalMs" << YAML::Value << mAutoSaveInterval;
-        out << YAML::Key << "PhysicsStepRate" << YAML::Value << mPhysicsStepRate;
-        out << YAML::Key << "InputActions" << YAML::Value;
+        yaml::Emitter out;
+        out << yaml::kBeginMap << yaml::kKey << "Version" << yaml::kValue << 1;
+        out << yaml::kKey << "Project" << yaml::kValue << mName.c_str();
+        out << yaml::kKey << "Assets" << yaml::kValue << relative( mAssetsRootDirectory );
+        out << yaml::kKey << "Scene" << yaml::kValue << relative( mScenePath );
+        out << yaml::kKey << "CompressTextures" << yaml::kValue << mCompressTextures;
+        out << yaml::kKey << "AutoSave" << yaml::kValue << mIsAutoSaveEnabled;
+        out << yaml::kKey << "AutoSaveIntervalMs" << yaml::kValue << mAutoSaveInterval;
+        out << yaml::kKey << "PhysicsStepRate" << yaml::kValue << mPhysicsStepRate;
+        out << yaml::kKey << "InputActions" << yaml::kValue;
         mInputActions.Serialize( out );
-        out << YAML::Key << "ExecutionOrder" << YAML::Value << YAML::BeginSeq;
+        out << yaml::kKey << "ExecutionOrder" << yaml::kValue << yaml::kBeginSequence;
 
         for ( const auto &entry: mExecutionOrder ) {
-            out << YAML::BeginMap << YAML::Key << "Class" << YAML::Value << entry.mClass.c_str() << YAML::Key << "Order" << YAML::Value << entry.mOrder << YAML::EndMap;
+            out << yaml::kBeginMap << yaml::kKey << "Class" << yaml::kValue << entry.mClass.c_str() << yaml::kKey << "Order" << yaml::kValue << entry.mOrder << yaml::kEndMap;
         }
 
-        out << YAML::EndSeq;
+        out << yaml::kEndSequence;
         const auto writeClass = [&]( const char *key, const scene::GameClassReference &reference ) {
-            out << YAML::Key << key << YAML::Value << YAML::BeginMap;
-            out << YAML::Key << "Language" << YAML::Value << reference.mLanguage.c_str();
-            out << YAML::Key << "Source" << YAML::Value << reference.mSource.c_str();
-            out << YAML::Key << "Class" << YAML::Value << reference.mClass.c_str();
-            out << YAML::EndMap;
+            out << yaml::kKey << key << yaml::kValue << yaml::kBeginMap;
+            out << yaml::kKey << "Language" << yaml::kValue << reference.mLanguage.c_str();
+            out << yaml::kKey << "Source" << yaml::kValue << reference.mSource.c_str();
+            out << yaml::kKey << "Class" << yaml::kValue << reference.mClass.c_str();
+            out << yaml::kEndMap;
         };
 
-        out << YAML::Key << "TagsAndLayers" << YAML::Value;
+        out << yaml::kKey << "TagsAndLayers" << yaml::kValue;
         mTagsAndLayers.Serialize( out );
 
-        out << YAML::Key << "GameClasses" << YAML::Value << YAML::BeginMap;
+        out << yaml::kKey << "GameClasses" << yaml::kValue << yaml::kBeginMap;
         writeClass( "GameInstance", mGameClasses.mGameInstance );
         writeClass( "GameMode", mGameClasses.mGameMode );
         writeClass( "GameState", mGameClasses.mGameState );
-        out << YAML::EndMap;
+        out << yaml::kEndMap;
 
         if ( const auto *camera{ dynamic_cast<const scene::SceneCamera *>( mMainCamera ) } ) {
-            out << YAML::Key << "EditorCamera" << YAML::Value << SerializeCameraSettings( *camera );
+            out << yaml::kKey << "EditorCamera" << yaml::kValue << SerializeCameraSettings( *camera );
         }
 
         WriteRendererSettings( out, mSceneRendererSettings );
-        out << YAML::EndMap;
+        out << yaml::kEndMap;
         filesystem::FileHandle file{ filesystem::FileService::Get()->CreateNewFile( filename ) };
 
         if ( file.IsEmpty() ) {
@@ -837,13 +829,7 @@ namespace mikoto::project {
 
     auto Project::Deserialize( const filesystem::Path &filename ) -> void {
         MKT_BEGIN_PROFILER();
-        std::ifstream input{ filename.GetPathTyped<std::filesystem::path>(), std::ios::binary };
-
-        if ( !input ) {
-            MKT_THROW_RUNTIME_ERROR( "Cannot open project file." );
-        }
-
-        const auto document{ YAML::Load( input ) };
+        const auto document{ core::YamlParser::ParseFile( filename.GetPathTyped<std::filesystem::path>() ) };
 
         if ( !document.IsMap() || !document["Project"] || document["Version"].as<core::u32>( 0 ) != 1 ) {
             MKT_THROW_RUNTIME_ERROR( "Invalid or unsupported Mikoto project." );
@@ -892,7 +878,7 @@ namespace mikoto::project {
         // Older projects name no game classes.
         if ( const auto classes{ document["GameClasses"] }; classes && classes.IsMap() ) {
             // A project may name only some of them ( the Kenney games name a Game Instance alone ).
-            const auto read = []( const YAML::Node &node ) -> scene::GameClassReference {
+            const auto read = []( const yaml::Node &node ) -> scene::GameClassReference {
                 if ( !node || !node.IsMap() ) {
                     return {};
                 }

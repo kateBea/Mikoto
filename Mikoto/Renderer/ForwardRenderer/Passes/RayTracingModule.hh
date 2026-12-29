@@ -348,6 +348,9 @@ namespace mikoto::renderer {
     /** Keeps the ray-tracing scene up to date, and traces shadows, reflections, light and occlusion. */
     class RayTracingModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Ray tracing" };
+
         explicit RayTracingModule( rhi::RenderResolution resolution = rhi::RenderResolution::e1080P );
         explicit RayTracingModule( core::uint2 dimensions );
 

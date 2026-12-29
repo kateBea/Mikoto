@@ -90,21 +90,21 @@ namespace mikoto::particles {
         mDefault = Clamp( mDefault );
     }
 
-    auto ParticleUserParameter::Serialize( YAML::Emitter &out ) const -> void {
-        out << YAML::BeginMap;
-        out << YAML::Key << "Name" << YAML::Value << mName.c_str();
-        out << YAML::Key << "Kind" << YAML::Value << GetUserParameterKindKey( mKind );
-        out << YAML::Key << "Default" << YAML::Value;
+    auto ParticleUserParameter::Serialize( yaml::Emitter &out ) const -> void {
+        out << yaml::kBeginMap;
+        out << yaml::kKey << "Name" << yaml::kValue << mName.c_str();
+        out << yaml::kKey << "Kind" << yaml::kValue << GetUserParameterKindKey( mKind );
+        out << yaml::kKey << "Default" << yaml::kValue;
         WriteParticleValue( out, mKind, mDefault );
 
         if ( mHasRange ) {
-            out << YAML::Key << "Range" << YAML::Value << YAML::Flow << YAML::BeginSeq << mMin << mMax << YAML::EndSeq;
+            out << yaml::kKey << "Range" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << mMin << mMax << yaml::kEndSequence;
         }
 
-        out << YAML::EndMap;
+        out << yaml::kEndMap;
     }
 
-    auto ParticleUserParameter::Deserialize( const YAML::Node &node ) -> ParticleUserParameter {
+    auto ParticleUserParameter::Deserialize( const yaml::Node &node ) -> ParticleUserParameter {
         if ( !node.IsMap() || !node["Name"] || !node["Kind"] ) {
             MKT_THROW_RUNTIME_ERROR( "A particle user parameter needs a name and a kind." );
         }

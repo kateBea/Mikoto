@@ -210,6 +210,9 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto GetActiveType() const -> renderer::LightType;
 
+        /** What all kinds share: color, intensity and shadow. Null for a type that has no light of its own. */
+        MKT_NODISCARD auto GetActiveLight() -> renderer::LightObject *;
+
         template<typename T>
         MKT_NODISCARD auto Get() -> T & {
             MKT_BEGIN_PROFILER();

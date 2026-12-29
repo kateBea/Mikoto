@@ -14,15 +14,11 @@
 
 # MikotoScriptApiGen: a build-time tool that turns Scripting/Api/ScriptApi.yaml into the
 # scripting API of every language. It runs on the build machine, so it links only
-# the standard library and yaml-cpp, never the engine.
+# the standard library and rapidyaml, never the engine.
 
 file(GLOB MIKOTO_SCRIPT_API_GEN_SOURCES CONFIGURE_DEPENDS Sources/*.cc)
 
 add_executable(MikotoScriptApiGen ${MIKOTO_SCRIPT_API_GEN_SOURCES})
 target_compile_features(MikotoScriptApiGen PRIVATE cxx_std_23)
 
-if(TARGET yaml-cpp::yaml-cpp)
-    target_link_libraries(MikotoScriptApiGen PRIVATE yaml-cpp::yaml-cpp)
-else()
-    target_link_libraries(MikotoScriptApiGen PRIVATE yaml-cpp)
-endif()
+target_link_libraries(MikotoScriptApiGen PRIVATE ryml::ryml)

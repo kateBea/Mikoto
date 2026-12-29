@@ -123,7 +123,6 @@ namespace mikoto::editor {
             { "Sequencer", "sequencer_title" },
             { "Animator Graph", "animation_graph_title" },
             { "Script Graph", "script_graph_title" },
-            { "Pass Visualizer", "pass_visualizer_title" },
             { "Simulation Settings", "simulation_settings_title" },
             { "Audio Mixer", "audio_mixer_title" },
             { "Audio", "audio_panel_title" },

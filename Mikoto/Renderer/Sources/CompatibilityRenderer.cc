@@ -167,7 +167,7 @@ namespace mikoto::renderer {
     }
 
     auto CompatibilityRenderer::RegisterScenePass() -> void {
-        auto task{ FGTask::Raster( kScenePass ) };
+        auto task{ FGTask::Raster( kScenePass, kPassGroup ) };
         CompatibilityEnvironmentModule::DeclareReads( task, mTargets );
         mPasses->mGeometry.DeclareMeshReads( task );
         mPasses->mText.DeclareReads( task );
@@ -199,7 +199,7 @@ namespace mikoto::renderer {
 
     auto CompatibilityRenderer::RegisterOutput() -> void {
         const auto display{ CompatibilityPostProcessModule::GetDisplay( mTargets ) };
-        auto task{ FGTask::Raster( kOutputPass ) };
+        auto task{ FGTask::Raster( kOutputPass, kOutputPassGroup ) };
 
         // Leaves every image the viewport may show ready to sample outside the graph.
         task.Samples( mTargets.mToneMapped ).Samples( display ).Samples( mTargets.mOutline ).Samples( mTargets.mSelection );

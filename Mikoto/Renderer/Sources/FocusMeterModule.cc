@@ -55,7 +55,7 @@ namespace mikoto::renderer {
 
         const auto depth{ graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget };
 
-        graph.AddTask( FGTask::Compute( "FocusMeter" )
+        graph.AddTask( FGTask::Compute( "FocusMeter", kPassGroup )
             .Reads( depth )
             .Writes( info.mDistance )
             .RunsWhen( [this] { return IsActive(); } )
@@ -84,7 +84,7 @@ namespace mikoto::renderer {
                 context.Dispatch( 1, 1, 1 );
             } ) );
 
-        graph.AddTask( FGTask::Transfer( "FocusMeter_Copy" )
+        graph.AddTask( FGTask::Transfer( "FocusMeter_Copy", kPassGroup )
             .CopySource( info.mDistance )
             .CopyDestination( info.mReadback )
             .KeepAlive()

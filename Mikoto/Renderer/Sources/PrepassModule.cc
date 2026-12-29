@@ -95,7 +95,7 @@ namespace mikoto::renderer {
             .SetSizeBytes( static_cast<core::usize>( kNoiseTextureSize ) * kNoiseTextureSize * 4 )
             .SetHeapType( HeapType::eReadback ) ) };
 
-        graph.AddTask( FGTask::Raster( name )
+        graph.AddTask( FGTask::Raster( name, PrepassModule::kTablePassGroup )
             .ColorAttachment( texture )
             .Executes( [texture, pipeline, parameters]( RasterContext &ctx, core::Blackboard & ) {
                 ctx.BeginRender( RenderBeginDescription{}
@@ -111,7 +111,7 @@ namespace mikoto::renderer {
         graph.SetExecutionPolicy( name, FGExecutionPolicy::eOnWake );
 
         const eastl::string copyName{ name + "_Readback" };
-        graph.AddTask( FGTask::Transfer( copyName )
+        graph.AddTask( FGTask::Transfer( copyName, PrepassModule::kTablePassGroup )
             .CopySource( texture )
             .CopyDestination( readback )
             .Executes( [&graph, texture, readback, path = filesystem::Path{ folder.GetPathTyped<std::filesystem::path>() / ( name + ".png" ).c_str() }]( TransferContext &ctx, core::Blackboard & ) {
@@ -214,7 +214,7 @@ namespace mikoto::renderer {
 
         const auto &camera{ graph.GetData<CameraModuleInfo>() };
 
-        graph.AddTask( FGTask::Compute( "ClusterAabbConstruct" )
+        graph.AddTask( FGTask::Compute( "ClusterAabbConstruct", kLightPassGroup )
             .Writes( info.mClusterBounds )
             .Reads( camera.mCameraData )
             .Executes( []( ComputeContext &ctx, core::Blackboard &blackboard ) -> void {
@@ -253,7 +253,7 @@ namespace mikoto::renderer {
         info.mLightReaches = lightBuffer( "LightCulling_Reaches", sizeof( LightReach ) );
         info.mLightDetails = lightBuffer( "LightCulling_Details", sizeof( LightDetails ) );
 
-        mLightLists.CreateResources( graph, "LightCulling" );
+        mLightLists.CreateResources( graph, "LightCulling", kLightPassGroup );
         info.mLightLists = mLightLists.GetLists();
         info.mLightIndices = mLightLists.GetIndices();
 
@@ -269,7 +269,7 @@ namespace mikoto::renderer {
             .SetMipLevels( 32.0f )
             .SetWrap( rhi::SamplerWrapMode::eRepeat ) );
 
-        auto prepare{ FGTask::Transfer( "LightCulling_Prepare" )
+        auto prepare{ FGTask::Transfer( "LightCulling_Prepare", kLightPassGroup )
             .CopyDestination( info.mLightReaches )
             .CopyDestination( info.mLightDetails ) };
         mLightLists.DeclareResize( prepare );
@@ -296,7 +296,7 @@ namespace mikoto::renderer {
                 }
             } ) );
 
-        graph.AddTask( FGTask::Transfer( "LightCulling_Upload" )
+        graph.AddTask( FGTask::Transfer( "LightCulling_Upload", kLightPassGroup )
             .CopyDestination( info.mLightReaches )
             .CopyDestination( info.mLightDetails )
             .CopyDestination( info.mLightGrid )
@@ -929,7 +929,7 @@ namespace mikoto::renderer {
         const auto &view{ graph.GetData<GeometryViewInfo>() };
         const auto &cameraPassData{ graph.GetData<CameraModuleInfo>() };
 
-        auto task{ FGTask::Raster( "GBuffer" ) };
+        auto task{ FGTask::Raster( "GBuffer", kPassGroup ) };
 
         task.ColorAttachment( info.mGBufferColorTarget )
             .ColorAttachment( info.mGBufferDistanceTarget )
@@ -1123,7 +1123,7 @@ namespace mikoto::renderer {
                 create( "VisibilityBuffer_CoverageClusters", "VisibilityBuffer_Frag.slang" ) };
         }
 
-        auto task{ FGTask::Raster( phase == VirtualPhase::eFirst ? "DepthPrePass_Clusters" : "DepthPrePass_ClustersRecovery" ) };
+        auto task{ FGTask::Raster( phase == VirtualPhase::eFirst ? "DepthPrePass_Clusters" : "DepthPrePass_ClustersRecovery", kPassGroup ) };
         task.ColorAttachment( info.mVisibilityTarget )
             .DepthAttachment( info.mPrepassDepthTarget )
             .Reads( FGPipelineStage::ePixelShader, scene.mMaterialBuffer )
@@ -1219,7 +1219,7 @@ namespace mikoto::renderer {
                 .PushShader( "VirtualRasterMerge_Frag.slang", FGStageType::ePixel ) );
         }
 
-        auto draw{ FGTask::Compute( phase == VirtualPhase::eFirst ? "SmallClusters" : "SmallClustersRecovery" ) };
+        auto draw{ FGTask::Compute( phase == VirtualPhase::eFirst ? "SmallClusters" : "SmallClustersRecovery", kPassGroup ) };
         draw.Reads( camera ).ReadsWrites( info.mSmallClusterTarget );
         UseGeometryScene( draw, scene, FGPipelineStage::eComputeShader );
         clusters->Use( draw, FGPipelineStage::eComputeShader );
@@ -1276,7 +1276,7 @@ namespace mikoto::renderer {
                 clusters->Draw( context, phase, 0, VirtualList::eSmall );
             } ) );
 
-        auto merge{ FGTask::Raster( phase == VirtualPhase::eFirst ? "SmallClusters_Merge" : "SmallClusters_MergeRecovery" ) };
+        auto merge{ FGTask::Raster( phase == VirtualPhase::eFirst ? "SmallClusters_Merge" : "SmallClusters_MergeRecovery", kPassGroup ) };
         merge.ColorAttachment( info.mVisibilityTarget )
             .DepthAttachment( info.mPrepassDepthTarget )
             .Reads( FGPipelineStage::ePixelShader, info.mSmallClusterTarget )
@@ -1321,7 +1321,7 @@ namespace mikoto::renderer {
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
         const auto &view{ graph.GetData<GeometryViewInfo>() };
 
-        auto task{ FGTask::Raster( name ) };
+        auto task{ FGTask::Raster( name, kPassGroup ) };
         task.ColorAttachment( prepassData.mVisibilityBufferEnabled ? prepassData.mVisibilityTarget : prepassData.mDepthPrepassColorTarget )
             .DepthAttachment( prepassData.mPrepassDepthTarget )
             .Reads( FGPipelineStage::ePixelShader, scene.mMaterialBuffer )

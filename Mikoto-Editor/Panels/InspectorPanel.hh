@@ -18,6 +18,7 @@
 #include <EASTL/fixed_vector.h>
 #include <EASTL/vector.h>
 
+#include <Application/AudioInspector.hh>
 #include <Application/SmokeInspector.hh>
 #include <Application/LodInspector.hh>
 #include <Application/SceneUndo.hh>
@@ -154,11 +155,6 @@ namespace mikoto::editor {
         auto DrawPostProcessVolumeComponentTab( scene::Actor &entity ) -> void;
         template<typename Component>
         auto DrawVolumeComponentTab( scene::Actor &entity ) -> void;
-        /** The video material of a video or camera screen: its file, presets, settings and light.
-         * @param material What the screen uses; null while it has not run yet. */
-        auto DrawVideoMaterial( scene::Actor &entity, const scene::ScreenMaterial *material, const filesystem::Path &asset,
-            const eastl::function<void( const filesystem::Path & )> &setAsset ) -> void;
-        auto DrawAudioRoutingField( const char *label, core::u64 &output, core::u64 mixer = 0, core::u64 self = 0, bool mixerOnly = false ) -> bool;
 
     private:
         EditorState *mState{};
@@ -166,6 +162,7 @@ namespace mikoto::editor {
 
         // One undo step per finished edit, pinned to the actor it started on.
         UndoGestureTracker<ActorSnapshot> mUndoGesture{};
+        AudioInspector mAudio{};
         core::u64 mUndoActor{};
 
         eastl::vector<MeshTexturePreview> mMeshTexturePreviews{};

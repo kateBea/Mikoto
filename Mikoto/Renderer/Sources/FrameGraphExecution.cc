@@ -49,6 +49,7 @@
 #include <Renderer/Core/FrameGraphPassRecording.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/FrameGraphBarriers.hh>
+#include <Renderer/Core/RenderSystem.hh>
 
 namespace mikoto::renderer {
 
@@ -145,6 +146,8 @@ namespace mikoto::renderer {
 
         mExecutedPassCount = 0;
         mRecordedThisFrame = false;
+        mLastFrame = RenderSystem::Get()->GetFrameIndex();
+        mObserver = RenderSystem::Get()->GetFrameGraphs().GetObserver( *this );
 
         // Nothing may run beside a pass that is measured alone.
         if ( const bool isAlone{ mGpuProfiler && mGpuProfiler->IsMeasuringAlone() }; isAlone != mIsMeasuredAlone ) {
@@ -168,6 +171,7 @@ namespace mikoto::renderer {
             mPlannedSchedule = planner.Plan();
             mPlannedPasses = eastl::move( passes );
             mHasPlan = true;
+            ++mPlanVersion;
         }
 
         // Assign gives this frame's command lists and timeline values to a copy of the plan.
@@ -519,6 +523,10 @@ namespace mikoto::renderer {
             // Batches ending here return their resources before any consumer records.
             for ( const auto wait: batch.mWaits ) {
                 LeaveBatch( mSchedule.mBatches[wait], commands );
+
+                for ( core::usize place{}; mObserver && place < mSchedule.mBatches[wait].mPasses.size(); ++place ) {
+                    ShowWrites( *mFramePasses[mSchedule.mBatches[wait].mPasses[place]], commands );
+                }
             }
 
             for ( auto index{ batch.mBegin }; index < batch.mEnd; ++index ) {
@@ -529,6 +537,10 @@ namespace mikoto::renderer {
                 const auto owner{ mSchedule.mBatchOfPass[index] };
                 const bool onGraphics{ owner == core::as<core::i32>( batchIndex ) };
                 const auto workload{ RecordPass( index, mSchedule.mBatches[owner] ) };
+
+                if ( mObserver && onGraphics ) {
+                    ShowWrites( *mFramePasses[index], commands );
+                }
 
                 if ( onGraphics && workload != FGWorkload::eNone ) {
                     mWorkloadSwitchCount += previous != FGWorkload::eNone && workload != previous ? 1u : 0u;
@@ -675,6 +687,39 @@ namespace mikoto::renderer {
         }
 
         return pass.mType == FGPassType::eTransfer ? FGWorkload::eCopy : FGWorkload::eNone;
+    }
+
+    // Afterwards everything is as the pass left it, so that the plan of the frame still holds.
+    auto FrameGraph::ShowWrites( const FrameGraphPass &pass, rhi::ICommandList &commands ) -> void {
+        const auto readScope{ GetUseScope( FGResourceType::eTexture, { .mStages = { FGPipelineStage::eComputeShader }, .mAccess = FGResourceAccess::eRead } ) };
+
+        ForEachPassUse( pass, [&]( const FGResourceHandle handle, const FGResourceTrack &usage ) {
+            const auto view{ mNodeControl->mTextureStorage.find( handle ) };
+            const auto storage{ view == mNodeControl->mTextureStorage.end() ? handle : view->second };
+
+            if ( !IsWriteAccess( usage.mAccess ) || !mObserver->Wants( pass.mName, storage ) ) {
+                return;
+            }
+
+            auto &resource{ mResourceManager->Get( storage ) };
+
+            if ( resource.mType != FGResourceType::eTexture || !resource.mResource ) {
+                return;
+            }
+
+            const rhi::TextureHandle texture{ core::checked_cast<rhi::ITexture *>( resource.mResource.GetPtr() ) };
+            const auto leftIn{ GetCurrentScope( resource, commands ) };
+
+            if ( !( texture->GetTextureUsage() & rhi::TextureUsageFlagsBits::ShaderResource ) || !HasTransferableContents( resource, leftIn ) ) {
+                return;
+            }
+
+            const FGPassBarrier before{ MKT_ADDRESSOF( resource ), readScope };
+            RecordPassBarriers( commands, { MKT_ADDRESSOF( before ), 1 }, false );
+            mObserver->OnWritten( MKT_ADDRESSOF( commands ), pass.mName, storage, texture );
+            const FGPassBarrier after{ MKT_ADDRESSOF( resource ), leftIn };
+            RecordPassBarriers( commands, { MKT_ADDRESSOF( after ), 1 }, false );
+        } );
     }
 
     auto FrameGraph::BindResources( rhi::ICommandList &commands ) -> void {

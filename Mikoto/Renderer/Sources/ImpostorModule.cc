@@ -109,7 +109,7 @@ namespace mikoto::renderer {
             .SetFilter( rhi::SamplerFilter::eLinear )
             .SetWrap( rhi::SamplerWrapMode::eClampToEdge ) );
 
-        graph.AddTask( FGTask::Transfer( "Impostor_Upload" )
+        graph.AddTask( FGTask::Transfer( "Impostor_Upload", kPassGroup )
             .CopyDestination( mRecords )
             .CopyDestination( mRows )
             .CopyDestination( mFarCards )
@@ -184,7 +184,7 @@ namespace mikoto::renderer {
         const auto &prepass{ graph.GetData<PrepassModuleInfo>() };
         const auto &surface{ graph.GetData<SurfaceModuleInfo>() };
 
-        auto task{ FGTask::Raster( "Impostor_Surface" ) };
+        auto task{ FGTask::Raster( "Impostor_Surface", kPassGroup ) };
         DeclareCardReads( graph, task );
         ReadWeather( task, graph );
         DrawIntoSurface( task, graph );
@@ -245,7 +245,7 @@ namespace mikoto::renderer {
         const auto &shading{ graph.GetData<GeomShadingModuleInfo>() };
         const auto &shadows{ graph.GetData<ShadowMapInfo>() };
 
-        auto task{ FGTask::Raster( "Impostor_Cards" ) };
+        auto task{ FGTask::Raster( "Impostor_Cards", kPassGroup ) };
         DeclareCardReads( graph, task );
         ReadWeather( task, graph );
 

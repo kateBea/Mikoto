@@ -466,7 +466,7 @@ namespace mikoto::scripting {
         const bool covered{ mFadeAmount >= 1.0f };
 
         // A failed read ends the request and uncovers the screen; the level stays.
-        const auto take = [&]( PendingRead &read ) -> eastl::optional<YAML::Node> {
+        const auto take = [&]( PendingRead &read ) -> eastl::optional<yaml::Node> {
             try {
                 return read.mDocument.get();
             }
@@ -573,7 +573,7 @@ namespace mikoto::scripting {
         world.ApplyQueuedRemovals();
     }
 
-    auto GameFlowWorldSystem::SwitchLevel( scene::World &world, const eastl::string &path, const YAML::Node &document ) -> void {
+    auto GameFlowWorldSystem::SwitchLevel( scene::World &world, const eastl::string &path, const yaml::Node &document ) -> void {
         MKT_BEGIN_PROFILER();
 
         // The level, its sub-scenes and its rules go; the Game Instance stays.

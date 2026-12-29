@@ -482,7 +482,7 @@ namespace mikoto::renderer {
         using enum WaterFftStorage;
 
         // 1. Initial spectra, only for patch slots whose settings or band changed.
-        graph.AddTask( FGTask::Transfer( "WaterWorld_Upload" )
+        graph.AddTask( FGTask::Transfer( "WaterWorld_Upload", kPassGroup )
             .CopyDestination( info.Get( eInitialSpectrum ) )
             .RunsWhen( [this] { return mSimulate; } )
             .Executes( [this]( TransferContext &context, Blackboard &blackboard ) {
@@ -490,7 +490,7 @@ namespace mikoto::renderer {
             } ) );
 
         // 2. Last frame's displacement becomes the history of the gradients' time derivative.
-        graph.AddTask( FGTask::Transfer( "WaterWorld_History" )
+        graph.AddTask( FGTask::Transfer( "WaterWorld_History", kPassGroup )
             .CopySource( info.Get( eDisplacement ) )
             .CopyDestination( info.Get( ePrevious ) )
             .RunsWhen( [this] { return mSimulate && mHistoryValid; } )
@@ -500,7 +500,7 @@ namespace mikoto::renderer {
             } ) );
 
         // 3. h0 evolved to each patch's time.
-        graph.AddTask( FGTask::Compute( "WaterWorld_Spectrum" )
+        graph.AddTask( FGTask::Compute( "WaterWorld_Spectrum", kPassGroup )
             .Reads( info.Get( eInitialSpectrum ) )
             .Writes( info.Get( eSpectrum ) )
             .RunsWhen( [this] { return mSimulate; } )
@@ -536,7 +536,7 @@ namespace mikoto::renderer {
             const auto input{ columns ? eRows : eSpectrum };
             const auto output{ columns ? eDisplacement : eRows };
 
-            graph.AddTask( FGTask::Compute( name )
+            graph.AddTask( FGTask::Compute( name, kPassGroup )
                 .Reads( info.Get( input ) )
                 .Writes( info.Get( output ) )
                 .RunsWhen( [this] { return mSimulate; } )
@@ -557,7 +557,7 @@ namespace mikoto::renderer {
         }
 
         // 5. Gradients, then their mip chain ( the displacement's filtered levels with it ).
-        graph.AddTask( FGTask::Compute( "WaterWorld_Gradients" )
+        graph.AddTask( FGTask::Compute( "WaterWorld_Gradients", kPassGroup )
             .Reads( info.Get( eDisplacement ) )
             .Reads( info.Get( ePrevious ) )
             .Writes( info.Get( eGradients ) )
@@ -588,7 +588,7 @@ namespace mikoto::renderer {
 
             // A storage write includes read-modify-write: each level is its own pass, so the
             // graph exposes the previous level before this one reads it.
-            graph.AddTask( FGTask::Compute( name )
+            graph.AddTask( FGTask::Compute( name, kPassGroup )
                 .Writes( info.Get( eGradients ) )
                 .Writes( info.Get( eDisplacement ) )
                 .RunsWhen( [this] { return mSimulate; } )
@@ -618,7 +618,7 @@ namespace mikoto::renderer {
 
         // 6. One filtered displacement level per patch, packed behind a header and read back
         // for buoyancy. The evaluation counts as complete once this is recorded.
-        graph.AddTask( FGTask::Compute( "WaterWorld_Snapshot" )
+        graph.AddTask( FGTask::Compute( "WaterWorld_Snapshot", kPassGroup )
             .Reads( info.Get( eDisplacement ) )
             .Reads( info.Get( eGradients ) )
             .Writes( info.mSnapshot )
@@ -641,7 +641,7 @@ namespace mikoto::renderer {
                 mHasCompleted = true;
             } ) );
 
-        graph.AddTask( FGTask::Transfer( "WaterWorld_SnapshotCopy" )
+        graph.AddTask( FGTask::Transfer( "WaterWorld_SnapshotCopy", kPassGroup )
             .CopySource( info.mSnapshot )
             .CopyDestination( info.mSnapshotReadback )
             .RunsWhen( [this] { return mSimulate; } )

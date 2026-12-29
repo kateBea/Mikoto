@@ -16,6 +16,7 @@
 #include <string_view>
 
 #include <EASTL/array.h>
+#include <EASTL/vector.h>
 
 #include <Core/Profiler.hh>
 #include <Core/String.hh>
@@ -26,8 +27,11 @@
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>
 
+#include <Math/Math.hh>
+
 #include <Text/LocalizationService.hh>
 
+#include <Application/ChoiceCards.hh>
 #include <Application/PropertyWidgets.hh>
 #include <Application/ThemeEditor.hh>
 
@@ -94,9 +98,12 @@ namespace mikoto::editor {
         : mLibrary{ userDirectory } {
     }
 
-    auto ThemeEditor::Save( const eastl::string_view name ) -> void {
-        if ( const auto index{ mLibrary.Find( name ) }; index && mLibrary.GetEntries()[*index].mUnsaved ) {
-            mLibrary.Save( *index );
+    auto ThemeEditor::Save( const core::usize index ) -> void {
+        try {
+            mStatus.clear();
+            mLibrary.Save( index );
+        } catch ( const std::exception &error ) {
+            mStatus = error.what();
         }
     }
 
@@ -104,40 +111,83 @@ namespace mikoto::editor {
         return mLibrary.Resolve( name );
     }
 
+    // A small editor in the theme's colors: a list with a picked row, and a panel with two fields and a mark in the accent.
+    static auto DrawThemePicture( ImDrawList &draw, const ImVec2 &minimum, const ImVec2 &maximum, const imgui::Theme &theme ) -> void {
+        static constexpr float kListShare{ 0.36f };
+
+        const auto getColor{ [&]( const ImGuiCol color ) { return ImGui::GetColorU32( theme.mStyle.Colors[color] ); } };
+        const auto unit{ ( maximum.y - minimum.y ) * 0.1f };
+        const auto split{ std::lerp( minimum.x, maximum.x, kListShare ) };
+        const auto rounding{ unit * 0.6f };
+        const auto window{ getColor( ImGuiCol_WindowBg ) };
+        draw.AddRectFilled( minimum, maximum, getColor( ImGuiCol_TitleBg ), rounding );
+        draw.AddRectFilled( { minimum.x + unit, minimum.y + unit }, { split, maximum.y }, window, rounding, ImDrawFlags_RoundCornersTop );
+        draw.AddRectFilled( { split + unit * 0.7f, minimum.y + unit }, { maximum.x - unit, maximum.y }, window, rounding, ImDrawFlags_RoundCornersTop );
+
+        const auto drawBar{ [&]( const float left, const float right, const float row, const float height, const ImU32 color ) {
+            const auto top{ minimum.y + unit * row };
+            draw.AddRectFilled( { left, top }, { right, top + unit * height }, color, rounding * 0.5f );
+        } };
+
+        // The list.
+        const auto text{ getColor( ImGuiCol_Text ) };
+        const auto listStart{ minimum.x + unit * 2.0f };
+        const auto listWidth{ split - unit - listStart };
+        drawBar( listStart, listStart + listWidth * 0.8f, 2.2f, 0.8f, text );
+        drawBar( minimum.x + unit * 1.5f, split - unit * 0.5f, 3.8f, 1.6f, getColor( ImGuiCol_Header ) );
+        drawBar( listStart, listStart + listWidth * 0.6f, 4.2f, 0.8f, text );
+        drawBar( listStart, listStart + listWidth * 0.9f, 6.2f, 0.8f, text );
+
+        // The panel.
+        const auto panelStart{ split + unit * 1.7f };
+        const auto panelEnd{ maximum.x - unit * 2.0f };
+        drawBar( panelStart, panelEnd, 2.2f, 1.6f, getColor( ImGuiCol_FrameBg ) );
+        drawBar( panelStart, panelEnd, 4.6f, 1.6f, getColor( ImGuiCol_FrameBg ) );
+        drawBar( panelStart, std::lerp( panelStart, panelEnd, 0.45f ), 7.0f, 1.6f, ImGui::GetColorU32( theme.mColors[static_cast<core::usize>( imgui::ThemeColor::eAccent )] ) );
+    }
+
     auto ThemeEditor::DrawSelector( eastl::string &active ) -> bool {
         MKT_BEGIN_PROFILER();
 
-        bool changed{};
+        // In font sizes.
+        static constexpr float kCardWidth{ 13.0f };
+
+        const auto &entries{ mLibrary.GetEntries() };
         auto index{ mLibrary.Find( active ).value_or( 0 ) };
+        eastl::vector<ChoiceCard> cards{};
+        cards.reserve( entries.size() );
 
-        if ( ImGui::BeginCombo( PropertyLabel( imgui::widget::LocalizedLabel( "preferences_theme" ) ).c_str(), mLibrary.GetEntries()[index].mTheme.mName.c_str() ) ) {
-            for ( core::usize entry{}; entry < mLibrary.GetEntries().size(); ++entry ) {
-                ImGui::PushID( static_cast<int>( entry ) );
+        for ( const auto &entry: entries ) {
+            cards.push_back( {
+                .mName = entry.mTheme.mName.c_str(),
+                .mPicture = [&entry]( ImDrawList &draw, const ImVec2 &minimum, const ImVec2 &maximum ) { DrawThemePicture( draw, minimum, maximum, entry.mTheme ); },
+            } );
+        }
 
-                if ( ImGui::Selectable( mLibrary.GetEntries()[entry].mTheme.mName.c_str(), entry == index ) && entry != index ) {
-                    index = entry;
-                    active = mLibrary.GetEntries()[entry].mTheme.mName;
-                    mStatus.clear();
-                    changed = true;
-                }
+        const auto columns{ glm::max( static_cast<core::u32>( ImGui::GetContentRegionAvail().x / ( ImGui::GetFontSize() * kCardWidth ) ), 1u ) };
+        const ChoiceCardLayout layout{
+            .mPictureSize = 5.6f,
+            .mColumns = columns,
+        };
+        bool changed{};
 
-                ImGui::PopID();
-            }
-
-            ImGui::EndCombo();
+        if ( DrawChoiceCards( "Themes", cards, layout, index ) ) {
+            active = entries[index].mTheme.mName;
+            mStatus.clear();
+            changed = true;
         }
 
         return DrawActions( index, active ) || changed;
     }
 
-    auto ThemeEditor::DrawWindow( eastl::string &active ) -> Result {
+    auto ThemeEditor::DrawWindow( eastl::string &active ) -> bool {
         MKT_BEGIN_PROFILER();
 
         if ( !mIsOpen ) {
-            return {};
+            return false;
         }
 
-        Result result{};
+        bool hasChanged{};
         ImGui::SetNextWindowSize( kWindowSize, ImGuiCond_FirstUseEver );
 
         if ( imgui::BeginWindow( imgui::widget::LocalizedLabel( "theme_editor_title" ).c_str(), &mIsOpen, ImGuiWindowFlags_NoDocking ) ) {
@@ -147,7 +197,7 @@ namespace mikoto::editor {
                 ImGui::TextWrapped( MKT_LOC( "theme_built_in" ).c_str(), mLibrary.GetEntries()[index].mTheme.mName.c_str() );
             }
             else {
-                result.mChanged |= DrawName( index, active );
+                hasChanged |= DrawName( index, active );
             }
 
             ( void )imgui::widget::SearchFilter( "##ThemeSearch", mFilter, MKT_LOC( "theme_search" ), -1.0f );
@@ -187,32 +237,38 @@ namespace mikoto::editor {
             ImGui::EndChild();
 
             if ( edited ) {
-                // The themes that ship with the editor stay as they are: the change goes to a copy.
+                // The themes that ship with the editor stay as they are: the change goes to a copy, whose file has the
+                // colors that Revert goes back to.
                 if ( mLibrary.GetEntries()[index].mBuiltIn ) {
                     index = mLibrary.Duplicate( index );
+                    Save( index );
                     active = mLibrary.GetEntries()[index].mTheme.mName;
                 }
 
                 mLibrary.Edit( index, theme );
-                mStatus.clear();
-                result.mChanged = true;
+                hasChanged = true;
             }
 
             ImGui::BeginDisabled( !mLibrary.GetEntries()[index].mUnsaved );
-            result.mWantsSave = ImGui::Button( imgui::widget::LocalizedLabel( "theme_save" ).c_str() );
+
+            if ( ImGui::Button( imgui::widget::LocalizedLabel( "theme_save" ).c_str() ) ) {
+                Save( index );
+            }
+
             ImGui::SameLine();
 
             if ( ImGui::Button( imgui::widget::LocalizedLabel( "theme_revert" ).c_str() ) ) {
                 mLibrary.Revert( index );
-                result.mChanged = true;
+                hasChanged = true;
             }
 
             ImGui::EndDisabled();
-            ImGui::TextDisabled( "%s", mLibrary.GetEntries()[index].mUnsaved ? MKT_LOC( "preferences_unsaved_changes" ).c_str() : "" );
+            const auto unsaved{ mLibrary.GetEntries()[index].mUnsaved ? MKT_LOC( "preferences_unsaved_changes" ) : eastl::string{} };
+            ImGui::TextDisabled( "%s", mStatus.empty() ? unsaved.c_str() : mStatus.c_str() );
         }
 
         ImGui::End();
-        return result;
+        return hasChanged;
     }
 
     auto ThemeEditor::DrawActions( const core::usize index, eastl::string &active ) -> bool {

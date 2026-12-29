@@ -153,7 +153,7 @@ namespace mikoto::renderer {
         mArenaIndexBuffer = geometry.mIndexBuffer;
         mGeometrySceneBuffer = geometry.mSceneBuffer;
 
-        auto task{ FGTask::Transfer( "RayTracing_PrepareGeometry" ) };
+        auto task{ FGTask::Transfer( "RayTracing_PrepareGeometry", kPassGroup ) };
 
         for ( const auto handle: { mAttributeBuffer, mIndexBuffer } ) {
             task.CopyDestination( handle );
@@ -182,7 +182,7 @@ namespace mikoto::renderer {
     }
 
     auto RayTracingModule::RegisterGeometryTransferPass( FrameGraph &graph ) -> void {
-        auto task{ FGTask::Transfer( "RayTracing_UploadGeometry" ) };
+        auto task{ FGTask::Transfer( "RayTracing_UploadGeometry", kPassGroup ) };
 
         for ( const auto handle: { mAttributeBuffer, mIndexBuffer } ) {
             task.CopyDestination( handle );
@@ -217,7 +217,7 @@ namespace mikoto::renderer {
         // After the raster scene's own deformation and wind passes, whose results it reads, and
         // after this frame's geometry upload ( the index read orders it ), which fixes the regions.
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
-        auto task{ FGTask::Compute( "RayTracing_Deform" ) };
+        auto task{ FGTask::Compute( "RayTracing_Deform", kPassGroup ) };
         UseGeometryScene( task, scene, FGPipelineStage::eComputeShader );
         task.Reads( mIndexBuffer )
             .ReadsWrites( mDeformedBuffer );
@@ -368,7 +368,7 @@ namespace mikoto::renderer {
         mWaterDisplacement = water ? water->mFftDisplacement : FGBufferHandle{};
 
         // After this frame's geometry upload ( the index read orders it ), which fixes the regions.
-        auto task{ FGTask::Compute( "RayTracing_Surfaces" ) };
+        auto task{ FGTask::Compute( "RayTracing_Surfaces", kPassGroup ) };
         task.Reads( mIndexBuffer )
             .ReadsWrites( mDeformedBuffer );
 
@@ -735,7 +735,7 @@ namespace mikoto::renderer {
             } );
 
         // Bottom levels read packed shapes and the raster arenas, after both are uploaded.
-        graph.AddTask( FGTask::RayTracing( "RayTracing_BuildAccelerationStructures" )
+        graph.AddTask( FGTask::RayTracing( "RayTracing_BuildAccelerationStructures", kPassGroup )
             .Reads( FGPipelineStage::eAccelStructBuildInput, mAttributeBuffer )
             .Reads( FGPipelineStage::eAccelStructBuildInput, mIndexBuffer )
             .Reads( FGPipelineStage::eAccelStructBuildInput, mArenaAttributeBuffer )
@@ -879,7 +879,7 @@ namespace mikoto::renderer {
         mSceneDataBuffer = CreateUploadBuffer( graph, "RayTracing_MaterialsAndLights", sizeof( SceneHeader ) );
         mViewEffectsBuffer = CreateUploadBuffer( graph, "RayTracing_ViewEffects", sizeof( ViewEffects ) );
         mFrameConstantsBuffer = CreateUploadBuffer( graph, "RayTracing_Frame", sizeof( FrameConstants ) );
-        mTextureRequests.CreateResources( graph, "RayTracing", VirtualRayGeometry::IsSupported() );
+        mTextureRequests.CreateResources( graph, "RayTracing", kPassGroup, VirtualRayGeometry::IsSupported() );
 
         if ( mTracePassUsesRestir ) {
             CreateRestirResources( graph );
@@ -911,7 +911,7 @@ namespace mikoto::renderer {
             mPreviousPositionsBuffer = CreateUploadBuffer( graph, "Denoiser_PreviousPositions", sizeof( core::float4 ) );
         }
 
-        auto task{ FGTask::Transfer( "RayTracing_PrepareFrame" ) };
+        auto task{ FGTask::Transfer( "RayTracing_PrepareFrame", kPassGroup ) };
 
         // Only their addresses go into the frame constants here: copy reads keep them
         // allocated and ordered, and the tracing passes declare the shader reads.
@@ -1051,7 +1051,7 @@ namespace mikoto::renderer {
     }
 
     auto RayTracingModule::RegisterFrameTransferPass( FrameGraph &graph ) -> void {
-        auto task{ FGTask::Transfer( "RayTracing_UploadFrame" ) };
+        auto task{ FGTask::Transfer( "RayTracing_UploadFrame", kPassGroup ) };
 
         task.Reads( FGPipelineStage::eAccelStructRead, mSceneAccelerationStructure );
 
@@ -1201,7 +1201,7 @@ namespace mikoto::renderer {
 
         // The compute variant reads and writes the same resources, from the compute stage.
         const auto stage{ rayQueryCompute ? FGPipelineStage::eComputeShader : FGPipelineStage::eRayTracingShader };
-        auto task{ rayQueryCompute ? FGTask::Compute( "RayTracing_Lighting" ) : FGTask::RayTracing( "RayTracing_Lighting" ) };
+        auto task{ rayQueryCompute ? FGTask::Compute( "RayTracing_Lighting", kPassGroup ) : FGTask::RayTracing( "RayTracing_Lighting", kPassGroup ) };
 
         DeclareSceneReads( task, stage, graph, atmosphere, options.mPathTracing );
 
@@ -1339,7 +1339,7 @@ namespace mikoto::renderer {
         };
 
         for ( const auto &stage: kStages ) {
-            auto task{ FGTask::RayTracing( stage.mName ) };
+            auto task{ FGTask::RayTracing( stage.mName, kPassGroup ) };
 
             // The camera-media probe traces the scene like the lighting pass.
             for ( const auto handle: { mAttributeBuffer, mIndexBuffer, mArenaAttributeBuffer, mArenaIndexBuffer, mDeformedBuffer,
@@ -1597,7 +1597,7 @@ namespace mikoto::renderer {
         MKT_BEGIN_PROFILER();
         mTextureRequests.RegisterReadback( graph );
 
-        auto task{ FGTask::Transfer( "RayTracing_UpdateHistory" ) };
+        auto task{ FGTask::Transfer( "RayTracing_UpdateHistory", kPassGroup ) };
         task.CopySource( mOcclusionOutput )
             .CopyDestination( mOcclusionHistory );
 
@@ -1622,7 +1622,7 @@ namespace mikoto::renderer {
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "RayTracingUpscale_Comp.slang", FGStageType::eCompute ) ) };
 
-        graph.AddTask( FGTask::Compute( "RayTracing_Upscale" )
+        graph.AddTask( FGTask::Compute( "RayTracing_Upscale", kPassGroup )
             .Reads( camera )
             .Reads( mAccumulatedLightingOutput )
             .Reads( mUpscaleAlbedos )

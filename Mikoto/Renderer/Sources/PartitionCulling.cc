@@ -31,10 +31,11 @@ namespace mikoto::renderer {
     static constexpr u32 kModeCull{ 1 };
     static constexpr u32 kModeCullHidden{ 2 };
 
-    auto PartitionCulling::Create( FrameGraph &graph, const eastl::string_view name ) -> void {
+    auto PartitionCulling::Create( FrameGraph &graph, const eastl::string_view name, eastl::string_view group ) -> void {
         static constexpr usize kFirstBytes{ 65'536 };
 
         mName.assign( name.data(), name.size() );
+        mPassGroup.assign( group.data(), group.size() );
         mPartitionCount = 0;
         mViewCount = 0;
 
@@ -67,7 +68,7 @@ namespace mikoto::renderer {
     auto PartitionCulling::Register( FrameGraph &graph, const PartitionCullingDescription &description ) -> void {
         mDescription = description;
 
-        auto task{ FGTask::Compute( string::Format( "{}_Partitions", mName ) ) };
+        auto task{ FGTask::Compute( string::Format( "{}_Partitions", mName ), mPassGroup ) };
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
         task.Reads( scene.mSceneBuffer )
             .Reads( mPartitions )

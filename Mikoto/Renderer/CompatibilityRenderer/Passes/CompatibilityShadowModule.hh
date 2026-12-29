@@ -38,6 +38,9 @@ namespace mikoto::renderer {
      */
     class CompatibilityShadowModule {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Shadows" };
+
         static constexpr eastl::string_view kPass{ "Compatibility.Shadows" };
 
         /** Creates the shadow targets and registers the shadow pass. */

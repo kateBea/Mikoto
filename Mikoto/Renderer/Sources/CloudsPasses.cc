@@ -131,7 +131,7 @@ namespace mikoto::renderer {
         const auto shape{ Pipeline( graph, "Clouds_ShapeNoisePipeline", "CloudsShapeNoise_Comp.slang" ) };
         const auto weather{ Pipeline( graph, "Clouds_WeatherPipeline", "CloudsWeather_Comp.slang" ) };
 
-        graph.AddTask( FGTask::Compute( "Pass_Clouds_Noise" )
+        graph.AddTask( FGTask::Compute( "Pass_Clouds_Noise", kPassGroup )
             .Reads( clouds.mFrame )
             .Writes( clouds.mDetailNoise )
             .Writes( clouds.mShapeNoise )
@@ -165,7 +165,7 @@ namespace mikoto::renderer {
 
         const auto mips{ Pipeline( graph, "Clouds_NoiseMipPipeline", "CloudsNoiseMip_Comp.slang" ) };
 
-        graph.AddTask( FGTask::Compute( "Pass_Clouds_NoiseMips" )
+        graph.AddTask( FGTask::Compute( "Pass_Clouds_NoiseMips", kPassGroup )
             .ReadsWrites( clouds.mDetailNoise )
             .RunsWhen( [this] { return mNoiseDirty; } )
             .Executes( [this, mips]( ComputeContext &ctx, Blackboard &b ) {
@@ -199,7 +199,7 @@ namespace mikoto::renderer {
         for ( u32 index{}; index < mCapacity; ++index ) {
             const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
 
-            graph.AddTask( FGTask::Compute( string::Format( "Pass_Clouds_Model_{}", index ) )
+            graph.AddTask( FGTask::Compute( string::Format( "Pass_Clouds_Model_{}", index ), kPassGroup )
                 .Reads( clouds.mFrame )
                 .Reads( clouds.mModels )
                 .Reads( clouds.mPaths )
@@ -245,7 +245,7 @@ namespace mikoto::renderer {
                 const auto output{ axis == kDistancePackAxis ? clouds.mDistanceFields : axis == 1 ? clouds.mDistanceScratchB : clouds.mDistanceScratchA };
                 const auto field{ clouds.mVolumes[index].mField };
 
-                auto task{ FGTask::Compute( string::Format( "Pass_Clouds_Distance_{}_{}", index, axis ) ) };
+                auto task{ FGTask::Compute( string::Format( "Pass_Clouds_Distance_{}_{}", index, axis ), kPassGroup ) };
                 task.Reads( clouds.mFrame )
                     .Reads( clouds.mModels );
 
@@ -319,7 +319,7 @@ namespace mikoto::renderer {
 
         const auto pipeline{ Pipeline( graph, "Clouds_AmbientPipeline", "CloudsAmbient_Comp.slang" ) };
 
-        graph.AddTask( FGTask::Compute( "Pass_Clouds_Ambient" )
+        graph.AddTask( FGTask::Compute( "Pass_Clouds_Ambient", kPassGroup )
             .Reads( atmosphere->mParameters )
             .Reads( atmosphere->mEnvironmentCube )
             .Reads( atmosphere->mTransmittance )
@@ -348,7 +348,7 @@ namespace mikoto::renderer {
         for ( u32 index{}; index < mCapacity; ++index ) {
             const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
             const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
-            auto task{ FGTask::Compute( string::Format( "Pass_Clouds_Lighting_{}", index ) ) };
+            auto task{ FGTask::Compute( string::Format( "Pass_Clouds_Lighting_{}", index ), kPassGroup ) };
 
             ReadsDensity( task, clouds );
 
@@ -393,7 +393,7 @@ namespace mikoto::renderer {
     // What every march reads: the clouds, their light, the scene's depth and the air in between.
     static auto TraceTask( FrameGraph &graph, cstr name ) -> FGTask {
         const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
-        auto task{ FGTask::Compute( name ) };
+        auto task{ FGTask::Compute( name, CloudsModule::kPassGroup ) };
 
         ReadsLighting( task, graph )
             .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
@@ -463,7 +463,7 @@ namespace mikoto::renderer {
     auto CloudsModule::RegisterTemporal( FrameGraph &graph ) -> void {
         const auto pipeline{ Pipeline( graph, "Clouds_TemporalPipeline", "CloudsTemporal_Comp.slang" ) };
         const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
-        auto task{ FGTask::Compute( "Pass_Clouds_Temporal" ) };
+        auto task{ FGTask::Compute( "Pass_Clouds_Temporal", kPassGroup ) };
 
         task.Reads( clouds.mFrame )
             .Reads( clouds.mModels )
@@ -498,7 +498,7 @@ namespace mikoto::renderer {
     auto CloudsModule::RegisterUpscale( FrameGraph &graph ) -> void {
         const auto pipeline{ Pipeline( graph, "Clouds_UpscalePipeline", "CloudsUpscale_Comp.slang" ) };
         const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
-        auto task{ FGTask::Compute( "Pass_Clouds_Upscale" ) };
+        auto task{ FGTask::Compute( "Pass_Clouds_Upscale", kPassGroup ) };
 
         task.Reads( clouds.mFrame )
             .Reads( clouds.mModels )
@@ -536,7 +536,7 @@ namespace mikoto::renderer {
         const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
         const auto color{ graph.GetData<GeomShadingModuleInfo>().mColorImage };
 
-        graph.AddTask( FGTask::Transfer( "Pass_Clouds_SceneCopy" )
+        graph.AddTask( FGTask::Transfer( "Pass_Clouds_SceneCopy", kPassGroup )
             .CopySource( color )
             .CopyDestination( clouds.mSceneCopy )
             .Executes( [this]( TransferContext &ctx, Blackboard &b ) {
@@ -545,7 +545,7 @@ namespace mikoto::renderer {
             } ) );
 
         const auto pipeline{ Pipeline( graph, "Clouds_CompositePipeline", "CloudsComposite_Comp.slang" ) };
-        auto task{ FGTask::Compute( "Pass_Clouds_Composite" ) };
+        auto task{ FGTask::Compute( "Pass_Clouds_Composite", kPassGroup ) };
 
         task.Reads( clouds.mFrame )
             .Reads( graph.GetData<CameraModuleInfo>().mCameraData );
@@ -581,7 +581,7 @@ namespace mikoto::renderer {
                 ctx.Dispatch( Groups( as<u32>( mFrame.mScreenSize.x ), kImageGroupSide ), Groups( as<u32>( mFrame.mScreenSize.y ), kImageGroupSide ), 1 );
             } ) );
 
-        graph.AddTask( FGTask::Transfer( "Pass_Clouds_Publish" )
+        graph.AddTask( FGTask::Transfer( "Pass_Clouds_Publish", kPassGroup )
             .CopySource( clouds.mComposite )
             .CopyDestination( color )
             .Executes( [this]( TransferContext &ctx, Blackboard &b ) {

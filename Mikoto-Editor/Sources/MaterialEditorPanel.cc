@@ -50,6 +50,7 @@
 #include <Application/EditorState.hh>
 #include <Application/PropertyWidgets.hh>
 #include <Application/ShaderProperties.hh>
+#include <Application/TextureSlot.hh>
 
 #include <Particles/ParticleMaterial.hh>
 #include <Material/PostProcessMaterial.hh>
@@ -398,7 +399,7 @@ namespace mikoto::editor {
             return eastl::nullopt;
         }
 
-        const auto text{ YAML::Dump( graph->Serialize() ) };
+        const auto text{ core::YamlParser::Write( graph->Serialize() ) };
         return UndoState{ .mMaterial = mMaterialResource, .mText = eastl::string{ text.data(), text.size() } };
     }
 
@@ -414,7 +415,7 @@ namespace mikoto::editor {
             surface->RestoreSnapshot( state.mText );
         }
         else if ( auto *graph{ material->GetGraph() } ) {
-            graph->Deserialize( YAML::Load( state.mText.c_str() ) );
+            graph->Deserialize( core::YamlParser::Parse( state.mText.c_str() ) );
         }
 
         // The restored graph was valid or not when it was captured; either way it is the state.
@@ -939,61 +940,43 @@ namespace mikoto::editor {
         }
     }
 
-    auto MaterialEditorPanel::DrawTexture( material::MapType type, core::cstr label ) -> void {
-        ImGui::PushID( core::as<core::i32>( type ) );
-        ImGui::SeparatorText( label );
+    auto MaterialEditorPanel::DrawTexture( const material::MapType type, const core::cstr label ) -> void {
+        const auto edit{ DrawTextureSlot( {
+            .mName = label,
+            .mTexture = mMaterial->GetTexture( type ),
+            .mPath = mMaterial->GetTexturePath( type ),
+            .mCanBeSwitched = true,
+            .mIsUsed = mMaterial->IsTextureUsed( type ),
+        } ) };
 
-        auto texture{ mMaterial->GetTexture( type ) };
+        if ( edit.mIsSwitched ) {
+            mMaterial->UseTexture( type, !mMaterial->IsTextureUsed( type ) );
+        }
 
-        bool use{ mMaterial->IsTextureUsed( type ) };
+        if ( edit.mIsRemoved ) {
+            mMaterial->RemoveTexture( type );
+        }
 
-        if ( DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_use_texture", "UseTexture" ), use ) ) {
-            mMaterial->UseTexture( type, use );
+        if ( edit.mIsSwitched || edit.mIsRemoved ) {
             mPreviewDirty = mUnsaved = true;
         }
 
-        if ( texture ) {
-            ImGui::Image( imgui::ImGuiService::Get()->GetTextureID( texture ), ImVec2{ 54, 54 } );
-
-            if ( ImGui::IsItemHovered() ) {
-                mikoto::imgui::widget::ItemTooltip( "%s", mMaterial->GetTexturePath( type ).GetC_Str() );
-            }
-
-            ImGui::SameLine();
+        if ( edit.mPicked.IsEmpty() ) {
+            return;
         }
 
-        if ( ImGui::Button( texture ? MKT_LOC( "material_editor_replace" ).c_str() : MKT_LOC( "material_editor_choose_texture" ).c_str() ) ) {
-            try {
-                const std::initializer_list<filesystem::FileDialogPair> filters{
-                    { .mDescription = MKT_LOC( "material_editor_texture" ).c_str(), .mPattern = "png,jpg,jpeg,tga,bmp,hdr,ktx2" }
-                };
-                const auto path{ OpenFileDialog( filters ) };
+        try {
+            const auto loaded{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( edit.mPicked, material::GetTextureKind( type ) ) };
 
-                if ( !path.IsEmpty() ) {
-                    auto loaded{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, material::GetTextureKind( type ) ) };
-
-                    if ( !loaded.IsReady() ) {
-                        MKT_THROW_RUNTIME_ERROR( MKT_LOC( "material_editor_texture_could_not_be_loaded" ).c_str() );
-                    }
-
-                    mMaterial->SetTexture( type, loaded );
-                    mPreviewDirty = mUnsaved = true;
-                }
-            } catch ( const std::exception &error ) {
-                mError = error.what();
+            if ( !loaded.IsReady() ) {
+                MKT_THROW_RUNTIME_ERROR( MKT_LOC( "material_editor_texture_could_not_be_loaded" ).c_str() );
             }
+
+            mMaterial->SetTexture( type, loaded );
+            mPreviewDirty = mUnsaved = true;
+        } catch ( const std::exception &error ) {
+            mError = error.what();
         }
-
-        if ( texture ) {
-            ImGui::SameLine();
-
-            if ( ImGui::Button( imgui::widget::LocalizedLabel( "material_editor_remove", "Remove" ).c_str() ) ) {
-                mMaterial->RemoveTexture( type );
-                mPreviewDirty = mUnsaved = true;
-            }
-        }
-
-        ImGui::PopID();
     }
 
     auto MaterialEditorPanel::DrawMaterialDomain() -> void {
@@ -1111,6 +1094,11 @@ namespace mikoto::editor {
         // Each texture slot carries its UV set.
         changed |= DrawOpenPbrProperties( *mMaterial, [this, &changed]( material::MapType type, core::cstr label ) {
             DrawTexture( type, label );
+
+            if ( !mMaterial->GetTexture( type ) ) {
+                return;
+            }
+
             core::i32 set{ mMaterial->GetUvSet( type ) };
 
             if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "inspector_uv_set" ) ).c_str(), &set, "UV 0\0UV 1\0" ) ) {

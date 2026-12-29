@@ -57,6 +57,7 @@
 #include <Renderer/Core/FrameGraphPass.hh>
 #include <Renderer/Core/FrameGraphResourceManager.hh>
 #include <Renderer/Core/FrameGraphScheduler.hh>
+#include <Renderer/Core/FrameGraphSnapshot.hh>
 #include <Renderer/Core/FrameGraphTask.hh>
 #include <Renderer/Core/FrameGraphTaskRecorder.hh>
 #include <Renderer/Core/FrameGraphTransients.hh>
@@ -295,9 +296,6 @@ namespace mikoto::renderer {
 
         auto SetPassKeepAlive( eastl::string_view passName, bool keepAlive ) -> void;
 
-        /** The step of the pipeline that the passes added from now on belong to. */
-        auto SetPassGroup( eastl::string_view group ) -> void;
-
         /** Has the graph's work timed, as one view of the profiler. Without it nothing is. */
         auto SetGpuProfiler( GpuProfiler &profiler, core::u32 view ) -> void;
 
@@ -322,6 +320,21 @@ namespace mikoto::renderer {
         auto AddTask( const FGTask &task, std::source_location source = std::source_location::current() ) -> void;
 
         auto DumpHierarchy() -> void;
+
+        /**
+         * The last frame as plain values, for whoever shows the graph.
+         * @param recentPasses Without work they are described as if they had run.
+         */
+        MKT_NODISCARD auto MakeSnapshot( const ankerl::unordered_dense::set<eastl::string> &recentPasses = {} ) const -> FrameGraphSnapshot;
+
+        /** Another value whenever a snapshot would look different, apart from times. */
+        MKT_NODISCARD auto GetRevision() const -> core::u64;
+
+        /** Whether there is a last frame to show. */
+        MKT_NODISCARD auto HasRun() const -> bool;
+
+        /** RenderSystem::GetFrameIndex of the last frame it ran in. */
+        MKT_NODISCARD auto GetLastFrame() const -> core::u64;
 
         MKT_NODISCARD auto IsAsyncComputeEnabled() const -> bool;
         MKT_NODISCARD auto IsPassReorderingEnabled() const -> bool;
@@ -449,7 +462,7 @@ namespace mikoto::renderer {
 
         /** Creates (or replaces) the graph node behind a task. */
         auto AddDeclaredTextureUsage( const FGTaskUse &use ) -> void;
-        auto CreatePassNode( eastl::string_view name, FGPassType type, FGTask::ExecuteCallback execute, std::source_location source ) -> FrameGraphPass&;
+        auto CreatePassNode( eastl::string_view name, eastl::string_view group, FGPassType type, FGTask::ExecuteCallback execute, std::source_location source ) -> FrameGraphPass&;
 
 
         // Frame declarations (FrameGraphImports.cc): per-frame uses, frame order, culling.
@@ -476,6 +489,9 @@ namespace mikoto::renderer {
 
         /** Records one pass; returns the kind of work it recorded ( FGWorkload ). */
         auto RecordPass( core::u32 index, const FGBatch &batch ) -> FGWorkload;
+
+        /** Lets the observer see what a pass wrote. */
+        auto ShowWrites( const FrameGraphPass &pass, rhi::ICommandList &commands ) -> void;
 
         auto BindResources( rhi::ICommandList &commands ) -> void;
         auto EnterBatch( FGBatch &batch, rhi::ICommandList &graphics ) -> void;
@@ -551,8 +567,8 @@ namespace mikoto::renderer {
         bool mRecordedThisFrame{};
 
         GpuProfiler *mGpuProfiler{};
+        IFrameGraphObserver *mObserver{}; /**< of this frame */
         core::u32 mGpuView{};
-        eastl::string mPassGroup{};
         eastl::unique_ptr<FGStatisticsManager> mStatisticsManager{};
 
         eastl::vector<ReadbackTask> mReadbackTasks{};
@@ -574,6 +590,8 @@ namespace mikoto::renderer {
         eastl::vector<FGPlanPass> mPlannedPasses{};
         FGSchedule mPlannedSchedule{};
         bool mHasPlan{};
+        core::u64 mPlanVersion{}; /**< Counts new plans. */
+        core::u64 mLastFrame{};
         bool mPassReorderingEnabled{ true };
         bool mWorkloadBatchingEnabled{ true };
 

@@ -34,9 +34,8 @@
 
 #include <nlohmann/json.hpp>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/CVar.hh>
+#include <Core/YamlParser.hh>
 
 #include <Engine/RuntimeConsole.hh>
 
@@ -1301,10 +1300,10 @@ namespace mikoto::scripting {
         eastl::string error{};
 
         try {
-            if ( !graph.Deserialize( YAML::Load( text ), error ) ) {
+            if ( !graph.Deserialize( core::YamlParser::Parse( text ), error ) ) {
                 return fail( error.c_str() );
             }
-        } catch ( const YAML::Exception &exception ) {
+        } catch ( const yaml::Exception &exception ) {
             return fail( exception.what() );
         }
 

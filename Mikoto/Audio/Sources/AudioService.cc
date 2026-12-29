@@ -112,6 +112,26 @@ namespace mikoto::audio {
         }
     }
 
+    auto AudioService::ClearSolo() -> void {
+        mSoloed.clear();
+    }
+
+    auto AudioService::SetSolo( const core::u64 id, const bool isSoloed ) -> void {
+        eastl::erase( mSoloed, id );
+
+        if ( isSoloed ) {
+            mSoloed.push_back( id );
+        }
+    }
+
+    auto AudioService::HasSolo() const -> bool {
+        return !mSoloed.empty();
+    }
+
+    auto AudioService::IsSoloed( const core::u64 id ) const -> bool {
+        return eastl::find( mSoloed.begin(), mSoloed.end(), id ) != mSoloed.end();
+    }
+
     auto AudioService::Shutdown() -> void {
         MKT_BEGIN_PROFILER();
 

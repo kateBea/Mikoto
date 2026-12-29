@@ -37,6 +37,9 @@ namespace mikoto::renderer {
      */
     class CompatibilityAtmosphereModule {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Atmosphere" };
+
         static constexpr eastl::string_view kTransmittancePass{ "Compatibility.AtmosphereTransmittance" };
         static constexpr eastl::string_view kScatteringPass{ "Compatibility.AtmosphereScattering" };
         static constexpr eastl::string_view kSkyPass{ "Compatibility.AtmosphereSky" };

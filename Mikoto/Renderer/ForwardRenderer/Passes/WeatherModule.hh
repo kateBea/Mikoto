@@ -101,6 +101,9 @@ namespace mikoto::renderer {
      */
     class WeatherModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Weather" };
+
         explicit WeatherModule( rhi::RenderResolution resolution );
 
         auto Prepare( const scene::World *world, const scene::Camera *camera, core::f32 ambientScale ) -> void;

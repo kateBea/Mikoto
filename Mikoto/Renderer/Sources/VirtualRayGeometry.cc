@@ -740,7 +740,7 @@ namespace mikoto::renderer {
             return !mPlan.mJobs.empty();
         } };
 
-        graph.AddTask( FGTask::Transfer( "VirtualRayClusters_Upload" )
+        graph.AddTask( FGTask::Transfer( "VirtualRayClusters_Upload", kPassGroup )
             .CopyDestination( mJobBuffer )
             .RunsWhen( hasJobs )
             .Executes( [this]( TransferContext &context, Blackboard & ) {
@@ -748,7 +748,7 @@ namespace mikoto::renderer {
             } ) );
 
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
-        auto unpack{ FGTask::Compute( "VirtualRayClusters_Unpack" ) };
+        auto unpack{ FGTask::Compute( "VirtualRayClusters_Unpack", kPassGroup ) };
 
         for ( const auto buffer: { mJobBuffer, scene.mSceneBuffer, scene.mVirtualMeshBuffer, scene.mVirtualGroupBuffer, scene.mVirtualPageBuffer, scene.mVirtualPartBuffer } ) {
             unpack.Reads( FGPipelineStage::eComputeShader, buffer );
@@ -773,7 +773,7 @@ namespace mikoto::renderer {
                 context.Dispatch( static_cast<u32>( mPlan.mJobs.size() ), 1, 1 );
             } ) );
 
-        graph.AddTask( FGTask::RayTracing( "VirtualRayClusters_Build" )
+        graph.AddTask( FGTask::RayTracing( "VirtualRayClusters_Build", kPassGroup )
             .Reads( FGPipelineStage::eAccelStructBuildInput, mCornerBuffer )
             .KeepAlive()
             .RunsWhen( [this] { return !mPlan.mJobs.empty() || !mPlan.mStructures.empty(); } )

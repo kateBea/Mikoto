@@ -142,6 +142,9 @@ namespace mikoto::renderer {
      */
     class TransparencyModule {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Transparency" };
+
         explicit TransparencyModule( rhi::RenderResolution resolution );
 
         /** The graph's layout; call before registering. */

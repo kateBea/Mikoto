@@ -69,6 +69,9 @@ namespace mikoto::scene {
     public:
         core::u64 mOutputID{};
 
+        /** Plays as soon as it runs in the game, without a script. */
+        bool mPlaysOnStart{};
+
     private:
         audio::AudioHandle mClip{};
         audio::SourceSettings mSettings{};

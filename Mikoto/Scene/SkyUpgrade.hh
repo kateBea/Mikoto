@@ -18,7 +18,7 @@
 
 #include <EASTL/string_view.h>
 
-#include <yaml-cpp/yaml.h>
+#include <Core/YamlParser.hh>
 
 namespace mikoto::scene {
 
@@ -32,7 +32,7 @@ namespace mikoto::scene {
      * @param document A scene or prefab, changed in place. A newer one stays as it is.
      * @param hasSettings Whether the scene's own setting counts: not in a prefab, nor in a scene added to another.
      */
-    auto UpgradeSky( YAML::Node document, bool hasSettings ) -> void;
+    auto UpgradeSky( yaml::Node document, bool hasSettings ) -> void;
 
 }// namespace mikoto::scene
 

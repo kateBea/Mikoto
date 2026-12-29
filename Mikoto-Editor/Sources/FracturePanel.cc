@@ -276,8 +276,8 @@ namespace mikoto::editor {
             auto &cut{ mRecipe.mCuts[index] };
             ImGui::PushID( static_cast<int>( index ) );
 
-            const bool isOpen{ ImGui::TreeNodeEx( "##cut", ImGuiTreeNodeFlags_AllowOverlap | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_DefaultOpen, "%s",
-                string::Format( "{} {}", MKT_LOC( "fracture_cut" ), index + 1 ).c_str() ) };
+            const bool isOpen{ imgui::widget::Header( "Cut", string::Format( "{} {}", MKT_LOC( "fracture_cut" ), index + 1 ).c_str(),
+                ImGuiTreeNodeFlags_AllowOverlap | ImGuiTreeNodeFlags_DefaultOpen ) };
             ImGui::SameLine( ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight() );
 
             if ( imgui::widget::IconButton( "##remove", ICON_MD_DELETE, ImVec2{ ImGui::GetFrameHeight(), ImGui::GetFrameHeight() } ) ) {
@@ -299,8 +299,6 @@ namespace mikoto::editor {
                 if ( index != 0 ) {
                     DrawLimits( cut );
                 }
-
-                ImGui::TreePop();
             }
 
             ImGui::PopID();

@@ -32,11 +32,16 @@
 
 #include <Core/Core.hh>
 #include <Core/Exception.hh>
+#include <Core/Platform.hh>
 #include <Core/Profiler.hh>
 #include <Core/String.hh>
 #include <Core/Types.hh>
 
 #include <Memory/HeapAllocator.hh>
+
+#if defined( MIKOTO_PLATFORM_WINDOWS )
+#include <Platform/Windows/Windows.hh>
+#endif
 
 #include <Shaders/ShaderCompiler.hh>
 
@@ -107,6 +112,17 @@ namespace mikoto::shaders {
         for ( const auto &path: searchPaths ) {
             text += string::Format( "|{}", path.c_str() );
         }
+    }
+
+    // The last global session takes Slang's SPIR-V optimizer with it. That library has an allocator of its own, which crashes
+    // when it is unloaded by a thread that never compiled anything ( mimalloc's _mi_heap_unsafe_destroy_all ), such as the
+    // main thread. So once it is there it stays until the process ends, as Slang itself keeps slang-llvm.
+    // https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getmodulehandleexw
+    static auto KeepOptimizerLoaded() -> void {
+#if defined( MIKOTO_PLATFORM_WINDOWS )
+        HMODULE optimizer{};
+        GetModuleHandleExW( GET_MODULE_HANDLE_EX_FLAG_PIN, L"slang-glslang.dll", &optimizer );
+#endif
     }
 
     /** What a Slang session is created from. Slang reads it during createSession only. */
@@ -330,6 +346,7 @@ namespace mikoto::shaders {
         }
 
         // The global sessions, then the process-wide state.
+        KeepOptimizerLoaded();
         mContexts.clear();
         slang::shutdown();
 
@@ -403,15 +420,19 @@ namespace mikoto::shaders {
             }
         }
 
+        if ( idle.empty() ) {
+            return;
+        }
+
+        KeepOptimizerLoaded();
+
         for ( auto *context: idle ) {
             context->mGlobal = nullptr;
             Release( *context );
         }
 
         // What they freed would stay with the process.
-        if ( !idle.empty() ) {
-            memory::ReturnFreeMemory();
-        }
+        memory::ReturnFreeMemory();
     }
 
     // Without a compiler: a start that finds every shader in the cache never needs one.

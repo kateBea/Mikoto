@@ -90,10 +90,10 @@ namespace mikoto::platform {
     auto ShortcutKey::GetName() const -> eastl::string {
         eastl::string name{};
         const eastl::array modifierNames{
-            eastl::pair<ModKey, core::cstr>{ ModKey::eAlt, "Alt+" },
-            eastl::pair<ModKey, core::cstr>{ ModKey::eShift, "Shift+" },
-            eastl::pair<ModKey, core::cstr>{ ModKey::eSuper, "Super+" },
             eastl::pair<ModKey, core::cstr>{ ModKey::eControl, "Ctrl+" },
+            eastl::pair<ModKey, core::cstr>{ ModKey::eShift, "Shift+" },
+            eastl::pair<ModKey, core::cstr>{ ModKey::eAlt, "Alt+" },
+            eastl::pair<ModKey, core::cstr>{ ModKey::eSuper, "Super+" },
         };
 
         for ( const auto& [modifier, text]: modifierNames ) {

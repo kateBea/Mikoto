@@ -29,10 +29,10 @@ namespace mikoto::scene {
             MKT_THROW_RUNTIME_ERROR( "Prefab requires a version-5 actor archive." );
         }
 
-        ankerl::unordered_dense::map<core::u64, YAML::Node> actors{};
+        ankerl::unordered_dense::map<core::u64, yaml::Node> actors{};
         ankerl::unordered_dense::set<core::u64> animators{};
         ankerl::unordered_dense::map<core::u64, eastl::vector<core::u64>> children{};
-        const auto gather = [&]( auto &&self, const YAML::Node &actor, core::u64 parent, core::u32 depth ) -> void {
+        const auto gather = [&]( auto &&self, const yaml::Node &actor, core::u64 parent, core::u32 depth ) -> void {
             constexpr core::u32 kMaximumHierarchyDepth{ 128 };
             constexpr core::usize kMaximumActors{ 1000000 };
 
@@ -83,7 +83,7 @@ namespace mikoto::scene {
 
         // The same EntityID keys are retained in files for compatibility with worlds.
         // Animator IDs have a separate remapping domain; material/asset IDs stay shared.
-        const auto references = [&]( auto &&self, const YAML::Node &node, core::u32 depth ) -> void {
+        const auto references = [&]( auto &&self, const yaml::Node &node, core::u32 depth ) -> void {
             if ( depth > 256 ) {
                 MKT_THROW_RUNTIME_ERROR( "Prefab component data is too deeply nested." );
             }

@@ -19,6 +19,7 @@
 #include <type_traits>
 #include <utility>
 
+#include <EASTL/optional.h>
 #include <EASTL/span.h>
 #include <EASTL/string.h>
 
@@ -26,6 +27,8 @@
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+
+#include <ImGui/ImGuiWidget.hh>
 
 namespace mikoto::editor {
 
@@ -42,6 +45,13 @@ namespace mikoto::editor {
         core::u32 mMinimum{};
         core::u32 mMaximum{};
         core::cstr mFormat{ "%.0f" };
+    };
+
+    /** What a form does with its rows. */
+    enum class SettingsFormMode : core::u8 {
+        eDraw,
+        eProbe, /**< only looks whether a value isn't the standard one */
+        eReset, /**< brings all standard values back */
     };
 
     /** An entry of a list that explains itself. */
@@ -76,9 +86,17 @@ namespace mikoto::editor {
     public:
         /** @param search Leaves out what doesn't match while it isn't empty. */
         explicit SettingsForm( const ImGuiTextFilter *search = nullptr );
+        explicit SettingsForm( SettingsFormMode mode );
         ~SettingsForm();
 
         MKT_NODISCARD auto IsSearching() const -> bool;
+        MKT_NODISCARD auto IsDrawing() const -> bool;
+
+        /** Whether a value isn't the standard one, once the form went through its rows with eProbe or eReset. */
+        MKT_NODISCARD auto HasCustomValues() const -> bool;
+
+        /** Leaves out all that waits behind Advanced. */
+        auto LeaveOutAdvanced() -> void;
 
         /** Whether anything was edited. */
         MKT_NODISCARD auto HasChanged() const -> bool;
@@ -91,8 +109,11 @@ namespace mikoto::editor {
 
         // Structure.
 
-        /** What follows belongs to this page. Its name finds all its rows. */
-        auto BeginPage( core::cstr nameKey ) -> void;
+        /**
+         * What follows belongs to this page. Its name finds all its rows.
+         * @param showsName Puts it over the first row, where several pages follow each other.
+         */
+        auto BeginPage( core::cstr nameKey, bool showsName = false ) -> void;
 
         /** A title over the rows that follow, if any of them is drawn. */
         auto Heading( core::cstr nameKey ) -> void;
@@ -122,12 +143,24 @@ namespace mikoto::editor {
         auto Choice( core::cstr key, Enum &value, std::type_identity_t<Enum> standard, eastl::span<const SettingOption> options ) -> bool;
 
         /**
+         * A few names side by side, one of them picked.
+         * @param selected The place of the picked one.
+         * @param standard The same of the standard one; none if there is nothing to bring back.
+         */
+        auto Segments( core::cstr key, eastl::span<const imgui::widget::Segment> segments, core::usize &selected,
+            eastl::optional<core::usize> standard = {}, core::cstr helpKey = nullptr ) -> bool;
+
+        /**
          * Any other control.
          * @param draw Draws it with a hidden label, and says whether it was edited.
          * @param reset Brings back the standard value.
          */
         template<typename Draw, typename Reset>
         auto Row( core::cstr key, bool isStandard, core::cstr helpKey, Draw &&draw, Reset &&reset ) -> bool;
+
+        /** A value that something other than a row edits, such as a Block. @param reset Brings back the standard value. */
+        template<typename Reset>
+        auto Value( bool isStandard, Reset &&reset ) -> void;
 
         /** Something to press. It doesn't count as an edit. */
         auto Action( core::cstr key, core::cstr buttonKey, core::cstr helpKey = nullptr ) -> bool;
@@ -162,6 +195,7 @@ namespace mikoto::editor {
 
     private:
         const ImGuiTextFilter *mSearch{};
+        SettingsFormMode mMode{};
 
         // The page.
         core::cstr mPage{};
@@ -170,6 +204,7 @@ namespace mikoto::editor {
         bool mPageMatches{};
         bool mHeadingMatches{};
         bool mIsHidden{};             /**< behind Advanced */
+        bool mLeavesOutAdvanced{};
 
         // The row.
         core::cstr mHelp{};
@@ -178,6 +213,7 @@ namespace mikoto::editor {
 
         bool mHasChanged{};
         bool mHasRows{};
+        bool mHasCustomValues{};
     };
 
     template<typename Enum>
@@ -200,6 +236,11 @@ namespace mikoto::editor {
 
     template<typename Draw, typename Reset>
     auto SettingsForm::Row( const core::cstr key, const bool isStandard, const core::cstr helpKey, Draw &&draw, Reset &&reset ) -> bool {
+        if ( !IsDrawing() ) {
+            Value( isStandard, eastl::forward<Reset>( reset ) );
+            return mMode == SettingsFormMode::eReset && !isStandard && !mIsHidden && mIsEnabled;
+        }
+
         if ( !BeginRow( key, helpKey ) ) {
             return false;
         }
@@ -213,6 +254,20 @@ namespace mikoto::editor {
 
         mHasChanged |= isEdited;
         return isEdited;
+    }
+
+    template<typename Reset>
+    auto SettingsForm::Value( const bool isStandard, Reset &&reset ) -> void {
+        if ( IsDrawing() || isStandard || mIsHidden || !mIsEnabled ) {
+            return;
+        }
+
+        mHasCustomValues = true;
+
+        if ( mMode == SettingsFormMode::eReset ) {
+            reset();
+            mHasChanged = true;
+        }
     }
 
     template<typename Draw>

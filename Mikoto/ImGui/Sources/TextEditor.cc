@@ -441,10 +441,14 @@ namespace mikoto::imgui {
     }
 
     auto TextEditor::GoToLine( i32 line ) -> void {
+        ShowLine( line );
+        Focus();
+    }
+
+    auto TextEditor::ShowLine( i32 line ) -> void {
         const auto target{ static_cast<usize>( glm::max( line, 0 ) ) };
         mEditor.SetCursor( { target, 0 } );
         mEditor.ScrollToLine( target );
-        Focus();
     }
 
     auto TextEditor::OpenFind() -> void {

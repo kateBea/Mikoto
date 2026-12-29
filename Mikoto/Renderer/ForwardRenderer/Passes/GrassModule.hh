@@ -78,6 +78,9 @@ namespace mikoto::renderer {
      */
     class GrassModule {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Grass" };
+
         /** One terrain's grass; its index is its GrassDescription and its run of draw arguments. */
         struct GrassDraw {
             entt::entity mTerrain{ entt::null };

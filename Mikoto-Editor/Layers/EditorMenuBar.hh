@@ -15,6 +15,12 @@
 #ifndef MIKOTO_LAYERS_EDITOR_MENU_BAR_HH
 #define MIKOTO_LAYERS_EDITOR_MENU_BAR_HH
 
+#include <EASTL/string.h>
+#include <EASTL/string_view.h>
+
+#include <Core/Core.hh>
+#include <Core/Types.hh>
+
 #include <Layers/EditorContext.hh>
 
 namespace mikoto::editor {
@@ -29,7 +35,6 @@ namespace mikoto::editor {
 
         auto DrawFileMenu() -> void;
 
-        // Docking, menus and editor chrome.
         /**
          * Discovers bundled project manifests and draws the Default Projects submenu.
          */
@@ -37,35 +42,29 @@ namespace mikoto::editor {
 
         auto DrawEditMenu() -> void;
 
-        auto DrawGameObjectMenu() -> void;
+        /** Creates actors, as the Hierarchy's own menu does. */
+        auto DrawActorMenu() -> void;
 
-        auto DrawWindowMenu() -> void;
+        /** What the Scene view shows. */
+        auto DrawViewMenu() -> void;
 
-        auto DrawToolsMenu() -> void;
-
-        /**
-         * Draws physics debug options and simulation settings.
-         */
+        /** Draws physics debug options. */
         auto DrawPhysicsMenu() -> void;
 
-        /**
-         * Draws audio mixer and profiler commands.
-         */
-        auto DrawAudioMenu() -> void;
-
-        /**
-         * Draws renderer diagnostics, overlays and output selection.
-         */
-        auto DrawGraphicsMenu() -> void;
-
-        /**
-         * Selects the renderer image displayed in the Scene viewport.
-         */
+        /** Selects the renderer image displayed in the Scene viewport. */
         auto DrawRenderOutputMenu() -> void;
 
-        auto DrawPlatformMenu() -> void;
+        /** Shows and hides every panel. */
+        auto DrawWindowMenu() -> void;
 
         auto DrawHelpMenu() -> void;
+
+    private:
+        /** The entries of the panels of a group, in the order they were registered in. */
+        auto DrawPanels( eastl::string_view group ) -> void;
+
+        /** The keys bound under a name, such as "Ctrl+S"; empty without any. */
+        MKT_NODISCARD auto GetShortcut( core::cstr name ) const -> eastl::string;
 
     private:
         EditorContext &mContext;

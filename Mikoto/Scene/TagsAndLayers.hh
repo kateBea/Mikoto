@@ -23,10 +23,10 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-namespace YAML {
+namespace mikoto::yaml {
     class Emitter;
     class Node;
-}
+}// namespace mikoto::yaml
 
 namespace mikoto::scene {
 
@@ -84,8 +84,8 @@ namespace mikoto::scene {
         /** Puts the built-in layer names back and drops empty and repeated tags. */
         auto Normalize() -> void;
 
-        auto Serialize( YAML::Emitter &out ) const -> void;
-        MKT_NODISCARD static auto Deserialize( const YAML::Node &node ) -> TagsAndLayers;
+        auto Serialize( yaml::Emitter &out ) const -> void;
+        MKT_NODISCARD static auto Deserialize( const yaml::Node &node ) -> TagsAndLayers;
     };
 
     /** A new project's table: Unity's usual tags and the built-in layers. */

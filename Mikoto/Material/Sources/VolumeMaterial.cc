@@ -14,11 +14,11 @@
 
 #include <cmath>
 #include <cstring>
+#include <utility>
 #include <vector>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Exception.hh>
+#include <Core/YamlParser.hh>
 
 #include <Filesystem/FileService.hh>
 #include <Filesystem/FileSystem.hh>
@@ -63,8 +63,8 @@ namespace mikoto::material {
 
     using namespace mikoto::core;
 
-    static auto VolumeVector( const float3 &value ) -> YAML::Node {
-        YAML::Node node{};
+    static auto VolumeVector( const float3 &value ) -> yaml::Node {
+        yaml::Node node{};
         for ( i32 axis{}; axis < 3; ++axis ) {
             node.push_back( value[axis] );
         }
@@ -80,7 +80,7 @@ namespace mikoto::material {
         return result;
     }
 
-    static auto ReadVolumeVector( const YAML::Node &node, float3 fallback ) -> float3 {
+    static auto ReadVolumeVector( const yaml::Node &node, float3 fallback ) -> float3 {
         if ( !node ) {
             return fallback;
         }
@@ -102,7 +102,7 @@ namespace mikoto::material {
     // counts must match 1..256-axis dimensions and values must be finite. Failed
     // imports retain the previous material. Runtime grids are self-contained; recipes
     // need their source assets to rebake.
-    static auto EncodeCloudVoxels( const eastl::vector<renderer::CloudVoxel> &values ) -> YAML::Binary {
+    static auto EncodeCloudVoxels( const eastl::vector<renderer::CloudVoxel> &values ) -> yaml::Binary {
         std::vector<unsigned char> bytes{};
         const auto write{ [&]( u32 value ) {
             for ( u32 shift{}; shift < 32; shift += 8 ) {
@@ -137,16 +137,14 @@ namespace mikoto::material {
             checksum = ( checksum ^ byte ) * 16777619u;
         }
         write( checksum );
-        YAML::Binary result{};
-        result.swap( bytes );
-        return result;
+        return yaml::Binary{ std::move( bytes ) };
     }
 
-    static auto DecodeCloudVoxels( const YAML::Node &node, u64 count ) -> eastl::vector<renderer::CloudVoxel> {
+    static auto DecodeCloudVoxels( const yaml::Node &node, u64 count ) -> eastl::vector<renderer::CloudVoxel> {
         if ( !node.IsScalar() || node.Scalar().size() > ( count * 16 + 16 ) * 2 ) {
             MKT_THROW_RUNTIME_ERROR( "Cloud voxel encoding exceeds its declared grid budget." );
         }
-        const auto data{ node.as<YAML::Binary>() };
+        const auto data{ node.as<yaml::Binary>() };
         const auto *bytes{ data.data() };
         const usize size{ data.size() };
         if ( size < 12 || size > count * 16 + 16 ) {
@@ -345,7 +343,7 @@ namespace mikoto::material {
             return;
         }
         const auto file{ filesystem::FileHandle::New( filename ) };
-        const auto root{ YAML::Load( file->GetContentsString().c_str() ) };
+        const auto root{ core::YamlParser::Parse( file->GetContentsString() ) };
         const auto dimensions{ root["Dimensions"] };
         const auto version{ root["Version"].as<i32>( 0 ) };
         const bool encoded{ version == 2 && root["CloudVoxelData"].IsDefined() };
@@ -384,9 +382,9 @@ namespace mikoto::material {
         }
     }
 
-    auto VolumeMaterial::SerializeProperties() const -> YAML::Node {
+    auto VolumeMaterial::SerializeProperties() const -> yaml::Node {
         const auto& s{ mSettings };
-        YAML::Node node{};
+        yaml::Node node{};
         node["ColorGradient"] = SerializeColorGradient( mColorGradient );
         node["DensityModel"] = as<u32>( s.mDensityModel );
         node["Absorption"] = VolumeVector( s.mAbsorption );
@@ -424,7 +422,7 @@ namespace mikoto::material {
         authoring["DomainAspect"] = VolumeVector( mCloudAuthoring.mDomainAspect );
         authoring["ProfileDepth"] = mCloudAuthoring.mProfileDepth;
         for ( const auto &layer: mCloudAuthoring.mLayers ) {
-            YAML::Node entry{};
+            yaml::Node entry{};
             entry["Enabled"] = layer.mEnabled;
             entry["Source"] = as<u32>( layer.mSource );
             entry["Operation"] = as<u32>( layer.mOperation );
@@ -467,7 +465,7 @@ namespace mikoto::material {
         return node;
     }
 
-    auto VolumeMaterial::RestoreProperties( const YAML::Node& node ) -> void {
+    auto VolumeMaterial::RestoreProperties( const yaml::Node& node ) -> void {
         SetColorGradient( DeserializeColorGradient( node["ColorGradient"], mColorGradient ) );
         auto s{ mSettings };
         s.mDensityModel = as<VolumeDensityModel>( node["DensityModel"].as<u32>( 0 ) );
@@ -560,7 +558,7 @@ namespace mikoto::material {
     }
 
     auto VolumeMaterial::Serialize( const filesystem::Path &filename ) const -> void {
-        YAML::Node root{};
+        yaml::Node root{};
         root["Version"] = mCloudGrid.empty() ? 1 : 2;
         root["Type"] = "VolumeMaterial";
         root["Name"] = mName.c_str();
@@ -587,7 +585,7 @@ namespace mikoto::material {
             }
         }
 
-        YAML::Emitter emitter{};
+        yaml::Emitter emitter{};
         emitter << root;
         if ( !emitter.good() ) {
             MKT_THROW_RUNTIME_ERROR( "Could not encode volume material." );
@@ -613,7 +611,7 @@ namespace mikoto::material {
         if ( !file ) {
             MKT_THROW_INVALID_ARGUMENT( "Volume material file is null." );
         }
-        const auto root{ YAML::Load( file->GetContentsString().c_str() ) };
+        const auto root{ core::YamlParser::Parse( file->GetContentsString() ) };
         auto node{ root["Material"] };
         const auto version{ root["Version"].as<i32>() };
         if ( root["Type"].as<std::string>() != "VolumeMaterial" || ( version != 1 && version != 2 ) || !node.IsMap() ) {

@@ -68,22 +68,12 @@ function(mikoto_deploy_application target)
     add_dependencies(${target} ${target}NativeScriptSDK)
     add_dependencies(${target}NativeScriptSDK ${target}Resources MikotoScriptApi MikotoHeaderTool)
 
-    if(MIKOTO_USE_PRECOMPILED_SLANG)
-        # Keep the SDK's compiler and matching plugins together. Applications
-        # are declared before the engine, so resolve this list at generation time.
-        add_custom_command(TARGET ${target} POST_BUILD
-            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                "$<TARGET_PROPERTY:slang,MIKOTO_RUNTIME_FILES>" "$<TARGET_FILE_DIR:${target}>"
-            COMMAND_EXPAND_LISTS
-            VERBATIM)
-    else()
-        # Slang's optimizer plugin must match the statically linked compiler.
-        add_dependencies(${target} mikoto-slang-glslang)
-        add_custom_command(TARGET ${target} POST_BUILD
-            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                "$<TARGET_FILE:mikoto-slang-glslang>" "$<TARGET_FILE_DIR:${target}>"
-            VERBATIM)
-    endif()
+    # Slang, and the optimizer that it loads: both from the same release.
+    add_dependencies(${target} slang mikoto-slang-glslang)
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "$<TARGET_FILE:slang>" "$<TARGET_FILE:mikoto-slang-glslang>" "$<TARGET_FILE_DIR:${target}>"
+        VERBATIM)
 
     # Steam Audio supplies a shared runtime in both dependency modes.
     add_custom_command(TARGET ${target} POST_BUILD

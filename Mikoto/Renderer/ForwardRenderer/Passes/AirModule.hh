@@ -154,6 +154,9 @@ namespace mikoto::renderer {
      */
     class AirModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Fog" };
+
         AirModule( rhi::RenderResolution resolution, FogQuality quality );
 
         /** Forgets the last frame's fog ( the world's origin moved ). */

@@ -64,19 +64,19 @@ namespace mikoto::scene {
         mFarRadius = eastl::max( mFarRadius, 0.0 );
     }
 
-    auto WorldPartitionSettings::Serialize( YAML::Emitter &out ) const -> void {
-        out << YAML::BeginMap;
-        out << YAML::Key << "Enabled" << YAML::Value << mEnabled;
-        out << YAML::Key << "CellSize" << YAML::Value << mCellSize;
-        out << YAML::Key << "LoadRadius" << YAML::Value << mLoadRadius;
-        out << YAML::Key << "UnloadRadius" << YAML::Value << mUnloadRadius;
-        out << YAML::Key << "CellsPerFrame" << YAML::Value << mCellsPerFrame;
-        out << YAML::Key << "FarCards" << YAML::Value << mFarCardsEnabled;
-        out << YAML::Key << "FarRadius" << YAML::Value << mFarRadius;
-        out << YAML::EndMap;
+    auto WorldPartitionSettings::Serialize( yaml::Emitter &out ) const -> void {
+        out << yaml::kBeginMap;
+        out << yaml::kKey << "Enabled" << yaml::kValue << mEnabled;
+        out << yaml::kKey << "CellSize" << yaml::kValue << mCellSize;
+        out << yaml::kKey << "LoadRadius" << yaml::kValue << mLoadRadius;
+        out << yaml::kKey << "UnloadRadius" << yaml::kValue << mUnloadRadius;
+        out << yaml::kKey << "CellsPerFrame" << yaml::kValue << mCellsPerFrame;
+        out << yaml::kKey << "FarCards" << yaml::kValue << mFarCardsEnabled;
+        out << yaml::kKey << "FarRadius" << yaml::kValue << mFarRadius;
+        out << yaml::kEndMap;
     }
 
-    auto WorldPartitionSettings::Deserialize( const YAML::Node &node ) -> WorldPartitionSettings {
+    auto WorldPartitionSettings::Deserialize( const yaml::Node &node ) -> WorldPartitionSettings {
         WorldPartitionSettings settings{};
 
         if ( !node || !node.IsMap() ) {
@@ -343,7 +343,7 @@ namespace mikoto::scene {
         auto task{ [read, file = cell.mFile] {
             try {
                 const auto handle{ filesystem::FileHandle::New( file ) };
-                read->mArchive.mDocument = YAML::Load( handle->GetDecodedContents( kMaximumCellBytes ).c_str() );
+                read->mArchive.mDocument = core::YamlParser::Parse( handle->GetDecodedContents( kMaximumCellBytes ) );
                 read->mArchive.mSourcePath = file.ToAbsolute();
 
                 if ( read->mArchive.mDocument["RelativeAssetPaths"].as<bool>( false ) ) {
@@ -386,7 +386,7 @@ namespace mikoto::scene {
 
     // A hierarchy that is gone from its first cell must not be made again with it: same ids.
     static auto RemoveHierarchy( ActorArchive &archive, const core::u64 root ) -> void {
-        YAML::Node objects{ YAML::NodeType::Sequence };
+        yaml::Node objects{ yaml::NodeType::eSequence };
 
         for ( const auto &object: archive.mDocument["Objects"] ) {
             if ( object["ID"].as<core::u64>() != root ) {
@@ -691,7 +691,7 @@ namespace mikoto::scene {
         return filesystem::Path{ directory };
     }
 
-    auto WorldPartition::GetSignature( const YAML::Node &document ) -> core::u64 {
+    auto WorldPartition::GetSignature( const yaml::Node &document ) -> core::u64 {
         auto signature{ kSignatureSeed };
         const auto mix = [&]( std::string_view bytes ) {
             for ( const auto byte: bytes ) {
@@ -704,7 +704,7 @@ namespace mikoto::scene {
 
         // Keys and scalars in document order. Asset paths ( every "...Path" key ) are skipped:
         // packaging rewrites them, and they do not decide which hierarchies stream.
-        const auto visit = [&]( auto &&self, const YAML::Node &node ) -> void {
+        const auto visit = [&]( auto &&self, const yaml::Node &node ) -> void {
             if ( node.IsScalar() ) {
                 mix( node.Scalar() );
             }
@@ -740,7 +740,7 @@ namespace mikoto::scene {
 
         // The signature of the file as saved: a runtime loading it compares the two.
         const auto saved{ filesystem::FileHandle::New( sceneFile ) };
-        const auto signature{ GetSignature( YAML::Load( saved->GetDecodedContents( kMaximumCellBytes ).c_str() ) ) };
+        const auto signature{ GetSignature( core::YamlParser::Parse( saved->GetDecodedContents( kMaximumCellBytes ) ) ) };
 
         auto settings{ world.GetPartitionSettings() };
         settings.Sanitize();
@@ -748,11 +748,11 @@ namespace mikoto::scene {
         const auto directory{ GetCookDirectory( sceneFile ).GetPathTyped<std::filesystem::path>() };
         std::filesystem::create_directories( directory );
 
-        YAML::Emitter index{};
-        index << YAML::BeginMap;
-        index << YAML::Key << "Version" << YAML::Value << kCookVersion;
-        index << YAML::Key << "Signature" << YAML::Value << signature;
-        index << YAML::Key << "Cells" << YAML::Value << YAML::BeginSeq;
+        yaml::Emitter index{};
+        index << yaml::kBeginMap;
+        index << yaml::kKey << "Version" << yaml::kValue << kCookVersion;
+        index << yaml::kKey << "Signature" << yaml::kValue << signature;
+        index << yaml::kKey << "Cells" << yaml::kValue << yaml::kBeginSequence;
 
         core::usize written{};
 
@@ -761,7 +761,7 @@ namespace mikoto::scene {
             const filesystem::Path file{ directory / std::filesystem::u8path( name.c_str() ) };
 
             // A scene-format document with its materials saved beside it, paths relative to it.
-            YAML::Emitter document{};
+            yaml::Emitter document{};
             document << world.CaptureCell( cell.mRoots ).GetStorageDocument( file );
 
             if ( !document.good() ) {
@@ -770,21 +770,21 @@ namespace mikoto::scene {
 
             filesystem::FileHandle::New( file, true )->Write( eastl::string_view{ document.c_str(), document.size() } );
 
-            index << YAML::BeginMap;
-            index << YAML::Key << "X" << YAML::Value << cell.mCoordinates.mX;
-            index << YAML::Key << "Z" << YAML::Value << cell.mCoordinates.mZ;
-            index << YAML::Key << "File" << YAML::Value << name.c_str();
-            index << YAML::Key << "Roots" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+            index << yaml::kBeginMap;
+            index << yaml::kKey << "X" << yaml::kValue << cell.mCoordinates.mX;
+            index << yaml::kKey << "Z" << yaml::kValue << cell.mCoordinates.mZ;
+            index << yaml::kKey << "File" << yaml::kValue << name.c_str();
+            index << yaml::kKey << "Roots" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence;
 
             for ( const auto root: cell.mRoots ) {
                 index << root;
             }
 
-            index << YAML::EndSeq << YAML::EndMap;
+            index << yaml::kEndSequence << yaml::kEndMap;
             ++written;
         }
 
-        index << YAML::EndSeq << YAML::EndMap;
+        index << yaml::kEndSequence << yaml::kEndMap;
         filesystem::FileHandle::New( filesystem::Path{ directory / kCookIndexName }, true )->Write( eastl::string_view{ index.c_str(), index.size() } );
 
         CollectFarGroves( world ).Save( filesystem::Path{ directory } );
@@ -803,7 +803,7 @@ namespace mikoto::scene {
         }
 
         try {
-            const auto index{ YAML::Load( filesystem::FileHandle::New( filesystem::Path{ indexPath } )->GetDecodedContents( kMaximumCellBytes ).c_str() ) };
+            const auto index{ core::YamlParser::Parse( filesystem::FileHandle::New( filesystem::Path{ indexPath } )->GetDecodedContents( kMaximumCellBytes ) ) };
 
             // The scene changed since it was cooked: stream it from memory instead.
             if ( index["Version"].as<core::i32>( 0 ) != kCookVersion || index["Signature"].as<core::u64>( 0 ) != signature ) {

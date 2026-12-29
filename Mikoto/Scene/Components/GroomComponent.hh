@@ -35,10 +35,10 @@
 
 #include <Filesystem/Path.hh>
 
-namespace YAML {
+namespace mikoto::yaml {
     class Emitter;
     class Node;
-}// namespace YAML
+}// namespace mikoto::yaml
 
 namespace mikoto::scene {
     class MeshComponent;
@@ -129,8 +129,8 @@ namespace mikoto::scene {
         auto SetLod( const GroomLod &lod ) -> void;
         auto SetCards( const GroomCardSettings &cards ) -> void;
 
-        auto Serialize( YAML::Emitter &out ) const -> void;
-        auto Deserialize( const YAML::Node &node ) -> void;
+        auto Serialize( yaml::Emitter &out ) const -> void;
+        auto Deserialize( const yaml::Node &node ) -> void;
 
         MKT_NODISCARD auto GetSource() const -> GroomSource { return mSource; }
         MKT_NODISCARD auto GetCapRadius() const -> core::f32 { return mCapRadius; }

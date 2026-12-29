@@ -17,10 +17,10 @@
 
 #include <EASTL/optional.h>
 #include <EASTL/vector.h>
-#include <yaml-cpp/yaml.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 #include <Material/PostProcessMaterial.hh>
 #include <Scene/Exposure.hh>
 
@@ -57,8 +57,8 @@ namespace mikoto::scene {
     };
 
     auto SanitizePostProcessVolume( PostProcessVolumeSettings &settings ) -> void;
-    MKT_NODISCARD auto SerializePostProcessVolume( const PostProcessVolumeSettings &settings ) -> YAML::Node;
-    MKT_NODISCARD auto DeserializePostProcessVolume( const YAML::Node &node ) -> PostProcessVolumeSettings;
+    MKT_NODISCARD auto SerializePostProcessVolume( const PostProcessVolumeSettings &settings ) -> yaml::Node;
+    MKT_NODISCARD auto DeserializePostProcessVolume( const yaml::Node &node ) -> PostProcessVolumeSettings;
 
     /** Weight in [0,1] using the transformed box, including parent transforms. */
     MKT_NODISCARD auto GetPostProcessVolumeWeight( const PostProcessVolumeSettings &settings,

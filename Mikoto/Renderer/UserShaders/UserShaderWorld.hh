@@ -246,6 +246,9 @@ namespace mikoto::renderer {
     /** The world's calls, draws and passes. */
     class UserShaderWorld final : public IWorldRenderExtension {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Project shaders" };
+
         /** Names the extension by its address. */
         static constexpr char kExtensionKey{};
 

@@ -458,7 +458,7 @@ namespace mikoto::renderer {
 
         info.mFrame = buffer( "Decal_Frame", sizeof( DecalFrame ) );
         info.mRecords = buffer( "Decal_Records", sizeof( DecalRecord ) );
-        mClusterLists.CreateResources( graph, "Decal" );
+        mClusterLists.CreateResources( graph, "Decal", kPassGroup );
         info.mLists = mClusterLists.GetLists();
         info.mIndices = mClusterLists.GetIndices();
         info.mBvh = buffer( "Decal_Bvh", kInitialBvhBytes );
@@ -470,7 +470,7 @@ namespace mikoto::renderer {
             .SetMipLevels( 32.0f )
             .SetWrap( rhi::SamplerWrapMode::eRepeat ) );
 
-        auto upload{ FGTask::Transfer( "Decal_Upload" )
+        auto upload{ FGTask::Transfer( "Decal_Upload", kPassGroup )
             .CopyDestination( info.mFrame )
             .CopyDestination( info.mRecords )
             .CopyDestination( info.mBvh )
@@ -597,7 +597,7 @@ namespace mikoto::renderer {
         // Material decals over the prepass's surfaces: its depth, and the decal layers of what the
         // visibility buffer names. DBuffer mesh decals come back
         // from their IDs: the scene tables plus the triangle's indices.
-        auto task{ FGTask::Compute( "Decal_DBuffer" ) };
+        auto task{ FGTask::Compute( "Decal_DBuffer", kPassGroup ) };
         task.Writes( decals.mDecalBuffer )
             .Reads( decals.mFrame )
             .Reads( decals.mRecords )
@@ -655,7 +655,7 @@ namespace mikoto::renderer {
         const auto &camera{ graph.GetData<CameraModuleInfo>() };
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
 
-        auto task{ FGTask::Raster( "Decal_MeshIds" ) };
+        auto task{ FGTask::Raster( "Decal_MeshIds", kPassGroup ) };
         task.ColorAttachment( decals.mMeshDecalIds )
             .DepthAttachment( prepass.mPrepassDepthTarget, FGResourceAccess::eRead )
             .IndexBuffer( scene.mIndexBuffer )

@@ -108,7 +108,7 @@ namespace mikoto::renderer {
             .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
             .PushShader( "VignetteShape_Frag.slang", FGStageType::ePixel ) );
 
-        graph.AddTask( FGTask::Raster( "Vignette_RenderShape" )
+        graph.AddTask( FGTask::Raster( "Vignette_RenderShape", kPassGroup )
             .ColorAttachment( graph.GetData<DisplayEffectsModuleInfo>().mVignetteShapeTarget )
             .Executes( [this]( RasterContext& ctx, core::Blackboard& blackboard ) {
                 auto& effects{ blackboard.Get<DisplayEffectsModuleInfo>() };
@@ -188,7 +188,7 @@ namespace mikoto::renderer {
 
         const auto& effects{ graph.GetData<DisplayEffectsModuleInfo>() };
 
-        graph.AddTask( FGTask::Raster( "Vignette_Composite" )
+        graph.AddTask( FGTask::Raster( "Vignette_Composite", kPassGroup )
             .Reads( effects.mVignetteShapeTarget )
             .Reads( graph.GetData<GeomShadingModuleInfo>().mTonemapColor )
             .ColorAttachment( effects.mVignetteCompositeTarget )

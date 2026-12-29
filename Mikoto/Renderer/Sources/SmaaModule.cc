@@ -62,7 +62,7 @@ namespace mikoto::renderer {
 
         const auto edgePipeline{ CreateComputePipeline( graph, "Smaa_EdgePipeline", "SmaaEdges_Comp.slang" ) };
 
-        graph.AddTask( FGTask::Compute( "Smaa_Edges" )
+        graph.AddTask( FGTask::Compute( "Smaa_Edges", kPassGroup )
             .Reads( source )
             .Writes( mEdges )
             .Executes( [this, source, edgePipeline, isPq]( ComputeContext &context, Blackboard & ) {
@@ -86,7 +86,7 @@ namespace mikoto::renderer {
 
         const auto weightPipeline{ CreateComputePipeline( graph, "Smaa_WeightPipeline", "SmaaWeights_Comp.slang" ) };
 
-        graph.AddTask( FGTask::Compute( "Smaa_Weights" )
+        graph.AddTask( FGTask::Compute( "Smaa_Weights", kPassGroup )
             .Reads( mEdges )
             .Writes( mWeights )
             .Executes( [this, weightPipeline]( ComputeContext &context, Blackboard & ) {
@@ -108,7 +108,7 @@ namespace mikoto::renderer {
 
         const auto blendPipeline{ CreateComputePipeline( graph, "Smaa_BlendPipeline", "SmaaBlend_Comp.slang" ) };
 
-        graph.AddTask( FGTask::Compute( "Smaa_Blend" )
+        graph.AddTask( FGTask::Compute( "Smaa_Blend", kPassGroup )
             .Reads( source )
             .Reads( mWeights )
             .Writes( output )

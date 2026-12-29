@@ -18,6 +18,7 @@
 
 #include <array>
 
+#include <EASTL/array.h>
 #include <EASTL/optional.h>
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
@@ -70,13 +71,14 @@ namespace mikoto::editor {
             eCount,
         };
 
-        /** One of the numbers that always show. */
-        struct Tile {
-            core::cstr mId{};
+        /** One of the lines that always show: how much of something is used. */
+        struct Use {
             core::cstr mNameKey{};
             eastl::string mValue{};
-            eastl::string mNote{};
+            eastl::string mHelp{};
             core::f32 mShare{};
+            Tab mTab{};
+            eastl::optional<MemoryPool> mPool{};
         };
 
         /** The computer and this process. */
@@ -172,9 +174,9 @@ namespace mikoto::editor {
         auto Reset() -> void;
 
         // The parts that always show.
-        auto DrawTiles() -> void;
-        auto DrawTileRow() -> void;
-        auto DrawTile( const Tile &tile, Tab tab, eastl::optional<MemoryPool> pool = {} ) -> void;
+        auto DrawOverview() -> void;
+        auto DrawUse( const Use &use, core::f32 nameWidth, core::f32 valueWidth ) -> void;
+        MKT_NODISCARD auto GetUses() const -> eastl::array<Use, 4>;
         auto DrawTabs() -> void;
         auto DrawOptions() -> void;
 
@@ -182,6 +184,9 @@ namespace mikoto::editor {
         auto DrawFrame() -> void;
         auto DrawFrameLimit() -> void;
         auto DrawFrameHistory() -> void;
+        auto DrawFrameBudget( core::f64 budget ) -> void;
+        auto DrawPointedFrame() -> void;
+        auto DrawFrameLegend( core::f32 left ) -> void;
         auto DrawFrameTimes() -> void;
         auto DrawRendererNumbers() -> void;
         auto DrawSystem() -> void;
@@ -225,6 +230,7 @@ namespace mikoto::editor {
         FrameSummary mCpuFrames{};
         FrameSummary mGpuFrames{};
         core::usize mBudget{ 1 }; /**< a place in the list of frame rates */
+        core::f64 mPlotScale{ 1.0 }; /**< how much higher than usual the history of frames is */
 
         // The view and frame last read.
         core::u32 mTimedView{};

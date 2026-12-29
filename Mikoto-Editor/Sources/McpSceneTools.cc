@@ -601,7 +601,7 @@ namespace mikoto::editor::mcp {
                 const auto fields = GetMember<nlohmann::json>( call.GetArguments(), "fields", nlohmann::json::object() );
                 const RecordEdit edit{
                     .mLive = [&]() { entry->mAdd( actor ); },
-                    .mRecords = [&]( YAML::Node objects ) {
+                    .mRecords = [&]( yaml::Node objects ) {
                         if ( !fields.empty() ) {
                             MergeFields( FindActorRecord( objects, id )[name], fields, name );
                         }
@@ -649,7 +649,7 @@ namespace mikoto::editor::mcp {
                 }
 
                 const RecordEdit edit{
-                    .mRecords = [&]( YAML::Node objects ) {
+                    .mRecords = [&]( yaml::Node objects ) {
                         auto record{ FindActorRecord( objects, id ) };
 
                         if ( !record[name] ) {
@@ -722,7 +722,7 @@ namespace mikoto::editor::mcp {
                 }
 
                 const RecordEdit edit{
-                    .mRecords = [&]( YAML::Node objects ) {
+                    .mRecords = [&]( yaml::Node objects ) {
                         for ( const auto& fieldEdit: edits ) {
                             auto record{ FindActorRecord( objects, fieldEdit.mID ) };
                             auto component{ record[fieldEdit.mComponent] };

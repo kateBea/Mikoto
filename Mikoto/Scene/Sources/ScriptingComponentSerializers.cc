@@ -56,25 +56,25 @@ namespace mikoto::scene {
         MKT_THROW_RUNTIME_ERROR( "Unknown scene script language." );
     }
 
-    static auto SerializeComponent( const BehaviourComponent &component, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginSeq;
+    static auto SerializeComponent( const BehaviourComponent &component, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginSequence;
 
         for ( const auto &slot: component.GetSlots() ) {
-            emitter << YAML::BeginMap;
-            emitter << YAML::Key << "Id" << YAML::Value << slot.mId;
-            emitter << YAML::Key << "Language" << YAML::Value << GetLanguageName( slot.mLanguage );
+            emitter << yaml::kBeginMap;
+            emitter << yaml::kKey << "Id" << yaml::kValue << slot.mId;
+            emitter << yaml::kKey << "Language" << yaml::kValue << GetLanguageName( slot.mLanguage );
             // Relative to the project, so the project can move ( ProjectScripts ).
-            emitter << YAML::Key << "Source" << YAML::Value << scripting::ProjectScripts::MakeRelative( slot.mSource ).c_str();
-            emitter << YAML::Key << "Class" << YAML::Value << slot.mClassName.c_str();
-            emitter << YAML::Key << "Enabled" << YAML::Value << slot.mEnabled;
-            emitter << YAML::Key << "Fields" << YAML::Value << slot.mFields.c_str();
-            emitter << YAML::EndMap;
+            emitter << yaml::kKey << "Source" << yaml::kValue << scripting::ProjectScripts::MakeRelative( slot.mSource ).c_str();
+            emitter << yaml::kKey << "Class" << yaml::kValue << slot.mClassName.c_str();
+            emitter << yaml::kKey << "Enabled" << yaml::kValue << slot.mEnabled;
+            emitter << yaml::kKey << "Fields" << yaml::kValue << slot.mFields.c_str();
+            emitter << yaml::kEndMap;
         }
 
-        emitter << YAML::EndSeq;
+        emitter << yaml::kEndSequence;
     }
 
-    static auto DeserializeBehaviours( const YAML::Node &node ) -> BehaviourComponent {
+    static auto DeserializeBehaviours( const yaml::Node &node ) -> BehaviourComponent {
         if ( !node.IsSequence() ) {
             MKT_THROW_RUNTIME_ERROR( "Behaviours must be a sequence." );
         }
@@ -98,7 +98,7 @@ namespace mikoto::scene {
     // Older scenes held one ScriptComponent per actor; it loads as a behaviour.
     // Its C# and C++ sources become the project's C# project and C++ scripts folder, as a slot
     // names them now; its saved properties are the behaviour's fields.
-    static auto ConvertScriptComponent( const YAML::Node &script ) -> BehaviourSlot {
+    static auto ConvertScriptComponent( const yaml::Node &script ) -> BehaviourSlot {
         static constexpr const char *kCSharpProject{ "Assets/Scripts/CSharp/Mikoto.Scripts.csproj" };
         static constexpr const char *kNativeScripts{ "Assets/Scripts/Cpp" };
 
@@ -130,24 +130,24 @@ namespace mikoto::scene {
         return {};
     }
 
-    static auto SerializeComponent( const NetworkActorComponent &component, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "Relevance" << YAML::Value << kRelevanceNames[static_cast<core::usize>( component.mRelevance )];
-        emitter << YAML::Key << "Smoothing" << YAML::Value << kSmoothingNames[static_cast<core::usize>( component.mSmoothing )];
-        emitter << YAML::Key << "Range" << YAML::Value << component.mRange;
-        emitter << YAML::Key << "Priority" << YAML::Value << component.mPriority;
-        emitter << YAML::Key << "SendsMovement" << YAML::Value << component.mSendsMovement;
-        emitter << YAML::Key << "Properties" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+    static auto SerializeComponent( const NetworkActorComponent &component, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "Relevance" << yaml::kValue << kRelevanceNames[static_cast<core::usize>( component.mRelevance )];
+        emitter << yaml::kKey << "Smoothing" << yaml::kValue << kSmoothingNames[static_cast<core::usize>( component.mSmoothing )];
+        emitter << yaml::kKey << "Range" << yaml::kValue << component.mRange;
+        emitter << yaml::kKey << "Priority" << yaml::kValue << component.mPriority;
+        emitter << yaml::kKey << "SendsMovement" << yaml::kValue << component.mSendsMovement;
+        emitter << yaml::kKey << "Properties" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence;
 
         for ( const auto &property: component.mProperties ) {
             emitter << property.c_str();
         }
 
-        emitter << YAML::EndSeq;
-        emitter << YAML::EndMap;
+        emitter << yaml::kEndSequence;
+        emitter << yaml::kEndMap;
     }
 
-    static auto DeserializeNetworkActor( const YAML::Node &node ) -> NetworkActorComponent {
+    static auto DeserializeNetworkActor( const yaml::Node &node ) -> NetworkActorComponent {
         NetworkActorComponent component{
             .mRelevance = ParseName<NetworkRelevance>( kRelevanceNames, node["Relevance"].as<std::string>( "" ) ),
             .mSmoothing = ParseName<NetworkSmoothing>( kSmoothingNames, node["Smoothing"].as<std::string>( "" ) ),

@@ -127,7 +127,7 @@ namespace mikoto::renderer {
             .PushShader( "PhysicsDebugOverlay_Vert.slang", FGStageType::eVertex )
             .PushShader( "PhysicsDebugOverlay_Frag.slang", FGStageType::ePixel ) ) };
 
-        graph.AddTask( FGTask::Transfer( "SceneVolumes_Upload" )
+        graph.AddTask( FGTask::Transfer( "SceneVolumes_Upload", kPassGroup )
             .CopyDestination( mVolumeLinesBuffer )
             .RunsWhen( [this] { return HasVolumeLines(); } )
             .Executes( [this]( TransferContext &ctx, core::Blackboard & ) {
@@ -138,7 +138,7 @@ namespace mikoto::renderer {
                 }
             } ) );
 
-        graph.AddTask( FGTask::Raster( "DebugOverlaySceneVolumes_Render" )
+        graph.AddTask( FGTask::Raster( "DebugOverlaySceneVolumes_Render", kPassGroup )
             .Reads( FGPipelineStage::eVertexShader, mVolumeLinesBuffer )
             .Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData )
             .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )
@@ -635,7 +635,7 @@ namespace mikoto::renderer {
                 .SetName( "PhysicsDebug_ThroughGeometry" )
                 .SetDepthTest( false ) ) };
 
-        graph.AddTask( FGTask::Transfer( "PhysicsDebug_Upload" )
+        graph.AddTask( FGTask::Transfer( "PhysicsDebug_Upload", kPassGroup )
             .CopyDestination( mPhysicsLines )
             .Executes( [this]( TransferContext &ctx, core::Blackboard & ) {
                 mPhysicsLineCount = 0;
@@ -668,7 +668,7 @@ namespace mikoto::renderer {
                 }
             } ) );
 
-        graph.AddTask( FGTask::Raster( "DebugOverlayColliders_Render" )
+        graph.AddTask( FGTask::Raster( "DebugOverlayColliders_Render", kPassGroup )
             .Reads( FGPipelineStage::eVertexShader, mPhysicsLines )
             .Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData )
             .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )

@@ -40,6 +40,9 @@ namespace mikoto::renderer {
      */
     class FocusMeterModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Depth of field" };
+
         auto SetCamera( const scene::Camera *camera ) -> void;
 
         /** After everything solid has written its depth. */

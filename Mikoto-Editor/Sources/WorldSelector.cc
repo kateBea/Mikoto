@@ -17,8 +17,6 @@
 
 #include <imgui.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <EASTL/utility.h>
 #include <EASTL/sort.h>
 #include <EASTL/algorithm.h>
@@ -26,6 +24,7 @@
 #include <Core/Types.hh>
 #include <Core/String.hh>
 #include <Core/Profiler.hh>
+#include <Core/YamlParser.hh>
 #include <Text/LocalizationService.hh>
 
 #include <Ui/Markdown.hh>
@@ -135,7 +134,7 @@ namespace mikoto::editor {
         const auto file{ GetEditorPaths().mDemos / kGroupsFile };
 
         try {
-            const auto document{ YAML::LoadFile( file.string() ) };
+            const auto document{ core::YamlParser::ParseFile( file.string() ) };
 
             for ( const auto& entry: document["Groups"] ) {
                 Group group{ .mTitleKey = entry["Title"].as<std::string>().c_str() };
@@ -146,7 +145,7 @@ namespace mikoto::editor {
 
                 mGroups.push_back( eastl::move( group ) );
             }
-        } catch ( const YAML::Exception& error ) {
+        } catch ( const yaml::Exception& error ) {
             MKT_CORE_LOGGER_WARN( "World selector: cannot read '{}': {}", file.string(), error.what() );
         }
 

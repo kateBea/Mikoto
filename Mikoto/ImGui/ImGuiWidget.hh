@@ -517,11 +517,26 @@ namespace mikoto::imgui::widget {
     struct Segment {
         core::cstr mName{};
         core::cstr mHelp{}; /**< shows on hover */
+        void ( *mDrawHelp )(){}; /**< draws what shows below it, as ImGui items */
         bool mIsAvailable{ true };
     };
 
     /**
-     * A few choices side by side in one frame, one of them picked.
+     * A file, an asset or anything else that was picked, as a field to read, select and copy from.
+     * @param hint Shown dimmed when there is no text.
+     * @param width As in ImGui::SetNextItemWidth; everything that is left at first.
+     */
+    auto ReadOnlyField( core::cstr id, eastl::string_view text, core::cstr hint = "", float width = -FLT_MIN ) -> void;
+
+    /** The text of a tab or a choice that isn't picked. */
+    MKT_NODISCARD auto GetQuietTextColor() -> ImVec4;
+
+    /** The frame padding of a toolbar's row. Push it for everything in the row, so that all of it is as high. */
+    MKT_NODISCARD auto GetToolbarPadding() -> ImVec2;
+
+    /**
+     * A few choices side by side in one frame, one of them picked. Always as high as a row with GetToolbarPadding, so
+     * push that for what stands beside it.
      * @param[in,out] selected The place of the picked one.
      * @returns True when another one was picked.
      */
@@ -559,11 +574,28 @@ namespace mikoto::imgui::widget {
     MKT_NODISCARD auto BeginStrip( core::cstr id, const ImVec2 &size, const ImVec2 &padding, ImGuiChildFlags flags = ImGuiChildFlags_None ) -> bool;
 
     /**
-     * A part of a page that opens and closes: an arrow and a name, without a frame.
+     * The bar over a part that opens and closes, with an arrow and a name.
+     * @param id Doesn't have to change with the name.
+     * @param flags Such as ImGuiTreeNodeFlags_DefaultOpen, or ImGuiTreeNodeFlags_AllowOverlap for buttons on the bar.
+     * @returns True while it is open; there is nothing to end.
+     */
+    MKT_NODISCARD auto Header( core::cstr id, core::cstr name, ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_None ) -> bool;
+
+    /**
+     * A part of a page under a Header, with some room above it.
      * @param nameKey Localization key of the name, and the identifier.
      * @returns True while it is open; there is nothing to end.
      */
     MKT_NODISCARD auto Section( core::cstr nameKey, bool isOpenAtFirst = false ) -> bool;
+
+    /** ImGui::BeginMenu that lines up with the entries of MenuItem, and isn't narrower than other menus. */
+    MKT_NODISCARD auto BeginMenu( core::cstr label, bool isEnabled = true ) -> bool;
+
+    /** ImGui::MenuItem with its tick before the name, in the accent color. */
+    auto MenuItem( core::cstr label, core::cstr shortcut = nullptr, bool isTicked = false, bool isEnabled = true ) -> bool;
+
+    /** The same, which also turns @p isTicked on and off. */
+    auto MenuItem( core::cstr label, core::cstr shortcut, bool *isTicked, bool isEnabled = true ) -> bool;
 
     /**
      * ImGui::BeginCombo with a small arrow in the field instead of a button beside it.

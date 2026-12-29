@@ -42,6 +42,9 @@ namespace mikoto::renderer {
      */
     class TextRenderModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Text" };
+
         explicit TextRenderModule( rhi::RenderResolution resolution );
 
         auto SetScene( const scene::World *scene ) -> void;

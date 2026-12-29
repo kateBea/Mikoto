@@ -26,6 +26,7 @@
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 #include <EASTL/type_traits.h>
+#include <EASTL/fixed_hash_map.h>
 
 #include <glm/gtc/type_ptr.hpp>
 
@@ -46,7 +47,7 @@
 #include <Application/ShaderProperties.hh>
 #include <Application/RendererTools.hh>
 #include <Application/TagsAndLayersEditor.hh>
-#include <Application/VideoMaterialProperties.hh>
+#include <Application/VideoInspector.hh>
 #include <Application/WaterInspector.hh>
 #include <Application/TerrainProperties.hh>
 
@@ -87,6 +88,7 @@
 #include <Application/ReflectionProbeInspector.hh>
 #include <Application/SceneUndo.hh>
 #include <Application/SkyProperties.hh>
+#include <Application/TextureSlot.hh>
 #include <Application/TextureTooltip.hh>
 #include <Application/CameraShakeInspector.hh>
 #include <Application/SequenceKeyMenu.hh>
@@ -104,7 +106,6 @@
 
 #include <Memory/Allocator.hh>
 
-#include <Panels/AudioPanel.hh>
 #include <Panels/ComponentMenu.hh>
 #include <Panels/InspectorPanel.hh>
 
@@ -280,106 +281,30 @@ namespace mikoto::editor {
         }
     }
 
-    static auto UpdateMaterialTexture( material::SurfaceMaterial &standardMat, material::MapType mapType ) -> void {
-        MKT_BEGIN_PROFILER();
-        const std::initializer_list<filesystem::FileDialogPair> filters{
-            { MKT_LOC( "inspector_textures" ).c_str(), "jpg,jpeg,png" },
-            { "JPG", "jpg" },
-            { "JPEG", "jpeg" },
-            { "PNG", "png" }
-        };
+    static auto DrawMaterialTextureSlot( material::SurfaceMaterial &material, const material::MapType type, const cstr label ) -> void {
+        const auto edit{ DrawTextureSlot( {
+            .mName = label,
+            .mTexture = material.GetTexture( type ),
+            .mPath = material.GetTexturePath( type ),
+            .mCanBeSwitched = true,
+            .mIsUsed = material.IsTextureUsed( type ),
+        } ) };
 
-        const filesystem::Path path{ filesystem::OpenFileDialog( filters ) };
+        if ( edit.mIsSwitched ) {
+            material.UseTexture( type, !material.IsTextureUsed( type ) );
+        }
 
-        if ( !path.IsEmpty() ) {
-            auto texture{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, material::GetTextureKind( mapType ) ) };
+        if ( edit.mIsRemoved ) {
+            material.RemoveTexture( type );
+        }
+
+        if ( !edit.mPicked.IsEmpty() ) {
+            const auto texture{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( edit.mPicked, material::GetTextureKind( type ) ) };
 
             if ( texture.IsReady() ) {
-                standardMat.SetTexture( mapType, texture );
+                material.SetTexture( type, texture );
             }
         }
-    }
-
-    static auto DrawMaterialTextureSlot( material::SurfaceMaterial &material, material::MapType type, const char *label ) -> void {
-        ImGui::PushID( core::as<core::i32>( type ) );
-        ImGui::TextUnformatted( label );
-        imgui::ImGuiScopedStyleVar border{ ImGuiStyleVar_FrameBorderSize, 0.0f };
-        imgui::ImGuiScopedStyleVar cellPadding{ ImGuiStyleVar_CellPadding, ImVec2{ 0.0f, 3.0f } };
-        const float spacing{ ImGui::GetStyle().ItemSpacing.x };
-        const float previewSize{ ImGui::GetFrameHeight() * 2.0f + ImGui::GetStyle().ItemSpacing.y };
-
-        // Keep texture actions in their own row; factors below can use the full panel width.
-        if ( ImGui::BeginTable( "TextureSlot", 3, ImGuiTableFlags_SizingStretchProp ) ) {
-            ImGui::TableSetupColumn( "Preview", ImGuiTableColumnFlags_WidthFixed, previewSize + spacing );
-            ImGui::TableSetupColumn( "Texture", ImGuiTableColumnFlags_WidthStretch );
-            ImGui::TableSetupColumn( "Clear", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight() + spacing );
-            ImGui::TableNextRow();
-            ImGui::TableSetColumnIndex( 0 );
-
-            auto texture{ material.GetTexture( type ) };
-            const auto path{ material.GetTexturePath( type ) };
-            const bool assigned{ texture || !path.IsEmpty() };
-            const auto preview{ texture ? texture : asset::AssetRegistryService::Get()->GetDummyTexture() };
-            bool choose{};
-            {
-                imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, ImVec2{ 2.0f, 2.0f } };
-                choose = imgui::widget::PushImageButton( "Preview", imgui::ImGuiService::Get()->GetTextureID( preview ),
-                    ImVec2{ previewSize - 4.0f, previewSize - 4.0f } );
-            }
-
-            const auto acceptTextureDrop{ [&]() {
-                if ( ImGui::BeginDragDropTarget() ) {
-                    if ( const auto *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_IMAGE" ) } ) {
-                        const filesystem::Path droppedPath{ static_cast<cstr>( payload->Data ) };
-                        auto loaded{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( droppedPath, material::GetTextureKind( type ) ) };
-
-                        if ( loaded.IsReady() ) {
-                            material.SetTexture( type, loaded );
-                        }
-                    }
-
-                    ImGui::EndDragDropTarget();
-                }
-            } };
-            acceptTextureDrop();
-            ShowTextureHoverTooltip( texture );
-
-            ImGui::TableSetColumnIndex( 1 );
-            const eastl::string caption{ path.IsEmpty()
-                                             ? MKT_LOC( assigned ? "material_editor_replace" : "material_editor_choose_texture" )
-                                             : path.GetFilename() };
-            const auto buttonLabel{ string::Format( "{}###Choose", caption ) };
-            choose |= ImGui::Button( buttonLabel.c_str(), ImVec2{ -1.0f, 0.0f } );
-            acceptTextureDrop();
-
-            if ( !path.IsEmpty() ) {
-                imgui::widget::ItemTooltip( "%s", path.GetC_Str() );
-            }
-
-            bool use{ material.IsTextureUsed( type ) };
-
-            if ( DrawInlineSwitch( imgui::widget::LocalizedLabel( "inspector_use_texture", "UseTexture" ), use ) ) {
-                material.UseTexture( type, use );
-            }
-
-            ImGui::TableSetColumnIndex( 2 );
-            ImGui::SetCursorPosX( ImGui::GetCursorPosX() + spacing );
-            ImGui::BeginDisabled( !assigned );
-
-            if ( imgui::widget::IconButton( "Clear", ICON_MD_CLOSE, { ImGui::GetFrameHeight(), ImGui::GetFrameHeight() } ) ) {
-                material.RemoveTexture( type );
-            }
-
-            imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_remove_texture" ).c_str() );
-            ImGui::EndDisabled();
-            ImGui::EndTable();
-
-            if ( choose ) {
-                UpdateMaterialTexture( material, type );
-            }
-        }
-
-        ImGui::PopID();
     }
 
     static auto EditMaterial( EditorState &state, core::u64 actor, scene::MaterialComponent &component, bool readOnly ) -> void {
@@ -556,7 +481,7 @@ namespace mikoto::editor {
 
     // A collapsing section whose header explains itself when hovered.
     static auto MeshInfoHeader( core::cstr labelKey, core::cstr id, core::cstr tooltipKey ) -> bool {
-        const bool open{ ImGui::TreeNodeEx( imgui::widget::LocalizedLabel( labelKey, id ).c_str() ) };
+        const bool open{ imgui::widget::Header( id, MKT_LOC( labelKey ).c_str() ) };
         imgui::widget::ItemTooltip( "%s", MKT_LOC( tooltipKey ).c_str() );
         return open;
     }
@@ -586,8 +511,9 @@ namespace mikoto::editor {
         }
     }
 
-    static auto DrawVec3Transform( const std::string_view label, glm::vec3 &data, const float resetValue = 0.0f ) -> bool {
+    static auto DrawVec3Transform( const std::string_view label, glm::vec3 &data, const float resetValue = 0.0f, core::i32 decimalCount = 2 ) -> bool {
         MKT_BEGIN_PROFILER();
+
         const glm::vec3 original{ data };
         ImGui::PushID( label.data(), label.data() + label.size() );
         ImGui::BeginGroup();
@@ -597,6 +523,7 @@ namespace mikoto::editor {
         const float labelWidth{ glm::min( 100.0f, available * 0.27f ) };
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted( label.data(), label.data() + label.size() );
+
         // Narrow inspectors put the label above the controls instead of clipping Z.
         if ( available >= 340.0f ) {
             ImGui::SameLine( startX + labelWidth );
@@ -629,12 +556,23 @@ namespace mikoto::editor {
                 data[axis] = resetValue;
             }
 
+            // Decimals
+            static constexpr eastl::array<const char *, 4> kDecimalFormats{
+                "%.0f",
+                "%.1f",
+                "%.2f",
+                "%.3f",
+            };
+
+            MKT_ASSERT( decimalCount >= 0 && decimalCount < static_cast<core::i32>( kDecimalFormats.size() ), "Invalid decimal count, must be 0 to 3" );
+            const char *formatDecimals{ kDecimalFormats[decimalCount] };
+
             ImGui::PopStyleVar();
             imgui::SetCursorHandOnLastItemHovered();
             ImGui::PopStyleColor( 3 );
             ImGui::SameLine( 0.0f, innerGap );
             ImGui::SetNextItemWidth( inputWidth );
-            ImGui::DragFloat( "##value", &data[axis], resetValue == 1.0f ? 0.01f : 0.1f, 0.0f, 0.0f, "%.3f" );
+            ImGui::DragFloat( "##value", &data[axis], resetValue == 1.0f ? 0.01f : 0.1f, 0.0f, 0.0f, formatDecimals );
             ImGui::PopID();
         }
 
@@ -1849,8 +1787,6 @@ namespace mikoto::editor {
                                                                   collisionVertices.size() * sizeof( core::float3 ) + collisionIndices.size() * sizeof( core::u32 ) ) );
                 ImGui::EndTable();
             }
-
-            ImGui::TreePop();
         }
 
         if ( MeshInfoHeader( "inspector_mesh_skinning_heading", "MeshSkinning", "inspector_mesh_skinning_tooltip" ) ) {
@@ -1866,8 +1802,6 @@ namespace mikoto::editor {
 
                 ImGui::EndTable();
             }
-
-            ImGui::TreePop();
         }
 
         if ( render && MeshInfoHeader( "inspector_mesh_local_bounds", "MeshLocalBounds", "inspector_mesh_local_bounds_tooltip" ) ) {
@@ -1880,13 +1814,10 @@ namespace mikoto::editor {
                 MeshInfoRow( "inspector_mesh_bounds_half_extent", "inspector_mesh_bounds_half_extent_tooltip", vector( extent ) );
                 ImGui::EndTable();
             }
-
-            ImGui::TreePop();
         }
 
         if ( MeshInfoHeader( "inspector_mesh_import_transform", "MeshImportTransform", "inspector_mesh_import_transform_tooltip" ) ) {
             DrawImportedMeshTransform( mesh->GetTransform() );
-            ImGui::TreePop();
         }
 
         if ( render && MeshInfoHeader( "inspector_mesh_vertex_streams", "MeshVertexStreams", "inspector_mesh_vertex_streams_tooltip" ) ) {
@@ -1911,8 +1842,6 @@ namespace mikoto::editor {
 
                 ImGui::EndTable();
             }
-
-            ImGui::TreePop();
         }
 
         ImGui::Spacing();
@@ -2102,7 +2031,7 @@ namespace mikoto::editor {
         ImGui::SetNextItemWidth( -1 );
         auto path{ eastl::string{ prefab.GetSourcePath().GetC_Str() } };
         ImGui::InputText( "##PrefabSource", path.data(), path.size() + 1, ImGuiInputTextFlags_ReadOnly );
-        ImGui::TextWrapped( "This root and its children are actors owned by the world. Changes to this copy are saved in the world. Save its hierarchy as a prefab to update an asset; unpacking removes only the source link." );
+        ImGui::TextWrapped( "This root and its children are actors owned by the world. Save its hierarchy as a prefab to update an asset; unpacking removes only the source link." );
         ImGui::TextDisabled( "Nested links and Apply/Revert are not available yet." );
 
         if ( !prefab.GetSourcePath().IsEmpty() && ImGui::Button( "Show source in Explorer" ) ) {
@@ -2722,7 +2651,7 @@ namespace mikoto::editor {
 
         if ( skeleton && skeleton->GetOzzSkeleton() ) {
             ImGui::Text( MKT_LOC( "inspector_skeleton" ).c_str(), model->GetRigs()[rig].mName.c_str() );
-            ImGui::TextDisabled( "%s", model->GetPath().GetC_Str() );
+            imgui::widget::ReadOnlyField( "##SkeletonFile", model->GetPath().GetC_Str() );
             ImGui::Text( MKT_LOC( "inspector_pose_nodes" ).c_str(), skeleton->GetOzzSkeleton()->num_joints() );
 
             if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "animator_inspector_bone_hierarchy", "BoneHierarchy" ).c_str() ) ) {
@@ -3487,7 +3416,7 @@ namespace mikoto::editor {
 
         ImGui::SeparatorText( MKT_LOC( "inspector_font" ).c_str() );
         const auto *font{ text.GetFont() };
-        ImGui::TextUnformatted( font ? font->GetName().data() : MKT_LOC( "inspector_no_font_selected" ).c_str() );
+        imgui::widget::ReadOnlyField( "##FontName", font ? eastl::string_view{ font->GetName() } : eastl::string_view{}, MKT_LOC( "inspector_no_font_selected" ).c_str() );
 
         if ( font && ImGui::IsItemHovered() ) {
             widget::ItemTooltip( "%s", font->GetPath().GetC_Str() );
@@ -3518,7 +3447,7 @@ namespace mikoto::editor {
         ImGui::SeparatorText( MKT_LOC( "inspector_text_material" ).c_str() );
 
         auto assigned{ text.GetMaterial() };
-        ImGui::TextUnformatted( assigned ? assigned->GetName().c_str() : MKT_LOC( "inspector_default_component_tint" ).c_str() );
+        imgui::widget::ReadOnlyField( "##MaterialName", assigned ? eastl::string_view{ assigned->GetName() } : eastl::string_view{}, MKT_LOC( "inspector_default_component_tint" ).c_str() );
         const auto assignMaterial{ [&]( const filesystem::Path &path ) {
             try {
                 auto loaded{ material::LoadMaterial( filesystem::FileHandle::New( path ) ) };
@@ -3844,713 +3773,24 @@ namespace mikoto::editor {
         }
     }
 
-    // Where the listener is and faces: read from the transform, or edited here when it doesn't follow it.
-    static auto DrawListenerPose( scene::AudioListenerComponent &component, const audio::AudioListener *listener,
-        const core::float4x4 &transform, const core::double3 &origin ) -> void {
-        // As the fields show it: in the world, not relative to its origin, and in the listener's own axes.
-        const auto getFollowedPose = [&] {
-            auto pose{ component.GetListeningPose( transform, origin ) };
-            pose.mPosition = core::float3{ core::double3{ pose.mPosition } + origin };
-            pose.mForward = audio::AudioDirection( pose.mForward, scene::AudioListenerPose{}.mForward );
-            pose.mUp = audio::AudioDirection( pose.mUp, scene::AudioListenerPose{}.mUp );
-            pose.mVelocity = listener ? listener->GetVelocity() : core::float3{};
-            return scene::ConvertListenerPose( pose, math::kEngineCoordinateSystem, component.GetCoordinateSystem() );
-        };
-
-        bool usesRenderer{ component.UsesRendererCoordinates() };
-
-        if ( DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_listener_renderer_coordinates", "RendererCoordinates" ), usesRenderer ) ) {
-            component.SetCoordinateSystem( usesRenderer ? eastl::optional<math::CoordinateSystem>{} : component.GetCoordinateSystem() );
-        }
-
-        // Combo items follow CoordinateSystem.
-        int system{ core::as<int>( component.GetCoordinateSystem() ) };
-        ImGui::BeginDisabled( usesRenderer );
-
-        if ( ImGui::Combo( PropertyLabel( MKT_LOC( "coordinate_system" ) ).c_str(), &system, MKT_LOC( "coordinate_system_options" ).c_str() ) ) {
-            component.SetCoordinateSystem( static_cast<math::CoordinateSystem>( system ) );
-        }
-
-        ImGui::EndDisabled();
-        imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_listener_coordinate_system_help" ).c_str() );
-
-        bool follows{ component.FollowsTransform() };
-
-        if ( DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_listener_follow_transform", "FollowTransform" ), follows ) ) {
-            // Its own pose starts where it was, so nothing jumps.
-            if ( !follows ) {
-                auto pose{ getFollowedPose() };
-                pose.mVelocity = {};
-                component.SetPose( pose );
-            }
-
-            component.SetFollowsTransform( follows );
-        }
-
-        imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_listener_follow_transform_help" ).c_str() );
-        ImGui::Spacing();
-
-        auto pose{ follows ? getFollowedPose() : component.GetPose() };
-        ImGui::BeginDisabled( follows );
-        bool changed{ DrawVec3Transform( MKT_LOC( "inspector_position" ).c_str(), pose.mPosition ) };
-        changed |= DrawVec3Transform( MKT_LOC( "inspector_listener_forward" ).c_str(), pose.mForward );
-        changed |= DrawVec3Transform( MKT_LOC( "inspector_listener_up" ).c_str(), pose.mUp );
-        changed |= DrawVec3Transform( MKT_LOC( "audio_panel_velocity" ).c_str(), pose.mVelocity );
-        ImGui::EndDisabled();
-
-        if ( changed && !follows ) {
-            component.SetPose( pose );
-        }
-
-        ImGui::Spacing();
-    }
-
     auto InspectorPanel::DrawAudioListenerComponentTab( scene::Actor &entity ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        auto &component{ entity.GetComponent<scene::AudioListenerComponent>() };
-        bool enabled{ component.IsEnabled() };
-
-        if ( DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_enabled", "Enabled" ), enabled ) ) {
-            component.SetEnabled( enabled );
-        }
-
-        mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_enabled_listeners_can_hear_3d_sources_sources_use_the_closest" ).c_str() );
-
-        const auto *slot{ entity.HasComponent<scene::AudioListenerSlot>() ? entity.GetComponent<scene::AudioListenerSlot>().GetListener() : nullptr };
-        DrawListenerPose( component, slot, entity.GetComponent<scene::TransformComponent>().GetWorldTransform(), mState->mActiveScene->GetOrigin() );
-
-        if ( !slot ) {
-            ImGui::TextDisabled( "%s", MKT_LOC( "inspector_no_listener_slot_allocated" ).c_str() );
-
-            // The audio system asks the device for a slot again.
-            if ( ImGui::Button( imgui::widget::LocalizedLabel( "inspector_allocate_listener", "Allocate listener" ).c_str() ) ) {
-                entity.RemoveComponent<scene::AudioListenerSlot>();
-            }
-
-            return;
-        }
-
-        ImGui::Text( MKT_LOC( "inspector_listener" ).c_str(), slot->GetIndex() + 1 );
-        ImGui::Text( MKT_LOC( "inspector_speed_units_s" ).c_str(), glm::length( slot->GetVelocity() ) );
-    }
-
-    auto InspectorPanel::DrawAudioRoutingField( const char *label, core::u64 &output, core::u64 mixer, core::u64 self, bool mixerOnly ) -> bool {
-        auto *scene{ mState->mActiveScene };
-
-        const auto accepts = [&]( scene::Actor *candidate ) {
-            if ( !candidate ) {
-                return false;
-            }
-
-            const auto id{ candidate->GetComponent<scene::TagComponent>().GetGuid() };
-
-            if ( id == self ) {
-                return false;
-            }
-
-            if ( candidate->HasComponent<scene::AudioMixerComponent>() ) {
-                return !mixer || id == mixer;
-            }
-
-            if ( mixerOnly || !candidate->HasComponent<scene::AudioMixerGroupComponent>() ) {
-                return false;
-            }
-
-            if ( !self ) {
-                return true;
-            }
-
-            if ( candidate->GetComponent<scene::AudioMixerGroupComponent>().mMixerID != mixer ) {
-                return false;
-            }
-
-            ankerl::unordered_dense::set<core::u64> visited{};
-
-            while ( candidate && candidate->HasComponent<scene::AudioMixerGroupComponent>() ) {
-                const core::u64 next{ candidate->GetComponent<scene::TagComponent>().GetGuid() };
-
-                if ( next == self || !visited.insert( next ).second ) {
-                    return false;
-                }
-
-                candidate = scene->FindByID( candidate->GetComponent<scene::AudioMixerGroupComponent>().mOutputID );
-            }
-
-            return true;
-        };
-
-        bool changed{};
-        const auto assign = [&]( scene::Actor *candidate ) {
-            if ( accepts( candidate ) ) {
-                const core::u64 id{ candidate->GetComponent<scene::TagComponent>().GetGuid() };
-                output = id == mixer ? 0 : id;
-                changed = true;
-            }
-        };
-
-        ImGui::PushID( label );
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted( label );
-        ImGui::SameLine( 90 );
-
-        const auto *selected{ scene->FindByID( output ) };
-        const eastl::string preview{ selected ? selected->GetComponent<scene::TagComponent>().GetTag() : MKT_LOC( output ? "audio_missing" : mixer   ? "audio_master"
-                                                                                                                                         : mixerOnly ? "audio_none"
-                                                                                                                                                     : "audio_device" ) };
-        ImGui::SetNextItemWidth( -1 );
-
-        if ( ImGui::BeginCombo( "##Routing", preview.c_str() ) ) {
-            if ( ImGui::Selectable( mixerOnly ? MKT_LOC( "audio_none" ).c_str() : mixer ? MKT_LOC( "audio_master" ).c_str()
-                                                                                        : MKT_LOC( "audio_device" ).c_str(),
-                     !output ) ) {
-                output = 0;
-                changed = true;
-            }
-
-            for ( const auto handle: scene->GetRegistry().view<scene::TagComponent>( entt::exclude<scene::RenderPartComponent> ) ) {
-                auto *candidate{ scene->FindByHandle( handle ) };
-
-                if ( !accepts( candidate ) ) {
-                    continue;
-                }
-
-                ImGui::PushID( static_cast<int>( handle ) );
-
-                if ( ImGui::Selectable( candidate->GetComponent<scene::TagComponent>().GetTag().c_str(), candidate == selected ) ) {
-                    assign( candidate );
-                }
-
-                ImGui::PopID();
-            }
-
-            ImGui::EndCombo();
-        }
-
-        if ( ImGui::BeginDragDropTarget() ) {
-            if ( const auto *payload{ ImGui::AcceptDragDropPayload( "MIKOTO_ENTITY" ) }; payload && payload->DataSize == sizeof( core::u64 ) ) {
-                assign( scene->FindByID( *static_cast<const core::u64 *>( payload->Data ) ) );
-            }
-
-            ImGui::EndDragDropTarget();
-        }
-
-        imgui::widget::ItemTooltip( mixerOnly ? MKT_LOC( "audio_drop_mixer" ).c_str() : MKT_LOC( "audio_drop_output" ).c_str() );
-
-        ImGui::PopID();
-        return changed;
+        AudioInspector::DrawListener( *mState, entity );
     }
 
     auto InspectorPanel::DrawAudioMixerComponentTab( scene::Actor &entity ) -> void {
-        auto &component{ entity.GetComponent<scene::AudioMixerComponent>() };
-
-        auto volume{ component.GetVolume() };
-        if ( DrawFloatProperty( MKT_LOC( "audio_volume" ).c_str(), &volume, { 0, 20 }, "%.2fx", false ) ) {
-            component.SetVolume( volume );
-        }
-
-        auto isMuted{ component.IsMuted() };
-        if ( DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_mute", "Mute" ), isMuted ) ) {
-            component.SetMute( isMuted );
-        }
-
-        ImGui::TextDisabled( "%s", MKT_LOC( "audio_device_output" ).c_str() );
-        ImGui::SeparatorText( MKT_LOC( "audio_groups" ).c_str() );
-
-        const auto id{ entity.GetComponent<scene::TagComponent>().GetGuid() };
-
-        for ( auto &&entry:
-            mState->mActiveScene->GetRegistry().view<scene::AudioMixerGroupComponent, scene::TagComponent>().each() ) {
-            const auto handle{ std::get<0>( entry ) };
-            auto &group{ std::get<1>( entry ) };
-            auto &tag{ std::get<2>( entry ) };
-
-            if ( group.mMixerID != id ) {
-                continue;
-            }
-
-            ImGui::PushID( static_cast<int>( handle ) );
-
-            if ( ImGui::Selectable( tag.GetTag().c_str() ) ) {
-                mState->SelectEntity( mState->mActiveScene->FindByHandle( handle ) );
-            }
-
-            ImGui::PopID();
-        }
-
-        if ( ImGui::Button( MKT_LOC( "audio_create_group" ).c_str() ) ) {
-            auto *group{ mState->mActiveScene->CreateActor(
-                scene::ActorCreateInfo{
-                    .mName = MKT_LOC( "audio_group_name" ).c_str(),
-                    .mEntityType = scene::ActorType::eSound } ) };
-
-            if ( group ) {
-                group->AddComponent<scene::AudioMixerGroupComponent>().mMixerID = id;
-            }
-        }
+        AudioInspector::DrawMixer( *mState, entity );
     }
 
     auto InspectorPanel::DrawAudioMixerGroupComponentTab( scene::Actor &entity ) -> void {
-        auto &component{ entity.GetComponent<scene::AudioMixerGroupComponent>() };
-        const core::u64 id{ entity.GetComponent<scene::TagComponent>().GetGuid() };
-
-        if ( DrawAudioRoutingField( MKT_LOC( "audio_mixer" ).c_str(), component.mMixerID, 0, id, true ) ) {
-            component.mOutputID = 0;
-        }
-
-        ImGui::BeginDisabled( !component.mMixerID );
-
-        DrawAudioRoutingField( MKT_LOC( "audio_output" ).c_str(), component.mOutputID, component.mMixerID, id );
-
-        ImGui::EndDisabled();
-
-        DrawFloatProperty( MKT_LOC( "audio_volume" ).c_str(), &component.mVolume, { 0, 20 }, "%.2fx", false );
-        DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_mute", "Mute" ), component.mMuted );
-        ImGui::TextWrapped( "%s", MKT_LOC( "audio_group_help" ).c_str() );
-    }
-
-    // The playback speeds the Inspector offers ( the media clock accepts 0.25 to 4 ).
-    static constexpr core::f32 kMinVideoSpeed{ 0.25f };
-    static constexpr core::f32 kMaxVideoSpeed{ 4.0f };
-
-    // The screen's light: a rectangle area light on the screen whose emission is the video.
-    static auto AddVideoScreenLight( scene::World &world, scene::Actor &screen, const material::VideoMaterialDescription &material ) -> scene::Actor * {
-        auto *light{ world.CreateActor( &screen, "Screen light" ) };
-
-        if ( !light ) {
-            return nullptr;
-        }
-
-        auto &component{ light->AddComponent<scene::LightComponent>() };
-        component.SetActiveType( renderer::LightType::eAreaLight );
-
-        auto &area{ component.Get<renderer::AreaLight>() };
-        area.SetShape( renderer::AreaLightShape::eRectangle );
-        // Sized to the screen's 16:9-style aspect within its mesh; the luminance matches the picture's.
-        const auto aspect{ material.mScreenAspect > 0.0f ? material.mScreenAspect : 1.0f };
-        area.SetSize( aspect >= 1.0f ? core::float2{ 2.0f, 2.0f / aspect } : core::float2{ 2.0f * aspect, 2.0f } );
-        area.SetIntensity( material.mLuminance );
-        area.SetColor( core::float3{ 1.0f } );
-        area.SetMaterialEmissionEnabled( true );
-        area.SetEmissionSourceEntityID( screen.GetComponent<scene::TagComponent>().GetGuid() );
-        return light;
-    }
-
-    auto InspectorPanel::DrawVideoMaterial( scene::Actor &entity, const scene::ScreenMaterial *material, const filesystem::Path &asset,
-        const eastl::function<void( const filesystem::Path & )> &setAsset ) -> void {
-        using namespace mikoto::material;
-
-        // The material's actions sit beside its file as icons.
-        static constexpr f32 kMaterialIconCount{ 4.0f };
-
-        if ( !ImGui::CollapsingHeader( string::Format( "{}###VideoMaterial", MKT_LOC( "video_material" ) ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
-            return;
-        }
-
-        // The material file: dropped from the Content Browser, created from a preset, or the default.
-        auto resource{ material ? material->GetResource() : VideoMaterialHandle{} };
-        const ImVec2 iconSize{ ImGui::GetFrameHeight(), ImGui::GetFrameHeight() };
-        const float icons{ ( iconSize.x + ImGui::GetStyle().ItemSpacing.x ) * kMaterialIconCount };
-        const bool hasAsset{ !asset.IsEmpty() };
-        eastl::string name{ hasAsset ? eastl::string{ asset.GetFilename() } : eastl::string{} };
-        ImGui::SetNextItemWidth( eastl::max( ImGui::GetContentRegionAvail().x - icons, 1.0f ) );
-        ImGui::InputTextWithHint( "##VideoMaterialPath", MKT_LOC( "video_material_default" ).c_str(), name.data(), name.size() + 1, ImGuiInputTextFlags_ReadOnly );
-
-        if ( hasAsset && ImGui::IsItemHovered() ) {
-            imgui::widget::ItemTooltip( "%s", asset.GetC_Str() );
-        }
-
-        if ( ImGui::BeginDragDropTarget() ) {
-            if ( const auto *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_MATERIAL" ) } ) {
-                const filesystem::Path path{ static_cast<const char *>( payload->Data ) };
-
-                if ( IsVideoMaterialFile( path ) ) {
-                    setAsset( path );
-                }
-            }
-
-            ImGui::EndDragDropTarget();
-        }
-
-        const auto saveAs{ [&]( VideoMaterial &created ) {
-            if ( const auto file{ editor::SaveVideoMaterialAs( created ) }; !file.IsEmpty() ) {
-                setAsset( file );
-            }
-        } };
-
-        ImGui::SameLine();
-
-        if ( imgui::widget::IconButton( "##VideoMaterialNew", ICON_MD_ADD, iconSize ) ) {
-            ImGui::OpenPopup( "VideoMaterialPresets" );
-        }
-
-        imgui::widget::TooltipText( MKT_LOC( "video_material_new" ).c_str() );
-
-        if ( ImGui::BeginPopup( "VideoMaterialPresets" ) ) {
-            for ( u32 preset{}; preset < static_cast<u32>( VideoMaterialPreset::eCount ); ++preset ) {
-                const auto presetName{ GetVideoMaterialPresetName( static_cast<VideoMaterialPreset>( preset ) ) };
-
-                if ( ImGui::MenuItem( eastl::string{ presetName }.c_str() ) ) {
-                    VideoMaterial created{ presetName, MakeVideoMaterialPreset( static_cast<VideoMaterialPreset>( preset ) ) };
-                    saveAs( created );
-                }
-            }
-
-            ImGui::EndPopup();
-        }
-
-        ImGui::SameLine();
-        ImGui::BeginDisabled( !resource );
-
-        // Make unique: a copy, graph included, for this screen alone.
-        if ( imgui::widget::IconButton( "##VideoMaterialUnique", ICON_MD_CONTENT_COPY, iconSize ) && resource ) {
-            VideoMaterial copy{ *resource };
-            saveAs( copy );
-        }
-
-        imgui::widget::TooltipText( MKT_LOC( "video_material_make_unique" ).c_str() );
-        ImGui::SameLine();
-
-        // The graph and the settings in the Material Editor.
-        if ( imgui::widget::IconButton( "##VideoMaterialEdit", ICON_FA_DIAGRAM_PROJECT, iconSize ) && resource ) {
-            mState->mEditMaterial = core::Ref<asset::Material>::New( resource.As<IMaterial>() );
-            mState->mOpen.mMaterial.Request( mState->mEditMaterial );
-        }
-
-        imgui::widget::TooltipText( MKT_LOC( "video_material_edit_graph" ).c_str() );
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        ImGui::BeginDisabled( !hasAsset );
-
-        if ( imgui::widget::IconButton( "##VideoMaterialClear", ICON_MD_CLOSE, iconSize ) ) {
-            setAsset( {} );
-        }
-
-        imgui::widget::TooltipText( MKT_LOC( "video_material_clear" ).c_str() );
-        ImGui::EndDisabled();
-
-        if ( ImGui::Button( string::Format( "{} {}", ICON_MD_LIGHTBULB, MKT_LOC( "video_material_add_light" ) ).c_str(), ImVec2{ -FLT_MIN, 0.0f } ) && mState->mActiveScene ) {
-            if ( auto *light{ AddVideoScreenLight( *mState->mActiveScene, entity, material ? material->GetSettings() : VideoMaterialDescription{} ) } ) {
-                RecordCreatedActor( *mState, *light );
-            }
-        }
-
-        if ( !resource ) {
-            ImGui::PushTextWrapPos( 0.0f );
-            ImGui::TextDisabled( "%s", MKT_LOC( "video_material_default_help" ).c_str() );
-            ImGui::PopTextWrapPos();
-            return;
-        }
-
-        // Edits go to the shared material and its file, so every screen using it changes.
-        if ( DrawVideoMaterialProperties( *resource ) ) {
-            ( void )SaveVideoMaterial( *resource );
-        }
+        AudioInspector::DrawGroup( *mState, entity );
     }
 
     auto InspectorPanel::DrawVideoComponentTab( scene::Actor &entity ) -> void {
-        MKT_BEGIN_PROFILER();
-        using mediaplayer::PlaybackState;
-
-        auto &component{ entity.GetComponent<scene::VideoComponent>() };
-        auto playback{ entity.HasComponent<scene::VideoScreen>() ? entity.GetComponent<scene::VideoScreen>().GetPlayback() : mediaplayer::VideoPlaybackHandle{} };
-        const auto clip{ playback ? playback->GetClip() : core::Ref<asset::VideoClip>{} };
-        const auto state{ playback ? playback->GetState() : PlaybackState::eLoading };
-        const bool failed{ state == PlaybackState::eFailed };
-        const bool ready{ clip && !failed };
-        const auto &clipPath{ component.GetClip().GetPath() };
-        const bool hasClip{ component.GetClip().GetID() != 0 };
-
-        // The clip: its file name ( full path on hover ), a drop target, and buttons to pick or view it.
-        const ImVec2 clipButton{ ImGui::GetFrameHeight(), ImGui::GetFrameHeight() };
-        const float buttons{ ( clipButton.x + ImGui::GetStyle().ItemSpacing.x ) * 2.0f };
-        eastl::string name{ hasClip ? eastl::string{ clipPath.GetFilename() } : eastl::string{} };
-        ImGui::SetNextItemWidth( eastl::max( ImGui::GetContentRegionAvail().x - buttons, 1.0f ) );
-        ImGui::InputTextWithHint( "##VideoClip", MKT_LOC( "inspector_video_choose_to_preview" ).c_str(), name.data(), name.size() + 1, ImGuiInputTextFlags_ReadOnly );
-
-        if ( hasClip && ImGui::IsItemHovered() ) {
-            imgui::widget::ItemTooltip( "%s", clipPath.GetC_Str() );
-        }
-
-        if ( ImGui::BeginDragDropTarget() ) {
-            if ( const auto *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_VIDEO" ) } ) {
-                component.SetClip( asset::AssetRef<asset::VideoClip>{ filesystem::Path{ static_cast<const char *>( payload->Data ) } } );
-            }
-
-            ImGui::EndDragDropTarget();
-        }
-
-        ImGui::SameLine();
-
-        if ( imgui::widget::IconButton( "##VideoChoose", ICON_MD_FOLDER_OPEN, clipButton ) ) {
-            const auto selected{ filesystem::OpenFileDialog( { { "MP4 video", "mp4" } } ) };
-
-            if ( !selected.IsEmpty() ) {
-                component.SetClip( asset::AssetRef<asset::VideoClip>{ selected } );
-            }
-        }
-
-        imgui::widget::TooltipText( MKT_LOC( "inspector_choose_clip" ).c_str() );
-
-        ImGui::SameLine();
-        ImGui::BeginDisabled( !hasClip );
-
-        if ( imgui::widget::IconButton( "##VideoViewer", ICON_MD_OPEN_IN_NEW, clipButton ) ) {
-            mState->mOpen.mVideo.Request( clipPath );
-        }
-
-        ImGui::EndDisabled();
-        imgui::widget::TooltipText( MKT_LOC( "content_browser_open_video_viewer" ).c_str() );
-
-        // What the clip is, in one quiet line.
-        if ( ready ) {
-            const auto &info{ clip->GetInfo() };
-            const auto frames{ clip->GetSamples( mediaplayer::TrackKind::eVideo ).size() };
-            const auto rate{ info.mDurationSeconds > 0 ? frames / info.mDurationSeconds : 0.0 };
-            ImGui::TextDisabled( "%u x %u  ·  %.2f fps%s%s", info.mVideo.mWidth, info.mVideo.mHeight, rate,
-                info.mAudioTracks.empty() ? "  ·  " : "", info.mAudioTracks.empty() ? MKT_LOC( "video_viewer_no_audio" ).c_str() : "" );
-        }
-
-        // Transport: the timeline, then play or pause and stop.
-        bool changed{};
-        auto settings{ component.GetPlaybackSettings() };
-        const bool playing{ state == PlaybackState::ePlaying };
-
-        // TODO: Find better video play icons
-        const eastl::string iconPlay{ imgui::GetStringFromUnicode( 1 ) };
-        const eastl::string iconPause{ imgui::GetStringFromUnicode( 1 ) };
-        const eastl::string iconStop{ imgui::GetStringFromUnicode( 1 ) };
-        const eastl::string iconLoop{ imgui::GetStringFromUnicode( 1 ) };
-
-        // Timeline on its own row so it keeps the full width; the labelled transport sits below it.
-        ImGui::BeginDisabled( !ready );
-        auto position{ ready ? playback->GetTimeSeconds() : 0.0 };
-
-        if ( imgui::widget::MediaTimeline( "##VideoTimeline", position, ready ? clip->GetInfo().mDurationSeconds : 0.0 ) ) {
-            playback->Seek( position );
-        }
-
-        const auto playLabel{ MKT_LOC( "inspector_play" ) };
-        const auto pauseLabel{ MKT_LOC( "inspector_pause" ) };
-        const auto resumeLabel{ MKT_LOC( "inspector_resume" ) };
-        const auto &toggleLabel{ playing ? pauseLabel : state == PlaybackState::ePaused ? resumeLabel : playLabel };
-        const auto buttonSize{ GetHalfRowButtonSize() };
-
-        if ( imgui::widget::IconLabelButton( "##VideoPlay", playing ? ICON_MD_PAUSE : ICON_MD_PLAY_ARROW, toggleLabel, false, buttonSize ) ) {
-            playing ? playback->Pause() : playback->Play();
-        }
-
-        ImGui::SameLine();
-
-        if ( imgui::widget::IconLabelButton( "##VideoStop", ICON_MD_STOP, MKT_LOC( "inspector_stop" ), false, buttonSize ) ) {
-            playback->Stop();
-        }
-
-        ImGui::EndDisabled();
-
-        if ( failed ) {
-            ImGui::PushTextWrapPos( 0.0f );
-            ImGui::TextColored( imgui::GetColor( imgui::ThemeColor::eError ), "%s", playback->GetError().c_str() );
-            ImGui::PopTextWrapPos();
-        }
-        else if ( hasClip && !ready ) {
-            ImGui::TextDisabled( "%s", MKT_LOC( "inspector_video_loading" ).c_str() );
-        }
-
-        if ( ImGui::CollapsingHeader( string::Format( "{}###VideoPlayback", MKT_LOC( "inspector_playback" ) ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
-            changed |= DrawSwitchProperty( MKT_LOC( "inspector_loop" ), settings.mLooping );
-            changed |= DrawSwitchProperty( MKT_LOC( "inspector_play_on_start" ), settings.mPlayOnStart );
-            changed |= DrawFloatProperty( MKT_LOC( "inspector_speed" ), &settings.mSpeed, { kMinVideoSpeed, kMaxVideoSpeed }, "%.2fx", true );
-        }
-
-        if ( ImGui::CollapsingHeader( string::Format( "{}###VideoSound", MKT_LOC( "inspector_video_sound" ) ).c_str() ) ) {
-            changed |= DrawSwitchProperty( string::Format( "{}##VideoSoundEnabled", MKT_LOC( "video_viewer_sound" ) ), settings.mAudioEnabled );
-            ImGui::BeginDisabled( !settings.mAudioEnabled );
-
-            // Several sound tracks ( languages ) show once the clip has loaded.
-            if ( clip && clip->GetInfo().mAudioTracks.size() > 1 ) {
-                const auto &tracks{ clip->GetInfo().mAudioTracks };
-                const auto selected{ settings.mAudioTrack < tracks.size() ? settings.mAudioTrack : 0u };
-                const auto label{ [&]( u32 index ) { return string::Format( "{} ( {} )", index + 1, tracks[index].mLanguage.c_str() ); } };
-                ImGui::TextUnformatted( MKT_LOC( "inspector_audio_track" ).c_str() );
-                ImGui::SetNextItemWidth( -FLT_MIN );
-
-                if ( ImGui::BeginCombo( "##VideoAudioTrack", label( selected ).c_str() ) ) {
-                    for ( u32 index{}; index < tracks.size(); ++index ) {
-                        if ( ImGui::Selectable( label( index ).c_str(), index == selected ) ) {
-                            settings.mAudioTrack = index;
-                            changed = true;
-                        }
-                    }
-
-                    ImGui::EndCombo();
-                }
-            }
-
-            changed |= DrawFloatProperty( MKT_LOC( "inspector_volume" ), &settings.mAudio.mVolume, { 0, 4 }, "%.2f", false );
-            changed |= DrawSwitchProperty( MKT_LOC( "inspector_spatial_audio" ), settings.mAudio.mSpatialized );
-
-            if ( settings.mAudio.mSpatialized ) {
-                changed |= DrawSwitchProperty( MKT_LOC( "inspector_sound_from_whole_screen" ), settings.mScreenSizedSound );
-                changed |= DrawFloatProperty( MKT_LOC( "inspector_min_distance" ), &settings.mAudio.mMinDistance, { 0.1f, 100 }, "%.2f m", false );
-                changed |= DrawFloatProperty( MKT_LOC( "inspector_max_distance" ), &settings.mAudio.mMaxDistance, { settings.mAudio.mMinDistance, 1000 }, "%.1f m", false );
-            }
-
-            ImGui::EndDisabled();
-        }
-
-        if ( changed ) {
-            component.SetPlaybackSettings( settings );
-        }
-
-        const auto *screen{ entity.HasComponent<scene::VideoScreen>() ? &entity.GetComponent<scene::VideoScreen>() : nullptr };
-        DrawVideoMaterial( entity, screen ? &screen->GetMaterial() : nullptr, component.GetMaterialAsset(), [&]( const filesystem::Path &path ) {
-            component.SetMaterialAsset( path );
-        } );
+        VideoInspector::DrawVideo( *mState, entity );
     }
 
     auto InspectorPanel::DrawAudioComponentTab( scene::Actor &entity ) -> void {
-        MKT_BEGIN_PROFILER();
-        auto &component{ entity.GetComponent<scene::AudioSourceComponent>() };
-        ImGui::PushID( static_cast<int>( entity.Get() ) );
-
-        const auto clip{ component.GetClip() };
-
-        eastl::string clipName{ clip ? clip->GetTrackName().data() : MKT_LOC( "inspector_no_audio_clip" ).c_str() };
-        ImGui::SetNextItemWidth( -FLT_MIN );
-        ImGui::InputText( "##AudioClip", clipName.data(), clipName.size() + 1, ImGuiInputTextFlags_ReadOnly | ImGuiInputTextFlags_AutoSelectAll );
-
-        if ( clip && ImGui::IsItemHovered() ) {
-            mikoto::imgui::widget::ItemTooltip( "%s", clip->GetFile()->GetPath().GetC_Str() );
-        }
-
-        ImGui::Spacing();
-        const float clipButtonWidth{ clip ? ( ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x ) * 0.5f : ImGui::GetContentRegionAvail().x };
-
-        if ( ImGui::Button( imgui::widget::LocalizedLabel( "inspector_choose_clip", "Choose clip..." ).c_str(), ImVec2{ clipButtonWidth, 0 } ) ) {
-            std::initializer_list<filesystem::FileDialogPair> filters{ { MKT_LOC( "inspector_audio_files" ).c_str(), "wav,mp3,flac" } };
-            const filesystem::Path path{ filesystem::OpenFileDialog( filters ) };
-
-            if ( !path.IsEmpty() ) {
-                // Decode away from the UI thread, then validate the destination:
-                // the user may have closed this scene while the file was loading.
-                threading::TaskService::Get()->ExecuteWorkerTask(
-                    [pEntity = MKT_ADDRESSOF( entity ), path] {
-                        const auto audioHandle{ asset::AssetRegistryService::Get()->LoadNow<asset::AudioClip>(
-                            asset::AudioLoadDescription{
-                                .mFile = filesystem::FileService::Get()->LoadFile( path ) } ).GetResource() };
-                        if ( audioHandle.IsEmpty() || !pEntity->HasComponent<AudioSourceComponent>() ) {
-                            return;
-                        }
-
-                        auto &audioComponent{ pEntity->GetComponent<AudioSourceComponent>() };
-                        audioComponent.SetClip( audioHandle );
-                    } );
-            }
-        }
-
-        if ( clip ) {
-            ImGui::SameLine();
-
-            if ( ImGui::Button( imgui::widget::LocalizedLabel( "inspector_clear_clip", "Clear clip" ).c_str(), ImVec2{ clipButtonWidth, 0 } ) ) {
-                component.SetClip( audio::AudioHandle{} );
-            }
-        }
-
-        auto source{ entity.GetOrEmplace<scene::AudioVoice>().Follow( component ) };
-        DrawAudioRoutingField( MKT_LOC( "audio_output" ).c_str(), component.mOutputID );
-
-        if ( !source || !source->IsReady() ) {
-            ImGui::TextDisabled( "%s", MKT_LOC( "inspector_choose_a_wav_mp3_or_flac_clip_to_enable_playback" ).c_str() );
-        }
-
-        auto settings{ component.GetSettings() };
-        bool changed{};
-        {
-            if ( ImGui::CollapsingHeader( MKT_LOC( "inspector_playback" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
-                ImGui::Spacing();
-
-                if ( source && source->IsReady() ) {
-                    ImGui::BeginDisabled( source->IsPlaying() );
-
-                    if ( ImGui::Button( source->IsPaused() ? MKT_LOC( "inspector_resume" ).c_str() : MKT_LOC( "inspector_play" ).c_str() ) ) {
-                        source->Play();
-                    }
-
-                    ImGui::EndDisabled();
-                    ImGui::SameLine();
-                    ImGui::BeginDisabled( !source->IsPlaying() );
-
-                    if ( ImGui::Button( imgui::widget::LocalizedLabel( "inspector_pause", "Pause" ).c_str() ) ) {
-                        source->Pause();
-                    }
-
-                    ImGui::EndDisabled();
-                    ImGui::SameLine();
-
-                    if ( ImGui::Button( imgui::widget::LocalizedLabel( "inspector_stop", "Stop" ).c_str() ) ) {
-                        source->Stop();
-                    }
-
-                    ImGui::SameLine();
-                    ImGui::TextDisabled( "%s", source->IsPlaying() ? MKT_LOC( "inspector_playing" ).c_str() : source->IsPaused() ? MKT_LOC( "inspector_paused" ).c_str()
-                                                                                                                                 : MKT_LOC( "inspector_stopped" ).c_str() );
-
-                    const float duration{ source->GetAudioDuration() };
-                    float cursor{ source->GetCurrentProgress() };
-                    ImGui::BeginDisabled( duration <= 0 );
-
-                    if ( ImGui::SliderFloat( PropertyLabel( imgui::widget::LocalizedLabel( "inspector_position_s", "Position (s)" ) ).c_str(), &cursor, 0, glm::max( duration, 0.001f ), "%.2f" ) ) {
-                        source->Seek( cursor );
-                    }
-
-                    ImGui::EndDisabled();
-                    ImGui::TextDisabled( MKT_LOC( "inspector_seconds" ).c_str(), cursor, duration );
-                }
-
-                changed |= DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_loop", "Loop" ), settings.mLooping );
-                changed |= DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_mute", "Mute" ), settings.mMuted );
-                changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_gain", "Gain" ).c_str(), &settings.mVolume, { 0, audio::AudioSource::GetMaxVolume() }, "%.2fx", false );
-                mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_1_0_is_the_original_level_high_gains_can_clip" ).c_str() );
-                changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_pitch", "Pitch" ).c_str(), &settings.mPitch, { 0.01f, 4.0f }, "%.2fx", false );
-                changed |= DrawFloatProperty( MKT_LOC( "audio_pan" ).c_str(), &settings.mPan, { -1, 1 }, "%.2f", false );
-                imgui::widget::ItemTooltip( MKT_LOC( "audio_pan_help" ).c_str() );
-            }
-
-            if ( ImGui::CollapsingHeader( MKT_LOC( "audio_settings_3d" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
-                ImGui::Spacing();
-                changed |= DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_3d_headphone_spatialization", "3D headphone spatialization" ), settings.mSpatialized );
-                mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_steam_audio_hrtf_places_this_sound_around_the_listener_off" ).c_str() );
-                ImGui::BeginDisabled( !settings.mSpatialized );
-                int attenuation{ static_cast<int>( settings.mAttenuation ) };
-
-                if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "inspector_distance_model", "Distance model" ) ).c_str(), &attenuation, MKT_LOC( "inspector_none_inverse_linear_exponential" ).c_str() ) ) {
-                    settings.mAttenuation = static_cast<audio::Attenuation>( attenuation );
-                    changed = true;
-                }
-                // Distance controls describe attenuation, not a hard audible
-                // radius: inverse/exponential models need not go silent at max.
-                ImGui::BeginDisabled( settings.mAttenuation == audio::Attenuation::eNone || settings.mCurves[0].mEnabled );
-                changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_min_distance", "Min distance" ).c_str(), &settings.mMinDistance, { 0.01f, 9999 }, "%.2f", true );
-                mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_reference_distance_for_full_volume_playback" ).c_str() );
-                changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_rolloff", "Rolloff" ).c_str(), &settings.mRolloff, { 0, 10 }, "%.2f", false );
-                ImGui::EndDisabled();
-                changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_max_distance", "Max distance" ).c_str(), &settings.mMaxDistance, { settings.mMinDistance + 0.01f, 10000 }, "%.2f", true );
-                mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_upper_distance_used_by_attenuation_this_is_not_a_universal" ).c_str() );
-                changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_doppler", "Doppler" ).c_str(), &settings.mDoppler, { 0, 5 }, "%.2f", false );
-                mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_pitch_shift_from_relative_motion_zero_disables_doppler" ).c_str() );
-                ImGui::TextWrapped( "%s", MKT_LOC( "inspector_position_and_velocity_follow_the_entity_s_world_transform_listener" ).c_str() );
-                changed |= DrawAudioDistanceCurves( settings );
-                ImGui::EndDisabled();
-                ImGui::TextDisabled( "%s", MKT_LOC( "inspector_hrtf_steam_audio_best_heard_on_headphones" ).c_str() );
-            }
-        }
-
-        if ( changed ) {
-            component.SetSettings( settings );
-        }
-
-        ImGui::PopID();
+        mAudio.DrawSource( *mState, entity );
     }
 
 
@@ -4641,7 +3881,7 @@ namespace mikoto::editor {
         ImGui::Spacing();
 
         const auto *capture{ entity.HasComponent<scene::TextureCapture>() ? &entity.GetComponent<scene::TextureCapture>() : nullptr };
-        DrawVideoMaterial( entity, capture ? &capture->GetMaterial() : nullptr, component.GetMaterialAsset(), [&]( const filesystem::Path &path ) {
+        VideoInspector::DrawMaterial( *mState, entity, capture ? &capture->GetMaterial() : nullptr, component.GetMaterialAsset(), [&]( const filesystem::Path &path ) {
             component.SetMaterialAsset( path );
         } );
 
@@ -5628,6 +4868,7 @@ namespace mikoto::editor {
         MKT_BEGIN_PROFILER_NAMED();
 
         mMeshInfoDrawn = false;
+        mAudio.Update( *mState );
 
         if ( !mPanelIsVisible ) {
             mMeshTexturePreviews.clear();
@@ -6333,12 +5574,7 @@ namespace mikoto::editor {
                 }
             }
 
-            if ( !c.mFont.IsEmpty() ) {
-                ImGui::TextWrapped( "%s", c.mFont->GetPath().GetC_Str() );
-            }
-            else {
-                ImGui::TextDisabled( MKT_LOC( "inspector_default_open_sans" ).c_str() );
-            }
+            imgui::widget::ReadOnlyField( "##FontFile", c.mFont.IsEmpty() ? "" : c.mFont->GetPath().GetC_Str(), MKT_LOC( "inspector_default_open_sans" ).c_str() );
         }
 
         if ( c.mType == renderer::CanvasCommandType::eSlider ) {

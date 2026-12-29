@@ -137,7 +137,7 @@ namespace mikoto::renderer {
             .SetOutputSize( frame.mOutputSize ) );
 
         // Starting writes the network's weights, every evaluation its history: the graph orders them.
-        graph.AddTask( FGTask::Compute( "DLSS_Initialize" )
+        graph.AddTask( FGTask::Compute( "DLSS_Initialize", kPassGroup )
             .Uses( FGPipelineStage::eCopy, state.mDenoiser, FGResourceAccess::eWrite )
             .Uses( FGPipelineStage::eComputeShader, state.mDenoiser, FGResourceAccess::eWrite )
             .Executes( [this]( ComputeContext &context, Blackboard & ) {
@@ -147,7 +147,7 @@ namespace mikoto::renderer {
             } ) );
         graph.SetExecutionPolicy( "DLSS_Initialize", FGExecutionPolicy::eOnce );
 
-        auto task{ FGTask::Compute( "DLSS_Reconstruct" ) };
+        auto task{ FGTask::Compute( "DLSS_Reconstruct", kPassGroup ) };
         task.Uses( FGPipelineStage::eComputeShader, state.mDenoiser, FGResourceAccess::eWrite )
             .ReadsStorage( frame.mSignals.mColor )
             .Writes( state.mOutput );

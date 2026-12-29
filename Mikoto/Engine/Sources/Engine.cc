@@ -37,6 +37,7 @@
 #include <Core/SystemStats.hh>
 #include <Core/TimeService.hh>
 #include <Core/TypeName.hh>
+#include <Core/WorkStatus.hh>
 #include <Memory/HeapAllocator.hh>
 #include <Engine/RuntimeConsole.hh>
 #if MIKOTO_MODULE_TEXT
@@ -283,16 +284,7 @@ namespace mikoto::engine {
             // debug resources, but the renderer's tick waits for physics.
             BuildSchedules();
 
-            // A main-thread service is named before it starts: nothing redraws while it runs.
-            const auto poll{ mProgress ? eastl::function<void( core::usize )>{ [this]( core::usize mainThreadNode ) {
-                if ( mainThreadNode != ServiceSchedule::kNoNode ) {
-                    mStartingService.store( mainThreadNode, std::memory_order_relaxed );
-                }
-
-                ReportProgress();
-            } }
-                                       : eastl::function<void( core::usize )>{} };
-            mInitialization.Run( mExecutor, poll );
+            mInitialization.Run( mExecutor, mProgress ? eastl::function<void()>{ [this] { ReportProgress(); } } : eastl::function<void()>{} );
             mInitialized = true;
             ReportProgress();
         } catch ( ... ) {
@@ -416,18 +408,16 @@ namespace mikoto::engine {
             return;
         }
 
-        const auto starting{ mStartingService.load( std::memory_order_relaxed ) };
         mProgress( EngineProgress{
             .mStarted = mStartedServices.load( std::memory_order_relaxed ),
             .mTotal = mNodes.size(),
-            .mService = starting < mNodes.size() ? core::GetShortTypeName( mNodes[starting].mType.name() ) : eastl::string_view{},
         } );
     }
 
     auto Engine::InitializeService( core::usize index ) -> void {
         auto& node{ mNodes[index] };
         const memory::AllocationScope memoryOwner{ node.mMemoryOwner.c_str() };
-        mStartingService.store( index, std::memory_order_relaxed );
+        const core::WorkScope work{ "Starting", core::GetShortTypeName( node.mType.name() ) };
 
         try {
             if ( !node.mService->IsInitialized() ) {

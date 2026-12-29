@@ -119,6 +119,14 @@ namespace mikoto::renderer {
     /** Shades opaque geometry and prepares light from the sky. */
     class GeometryShadingModule {
     public:
+        /** What the frame graph calls its passes, by what they do. */
+        static constexpr core::cstr kPassGroup{ "Shading" };
+        static constexpr core::cstr kSkyPassGroup{ "Sky light" };
+        static constexpr core::cstr kTablePassGroup{ "Lookup tables" };
+        static constexpr core::cstr kTransparentPassGroup{ "Transparency" };
+        static constexpr core::cstr kDebugPassGroup{ "Debug views" };
+        static constexpr core::cstr kRefractionPassGroup{ "Water" };
+
         /**
          * The projected sky cube: 2048 keeps the visible sky sharp. Capture faces are at most 512
          * texels wide, so their views project the sky at that size ( about 250 MB less each ).

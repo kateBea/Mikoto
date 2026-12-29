@@ -88,6 +88,7 @@ namespace mikoto::editor {
             imgui::widget::Segment{ .mName = "EASTL" },
             imgui::widget::Segment{ .mName = MKT_LOC( "stats_allocations_arrays" ).c_str() },
         };
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetToolbarPadding() };
         RendererControlRow( MKT_LOC( "stats_allocations_source" ).c_str() );
 
         if ( imgui::widget::SegmentedControl( "HeapKind", kinds, mHeapKind ) ) {
@@ -135,7 +136,7 @@ namespace mikoto::editor {
     }
 
     auto StatsPanel::DrawHeapSizes() -> void {
-        if ( !ImGui::TreeNode( "HeapSizes", "%s", MKT_LOC( "stats_allocations_sizes" ).c_str() ) ) {
+        if ( !imgui::widget::Section( "stats_allocations_sizes" ) ) {
             return;
         }
 
@@ -153,8 +154,6 @@ namespace mikoto::editor {
 
             EndNumberTable();
         }
-
-        ImGui::TreePop();
     }
 
     // =================================================

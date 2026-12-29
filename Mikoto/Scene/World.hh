@@ -30,8 +30,6 @@
 
 #include <entt/entt.hpp>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Animation/AnimationWorld.hh>
 
 #include <Assets/AssetModel.hh>
@@ -40,6 +38,7 @@
 #include <Core/ReferenceCounted.hh>
 #include <Core/Serializer.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TonemapModule.hh>
@@ -270,7 +269,7 @@ namespace mikoto::scene {
          * shares an actor id with a live actor.
          * @return The scene's root actor ids.
          */
-        auto AddScene( const YAML::Node &document, const filesystem::Path &path, bool applySettings ) -> eastl::vector<core::u64>;
+        auto AddScene( const yaml::Node &document, const filesystem::Path &path, bool applySettings ) -> eastl::vector<core::u64>;
 
         /** The scene's own GameMode and GameState, saved with it. */
         auto SetGameRules( const SceneGameRules &rules ) -> void;
@@ -549,7 +548,7 @@ namespace mikoto::scene {
         /** A scene file for AddScene: decoded, with its relative asset paths made absolute.
          * Touches no world, so it runs on any thread. Throws when the file cannot be read.
          */
-        MKT_NODISCARD static auto ReadSceneDocument( const filesystem::Path &path ) -> YAML::Node;
+        MKT_NODISCARD static auto ReadSceneDocument( const filesystem::Path &path ) -> yaml::Node;
 
         /** Process-wide: scenes loaded from now on leave their streamed hierarchies in cooked cell
          * files when the scene has a current cook ( WorldPartition::Cook ). The runtime enables it;
@@ -557,7 +556,7 @@ namespace mikoto::scene {
          */
         static auto SetCookedCellsEnabled( bool enabled ) -> void;
 
-        static auto ConvertSceneAssetPaths( YAML::Node node, const filesystem::Path &sceneFile, bool relative ) -> void;
+        static auto ConvertSceneAssetPaths( yaml::Node node, const filesystem::Path &sceneFile, bool relative ) -> void;
 
         /** Whether a saved scene's value of this name is the path of an asset. */
         MKT_NODISCARD static auto IsAssetPathKey( eastl::string_view key ) -> bool;
@@ -581,13 +580,13 @@ namespace mikoto::scene {
 
     private:
         // [Internal usage]
-        auto LoadActorDocument( const YAML::Node &data, const filesystem::Path &sourcePath,
+        auto LoadActorDocument( const yaml::Node &data, const filesystem::Path &sourcePath,
             const eastl::vector<material::MaterialHandle> *materials, ActorDocumentMode mode,
             Actor *parent = nullptr, const eastl::optional<core::float4x4> &rootTransform = {},
             eastl::vector<core::u64> *createdRoots = nullptr, eastl::span<const core::u64> ids = {} ) -> Actor *;
 
         /** What a scene file holds beside its actors, as keys of the open map. */
-        auto SerializeSettings( YAML::Emitter &emitter ) const -> void;
+        auto SerializeSettings( yaml::Emitter &emitter ) const -> void;
 
         auto RunSystems( WorldPhase phase, WorldFrame &frame ) -> void;
 

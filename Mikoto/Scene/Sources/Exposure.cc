@@ -68,8 +68,8 @@ namespace mikoto::scene {
         clamp( settings.mLocalHighlights, { 0.0f, 1.0f } );
     }
 
-    auto SerializeExposure( const ExposureSettings &settings ) -> YAML::Node {
-        YAML::Node node{};
+    auto SerializeExposure( const ExposureSettings &settings ) -> yaml::Node {
+        yaml::Node node{};
         node["Mode"] = static_cast<u32>( settings.mMode );
         node["Compensation"] = settings.mCompensation;
         node["ManualEv"] = settings.mManualEv;
@@ -95,7 +95,7 @@ namespace mikoto::scene {
         return node;
     }
 
-    auto DeserializeExposure( const YAML::Node &node ) -> ExposureSettings {
+    auto DeserializeExposure( const yaml::Node &node ) -> ExposureSettings {
         ExposureSettings settings{};
 
         if ( !node || !node.IsMap() ) {

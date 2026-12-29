@@ -157,6 +157,32 @@ namespace mikoto::renderer {
         return CreateTextures();
     }
 
+    auto FGTransientAllocator::GetPlacement( const FGResourceHandle handle ) const -> eastl::optional<FGTransientPlacement> {
+        const auto found{ mEntryIndices.find( handle ) };
+
+        if ( found == mEntryIndices.end() ) {
+            return eastl::nullopt;
+        }
+
+        const auto& entry{ mEntries[found->second] };
+        return FGTransientPlacement{
+            .mBlock = entry.mGroup,
+            .mOffset = entry.mOffset,
+            .mSize = entry.mRequirements.mSize,
+            .mLifetime = entry.mLifetime.IsValid() ? entry.mLifetime : kWholeFrame,
+        };
+    }
+
+    auto FGTransientAllocator::GetBlockSizes() const -> eastl::vector<core::u64> {
+        eastl::vector<core::u64> sizes{};
+
+        for ( const auto& group: mGroups ) {
+            sizes.push_back( group.mSize );
+        }
+
+        return sizes;
+    }
+
     auto FGTransientAllocator::Place() -> void {
         MKT_BEGIN_PROFILER();
 

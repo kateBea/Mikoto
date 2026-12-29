@@ -494,3 +494,9 @@ FodyWeavers.xsd
 # CMake package is part of the source, not a NuGet packages directory.
 /CMake/Packages/
 /CMake/Packages/**
+
+# The shipped Slang: the two DLLs that the engine uses ( CMake/Slang.cmake ), out of a folder that is ignored otherwise.
+!/Mikoto/Vendor/Slang/slang-*-windows-x86_64/bin/
+/Mikoto/Vendor/Slang/slang-*-windows-x86_64/bin/*
+!/Mikoto/Vendor/Slang/slang-*-windows-x86_64/bin/slang-compiler.dll
+!/Mikoto/Vendor/Slang/slang-*-windows-x86_64/bin/slang-glslang.dll

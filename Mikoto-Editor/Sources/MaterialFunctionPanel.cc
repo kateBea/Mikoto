@@ -21,9 +21,9 @@
 #include <Application/EditorState.hh>
 
 #include <Core/Exception.hh>
+#include <Core/YamlParser.hh>
 #include <Text/LocalizationService.hh>
 
-#include <yaml-cpp/yaml.h>
 #include <Panels/MaterialFunctionPanel.hh>
 
 namespace mikoto::editor {
@@ -139,7 +139,7 @@ namespace mikoto::editor {
     }
 
     auto MaterialFunctionPanel::CaptureUndoState() const -> UndoState {
-        const auto text{ YAML::Dump( mFunction.Serialize() ) };
+        const auto text{ core::YamlParser::Write( mFunction.Serialize() ) };
         return { .mPath = mPath, .mText = eastl::string{ text.data(), text.size() } };
     }
 
@@ -149,7 +149,7 @@ namespace mikoto::editor {
             MKT_THROW_RUNTIME_ERROR( "The Material Function editor has unsaved changes to another file." );
         }
 
-        mFunction.Deserialize( YAML::Load( state.mText.c_str() ) );
+        mFunction.Deserialize( core::YamlParser::Parse( state.mText.c_str() ) );
         mGraph.Reset();
         mPath = state.mPath;
         mUnsaved = true;

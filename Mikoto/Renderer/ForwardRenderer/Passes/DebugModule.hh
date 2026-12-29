@@ -117,6 +117,10 @@ namespace mikoto::renderer {
     /** The viewport's debugging views. */
     class DebugModule {
     public:
+        /** What the frame graph calls its passes, by what they do. */
+        static constexpr core::cstr kPassGroup{ "Debug views" };
+        static constexpr core::cstr kTestPassGroup{ "Tests" };
+
         explicit DebugModule( renderer::rhi::RenderResolution resolution );
 
         auto SetMultisampling( rhi::Multisampling multisampling ) -> void;

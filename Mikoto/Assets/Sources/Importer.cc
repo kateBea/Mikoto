@@ -12,10 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
 #include <Core/Exception.hh>
+#include <Core/YamlParser.hh>
 
 #include <Filesystem/File.hh>
 #include <Filesystem/FileService.hh>
@@ -32,7 +31,7 @@ namespace mikoto::asset {
             return settings;
         }
 
-        const auto node{ YAML::LoadFile( path.GetC_Str() ) };
+        const auto node{ core::YamlParser::ParseFile( path.GetC_Str() ) };
         settings.mImportMesh = node["Mesh"].as<bool>( true );
         settings.mImportCameras = node["Cameras"].as<bool>( true );
         settings.mCombineMeshes = node["CombineMeshes"].as<bool>( false );
@@ -79,7 +78,7 @@ namespace mikoto::asset {
     }
 
     auto ImportConfiguration::Save( const filesystem::Path& model ) const -> void {
-        YAML::Node node{};
+        yaml::Node node{};
         node["Mesh"] = mImportMesh;
         node["Cameras"] = mImportCameras;
         node["CombineMeshes"] = mCombineMeshes;
@@ -126,7 +125,7 @@ namespace mikoto::asset {
             impostor["ScreenHeight"] = mImpostor.mScreenHeight;
         }
 
-        YAML::Emitter output{};
+        yaml::Emitter output{};
         output << node;
         filesystem::FileHandle file{ filesystem::FileService::Get()->CreateNewFile( filesystem::Path{ string::Format( "{}.mktimport", model.GetC_Str() ) } ) };
 

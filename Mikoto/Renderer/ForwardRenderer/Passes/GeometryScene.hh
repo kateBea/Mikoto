@@ -136,6 +136,9 @@ namespace mikoto::renderer {
      */
     class GeometryWorld {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Geometry" };
+
         /** A material's place in the material buffer. */
         struct MaterialSlot {
             // The material.
@@ -208,6 +211,7 @@ namespace mikoto::renderer {
             core::u32 mCameraGroup{ kGeometryInvalidIndex }; /**< in mDrawGroups */
             core::u32 mLightGroup{ kGeometryInvalidIndex };
             bool mHasOwnDraws{}; /**< blended, deformed or a mesh decal: draws of its own, which only new tables make */
+            bool mIsBehindHair{}; /**< in mBehindHairDraws, which only new tables fill as well */
 
             auto operator==( const DrawPlaces &other ) const -> bool = default;
         };

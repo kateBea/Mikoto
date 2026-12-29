@@ -18,17 +18,18 @@
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 
+#include <ImGui/IconsMaterialDesign.h>
 #include <ImGui/ImGuiWidget.hh>
 
 #include <Text/LocalizationService.hh>
 
 #include <Application/ExecutionOrderEditor.hh>
-#include <Application/PropertyWidgets.hh>
 
 namespace mikoto::editor {
 
     static constexpr core::f32 kOrderWidth{ 90.0f };
     static constexpr core::f32 kOrderDragSpeed{ 1.0f };
+    static constexpr core::f32 kAddWidth{ 10.0f }; /**< in font sizes */
 
     // Unity's default step between classes added to the table.
     static constexpr core::i32 kOrderStep{ 100 };
@@ -39,25 +40,49 @@ namespace mikoto::editor {
         eastl::optional<core::usize> removed{};
         bool changed{};
 
+        const auto size{ ImGui::GetFrameHeight() };
         ImGui::BeginDisabled( !editable );
+
+        // Up and down change places, and with them the numbers.
+        const auto swapWith{ [&]( const core::usize index, const core::usize other ) {
+            eastl::swap( edited[index].mOrder, edited[other].mOrder );
+            eastl::swap( edited[index], edited[other] );
+            changed = true;
+        } };
 
         for ( core::usize index{}; index < edited.size(); ++index ) {
             auto &entry{ edited[index] };
             ImGui::PushID( static_cast<int>( index ) );
             ImGui::SetNextItemWidth( kOrderWidth );
-
-            if ( ImGui::DragInt( "##order", &entry.mOrder, kOrderDragSpeed ) ) {
-                changed = true;
-            }
-
+            changed |= ImGui::DragInt( "##Order", &entry.mOrder, kOrderDragSpeed );
             ImGui::SameLine();
             ImGui::TextUnformatted( entry.mClass.c_str() );
-            ImGui::SameLine();
 
-            if ( ImGui::SmallButton( imgui::widget::LocalizedLabel( "preferences_execution_order_remove" ).c_str() ) ) {
+            // At the right end.
+            const auto spacing{ ImGui::GetStyle().ItemInnerSpacing.x };
+            ImGui::SameLine( ImGui::GetContentRegionMax().x - size * 3.0f - spacing * 2.0f );
+            ImGui::BeginDisabled( index == 0 );
+
+            if ( imgui::widget::IconButton( "Earlier", ICON_MD_KEYBOARD_ARROW_UP, { size, size } ) ) {
+                swapWith( index, index - 1 );
+            }
+
+            ImGui::EndDisabled();
+            ImGui::SameLine( 0.0f, spacing );
+            ImGui::BeginDisabled( index + 1 == edited.size() );
+
+            if ( imgui::widget::IconButton( "Later", ICON_MD_KEYBOARD_ARROW_DOWN, { size, size } ) ) {
+                swapWith( index, index + 1 );
+            }
+
+            ImGui::EndDisabled();
+            ImGui::SameLine( 0.0f, spacing );
+
+            if ( imgui::widget::IconButton( "Remove", ICON_MD_CLOSE, { size, size } ) ) {
                 removed = index;
             }
 
+            imgui::widget::TooltipText( MKT_LOC( "preferences_execution_order_remove" ) );
             ImGui::PopID();
         }
 
@@ -66,7 +91,9 @@ namespace mikoto::editor {
             changed = true;
         }
 
-        if ( ImGui::BeginCombo( PropertyLabel( imgui::widget::LocalizedLabel( "preferences_execution_order_add" ) ).c_str(), "" ) ) {
+        ImGui::SetNextItemWidth( ImGui::GetFontSize() * kAddWidth );
+
+        if ( imgui::widget::BeginDropdown( "##Add", MKT_LOC( "preferences_execution_order_add" ).c_str() ) ) {
             for ( const auto &entry: classes ) {
                 const auto &name{ entry.mSchema.mClassName };
                 const bool listed{ eastl::any_of( edited.begin(), edited.end(), [&]( const auto &row ) { return row.mClass == name; } ) };

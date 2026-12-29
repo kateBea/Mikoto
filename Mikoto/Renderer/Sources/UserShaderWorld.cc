@@ -358,7 +358,7 @@ namespace mikoto::renderer {
             return !mWasReplayed;
         } };
 
-        graph.AddTask( FGTask::Transfer( kUploadTask )
+        graph.AddTask( FGTask::Transfer( kUploadTask, kPassGroup )
             .CopyDestination( mInfo.mParameters )
             .RunsWhen( hasCalls )
             .Executes( [this]( TransferContext &context ) {
@@ -367,7 +367,7 @@ namespace mikoto::renderer {
 
         // One task for every call, in the order the scripts made them: a sort between two dispatches of one shader stays
         // between them.
-        graph.AddTask( FGTask::Compute( kCallTask )
+        graph.AddTask( FGTask::Compute( kCallTask, kPassGroup )
             .Reads( mInfo.mParameters )
             .KeepAlive()
             .RunsWhen( hasCalls )

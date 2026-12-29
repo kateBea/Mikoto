@@ -90,7 +90,7 @@ namespace mikoto::editor {
         filesystem::Path path{};
 
         ImGui::PushID( key );
-        ImGui::Text( "%s: %s", MKT_LOC( key ).c_str(), current ? current->GetName().c_str() : MKT_LOC( "text_letter_material_default" ).c_str() );
+        imgui::widget::ReadOnlyField( PropertyLabel( MKT_LOC( key ) ).c_str(), current ? eastl::string_view{ current->GetName() } : eastl::string_view{}, MKT_LOC( "text_letter_material_default" ).c_str() );
 
         if ( ImGui::BeginDragDropTarget() ) {
             if ( const auto *payload{ ImGui::AcceptDragDropPayload( kMaterialPayload ) }; payload && payload->DataSize > 0 && static_cast<const char *>( payload->Data )[payload->DataSize - 1] == '\0' ) {

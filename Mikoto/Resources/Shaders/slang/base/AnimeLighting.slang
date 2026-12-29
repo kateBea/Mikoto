@@ -24,6 +24,8 @@
 
 #include "AnimeShading.slang"
 
+// https://github.com/NoiRC256/URPSimpleGenshinShaders/tree/master
+
 /** How the hair of a character shades its face. */
 interface IFaceShade {
     /** 0 where hair keeps the light away. */

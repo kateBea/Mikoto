@@ -42,7 +42,7 @@ namespace mikoto::renderer {
         AddFeatureMacro( pipeline );
         mSunShadowPipeline = graph.Create( pipeline );
 
-        auto task{ FGTask::Compute( "SunShadow_Rays" ) };
+        auto task{ FGTask::Compute( "SunShadow_Rays", SunShadowModule::kPassGroup ) };
         DeclareSceneReads( task, FGPipelineStage::eComputeShader, graph, kHasAtmosphere, false );
         task.Reads( info.mRayFrame )
             .Reads( graph.GetData<CameraModuleInfo>().mCameraData )

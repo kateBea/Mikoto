@@ -21,7 +21,7 @@
 namespace mikoto::scene {
 
     AudioVoice::AudioVoice( AudioVoice &&other ) noexcept
-        : mClip{ eastl::move( other.mClip ) }, mSource{ eastl::move( other.mSource ) }, mRevision{ other.mRevision } {
+        : mClip{ eastl::move( other.mClip ) }, mSource{ eastl::move( other.mSource ) }, mRevision{ other.mRevision }, mIsRunning{ other.mIsRunning } {
         other.mSource.Reset();
     }
 
@@ -29,6 +29,7 @@ namespace mikoto::scene {
         eastl::swap( mClip, other.mClip );
         eastl::swap( mSource, other.mSource );
         eastl::swap( mRevision, other.mRevision );
+        eastl::swap( mIsRunning, other.mIsRunning );
         return *this;
     }
 
@@ -57,6 +58,21 @@ namespace mikoto::scene {
 
         mRevision = component.GetRevision();
         return mSource;
+    }
+
+    auto AudioVoice::SetRunning( const bool isRunning ) -> void {
+        if ( !mSource || isRunning == mIsRunning ) {
+            return;
+        }
+
+        mIsRunning = isRunning;
+
+        if ( isRunning ) {
+            mSource->Play();
+        }
+        else {
+            mSource->Stop();
+        }
     }
 
     auto AudioVoice::GetSource() const -> audio::AudioSourceHandle {

@@ -215,6 +215,11 @@ namespace mikoto::renderer {
     /** Draws depth and identifiers before shading, and sorts the lights into a grid. */
     class PrepassModule {
     public:
+        /** What the frame graph calls its passes, by what they do. */
+        static constexpr core::cstr kPassGroup{ "Geometry" };
+        static constexpr core::cstr kLightPassGroup{ "Light culling" };
+        static constexpr core::cstr kTablePassGroup{ "Lookup tables" };
+
         explicit PrepassModule( renderer::rhi::RenderResolution resolution );
 
         auto PrepareWorld() -> void;

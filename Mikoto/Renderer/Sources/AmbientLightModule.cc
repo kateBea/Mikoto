@@ -87,7 +87,7 @@ namespace mikoto::renderer {
         mSampler = sampler( "AmbientLight_Sampler", SamplerWrapMode::eRepeat );
         mAtlasSampler = sampler( "AmbientLight_AtlasSampler", SamplerWrapMode::eClampToEdge );
 
-        auto task{ FGTask::Transfer( "AmbientLight_Upload" ) };
+        auto task{ FGTask::Transfer( "AmbientLight_Upload", kPassGroup ) };
         task.CopyDestination( info.mFrame ).CopyDestination( info.mVolumes ).CopyDestination( info.mShelters );
 
         if ( isLive ) {

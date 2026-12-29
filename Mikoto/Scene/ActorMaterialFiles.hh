@@ -22,10 +22,9 @@
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 #include <Filesystem/Path.hh>
 
@@ -52,9 +51,9 @@ namespace mikoto::scene {
 
         auto Save( const material::MaterialHandle &material ) -> filesystem::Path;
 
-        auto Load( const YAML::Node &reference ) -> material::MaterialHandle;
+        auto Load( const yaml::Node &reference ) -> material::MaterialHandle;
 
-        auto ImportLegacy( const YAML::Node &data, const char *type ) -> material::MaterialHandle;
+        auto ImportLegacy( const yaml::Node &data, const char *type ) -> material::MaterialHandle;
 
     private:
         // [Internal usage]

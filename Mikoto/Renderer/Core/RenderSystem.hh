@@ -31,6 +31,7 @@
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Core/FrameDebugger.hh>
+#include <Renderer/Core/FrameGraphSnapshot.hh>
 #include <Renderer/Core/MemoryShares.hh>
 #include <Renderer/Core/RenderContext.hh>
 #include <Renderer/Core/ShaderLibrary.hh>
@@ -88,6 +89,9 @@ namespace mikoto::renderer {
 
         /** How much of the graphics memory those may take who fill whatever they get. */
         MKT_NODISCARD auto GetMemoryShares() -> MemoryShares&;
+
+        /** The frame graphs of every renderer, for whoever shows them. */
+        MKT_NODISCARD auto GetFrameGraphs() -> FrameGraphList&;
 
         /** RenderDoc, PIX or Nsight, when one of them watches this program. */
         MKT_NODISCARD auto GetFrameDebugger() -> FrameDebugger&;
@@ -151,6 +155,7 @@ namespace mikoto::renderer {
         eastl::unique_ptr<FrameDebugger> mFrameDebugger{}; /**< Before the device, and until the program ends. */
         eastl::unique_ptr<RenderContext> mContext{};
         MemoryShares mMemoryShares{};
+        FrameGraphList mFrameGraphs{};
         mediaplayer::VideoBitstreamCache mVideoBitstreams{};
 
         eastl::unique_ptr<ShaderLibrary> mShaderLibrary{};

@@ -74,24 +74,27 @@ permanently if you want your IDE and future shells to use it.
 Keep the repository's custom triplets: `x64-windows-mikoto` and
 `x64-linux-mikoto`.
 
-Library versions are pinned to stable releases. Source builds use Slang
-**2026.17.1**, including its matching optimizer plugin. Updating these pins can
-rebuild affected packages; subsequent builds reuse vcpkg's binary cache.
+Library versions are pinned to stable releases. Updating these pins can rebuild
+affected packages; subsequent builds reuse vcpkg's binary cache.
 
-### Precompiled Slang (optional)
+### Slang
 
-Slang is built from source by default in both dependency modes. To use a local
-precompiled SDK instead, configure with `-DMIKOTO_USE_PRECOMPILED_SLANG=ON`.
-CMake then skips Slang's source dependency and uses these default SDK directories:
+Mikoto uses Slang **2026.24.2**. By default it takes the official binaries that come
+with the repository, for Windows and Linux on x64:
 
-- Windows x64/MSVC: `Mikoto/Vendor/Slang/slang-2026.17-windows-x86_64`
-- Linux x64: `Mikoto/Vendor/Slang/slang-2026.17-linux-x86_64-glibc-2.28`
+- Windows: `Mikoto/Vendor/Slang/slang-2026.24.2-windows-x86_64`
+- Linux: `Mikoto/Vendor/Slang/slang-2026.24.2-linux-x86_64-glibc-2.28`
 
-Restore the extracted SDK there, or override its directory with
-`-DMIKOTO_SLANG_ROOT="C:/path/to/slang-sdk"`. The SDK must include its `include`,
-`lib`, and runtime libraries. Its shared libraries and matching plugins are copied
-beside the editor and standalone player. These SDK files are not downloaded by
-CMake when using this option.
+`-DMKT_BUILD_SLANG=ON` builds the same version with the engine instead, with
+link-time optimization. That takes longer, isn't faster at compiling shaders, and is
+only for changes to Slang itself; on platforms without binaries it happens by itself.
+The application chooses: the editor's value is in
+`Mikoto-Editor/EngineOptions.cmake`, together with what else it wants of the engine.
+A change in that file counts in an existing build folder too.
+
+To use the same release from another folder, set
+`-DMIKOTO_SLANG_ROOT="C:/path/to/slang"`. Either way, the compiler and the optimizer
+that it loads are copied beside the editor and the standalone player.
 
 ## Building the Project
 
@@ -163,8 +166,8 @@ cmake --preset windows-release -DMIKOTO_ENABLE_DOTNET_SCRIPTING=OFF
 | `MIKOTO_ENABLE_TRACY_PROFILING=ON` | Enable Tracy profiling. |
 | `MIKOTO_EDITOR_TRACY_VIEWER=ON` | Add the Instrumentation panel for saved `.tracy` captures. |
 | `MIKOTO_DEPENDENCY_PROVIDER=VCPKG` | Require vcpkg instead of automatic detection. |
-| `MIKOTO_USE_PRECOMPILED_SLANG=ON` | Use a local Slang SDK instead of building Slang (default: OFF). |
-| `MIKOTO_SLANG_ROOT=/path/to/slang-sdk` | Override the precompiled Slang SDK directory. |
+| `MKT_BUILD_SLANG=ON` | Build Slang with the engine instead of using the shipped binaries. |
+| `MIKOTO_SLANG_ROOT=/path/to/slang-sdk` | Take the shipped Slang binaries from another folder. |
 | `MIKOTO_MODULES=Networking` | Request additional engine modules, including for application-free builds. |
 
 The `Engine` foundation module owns application/layer lifecycle, engine service

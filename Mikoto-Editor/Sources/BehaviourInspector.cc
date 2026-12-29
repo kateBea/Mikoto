@@ -167,7 +167,7 @@ namespace mikoto::editor {
             imgui::widget::ItemTooltip( "%s", MKT_LOC( "behaviour_remove_help" ).c_str() );
 
             if ( open ) {
-                ImGui::TextDisabled( "%s", slot.mSource.GetC_Str() );
+                imgui::widget::ReadOnlyField( "##Source", slot.mSource.GetC_Str() );
 
                 if ( !entry ) {
                     ImGui::TextWrapped( "%s", MKT_LOC( "behaviour_class_missing" ).c_str() );

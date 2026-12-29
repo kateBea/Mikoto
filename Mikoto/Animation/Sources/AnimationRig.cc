@@ -20,12 +20,12 @@
 
 #include <ankerl/unordered_dense.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Animation/AnimationDocument.hh>
 #include <Animation/AnimationRig.hh>
 #include <Animation/Humanoid.hh>
 #include <Animation/Pose.hh>
+
+#include <Core/YamlParser.hh>
 
 namespace mikoto::animation {
 
@@ -84,8 +84,8 @@ namespace mikoto::animation {
 
     // ---------------------------------------------------------------- The file
 
-    static auto ToNode( const RigSolver &solver ) -> YAML::Node {
-        YAML::Node result{};
+    static auto ToNode( const RigSolver &solver ) -> yaml::Node {
+        yaml::Node result{};
         result["Type"] = kSolverNames[static_cast<usize>( solver.mType )];
         result["Name"] = solver.mName.c_str();
         result["Enabled"] = solver.mEnabled;
@@ -104,7 +104,7 @@ namespace mikoto::animation {
         return result;
     }
 
-    static auto ToSolver( const YAML::Node &source ) -> RigSolver {
+    static auto ToSolver( const yaml::Node &source ) -> RigSolver {
         RigSolver solver{};
         solver.mType = ToEnum<RigSolverType>( source["Type"], kSolverNames );
         solver.mName = ToText( source["Name"] );
@@ -124,8 +124,8 @@ namespace mikoto::animation {
         return solver;
     }
 
-    static auto ToNode( const RigBody &body ) -> YAML::Node {
-        YAML::Node result{};
+    static auto ToNode( const RigBody &body ) -> yaml::Node {
+        yaml::Node result{};
         result["Joint"] = body.mJoint.c_str();
         result["Start"] = ToNode( body.mStart );
         result["End"] = ToNode( body.mEnd );
@@ -139,7 +139,7 @@ namespace mikoto::animation {
         return result;
     }
 
-    static auto ToBody( const YAML::Node &source ) -> RigBody {
+    static auto ToBody( const yaml::Node &source ) -> RigBody {
         RigBody body{};
         body.mJoint = ToText( source["Joint"] );
         body.mStart = ToFloat3( source["Start"] );
@@ -200,27 +200,27 @@ namespace mikoto::animation {
     }
 
     auto AnimationRig::Save( const filesystem::Path &path ) const -> bool {
-        YAML::Node document{};
+        yaml::Node document{};
         document[kRigKey] = kRigVersion;
         document["Model"] = ToDocumentPath( path, mModel );
         document["Hips"] = mHips.c_str();
 
         for ( const auto &chain: mChains ) {
-            YAML::Node entry{};
+            yaml::Node entry{};
             entry["Name"] = chain.mName.c_str();
             entry["Root"] = chain.mRoot.c_str();
             entry["Tip"] = chain.mTip.c_str();
-            entry.SetStyle( YAML::EmitterStyle::Flow );
+            entry.SetStyle( yaml::NodeStyle::eFlow );
             document["Chains"].push_back( entry );
         }
 
         for ( const auto &goal: mGoals ) {
-            YAML::Node entry{};
+            yaml::Node entry{};
             entry["Name"] = goal.mName.c_str();
             entry["Joint"] = goal.mJoint.c_str();
             entry["Position"] = goal.mPosition;
             entry["Rotation"] = goal.mRotation;
-            entry.SetStyle( YAML::EmitterStyle::Flow );
+            entry.SetStyle( yaml::NodeStyle::eFlow );
             document["Goals"].push_back( entry );
         }
 
@@ -229,14 +229,14 @@ namespace mikoto::animation {
         }
 
         for ( const auto &mask: mMasks ) {
-            YAML::Node entry{};
+            yaml::Node entry{};
             entry["Name"] = mask.mName.c_str();
 
             for ( const auto &joint: mask.mJoints ) {
-                YAML::Node part{};
+                yaml::Node part{};
                 part["Joint"] = joint.mJoint.c_str();
                 part["Weight"] = joint.mWeight;
-                part.SetStyle( YAML::EmitterStyle::Flow );
+                part.SetStyle( yaml::NodeStyle::eFlow );
                 entry["Joints"].push_back( part );
             }
 

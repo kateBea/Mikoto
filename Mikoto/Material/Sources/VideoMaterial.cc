@@ -130,13 +130,13 @@ namespace mikoto::material {
     }
 
     template<typename Enum>
-    MKT_NODISCARD static auto ReadEnum( const YAML::Node &node, Enum fallback ) -> Enum {
+    MKT_NODISCARD static auto ReadEnum( const yaml::Node &node, Enum fallback ) -> Enum {
         const auto value{ node.as<u32>( static_cast<u32>( fallback ) ) };
         return value < static_cast<u32>( Enum::eCount ) ? static_cast<Enum>( value ) : fallback;
     }
 
     template<typename Vector>
-    MKT_NODISCARD static auto ReadVector( const YAML::Node &node, const Vector &fallback ) -> Vector {
+    MKT_NODISCARD static auto ReadVector( const yaml::Node &node, const Vector &fallback ) -> Vector {
         if ( !node || !node.IsSequence() || node.size() != static_cast<usize>( Vector::length() ) ) {
             return fallback;
         }
@@ -151,9 +151,9 @@ namespace mikoto::material {
     }
 
     template<typename Vector>
-    MKT_NODISCARD static auto WriteVector( const Vector &value ) -> YAML::Node {
-        YAML::Node node{ YAML::NodeType::Sequence };
-        node.SetStyle( YAML::EmitterStyle::Flow );
+    MKT_NODISCARD static auto WriteVector( const Vector &value ) -> yaml::Node {
+        yaml::Node node{ yaml::NodeType::eSequence };
+        node.SetStyle( yaml::NodeStyle::eFlow );
 
         for ( i32 component{}; component < Vector::length(); ++component ) {
             node.push_back( value[component] );
@@ -288,10 +288,10 @@ namespace mikoto::material {
         return error;
     }
 
-    auto VideoMaterial::SerializeProperties() const -> YAML::Node {
+    auto VideoMaterial::SerializeProperties() const -> yaml::Node {
         const auto &value{ mAuthored };
 
-        YAML::Node data{ YAML::NodeType::Map };
+        yaml::Node data{ yaml::NodeType::eMap };
         data["Mode"] = static_cast<u32>( value.mMode );
         data["Luminance"] = value.mLuminance;
         data["Tint"] = WriteVector( value.mTint );
@@ -322,7 +322,7 @@ namespace mikoto::material {
         return data;
     }
 
-    auto VideoMaterial::RestoreProperties( const YAML::Node &node ) -> void {
+    auto VideoMaterial::RestoreProperties( const yaml::Node &node ) -> void {
         const VideoMaterialDescription defaults{};
         VideoMaterialDescription value{};
 
@@ -358,7 +358,7 @@ namespace mikoto::material {
     auto VideoMaterial::Serialize( const filesystem::Path &filename ) const -> void {
         MKT_BEGIN_PROFILER();
 
-        YAML::Node root{};
+        yaml::Node root{};
         root["Version"] = kVideoMaterialVersion;
         root["Type"] = kType;
         root["Name"] = mName.c_str();
@@ -367,7 +367,7 @@ namespace mikoto::material {
         // Graph texture paths are stored relative to this file.
         graph::RelativizeMaterialPaths( root["Material"], filename.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path() );
 
-        YAML::Emitter emitter{};
+        yaml::Emitter emitter{};
         emitter << root;
 
         if ( !emitter.good() ) {
@@ -399,7 +399,7 @@ namespace mikoto::material {
 
         MKT_BEGIN_PROFILER();
 
-        auto root{ YAML::Load( file->GetContentsString().c_str() ) };
+        auto root{ core::YamlParser::Parse( file->GetContentsString() ) };
 
         if ( !root.IsMap() || root["Version"].as<i32>( 0 ) != kVideoMaterialVersion || !root["Material"].IsMap() ) {
             MKT_THROW_RUNTIME_ERROR( "Unsupported video material file version or missing properties." );

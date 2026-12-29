@@ -53,6 +53,7 @@ namespace mikoto::renderer {
 
     struct VirtualCullingDescription {
         eastl::string_view mName{};
+        eastl::string_view mPassGroup{};
         core::u32 mMaximumViews{ 1 };
         bool mHasOcclusion{};    /**< two phases instead of one */
         bool mListsSmall{};      /**< sorts out what a compute shader draws faster ( VirtualList::eSmall ) */
@@ -161,6 +162,7 @@ namespace mikoto::renderer {
 
         // As registered.
         eastl::string mName{};
+        eastl::string mPassGroup{};
         core::u32 mMaximumViews{};
         bool mHasOcclusion{};
         bool mListsSmall{};

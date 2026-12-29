@@ -55,6 +55,9 @@ namespace mikoto::renderer {
      */
     class CompatibilityTextModule {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Text" };
+
         static constexpr eastl::string_view kUploadPass{ "Compatibility.TextUpload" };
         static constexpr eastl::string_view kScreenPass{ "Compatibility.ScreenText" };
 

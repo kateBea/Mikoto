@@ -95,7 +95,7 @@ namespace mikoto::renderer {
             .mTileSize = tileSize,
         };
 
-        graph.AddTask( FGTask::Compute( "LocalExposure_Clear" )
+        graph.AddTask( FGTask::Compute( "LocalExposure_Clear", kPassGroup )
             .Writes( info.mCells )
             .RunsWhen( runs )
             .Executes( [pipeline, common]( ComputeContext &context, Blackboard &blackboard ) {
@@ -110,7 +110,7 @@ namespace mikoto::renderer {
                 context.Dispatch( groups.x, groups.y, groups.z );
             } ) );
 
-        graph.AddTask( FGTask::Compute( "LocalExposure_Gather" )
+        graph.AddTask( FGTask::Compute( "LocalExposure_Gather", kPassGroup )
             .Reads( picture )
             .Writes( info.mCells )
             .RunsWhen( runs )
@@ -146,7 +146,7 @@ namespace mikoto::renderer {
             const bool readsCells{ &blur == blurs };
             const auto source{ blur.mTarget.mHandle == info.mGrid.mHandle ? info.mScratch : info.mGrid };
 
-            auto task{ FGTask::Compute( blur.mName ) };
+            auto task{ FGTask::Compute( blur.mName, kPassGroup ) };
             task.Writes( blur.mTarget );
 
             if ( readsCells ) {

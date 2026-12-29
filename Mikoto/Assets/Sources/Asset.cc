@@ -17,10 +17,9 @@
 
 #include <EASTL/functional.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Profiler.hh>
 #include <Core/Exception.hh>
+#include <Core/YamlParser.hh>
 
 #include <Logging/Logger.hh>
 

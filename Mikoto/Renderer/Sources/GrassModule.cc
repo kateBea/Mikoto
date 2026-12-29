@@ -424,7 +424,7 @@ namespace mikoto::renderer {
         const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
         const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
 
-        graph.AddTask( FGTask::Compute( "Grass_Tiles" )
+        graph.AddTask( FGTask::Compute( "Grass_Tiles", kPassGroup )
             .Reads( info.mGrassDescriptions )
             .Reads( terrain.mLodRecords )
             .Reads( terrain.mNodeBounds )
@@ -467,7 +467,7 @@ namespace mikoto::renderer {
                 }
             } ) );
 
-        graph.AddTask( FGTask::Compute( "Grass_Arguments" )
+        graph.AddTask( FGTask::Compute( "Grass_Arguments", kPassGroup )
             .Reads( info.mGrassDescriptions )
             .Writes( info.mGrassCounters )
             .Writes( info.mGrassDispatches )
@@ -602,7 +602,7 @@ namespace mikoto::renderer {
             .PushShader( "Grass_Frag.slang", FGStageType::ePixel ) );
 
         {
-            auto task{ FGTask::Transfer( "Grass_Upload" ) };
+            auto task{ FGTask::Transfer( "Grass_Upload", kPassGroup ) };
 
             task.CopySource( graph.GetData<GeometrySceneInfo>().mWindFieldBuffer );
             // Terrain upload/filtering must finish before recording its surface address.
@@ -627,7 +627,7 @@ namespace mikoto::renderer {
         for ( core::u32 level{}; level < hiZLevels; ++level ) {
             const core::u32 width{ glm::max( ( previousWidth + 1 ) / 2, 1u ) };
             const core::u32 height{ glm::max( ( previousHeight + 1 ) / 2, 1u ) };
-            graph.AddTask( FGTask::Compute( string::Format( "Grass_HiZ_{}", level ) )
+            graph.AddTask( FGTask::Compute( string::Format( "Grass_HiZ_{}", level ), kPassGroup )
                 .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
                 .Writes( graph.GetData<GrassModuleInfo>().mGrassHiZ )
                 // UploadGrass publishes the CPU draw list as well as these
@@ -674,7 +674,7 @@ namespace mikoto::renderer {
 
         const auto grassTask{ [&graph]( eastl::string_view name ) {
             const auto &data{ graph.GetData<GrassModuleInfo>() };
-            auto task{ FGTask::Compute( name ) };
+            auto task{ FGTask::Compute( name, kPassGroup ) };
 
             task.Reads( graph.GetData<GeometrySceneInfo>().mWindFieldBuffer );
 
@@ -767,7 +767,7 @@ namespace mikoto::renderer {
         } };
         info.mGrassContactDepthPipeline = depthPipeline( "Grass_ContactBlades", rhi::PrimitiveTopology::eTriangleStrip );
         info.mGrassContactMeshDepthPipeline = depthPipeline( "Grass_ContactMeshes", rhi::PrimitiveTopology::eTriangleList );
-        graph.AddTask( FGTask::Transfer( "Grass_CopyReceiverDepth" )
+        graph.AddTask( FGTask::Transfer( "Grass_CopyReceiverDepth", kPassGroup )
             .CopySource( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
             .CopyDestination( graph.GetData<GrassModuleInfo>().mGrassContactDepth )
             .RunsWhen( [this] { return HasGrass() && HasShadowLight( mScene, LightType::eDirectional ); } )
@@ -779,7 +779,7 @@ namespace mikoto::renderer {
                 ctx.CopyTexture( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, slice, b.Get<GrassModuleInfo>().mGrassContactDepth, slice );
             } ) );
         {
-            auto task{ FGTask::Raster( "Grass_ContactDepth" ) };
+            auto task{ FGTask::Raster( "Grass_ContactDepth", kPassGroup ) };
 
             for ( const auto buffer: { info.mGrassDescriptions, info.mGrassBlades, info.mGrassMeshes, graph.GetData<CameraModuleInfo>().mCameraData } ) {
                 task.Reads( FGPipelineStage::eVertexShader, buffer );
@@ -846,7 +846,7 @@ namespace mikoto::renderer {
             .PushShader( "GrassShadow_Vert.slang", FGStageType::eVertex )
             .PushShader( "GrassShadow_Frag.slang", FGStageType::ePixel ) );
 
-        auto task{ FGTask::Raster( "Grass_CanopyShadows" ) };
+        auto task{ FGTask::Raster( "Grass_CanopyShadows", kPassGroup ) };
 
         for ( const auto buffer: { info.mGrassDescriptions, info.mTerrainGrids, info.mTerrainHeights, shadows.mRecordsBuffer, graph.GetData<CameraModuleInfo>().mCameraData } ) {
             task.Reads( FGPipelineStage::eVertexShader, buffer );
@@ -920,7 +920,7 @@ namespace mikoto::renderer {
     auto GrassModule::RegisterGrass( FrameGraph &graph ) -> void {
         const auto &data{ graph.GetData<GrassModuleInfo>() };
 
-        auto task{ FGTask::Raster( "Grass_Render" ) };
+        auto task{ FGTask::Raster( "Grass_Render", kPassGroup ) };
 
         for ( const auto buffer: { data.mGrassDescriptions, data.mGrassBlades, data.mGrassMeshes, graph.GetData<CameraModuleInfo>().mCameraData } ) {
             task.Reads( FGPipelineStage::eVertexShader, buffer );

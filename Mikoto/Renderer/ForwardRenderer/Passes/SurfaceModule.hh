@@ -46,6 +46,9 @@ namespace mikoto::renderer {
      */
     class SurfaceModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Materials" };
+
         explicit SurfaceModule( rhi::RenderResolution resolution );
 
         /** After every pass that writes the visibility buffer, and the decals. */

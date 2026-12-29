@@ -75,6 +75,9 @@ namespace mikoto::editor {
         }
     };
 
+    /** The actors of @p ids that exist and have no ancestor among @p ids, in order. */
+    MKT_NODISCARD auto GetTopmostActors( const scene::World &world, eastl::span<const core::u64> ids ) -> eastl::vector<core::u64>;
+
     /** Captures @p ids that exist; descendants of another captured actor come with it. */
     MKT_NODISCARD auto CaptureActors( const scene::World &world, eastl::span<const core::u64> ids ) -> ActorSnapshot;
 

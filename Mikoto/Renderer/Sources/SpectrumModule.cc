@@ -41,7 +41,7 @@ namespace mikoto::renderer {
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "RgbToSpectrumTable_Comp.slang", FGStageType::eCompute ) );
 
-        graph.AddTask( FGTask::Compute( kSpectrumTablePass )
+        graph.AddTask( FGTask::Compute( kSpectrumTablePass, kPassGroup )
             .Writes( info.mTable )
             .Executes( []( ComputeContext &context, core::Blackboard &blackboard ) {
                 const auto &data{ blackboard.Get<SpectrumModuleInfo>() };

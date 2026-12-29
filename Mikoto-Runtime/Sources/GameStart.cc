@@ -54,7 +54,7 @@ namespace mikoto::runtime {
     static constexpr const char *kAddressKey{ "Address" };
     static constexpr const char *kPortKey{ "Port" };
 
-    auto ReadNetworkStart( const YAML::Node &node ) -> NetworkStart {
+    auto ReadNetworkStart( const yaml::Node &node ) -> NetworkStart {
         NetworkStart start{};
 
         if ( !node ) {
@@ -74,8 +74,8 @@ namespace mikoto::runtime {
         return start;
     }
 
-    auto WriteNetworkStart( const NetworkStart &start ) -> YAML::Node {
-        YAML::Node node{};
+    auto WriteNetworkStart( const NetworkStart &start ) -> yaml::Node {
+        yaml::Node node{};
         node[kRoleKey] = kRoleNames[static_cast<usize>( start.mRole )];
         node[kPortKey] = start.mPort;
 

@@ -36,6 +36,9 @@ namespace mikoto::renderer {
      */
     class MediaPlayer final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Video" };
+
         auto RegisterPasses( FrameGraph &graph ) -> void;
         auto RegisterMaterialConsumers( FrameGraph &graph ) -> void;
 

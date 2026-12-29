@@ -97,6 +97,9 @@ namespace mikoto::renderer {
      */
     class ReflectionProbeModule {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Reflection probes" };
+
         explicit ReflectionProbeModule( rhi::RenderResolution resolution );
 
         auto SetScene( const scene::World *scene ) -> void;

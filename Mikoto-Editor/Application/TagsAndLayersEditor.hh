@@ -32,8 +32,12 @@ namespace mikoto::editor {
      */
     class TagsAndLayersEditor final {
     public:
-        /** Draws @p table; returns the edited table in the frame it changes. */
-        MKT_NODISCARD auto Draw( const scene::TagsAndLayers &table, bool editable ) -> eastl::optional<scene::TagsAndLayers>;
+        // Each returns the edited table in the frame it changes.
+
+        MKT_NODISCARD auto DrawTags( const scene::TagsAndLayers &table, bool editable ) -> eastl::optional<scene::TagsAndLayers>;
+
+        /** The layers' names, each beside a cell for every layer that it can collide with. */
+        MKT_NODISCARD auto DrawLayers( const scene::TagsAndLayers &table, bool editable ) const -> eastl::optional<scene::TagsAndLayers>;
 
     private:
         eastl::string mNewTag{};

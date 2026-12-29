@@ -132,7 +132,7 @@ namespace mikoto::renderer {
             .SetUsage( rhi::BufferUsageFlagsBits::Vertex | rhi::BufferUsageFlagsBits::CopyDest )
             .SetSizeBytes( kInitialQuads * sizeof( CompatibilityTextQuad ) ) );
 
-        graph.AddTask( FGTask::Transfer( kUploadPass )
+        graph.AddTask( FGTask::Transfer( kUploadPass, kPassGroup )
             .CopyDestination( mQuadBuffer )
             .Executes( [this]( TransferContext &context ) {
                 context.UploadArray( mQuadBuffer, 0, mQuads );
@@ -140,7 +140,7 @@ namespace mikoto::renderer {
     }
 
     auto CompatibilityTextModule::RegisterScreenText( FrameGraph &graph, const CompatibilityTargets &targets, FGTextureHandle display ) -> void {
-        auto task{ FGTask::Raster( kScreenPass ) };
+        auto task{ FGTask::Raster( kScreenPass, kPassGroup ) };
         DeclareReads( task );
 
         graph.AddTask( task

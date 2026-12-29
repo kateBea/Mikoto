@@ -23,6 +23,7 @@
 
 #include <ankerl/unordered_dense.h>
 
+#include <EASTL/optional.h>
 #include <EASTL/utility.h>
 #include <EASTL/vector.h>
 
@@ -47,6 +48,14 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto IsValid() const -> bool;
         MKT_NODISCARD auto Contains( const FGTransientLifetime& other ) const -> bool;
         MKT_NODISCARD auto Overlaps( const FGTransientLifetime& other ) const -> bool;
+    };
+
+    /** Where a transient texture lies. */
+    struct FGTransientPlacement {
+        core::u32 mBlock{};
+        core::usize mOffset{};
+        core::usize mSize{};
+        FGTransientLifetime mLifetime{};
     };
 
     /** How much memory transient resources asked for, and how much sharing left of it. */
@@ -106,6 +115,12 @@ namespace mikoto::renderer {
         /** Bytes the transient takes in a block; 0 for anything else. */
         MKT_NODISCARD auto GetSize( FGResourceHandle handle ) const -> core::usize;
         MKT_NODISCARD auto GetStatistics() const -> const FGTransientStatistics&;
+
+        /** Empty for anything that isn't transient. */
+        MKT_NODISCARD auto GetPlacement( FGResourceHandle handle ) const -> eastl::optional<FGTransientPlacement>;
+
+        /** Sizes of the shared blocks; empty when nothing shares memory. */
+        MKT_NODISCARD auto GetBlockSizes() const -> eastl::vector<core::u64>;
 
     private:
         // [Internal types]

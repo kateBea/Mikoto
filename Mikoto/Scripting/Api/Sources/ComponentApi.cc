@@ -84,15 +84,11 @@ namespace mikoto::scripting::api {
     // ---------------------------------------------------------------- Light
 
     static auto RequireLight( scene::Actor &self ) -> renderer::LightObject & {
-        auto &component{ Require<scene::LightComponent>( self, "Light" ) };
-
-        switch ( component.GetActiveType() ) {
-            case renderer::LightType::eDirectional: return component.Get<renderer::DirectionalLight>();
-            case renderer::LightType::ePoint: return component.Get<renderer::PointLight>();
-            case renderer::LightType::eSpot: return component.Get<renderer::SpotLight>();
-            case renderer::LightType::eAreaLight: return component.Get<renderer::AreaLight>();
-            default: ThrowScriptError( "the light has no active type" );
+        if ( auto *light{ Require<scene::LightComponent>( self, "Light" ).GetActiveLight() } ) {
+            return *light;
         }
+
+        ThrowScriptError( "the light has no active type" );
     }
 
     auto Light::Exists( scene::Actor &self ) -> bool {

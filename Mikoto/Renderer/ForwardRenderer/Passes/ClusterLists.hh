@@ -65,7 +65,7 @@ namespace mikoto::renderer {
      */
     class ClusterLists final {
     public:
-        auto CreateResources( FrameGraph &graph, eastl::string_view name ) -> void;
+        auto CreateResources( FrameGraph &graph, eastl::string_view name, eastl::string_view group ) -> void;
 
         /** The task that calls Resize declares it here. */
         auto DeclareResize( FGTask &task ) const -> void;
@@ -100,6 +100,7 @@ namespace mikoto::renderer {
 
     private:
         eastl::string mName{};
+        eastl::string mPassGroup{};
 
         FGBufferHandle mLists{};   /**< first entry and count per cluster */
         FGBufferHandle mIndices{}; /**< the pool */

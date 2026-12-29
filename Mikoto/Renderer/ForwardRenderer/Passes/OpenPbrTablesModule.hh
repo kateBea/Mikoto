@@ -40,6 +40,9 @@ namespace mikoto::renderer {
      */
     class OpenPbrTablesModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Lookup tables" };
+
         auto RegisterPasses( FrameGraph &graph ) -> void;
     };
 }// namespace mikoto::renderer

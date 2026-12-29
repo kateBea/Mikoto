@@ -318,7 +318,7 @@ namespace mikoto::renderer {
             .SetSizeBytes( kFrameBytes )
             .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest ) );
 
-        graph.AddTask( FGTask::Transfer( "ProjectShaders_ViewUpload" )
+        graph.AddTask( FGTask::Transfer( "ProjectShaders_ViewUpload", kPassGroup )
             .CopyDestination( mParameters )
             .RunsWhen( [this] { return !mMemory.mBytes.empty() || !mPasses.empty(); } )
             .Executes( [this]( TransferContext &context, Blackboard &blackboard ) {
@@ -379,7 +379,7 @@ namespace mikoto::renderer {
 
         const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
 
-        graph.AddTask( FGTask::Raster( kTask )
+        graph.AddTask( FGTask::Raster( kTask, kPassGroup )
             .Reads( FGPipelineStage::eVertexShader, mParameters )
             .Reads( FGPipelineStage::ePixelShader, mParameters )
             .Reads( FGPipelineStage::eVertexShader, camera )
@@ -524,7 +524,7 @@ namespace mikoto::renderer {
         }
 
         const auto &prepass{ graph.GetData<PrepassModuleInfo>() };
-        auto task{ FGTask::Raster( GetEffectTask( stage ) ) };
+        auto task{ FGTask::Raster( GetEffectTask( stage ), kPassGroup ) };
 
         task.SwitchableTarget( color )
             .SwitchableTarget( other )
@@ -634,7 +634,7 @@ namespace mikoto::renderer {
         const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
         const auto shader{ declared.mDraws ? FGPipelineStage::ePixelShader : FGPipelineStage::eComputeShader };
 
-        auto node{ declared.mDraws ? FGTask::Raster( name ) : FGTask::Compute( name ) };
+        auto node{ declared.mDraws ? FGTask::Raster( name, kPassGroup ) : FGTask::Compute( name, kPassGroup ) };
         node.Reads( shader, mParameters )
             .Reads( shader, camera );
 

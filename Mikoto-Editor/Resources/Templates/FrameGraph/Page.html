@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frame graph</title>
+<style>
+:root {
+    color-scheme: light dark;
+    --page: light-dark( #f4f4f3, #1b1b1c );
+    --panel: light-dark( #ffffff, #262627 );
+    --raised: light-dark( #ececea, #323234 );
+    --line: light-dark( #dcdcd9, #3a3a3c );
+    --text: light-dark( #1d1d1f, #ececec );
+    --quiet: light-dark( #66666b, #9b9ba0 );
+    --accent: light-dark( #a8741a, #e8bf7c );
+    --bar: light-dark( #3b74b8, #4d8fdc );
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var( --page ); color: var( --text ); font: 14px/1.45 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+button, input { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var( --accent ); outline-offset: 2px; }
+h1 { margin: 0; font-size: 20px; font-weight: 600; }
+h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.quiet { color: var( --quiet ); }
+header { padding: 20px 24px 0; background: var( --panel ); border-bottom: 1px solid var( --line ); }
+.totals { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 16px 0; }
+.totals b { display: block; font-size: 18px; font-weight: 600; }
+.bar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; }
+nav { display: flex; gap: 20px; }
+nav button { padding: 8px 0; color: var( --quiet ); border-bottom: 2px solid transparent; }
+nav button[aria-selected=true] { color: var( --text ); border-color: var( --accent ); }
+input[type=search] { width: min( 280px, 100% ); margin-bottom: 8px; padding: 6px 10px; background: var( --page ); border: 1px solid var( --line ); border-radius: 6px; }
+main { display: grid; grid-template-columns: minmax( 0, 1fr ) 380px; align-items: start; }
+main > section { padding: 20px 24px; min-width: 0; }
+main.wide { grid-template-columns: minmax( 0, 1fr ); }
+main.wide > aside { display: none; }
+aside { position: sticky; top: 0; max-height: 100vh; overflow: auto; padding: 20px 24px; border-left: 1px solid var( --line ); }
+details { margin-bottom: 6px; background: var( --panel ); border: 1px solid var( --line ); border-radius: 8px; }
+summary { display: grid; grid-template-columns: minmax( 0, 1fr ) minmax( 40px, 200px ) 80px; gap: 16px; align-items: center; padding: 8px 14px; cursor: pointer; }
+.share { height: 6px; background: var( --raised ); border-radius: 3px; overflow: hidden; }
+.share i { display: block; height: 100%; background: var( --bar ); }
+.number { text-align: right; }
+.cards { display: grid; grid-template-columns: repeat( auto-fill, minmax( 190px, 1fr ) ); gap: 10px; padding: 6px 14px 14px; }
+.card { display: flex; flex-direction: column; background: var( --page ); border: 1px solid var( --line ); border-radius: 6px; overflow: hidden; }
+.card[aria-current=true] { border-color: var( --accent ); }
+.card.left-out { opacity: 0.55; }
+.card img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; }
+.card span { padding: 6px 8px 0; overflow-wrap: anywhere; }
+.card span:last-child { padding: 0 8px 6px; }
+aside img { display: block; width: 100%; margin: 12px 0; background: #000; border-radius: 6px; }
+dl { display: grid; grid-template-columns: auto minmax( 0, 1fr ); gap: 4px 16px; margin: 12px 0 20px; }
+dt { color: var( --quiet ); }
+dd { margin: 0; overflow-wrap: anywhere; }
+.uses { margin: 0 0 20px; padding: 0; list-style: none; }
+.uses li { padding: 8px 0; border-top: 1px solid var( --line ); overflow-wrap: anywhere; }
+.links { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.links button { padding: 2px 8px; background: var( --raised ); border-radius: 4px; overflow-wrap: anywhere; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 6px 12px 6px 0; text-align: left; border-bottom: 1px solid var( --line ); vertical-align: top; }
+th { color: var( --quiet ); font-weight: 400; white-space: nowrap; }
+td:first-child { overflow-wrap: anywhere; min-width: 180px; }
+td.shares { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+th.number, td.number { text-align: right; white-space: nowrap; }
+svg { display: block; width: 100%; margin-bottom: 20px; background: var( --raised ); border-radius: 6px; }
+.problem { display: flex; justify-content: space-between; gap: 24px; padding: 12px 0; border-bottom: 1px solid var( --line ); }
+label { display: inline-flex; gap: 8px; margin-bottom: 12px; }
+[hidden] { display: none !important; }
+@media ( max-width: 900px ) {
+    main { grid-template-columns: minmax( 0, 1fr ); }
+    aside { position: static; max-height: none; border-left: 0; border-top: 1px solid var( --line ); }
+}
+</style>
+</head>
+<body>
+<header>
+    <h1 id="title"></h1>
+    <div id="source" class="quiet"></div>
+    <div id="totals" class="totals"></div>
+    <div class="bar">
+        <nav id="tabs" role="tablist"></nav>
+        <input id="search" type="search">
+    </div>
+</header>
+<main id="main">
+    <section id="view"></section>
+    <aside id="details"></aside>
+</main>
+<script id="report" type="application/json">{{report}}</script>
+<script>
+const report = JSON.parse( document.getElementById( "report" ).textContent );
+const { passes, resources, memory, problems, words } = report;
+const colors = [ "#4d8fdc", "#3fa796", "#d99a2b", "#d06a9c", "#8f79d6", "#6aa84f", "#d9713c" ];
+const state = { tab: "passes", pass: -1, search: "", showsSkipped: false };
+
+// An element with attributes and children. Text goes in as text, whatever it holds.
+function make( name, attributes = {}, ...children ) {
+    const element = document.createElement( name );
+    for ( const [ key, value ] of Object.entries( attributes ) ) {
+        if ( key.startsWith( "on" ) ) {
+            element.addEventListener( key.slice( 2 ), value );
+        } else if ( value !== null && value !== undefined ) {
+            element.setAttribute( key, value );
+        }
+    }
+    element.append( ...children.filter( child => child !== null && child !== undefined ) );
+    return element;
+}
+
+const milliseconds = value => value.toFixed( value < 10 ? 3 : 1 ) + " ms";
+const fill = ( text, ...values ) => values.reduce( ( result, value ) => result.replace( "{}", value ), text );
+const matches = name => name.toLowerCase().includes( state.search.toLowerCase() );
+const isImage = resource => resource.type === "image";
+const share = value => report.gpuMs > 0 ? 100 * value / report.gpuMs : 0;
+
+function bytes( value ) {
+    const units = [ "B", "KB", "MB", "GB" ];
+    let unit = 0;
+    while ( value >= 1024 && unit < units.length - 1 ) {
+        value /= 1024;
+        ++unit;
+    }
+    return ( unit === 0 || value >= 100 ? value.toFixed( 0 ) : value.toFixed( 1 ) ) + " " + units[unit];
+}
+
+function size( resource ) {
+    return isImage( resource ) ? `${ resource.width } × ${ resource.height }` + ( resource.depth > 1 ? ` × ${ resource.depth }` : "" ) : "";
+}
+
+// The largest picture stands for a pass.
+function findPicture( pass ) {
+    const images = pass.writes.map( use => resources[use.resource] ).filter( resource => resource.picture );
+    return images.sort( ( left, right ) => right.width * right.height - left.width * left.height )[0];
+}
+
+function selectPass( index ) {
+    state.tab = "passes";
+    state.pass = index;
+    state.showsSkipped ||= passes[index].state !== "ran";
+    draw();
+    document.querySelector( "[aria-current=true]" )?.scrollIntoView( { block: "nearest" } );
+}
+
+function drawPasses() {
+    const steps = new Map();
+    passes.forEach( ( pass, index ) => {
+        const isFound = matches( pass.name ) || matches( pass.step ) || pass.writes.some( use => matches( resources[use.resource].name ) );
+        if ( isFound && ( pass.state === "ran" || state.showsSkipped ) ) {
+            const name = pass.step || pass.name;
+            steps.set( name, [ ...( steps.get( name ) ?? [] ), index ] );
+        }
+    } );
+
+    const list = [ ...steps ].map( ( [ name, indices ] ) => {
+        const time = indices.reduce( ( sum, index ) => sum + passes[index].gpuMs, 0 );
+        const cards = indices.map( index => {
+            const pass = passes[index];
+            const picture = findPicture( pass );
+            return make( "button", { class: pass.state === "ran" ? "card" : "card left-out", "aria-current": String( index === state.pass ), onclick: () => selectPass( index ) },
+                picture ? make( "img", { src: picture.picture, alt: picture.name, loading: "lazy" } ) : null,
+                make( "span", {}, pass.name ),
+                make( "span", { class: "quiet" }, pass.state === "ran" ? milliseconds( pass.gpuMs ) : words[`state_${ pass.state }`] ) );
+        } );
+        const isOpen = state.search !== "" || indices.includes( state.pass ) || share( time ) > 5;
+        return make( "details", isOpen ? { open: "" } : {},
+            make( "summary", {},
+                make( "span", {}, name + " ", make( "span", { class: "quiet" }, String( indices.length ) ) ),
+                make( "span", { class: "share" }, make( "i", { style: `width: ${ Math.min( share( time ), 100 ) }%` } ) ),
+                make( "span", { class: "number" }, milliseconds( time ) ) ),
+            make( "div", { class: "cards" }, ...cards ) );
+    } );
+
+    const skipped = make( "input", { type: "checkbox", onchange: event => {
+        state.showsSkipped = event.target.checked;
+        draw();
+    } } );
+    skipped.checked = state.showsSkipped;
+    return [ make( "label", {}, skipped, words.show_skipped ), ...list ];
+}
+
+function drawUses( title, uses, describe ) {
+    if ( uses.length === 0 ) {
+        return [];
+    }
+
+    return [ make( "h2", {}, title ), make( "ul", { class: "uses" }, ...uses.map( use => {
+        const resource = resources[use.resource];
+        const facts = [ size( resource ), resource.format, resource.bytes ? bytes( resource.bytes ) : "", use.stages ].filter( Boolean );
+        const others = describe( resource ).filter( index => index !== state.pass );
+        return make( "li", {}, make( "div", {}, resource.name ), make( "div", { class: "quiet" }, facts.join( ", " ) ),
+            others.length > 0 ? make( "div", { class: "links" }, ...others.map( index => make( "button", { onclick: () => selectPass( index ) }, passes[index].name ) ) ) : null );
+    } ) ) ];
+}
+
+function drawDetails() {
+    const pass = passes[state.pass];
+    if ( !pass ) {
+        return [];
+    }
+
+    const picture = findPicture( pass );
+    const facts = [
+        [ words.gpu, `${ milliseconds( pass.gpuMs ) } (${ share( pass.gpuMs ).toFixed( 1 ) } %)` ],
+        [ words.cpu, milliseconds( pass.cpuMs ) ],
+        [ words.kind, words[`kind_${ pass.kind }`] ],
+        [ words.queue, words[`queue_${ pass.queue }`] ],
+        [ words.runs, words[`runs_${ pass.policy }`] ],
+        [ words.draws, pass.commands.draws ],
+        [ words.dispatches, pass.commands.dispatches ],
+        [ words.ray_dispatches, pass.commands.rayDispatches ],
+        [ words.barriers, pass.commands.barriers ],
+    ].filter( ( [ , value ] ) => value );
+    return [
+        make( "h2", {}, pass.name ),
+        pass.state === "ran" ? null : make( "div", { class: "quiet" }, words[`state_${ pass.state }`] ),
+        picture ? make( "img", { src: picture.picture, alt: picture.name } ) : null,
+        make( "dl", {}, ...facts.flatMap( ( [ name, value ] ) => [ make( "dt", {}, name ), make( "dd", {}, String( value ) ) ] ) ),
+        ...drawUses( words.reads, pass.reads, resource => resource.writer === undefined ? [] : [ resource.writer ] ),
+        ...drawUses( words.writes, pass.writes, resource => resource.readers ),
+    ].filter( Boolean );
+}
+
+// Every write makes another entry, but the storage stays the same.
+function getStorages() {
+    const known = new Set();
+    return resources.filter( resource => resource.type !== "other" && !known.has( resource.storage ) && known.add( resource.storage ) );
+}
+
+function drawMemory() {
+    const storages = getStorages();
+    const all = memory.blocks.reduce( ( sum, block ) => sum + block, 0 );
+    const elements = [];
+
+    if ( all > 0 ) {
+        const width = 1000;
+        const height = 360;
+        const tops = [];
+        memory.blocks.reduce( ( top, block ) => {
+            tops.push( top );
+            return top + block;
+        }, 0 );
+        const svg = document.createElementNS( "http://www.w3.org/2000/svg", "svg" );
+        svg.setAttribute( "viewBox", `0 0 ${ width } ${ height }` );
+        svg.setAttribute( "preserveAspectRatio", "none" );
+        svg.setAttribute( "height", height );
+        storages.filter( resource => resource.block !== undefined ).forEach( ( resource, index ) => {
+            const rectangle = document.createElementNS( svg.namespaceURI, "rect" );
+            const title = document.createElementNS( svg.namespaceURI, "title" );
+            title.textContent = `${ resource.name }, ${ bytes( resource.bytes ) }\n${ passes[resource.firstPass].name } - ${ passes[resource.lastPass].name }`;
+            const values = {
+                x: width * resource.firstPass / passes.length,
+                y: height * ( tops[resource.block] + resource.offset ) / all,
+                width: width * ( resource.lastPass + 1 - resource.firstPass ) / passes.length,
+                height: Math.max( height * resource.bytes / all, 0.5 ),
+                fill: colors[index % colors.length],
+                "fill-opacity": matches( resource.name ) ? 0.75 : 0.1,
+                stroke: "var( --panel )",
+                "vector-effect": "non-scaling-stroke",
+            };
+            Object.entries( values ).forEach( ( [ key, value ] ) => rectangle.setAttribute( key, value ) );
+            rectangle.append( title );
+            svg.append( rectangle );
+        } );
+        elements.push( svg );
+    } else {
+        elements.push( make( "p", { class: "quiet" }, words.no_shared_memory ) );
+    }
+
+    const doShare = ( left, right ) => left !== right && left.block !== undefined && left.block === right.block &&
+        left.offset < right.offset + right.bytes && right.offset < left.offset + left.bytes;
+    const rows = storages.filter( resource => matches( resource.name ) ).sort( ( left, right ) => right.bytes - left.bytes ).map( resource => {
+        const lives = resource.block !== undefined ? `${ resource.firstPass + 1 } - ${ resource.lastPass + 1 }` : resource.isFromOutside ? words.lives_outside : words.lives_always;
+        const shares = storages.filter( other => doShare( resource, other ) ).map( other => other.name ).join( ", " );
+        return make( "tr", {},
+            make( "td", {}, resource.name ),
+            make( "td", { class: "number" }, size( resource ) ),
+            make( "td", {}, isImage( resource ) ? resource.format : words.buffer ),
+            make( "td", { class: "number" }, bytes( resource.bytes ) ),
+            make( "td", {}, lives ),
+            make( "td", { class: "quiet shares", title: shares }, shares ) );
+    } );
+    const heads = [ [ "name", "" ], [ "size", "number" ], [ "format", "" ], [ "memory", "number" ], [ "lives", "" ], [ "shares", "" ] ];
+    elements.push( make( "div", { class: "scroll" }, make( "table", {},
+        make( "thead", {}, make( "tr", {}, ...heads.map( ( [ word, kind ] ) => make( "th", { class: kind }, words[word] ) ) ) ),
+        make( "tbody", {}, ...rows ) ) ) );
+    return elements;
+}
+
+function drawProblems() {
+    const found = problems.filter( problem => matches( problem.title ) );
+    if ( found.length === 0 ) {
+        return [ make( "p", { class: "quiet" }, words.no_problems ) ];
+    }
+
+    return found.map( problem => make( "div", { class: "problem" },
+        make( "div", {},
+            problem.pass === undefined ? problem.title : make( "button", { onclick: () => selectPass( problem.pass ) }, problem.title ),
+            make( "div", { class: "quiet" }, problem.text ) ),
+        make( "div", { class: "number" }, problem.gain ) ) );
+}
+
+const tabs = {
+    passes: { name: words.group_passes, draw: drawPasses },
+    memory: { name: words.tab_memory, draw: drawMemory },
+    problems: { name: `${ words.tab_problems } ${ problems.length || "" }`, draw: drawProblems },
+};
+
+function draw() {
+    document.getElementById( "tabs" ).replaceChildren( ...Object.entries( tabs ).map( ( [ key, tab ] ) => make( "button", {
+        role: "tab",
+        "aria-selected": String( state.tab === key ),
+        onclick: () => {
+            state.tab = key;
+            draw();
+        },
+    }, tab.name ) ) );
+    const details = state.tab === "passes" ? drawDetails() : [];
+    document.getElementById( "view" ).replaceChildren( ...tabs[state.tab].draw() );
+    document.getElementById( "details" ).replaceChildren( ...details );
+    document.getElementById( "main" ).className = details.length > 0 ? "" : "wide";
+}
+
+const title = [ report.scene, report.view ].filter( Boolean ).join( " - " );
+document.title = title;
+document.getElementById( "title" ).textContent = title;
+document.getElementById( "source" ).textContent = [ report.device, report.graphicsApi, report.driver, new Date( report.savedAt ).toLocaleString() ].filter( Boolean ).join( ", " );
+document.getElementById( "totals" ).append( ...[
+    [ words.gpu, milliseconds( report.gpuMs ) ],
+    [ words.group_passes, fill( words.summary, passes.filter( pass => pass.state === "ran" ).length, passes.length ) ],
+    [ words.requested, bytes( memory.requestedBytes ) ],
+    [ words.committed, bytes( memory.takenBytes ) ],
+    [ words.kept, bytes( memory.keptBytes ) ],
+].map( ( [ name, value ] ) => make( "div", {}, make( "span", { class: "quiet" }, name ), make( "b", {}, value ) ) ) );
+
+const search = document.getElementById( "search" );
+search.placeholder = words.search;
+search.setAttribute( "aria-label", words.search );
+search.addEventListener( "input", () => {
+    state.search = search.value;
+    draw();
+} );
+
+// The pass that costs the most, to begin with.
+state.pass = passes.reduce( ( most, pass, index ) => most < 0 || pass.gpuMs > passes[most].gpuMs ? index : most, -1 );
+draw();
+</script>
+</body>
+</html>

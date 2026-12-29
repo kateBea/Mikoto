@@ -90,9 +90,9 @@ namespace mikoto::scene {
             const auto [entry, isNew]{ mSaved.try_emplace( std::string{ value } ) };
 
             if ( isNew ) {
-                const auto path{ YAML::Load( entry->first ).as<std::string>( "" ) };
+                const auto path{ core::YamlParser::Parse( entry->first ).as<std::string>( "" ) };
                 const bool isFile{ !path.empty() && !path.starts_with( ActorMaterialFiles::kRetainedPrefix ) };
-                entry->second = isFile ? YAML::Dump( YAML::Node{ filesystem::MakeSavedPath( std::filesystem::u8path( path ), mFolder ) } ) : entry->first;
+                entry->second = isFile ? core::YamlParser::Write( yaml::Node{ filesystem::MakeSavedPath( std::filesystem::u8path( path ), mFolder ) } ) : entry->first;
             }
 
             return entry->second;
@@ -100,9 +100,9 @@ namespace mikoto::scene {
 
         // Maps that are written within one line.
         auto RewriteMaps( const std::string_view value ) -> const std::string & {
-            const auto node{ YAML::Load( std::string{ value } ) };
+            const auto node{ core::YamlParser::Parse( std::string{ value } ) };
             World::ConvertSceneAssetPaths( node, mSceneFile, true );
-            mMaps = YAML::Dump( node );
+            mMaps = core::YamlParser::Write( node );
             return mMaps;
         }
 
@@ -116,9 +116,9 @@ namespace mikoto::scene {
     WorldTextWriter::WorldTextWriter( const World &world, const filesystem::Path &filename, const bool copyMaterials )
         : mWorld{ world }, mFilename{ filename }, mMaterialFiles{ filename, copyMaterials } {
         const WorldPreviewPause pause{ mWorld };
-        mEmitter << YAML::BeginMap;
+        mEmitter << yaml::kBeginMap;
         mWorld.SerializeSettings( mEmitter );
-        mEmitter << YAML::Key << "Objects" << YAML::Value << YAML::BeginSeq;
+        mEmitter << yaml::kKey << "Objects" << yaml::kValue << yaml::kBeginSequence;
 
         for ( const auto *root: mWorld.GetRootActors() ) {
             if ( !root->HasComponent<TemporaryComponent>() ) {
@@ -179,10 +179,10 @@ namespace mikoto::scene {
     }
 
     auto WorldTextWriter::Finish() -> void {
-        mEmitter << YAML::EndSeq;
-        mEmitter << YAML::Key << "Materials" << YAML::Value << mMaterials.mReferences;
-        mEmitter << YAML::Key << kRelativePathsKey << YAML::Value << true;
-        mEmitter << YAML::EndMap;
+        mEmitter << yaml::kEndSequence;
+        mEmitter << yaml::kKey << "Materials" << yaml::kValue << mMaterials.mReferences;
+        mEmitter << yaml::kKey << kRelativePathsKey << yaml::kValue << true;
+        mEmitter << yaml::kEndMap;
         mIsFinished = true;
     }
 }// namespace mikoto::scene

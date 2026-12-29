@@ -201,7 +201,7 @@ namespace mikoto::editor {
             // the output enum as the ID in every popup, independently of its label.
             ImGui::PushID( core::as<int>( choice.mType ) );
             ImGui::BeginDisabled( !available );
-            if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( choice.mKey, choice.mFallback ).c_str(), nullptr,
+            if ( imgui::widget::MenuItem( imgui::widget::LocalizedLabel( choice.mKey, choice.mFallback ).c_str(), nullptr,
                      settings.mView.mFinalImage == choice.mType ) ) {
                 settings.mView.mFinalImage = choice.mType;
                 renderer.ApplySettings( settings );
@@ -298,7 +298,7 @@ namespace mikoto::editor {
         bool changed{};
         ImGui::BeginDisabled( !denoiser.mEnabled );
 
-        if ( ImGui::BeginMenu( MKT_LOC( "denoiser_compare" ).c_str() ) ) {
+        if ( imgui::widget::BeginMenu( MKT_LOC( "denoiser_compare" ).c_str() ) ) {
             ImGui::SetNextItemWidth( ImGui::GetFontSize() * kComparisonWidth );
             changed |= DrawDenoiserComparisonChoice( denoiser );
             ImGui::EndMenu();

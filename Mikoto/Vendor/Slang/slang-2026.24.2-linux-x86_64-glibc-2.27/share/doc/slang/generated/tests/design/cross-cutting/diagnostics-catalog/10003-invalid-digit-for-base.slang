@@ -1,0 +1,20 @@
+//META: generated=true
+//META: model=claude-opus-5[1m]
+//META: generated_at=2026-08-04T00:00:00+00:00
+//META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
+//META: doc_ref=source/compiler-core/slang-lexer-diagnostic-defs.h
+//META: doc_section_digest=9238dc048cf9cc61d3095e85e92ac9daba6a2179369b5c363b05ac299b3f0aef
+//META: purpose=Fires diagnostic E10003 (invalid-digit-for-base) from a minimum-reproduction input.
+//META: intent=negative
+//META: pipeline_stage=parse
+//META: catalog_code=10003
+//META: catalog_name=invalidDigitForBase
+//META: warning=Auto-generated. May drift from source. Do not edit by hand.
+
+// Minimum reproduction for diagnostic E10003.
+
+//TEST:SIMPLE(diag=CHECK):
+int x = 0b2;
+void main() { x; }
+
+//CHECK: E10003

@@ -61,6 +61,9 @@ namespace mikoto::renderer {
     /** The draws, effects and passes of a project's shaders in a view. */
     class UserShaderModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Project shaders" };
+
         explicit UserShaderModule( rhi::RenderResolution resolution );
 
         auto SetScene( const scene::World *scene ) -> void;

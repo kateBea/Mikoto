@@ -96,7 +96,7 @@ namespace mikoto::renderer {
         // A stage reads the tables of the stages before it.
         const auto transmittance{ stage > eTransmittance ? targets.mAtmosphereTransmittance : targets.mFallback };
         const auto scattering{ stage > eScattering ? targets.mAtmosphereScattering : targets.mFallback };
-        auto task{ FGTask::Raster( name ) };
+        auto task{ FGTask::Raster( name, kPassGroup ) };
         task.Samples( transmittance );
 
         // The first stage has the fallback in both slots; one pass declares a texture once.

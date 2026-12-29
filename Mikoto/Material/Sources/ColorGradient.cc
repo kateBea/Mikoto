@@ -75,8 +75,8 @@ namespace mikoto::material {
         return color;
     }
 
-    auto SerializeColorGradient( const ColorGradientSettings &settings ) -> YAML::Node {
-        YAML::Node node{};
+    auto SerializeColorGradient( const ColorGradientSettings &settings ) -> yaml::Node {
+        yaml::Node node{};
         node["Enabled"] = settings.mOptions.x != 0;
         node["Source"] = settings.mOptions.y;
         node["Repeat"] = settings.mOptions.w != 0;
@@ -85,7 +85,7 @@ namespace mikoto::material {
         node["Strength"] = settings.mRange.z;
 
         for ( core::u32 stop{}; stop < settings.mOptions.z; ++stop ) {
-            YAML::Node key{};
+            yaml::Node key{};
             key["Position"] = settings.mPositions[stop / 4][stop % 4];
             for ( core::u32 channel{}; channel < 4; ++channel ) {
                 key["Color"].push_back( settings.mColors[stop][channel] );
@@ -97,7 +97,7 @@ namespace mikoto::material {
         return node;
     }
 
-    auto DeserializeColorGradient( const YAML::Node &node, ColorGradientSettings settings ) -> ColorGradientSettings {
+    auto DeserializeColorGradient( const yaml::Node &node, ColorGradientSettings settings ) -> ColorGradientSettings {
         if ( !node ) {
             return settings;
         }

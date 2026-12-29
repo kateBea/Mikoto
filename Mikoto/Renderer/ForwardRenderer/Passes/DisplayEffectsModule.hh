@@ -38,6 +38,9 @@ namespace mikoto::renderer {
     /** Effects of a lens and a screen, such as the vignette. */
     class DisplayEffectsModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Post processing" };
+
         explicit DisplayEffectsModule( rhi::RenderResolution resolution );
 
         auto SetScene( const scene::World *scene ) -> void;

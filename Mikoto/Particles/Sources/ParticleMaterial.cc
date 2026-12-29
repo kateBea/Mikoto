@@ -63,8 +63,8 @@ namespace mikoto::particles {
 
     using namespace mikoto::core;
 
-    static auto WriteColor( const core::float4 &color ) -> YAML::Node {
-        YAML::Node node;
+    static auto WriteColor( const core::float4 &color ) -> yaml::Node {
+        yaml::Node node;
 
         for ( core::i32 component{}; component < 4; ++component ) {
             node.push_back( color[component] );
@@ -73,7 +73,7 @@ namespace mikoto::particles {
         return node;
     }
 
-    static auto ReadColor( const YAML::Node &node ) -> core::float4 {
+    static auto ReadColor( const yaml::Node &node ) -> core::float4 {
         if ( !node.IsSequence() || node.size() != 4 ) {
             MKT_THROW_RUNTIME_ERROR( "Material color needs four components." );
         }
@@ -158,7 +158,7 @@ namespace mikoto::particles {
     auto ParticleMaterial::Serialize( const filesystem::Path &filename ) const -> void {
         MKT_BEGIN_PROFILER();
 
-        YAML::Node root{};
+        yaml::Node root{};
         root["Version"] = kMaterialFileVersion;
         root["Type"] = "ParticleMaterial";
         root["Name"] = GetName().c_str();
@@ -168,7 +168,7 @@ namespace mikoto::particles {
         graph::RelativizeMaterialPaths( root["Material"], filename.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path() );
 
         // Publish the complete document before updating the material's source path.
-        YAML::Emitter emitter{};
+        yaml::Emitter emitter{};
         emitter << root;
 
         if ( !emitter.good() ) {
@@ -201,7 +201,7 @@ namespace mikoto::particles {
         MKT_BEGIN_PROFILER();
 
         // Validate the file envelope before restoring any material state.
-        auto root{ YAML::Load( file->GetContentsString().c_str() ) };
+        auto root{ core::YamlParser::Parse( file->GetContentsString() ) };
 
         if ( !root.IsMap() ) {
             MKT_THROW_RUNTIME_ERROR( "Material asset must be a map." );
@@ -244,10 +244,10 @@ namespace mikoto::particles {
         mName = newName;
     }
 
-    auto ParticleMaterial::SerializeProperties( bool includeGraph ) const -> YAML::Node {
+    auto ParticleMaterial::SerializeProperties( bool includeGraph ) const -> yaml::Node {
         MKT_BEGIN_PROFILER();
 
-        YAML::Node data{ YAML::NodeType::Map };
+        yaml::Node data{ yaml::NodeType::eMap };
         data["Color"] = WriteColor( GetColor() );
         data["BloomEnabled"] = IsBloomEnabled();
         data["BloomIntensity"] = GetBloomIntensity();
@@ -268,7 +268,7 @@ namespace mikoto::particles {
         return data;
     }
 
-    auto ParticleMaterial::RestoreProperties( const YAML::Node &node ) -> void {
+    auto ParticleMaterial::RestoreProperties( const yaml::Node &node ) -> void {
         SetColorGradient( DeserializeColorGradient( node["ColorGradient"], mColorGradient ) );
 
         MKT_BEGIN_PROFILER();

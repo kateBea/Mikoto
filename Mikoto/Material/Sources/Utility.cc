@@ -44,7 +44,7 @@ namespace mikoto::material {
 
         // The factory chooses the concrete type; that object owns deserialization.
         // Name the file when it is not a material: an empty or truncated file otherwise only reports a missing key.
-        const auto root{ YAML::Load( file->GetContentsString().c_str() ) };
+        const auto root{ core::YamlParser::Parse( file->GetContentsString() ) };
         if ( !root.IsMap() || !root["Type"] || !root["Type"].IsScalar() ) {
             MKT_THROW_RUNTIME_ERROR( string::Format( "Material file '{}' is empty or has no material type.", file->GetPath().GetPath() ) );
         }

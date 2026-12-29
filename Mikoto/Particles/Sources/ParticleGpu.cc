@@ -523,7 +523,7 @@ namespace mikoto::particles {
 
         using enum ParticleGpuStorage;
 
-        graph.AddTask( FGTask::Transfer( "ParticleGpu_Upload" )
+        graph.AddTask( FGTask::Transfer( "ParticleGpu_Upload", kPassGroup )
             .CopyDestination( info.Get( eEmitters ) )
             .CopyDestination( info.Get( eModules ) )
             .CopyDestination( info.Get( eCurves ) )
@@ -546,7 +546,7 @@ namespace mikoto::particles {
                 mMeshData = {};
             } ) );
 
-        graph.AddTask( FGTask::Compute( "ParticleGpu_Frame" )
+        graph.AddTask( FGTask::Compute( "ParticleGpu_Frame", kPassGroup )
             .ReadsWrites( info.Get( eDeadList ) )
             .ReadsWrites( info.Get( eLiveCounts ) )
             .ReadsWrites( info.Get( eCounters ) )
@@ -570,7 +570,7 @@ namespace mikoto::particles {
                 mInitialized = true;
             } ) );
 
-        graph.AddTask( FGTask::Compute( "ParticleGpu_Simulate" )
+        graph.AddTask( FGTask::Compute( "ParticleGpu_Simulate", kPassGroup )
             .Reads( info.Get( eEmitters ) )
             .Reads( info.Get( eModules ) )
             .Reads( info.Get( eCurves ) )
@@ -625,7 +625,7 @@ namespace mikoto::particles {
             }
         }, true );
 
-        graph.AddTask( FGTask::Compute( "ParticleGpu_Spawn" )
+        graph.AddTask( FGTask::Compute( "ParticleGpu_Spawn", kPassGroup )
             .Reads( info.Get( eEmitters ) )
             .Reads( info.Get( eModules ) )
             .Reads( info.Get( eCurves ) )
@@ -664,7 +664,7 @@ namespace mikoto::particles {
                 context.Dispatch( GetGroupCount( mSpawnTotal, kGpuParticleGroupSize ), 1, 1 );
             } ) );
 
-        graph.AddTask( FGTask::Transfer( "ParticleGpu_Statistics" )
+        graph.AddTask( FGTask::Transfer( "ParticleGpu_Statistics", kPassGroup )
             .CopySource( info.Get( eLiveCounts ) )
             .CopyDestination( info.mStatisticsReadback )
             .Executes( []( TransferContext &context, Blackboard &blackboard ) {

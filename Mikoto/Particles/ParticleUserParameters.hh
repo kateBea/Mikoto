@@ -29,10 +29,9 @@
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 #include <Particles/ParticleModules.hh>
 
@@ -52,7 +51,7 @@ namespace mikoto::particles {
         /** Orders the range and clamps the default to it. */
         auto Sanitize() -> void;
 
-        auto Serialize( YAML::Emitter &out ) const -> void;
+        auto Serialize( yaml::Emitter &out ) const -> void;
 
         /** @p value as this parameter can hold it: whole for integers, within the range. */
         MKT_NODISCARD auto Clamp( core::float4 value ) const -> core::float4;
@@ -60,7 +59,7 @@ namespace mikoto::particles {
         auto operator==( const ParticleUserParameter &other ) const -> bool = default;
 
         /** Throws on a missing name or an unknown kind. */
-        MKT_NODISCARD static auto Deserialize( const YAML::Node &node ) -> ParticleUserParameter;
+        MKT_NODISCARD static auto Deserialize( const yaml::Node &node ) -> ParticleUserParameter;
     };
 
     /** A component's own value for a user parameter. */

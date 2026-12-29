@@ -21,10 +21,9 @@
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 #include <Filesystem/Path.hh>
 
@@ -76,7 +75,7 @@ namespace mikoto::scene {
         const World &mWorld;
         filesystem::Path mFilename{};
 
-        YAML::Emitter mEmitter{};
+        yaml::Emitter mEmitter{};
         ActorMaterialFiles mMaterialFiles;
         ActorMaterialTable mMaterials{};
 

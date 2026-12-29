@@ -88,7 +88,7 @@ namespace mikoto::renderer {
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "OpenPbrTables_Comp.slang", FGStageType::eCompute ) );
 
-        auto task{ FGTask::Compute( "OpenPbr_UnpackTables" ) };
+        auto task{ FGTask::Compute( "OpenPbr_UnpackTables", kPassGroup ) };
         task.Reads( info.mSource );
 
         for ( const auto table: info.mTables ) {

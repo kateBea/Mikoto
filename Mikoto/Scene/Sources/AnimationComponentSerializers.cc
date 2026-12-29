@@ -37,9 +37,9 @@ namespace mikoto::scene {
     using namespace mikoto::animation;
 
     // The clip or the graph it plays, and what the user chose for it.
-    static auto SerializeComponent( const AnimatorComponent &component, YAML::Emitter &emitter, const animation::AnimationWorld &animations ) -> void {
+    static auto SerializeComponent( const AnimatorComponent &component, yaml::Emitter &emitter, const animation::AnimationWorld &animations ) -> void {
         MKT_BEGIN_PROFILER();
-        YAML::Node node{};
+        yaml::Node node{};
         node["ID"] = component.GetAnimatorID();
 
         if ( const auto *animator{ animations.Find( component.GetAnimatorID() ) } ) {
@@ -69,7 +69,7 @@ namespace mikoto::scene {
 
         for ( const auto &goal: component.GetGoals() ) {
             if ( goal.mActor != 0 ) {
-                YAML::Node entry{};
+                yaml::Node entry{};
                 entry["Goal"] = goal.mName.c_str();
                 entry["ActorID"] = goal.mActor;
                 entry["Weight"] = goal.mWeight;
@@ -80,14 +80,14 @@ namespace mikoto::scene {
         emitter << node;
     }
 
-    static auto SerializeComponent( const SkinnedMeshRenderer &component, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const SkinnedMeshRenderer &component, yaml::Emitter &emitter ) -> void {
         MKT_BEGIN_PROFILER();
-        YAML::Node node;
+        yaml::Node node;
         node["AnimatorID"] = component.GetAnimatorID();
         emitter << node;
     }
 
-    auto AnimatorArchive::Read( const YAML::Node &node ) -> bool {
+    auto AnimatorArchive::Read( const yaml::Node &node ) -> bool {
         if ( !node["ModelPath"] ) {
             return false;
         }
@@ -293,8 +293,8 @@ namespace mikoto::scene {
         }
     }
 
-    static auto SerializeComponent( const SequencePlayerComponent &component, YAML::Emitter &emitter ) -> void {
-        YAML::Node node{};
+    static auto SerializeComponent( const SequencePlayerComponent &component, yaml::Emitter &emitter ) -> void {
+        yaml::Node node{};
         node["SequencePath"] = component.mSequence.GetC_Str();
         node["PlayOnStart"] = component.mPlayOnStart;
         node["Loops"] = component.mLoops;
@@ -302,7 +302,7 @@ namespace mikoto::scene {
         node["DisablesInput"] = component.mDisablesInput;
 
         for ( const auto &binding: component.mBindings ) {
-            YAML::Node entry{};
+            yaml::Node entry{};
             entry["Name"] = binding.mName.c_str();
             entry["Actor"] = binding.mActor;
             node["Bindings"].push_back( entry );

@@ -194,6 +194,7 @@ namespace mikoto::renderer {
 
     auto VirtualCulling::Register( FrameGraph &graph, const VirtualCullingDescription &description ) -> void {
         mName.assign( description.mName.data(), description.mName.size() );
+        mPassGroup.assign( description.mPassGroup.data(), description.mPassGroup.size() );
         mMaximumViews = eastl::min( description.mMaximumViews, kGeometryMaxLightViews );
         mHasOcclusion = description.mHasOcclusion;
         mListsSmall = description.mListsSmall;
@@ -231,7 +232,7 @@ namespace mikoto::renderer {
         mDrawsReadback = create( "DrawsReadback", drawsBytes, rhi::BufferUsageFlagsBits::CopyDest, rhi::HeapType::eReadback );
         mWantedReadback = create( "WantedReadback", kWantedBytes, rhi::BufferUsageFlagsBits::CopyDest, rhi::HeapType::eReadback );
 
-        mPartitions.Create( graph, mName );
+        mPartitions.Create( graph, mName, mPassGroup );
         mResetPipeline = createPipeline( "Reset", "VirtualReset_Comp.slang" );
         mInstancePipeline = createPipeline( "Instances", "VirtualInstances_Comp.slang" );
         mNodePipeline = createPipeline( "Nodes", "VirtualNodes_Comp.slang" );
@@ -241,7 +242,7 @@ namespace mikoto::renderer {
             mLaterPipeline = createPipeline( "Later", "VirtualLater_Comp.slang" );
         }
 
-        auto upload{ FGTask::Transfer( string::Format( "{}_Upload", mName ) ) };
+        auto upload{ FGTask::Transfer( string::Format( "{}_Upload", mName ), mPassGroup ) };
         upload.CopyDestination( mFrame ).CopyDestination( mNodes ).CopyDestination( mGroups ).CopyDestination( mClusters );
         mPartitions.UsePrepare( upload );
 
@@ -270,7 +271,7 @@ namespace mikoto::renderer {
 
         // Down the trees to the groups.
         {
-            auto task{ FGTask::Compute( string::Format( "{}_Groups{}", mName, phaseName ) ) };
+            auto task{ FGTask::Compute( string::Format( "{}_Groups{}", mName, phaseName ), mPassGroup ) };
             UseGeometryScene( task, scene, FGPipelineStage::eComputeShader );
             task.Reads( scene.mVirtualNodeBuffer )
                 .Reads( mFrame )
@@ -303,7 +304,7 @@ namespace mikoto::renderer {
         }
 
         // Their clusters.
-        auto task{ FGTask::Compute( string::Format( "{}_Clusters{}", mName, phaseName ) ) };
+        auto task{ FGTask::Compute( string::Format( "{}_Clusters{}", mName, phaseName ), mPassGroup ) };
         UseGeometryScene( task, scene, FGPipelineStage::eComputeShader );
         task.Reads( mFrame )
             .Reads( mGroups )
@@ -337,7 +338,7 @@ namespace mikoto::renderer {
     }
 
     auto VirtualCulling::RegisterReadback( FrameGraph &graph ) -> void {
-        graph.AddTask( FGTask::Transfer( string::Format( "{}_Copy", mName ) )
+        graph.AddTask( FGTask::Transfer( string::Format( "{}_Copy", mName ), mPassGroup )
             .CopySource( mHeads )
             .CopySource( mDraws )
             .CopySource( mWanted )

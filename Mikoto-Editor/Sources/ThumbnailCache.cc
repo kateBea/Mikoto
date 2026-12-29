@@ -325,7 +325,7 @@ namespace mikoto::editor {
 
         if ( isMaterial ) {
             const filesystem::File file{ source };
-            const auto document{ YAML::Load( file.GetContentsString().c_str() ) };
+            const auto document{ core::YamlParser::Parse( file.GetContentsString() ) };
             const auto type{ document["Type"].as<std::string>( "" ) };
 
             if ( type == "TextMaterial" ) {

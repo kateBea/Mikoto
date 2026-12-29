@@ -314,7 +314,7 @@ namespace mikoto::editor::mcp {
                     return;
                 }
 
-                auto document{ YAML::Load( before->c_str() ) };
+                auto document{ core::YamlParser::Parse( before->c_str() ) };
 
                 try {
                     if ( call.Has( "renderer" ) ) {
@@ -329,7 +329,7 @@ namespace mikoto::editor::mcp {
                     return;
                 }
 
-                const std::string text{ YAML::Dump( document ) };
+                const std::string text{ core::YamlParser::Write( document ) };
                 auto settings{ state->mEditorRenderer->GetSettings() };
                 project::Project::ApplyEditorSettings( eastl::string_view{ text.data(), text.size() }, *state->mEditorCamera, settings );
                 state->mEditorRenderer->ApplySettings( settings );

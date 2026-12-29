@@ -31,7 +31,7 @@
 
 #include <Text/LocalizationService.hh>
 
-#include <Application/PropertyWidgets.hh>
+#include <Application/SettingsForm.hh>
 #include <Application/VideoMaterialProperties.hh>
 
 namespace mikoto::editor {
@@ -39,108 +39,127 @@ namespace mikoto::editor {
     using namespace mikoto::core;
     using namespace mikoto::material;
 
-    // Localized names of a video material enum's values, "\0"-separated for ImGui::Combo.
-    static auto MakeComboItems( std::initializer_list<cstr> keys ) -> eastl::string {
-        eastl::string items{};
+    static constexpr SettingRange kStopsRange{ .mMinimum = -6.0f, .mMaximum = 6.0f, .mFormat = "%.2f EV" };
+    static constexpr SettingRange kLuminanceRange{ .mMaximum = 10000.0f, .mFormat = "%.0f nits", .mFlags = ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic };
+    static constexpr SettingRange kFactorRange{ .mMaximum = 3.0f };
+    static constexpr SettingRange kCurvatureRange{ .mMaximum = 0.5f };
+    static constexpr SettingRange kFadeRange{ .mMaximum = 5.0f, .mFormat = "%.2f s" };
+    static constexpr SettingRange kAspectRange{ .mMinimum = 0.25f, .mMaximum = 4.0f };
 
-        for ( const auto key: keys ) {
-            items += MKT_LOC( key );
-            items.push_back( '\0' );
+    static auto DrawColorRow( SettingsForm &form, const cstr key, float3 &value, const float3 &standard, const cstr helpKey = nullptr ) -> void {
+        ( void )form.Row( key, value == standard, helpKey, [&] { return ImGui::ColorEdit3( "##Value", glm::value_ptr( value ), ImGuiColorEditFlags_Float ); }, [&] { value = standard; } );
+    }
+
+    template<typename Enum, usize Count>
+    static auto DrawEnumRow( SettingsForm &form, const cstr key, Enum &value, const Enum standard, const cstr ( &names )[Count] ) -> void {
+        static_assert( Count == static_cast<usize>( Enum::eCount ) );
+        eastl::array<SettingOption, Count> options{};
+
+        for ( usize index{}; index < Count; ++index ) {
+            options[index].mKey = names[index];
         }
 
-        return items;
+        ( void )form.Choice( key, value, standard, options );
     }
 
-    template<typename Enum>
-    static auto DrawVideoEnum( cstr label, Enum &value, const eastl::string &items ) -> bool {
-        auto index{ static_cast<int>( value ) };
+    static auto DrawScreenLook( VideoMaterialDescription &value, const VideoMaterialDescription &standard ) -> bool {
+        SettingsForm form{};
+        form.BeginPage( "video_material_display" );
+        DrawEnumRow( form, "video_material_look", value.mLook, standard.mLook, { "video_material_look_none", "video_material_look_lcd", "video_material_look_led", "video_material_look_crt" } );
 
-        if ( DrawComboProperty( MKT_LOC( label ), &index, items.c_str() ) ) {
-            value = static_cast<Enum>( index );
-            return true;
+        if ( value.mLook != VideoDisplayLook::eNone ) {
+            ( void )form.Slider( "video_material_look_strength", value.mLookStrength, standard.mLookStrength, {} );
         }
 
-        return false;
-    }
-
-    static auto DrawVideoColor( cstr label, float3 &value ) -> bool {
-        return DrawColorProperty( MKT_LOC( label ), glm::value_ptr( value ) );
-    }
-
-    // A setting the graph sets: shown, but its authored value is not what screens use.
-    static auto BeginGraphDriven( const bool driven ) -> void {
-        ImGui::BeginDisabled( driven );
-    }
-
-    static auto EndGraphDriven( const bool driven ) -> void {
-        ImGui::EndDisabled();
-
-        if ( driven && ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) ) {
-            imgui::widget::ItemTooltip( "%s", MKT_LOC( "video_material_set_by_graph" ).c_str() );
+        if ( value.mLook == VideoDisplayLook::eCrt ) {
+            ( void )form.Slider( "video_material_curvature", value.mCurvature, standard.mCurvature, kCurvatureRange );
+            ( void )form.Slider( "video_material_vignette", value.mVignette, standard.mVignette, {} );
         }
+
+        ( void )form.Slider( "video_material_view_angle", value.mViewAngleFalloff, standard.mViewAngleFalloff, {} );
+        return form.HasChanged();
+    }
+
+    // What the graph sets shows, but screens don't use the value from here.
+    static auto DrawLightAndPicture( const VideoMaterial &material, VideoMaterialDescription &value, const VideoMaterialDescription &standard ) -> bool {
+        const auto findHelp{ []( const bool isFromGraph ) -> cstr { return isFromGraph ? "video_material_set_by_graph" : nullptr; } };
+        bool isEdited{};
+
+        if ( imgui::widget::Section( "video_material_output", true ) ) {
+            const bool isFromGraph{ material.IsSetByGraph( VideoGraphSetting::eLuminance ) };
+            SettingsForm form{};
+            form.BeginPage( "video_material_output" );
+            DrawEnumRow( form, "video_material_mode", value.mMode, standard.mMode, { "video_material_mode_emissive", "video_material_mode_base_color", "video_material_mode_both" } );
+
+            const SettingsForm::Enabled isOwn{ form, !isFromGraph };
+            ( void )form.Slider( "video_material_luminance", value.mLuminance, standard.mLuminance, kLuminanceRange, findHelp( isFromGraph ) );
+            isEdited |= form.HasChanged();
+        }
+
+        if ( imgui::widget::Section( "video_material_picture" ) ) {
+            const bool isFromGraph{ material.IsSetByGraph( VideoGraphSetting::eTint ) };
+            SettingsForm form{};
+            form.BeginPage( "video_material_picture" );
+            ( void )form.Slider( "video_material_exposure", value.mExposure, standard.mExposure, kStopsRange );
+            ( void )form.Slider( "video_material_contrast", value.mContrast, standard.mContrast, kFactorRange );
+            ( void )form.Slider( "video_material_saturation", value.mSaturation, standard.mSaturation, kFactorRange );
+
+            const SettingsForm::Enabled isOwn{ form, !isFromGraph };
+            DrawColorRow( form, "video_material_tint", value.mTint, standard.mTint, findHelp( isFromGraph ) );
+            isEdited |= form.HasChanged();
+        }
+
+        return isEdited;
+    }
+
+    static auto DrawFit( VideoMaterialDescription &value, const VideoMaterialDescription &standard ) -> bool {
+        SettingsForm form{};
+        form.BeginPage( "video_material_mapping" );
+        DrawEnumRow( form, "video_material_fit", value.mFit, standard.mFit, { "video_material_fit_stretch", "video_material_fit_fit", "video_material_fit_fill" } );
+        DrawEnumRow( form, "video_material_rotation", value.mRotation, standard.mRotation, { "video_material_rotation_0", "video_material_rotation_90", "video_material_rotation_180", "video_material_rotation_270" } );
+        ( void )form.Slider( "video_material_screen_aspect", value.mScreenAspect, standard.mScreenAspect, kAspectRange );
+        ( void )form.Row( "video_material_crop", value.mCrop == standard.mCrop, nullptr,
+            [&] { return ImGui::DragFloat4( "##Value", glm::value_ptr( value.mCrop ), 0.005f, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp ); }, [&] { value.mCrop = standard.mCrop; } );
+        ( void )form.Switch( "video_material_flip_x", value.mFlipX, standard.mFlipX );
+        ( void )form.Switch( "video_material_flip_y", value.mFlipY, standard.mFlipY );
+        ( void )form.Switch( "video_material_mipmaps", value.mMipmaps, standard.mMipmaps );
+        DrawColorRow( form, "video_material_border", value.mBorderColor, standard.mBorderColor );
+        return form.HasChanged();
+    }
+
+    static auto DrawOffState( VideoMaterialDescription &value, const VideoMaterialDescription &standard ) -> bool {
+        SettingsForm form{};
+        form.BeginPage( "video_material_off_state" );
+        DrawEnumRow( form, "video_material_when_stopped", value.mOffState, standard.mOffState, { "video_material_off_color", "video_material_poster_frame", "video_material_last_frame" } );
+        ( void )form.Slider( "video_material_fade", value.mFadeSeconds, standard.mFadeSeconds, kFadeRange );
+        DrawColorRow( form, "video_material_off_color", value.mOffColor, standard.mOffColor );
+        return form.HasChanged();
     }
 
     auto DrawVideoMaterialProperties( VideoMaterial &material ) -> bool {
+        const VideoMaterialDescription standard{};
         auto value{ material.GetAuthored() };
-        const bool tintFromGraph{ material.IsSetByGraph( VideoGraphSetting::eTint ) };
-        const bool luminanceFromGraph{ material.IsSetByGraph( VideoGraphSetting::eLuminance ) };
-        bool changed{};
+        bool isEdited{};
 
-        if ( ImGui::CollapsingHeader( string::Format( "{}###VideoMaterialOutput", MKT_LOC( "video_material_output" ) ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
-            changed |= DrawVideoEnum( "video_material_mode", value.mMode,
-                MakeComboItems( { "video_material_mode_emissive", "video_material_mode_base_color", "video_material_mode_both" } ) );
-
-            BeginGraphDriven( luminanceFromGraph );
-            changed |= DrawFloatProperty( MKT_LOC( "video_material_luminance" ), &value.mLuminance, { 0.0f, 10000.0f }, "%.0f nits" );
-            EndGraphDriven( luminanceFromGraph );
-
-            changed |= DrawFloatProperty( MKT_LOC( "video_material_exposure" ), &value.mExposure, { -6.0f, 6.0f }, "%.2f EV" );
-            changed |= DrawFloatProperty( MKT_LOC( "video_material_contrast" ), &value.mContrast, { 0.0f, 3.0f }, "%.2f" );
-            changed |= DrawFloatProperty( MKT_LOC( "video_material_saturation" ), &value.mSaturation, { 0.0f, 3.0f }, "%.2f" );
-
-            BeginGraphDriven( tintFromGraph );
-            changed |= DrawVideoColor( "video_material_tint", value.mTint );
-            EndGraphDriven( tintFromGraph );
+        if ( imgui::widget::Section( "video_material_display", true ) ) {
+            isEdited |= DrawScreenLook( value, standard );
         }
 
-        if ( ImGui::CollapsingHeader( string::Format( "{}###VideoMaterialMapping", MKT_LOC( "video_material_mapping" ) ).c_str() ) ) {
-            changed |= DrawVideoEnum( "video_material_fit", value.mFit,
-                MakeComboItems( { "video_material_fit_stretch", "video_material_fit_fit", "video_material_fit_fill" } ) );
-            changed |= DrawVideoEnum( "video_material_rotation", value.mRotation, MakeComboItems( { "video_material_rotation_0", "video_material_rotation_90",
-                                                                                                    "video_material_rotation_180", "video_material_rotation_270" } ) );
-            changed |= DrawFloatProperty( MKT_LOC( "video_material_screen_aspect" ), &value.mScreenAspect, { 0.25f, 4.0f }, "%.3f" );
-            changed |= DrawFloatVectorProperty( MKT_LOC( "video_material_crop" ), &value.mCrop.x, 4, { 0.0f, 1.0f } );
-            changed |= DrawSwitchProperty( MKT_LOC( "video_material_flip_x" ), value.mFlipX );
-            changed |= DrawSwitchProperty( MKT_LOC( "video_material_flip_y" ), value.mFlipY );
-            changed |= DrawSwitchProperty( MKT_LOC( "video_material_mipmaps" ), value.mMipmaps );
-            changed |= DrawVideoColor( "video_material_border", value.mBorderColor );
+        isEdited |= DrawLightAndPicture( material, value, standard );
+
+        if ( imgui::widget::Section( "video_material_mapping" ) ) {
+            isEdited |= DrawFit( value, standard );
         }
 
-        if ( ImGui::CollapsingHeader( string::Format( "{}###VideoMaterialOffState", MKT_LOC( "video_material_off_state" ) ).c_str() ) ) {
-            changed |= DrawVideoEnum( "video_material_when_stopped", value.mOffState,
-                MakeComboItems( { "video_material_off_color", "video_material_poster_frame", "video_material_last_frame" } ) );
-            changed |= DrawFloatProperty( MKT_LOC( "video_material_fade" ), &value.mFadeSeconds, { 0.0f, 5.0f }, "%.2f s" );
-            changed |= DrawVideoColor( "video_material_off_color", value.mOffColor );
+        if ( imgui::widget::Section( "video_material_off_state" ) ) {
+            isEdited |= DrawOffState( value, standard );
         }
 
-        if ( ImGui::CollapsingHeader( string::Format( "{}###VideoMaterialDisplay", MKT_LOC( "video_material_display" ) ).c_str() ) ) {
-            changed |= DrawVideoEnum( "video_material_look", value.mLook,
-                MakeComboItems( { "video_material_look_none", "video_material_look_lcd", "video_material_look_led", "video_material_look_crt" } ) );
-            changed |= DrawFloatProperty( MKT_LOC( "video_material_look_strength" ), &value.mLookStrength, { 0.0f, 1.0f }, "%.2f" );
-
-            if ( value.mLook == VideoDisplayLook::eCrt ) {
-                changed |= DrawFloatProperty( MKT_LOC( "video_material_curvature" ), &value.mCurvature, { 0.0f, 0.5f }, "%.2f" );
-                changed |= DrawFloatProperty( MKT_LOC( "video_material_vignette" ), &value.mVignette, { 0.0f, 1.0f }, "%.2f" );
-            }
-
-            changed |= DrawFloatProperty( MKT_LOC( "video_material_view_angle" ), &value.mViewAngleFalloff, { 0.0f, 1.0f }, "%.2f" );
-        }
-
-        if ( changed ) {
+        if ( isEdited ) {
             material.SetAuthored( value );
         }
 
-        return changed;
+        return isEdited;
     }
 
     auto IsVideoMaterialFile( const filesystem::Path &path ) -> bool {

@@ -265,9 +265,9 @@ namespace mikoto::editor::mcp {
         };
     }
 
-    auto FindActorRecord( YAML::Node objects, const core::u64 id ) -> YAML::Node {
+    auto FindActorRecord( yaml::Node objects, const core::u64 id ) -> yaml::Node {
         if ( !objects || !objects.IsSequence() ) {
-            return YAML::Node{ YAML::NodeType::Undefined };
+            return yaml::Node{ yaml::NodeType::eUndefined };
         }
 
         for ( auto record: objects ) {
@@ -280,19 +280,19 @@ namespace mikoto::editor::mcp {
             }
         }
 
-        return YAML::Node{ YAML::NodeType::Undefined };
+        return yaml::Node{ yaml::NodeType::eUndefined };
     }
 
     auto GetActorRecord( const scene::World& world, const core::u64 id, const bool includeChildren ) -> nlohmann::json {
         const auto snapshot{ CaptureActors( world, eastl::span<const core::u64>{ &id, 1 } ) };
-        auto record{ YAML::Clone( FindActorRecord( snapshot.mArchive.mDocument[kObjectsKey], id ) ) };
+        auto record{ yaml::Clone( FindActorRecord( snapshot.mArchive.mDocument[kObjectsKey], id ) ) };
 
         if ( !record.IsDefined() ) {
             return nullptr;
         }
 
         if ( !includeChildren && record[kChildrenKey] ) {
-            YAML::Node children{ YAML::NodeType::Sequence };
+            yaml::Node children{ yaml::NodeType::eSequence };
 
             for ( const auto& child: record[kChildrenKey] ) {
                 children.push_back( child[kIdKey] );
@@ -304,15 +304,15 @@ namespace mikoto::editor::mcp {
         return ToJson( record );
     }
 
-    auto ToYaml( const nlohmann::json& value ) -> YAML::Node {
+    auto ToYaml( const nlohmann::json& value ) -> yaml::Node {
         switch ( value.type() ) {
-            case nlohmann::json::value_t::boolean: return YAML::Node{ value.get<bool>() };
-            case nlohmann::json::value_t::number_integer: return YAML::Node{ value.get<core::i64>() };
-            case nlohmann::json::value_t::number_unsigned: return YAML::Node{ value.get<core::u64>() };
-            case nlohmann::json::value_t::number_float: return YAML::Node{ value.get<double>() };
-            case nlohmann::json::value_t::string: return YAML::Node{ value.get<std::string>() };
+            case nlohmann::json::value_t::boolean: return yaml::Node{ value.get<bool>() };
+            case nlohmann::json::value_t::number_integer: return yaml::Node{ value.get<core::i64>() };
+            case nlohmann::json::value_t::number_unsigned: return yaml::Node{ value.get<core::u64>() };
+            case nlohmann::json::value_t::number_float: return yaml::Node{ value.get<double>() };
+            case nlohmann::json::value_t::string: return yaml::Node{ value.get<std::string>() };
             case nlohmann::json::value_t::array: {
-                YAML::Node sequence{ YAML::NodeType::Sequence };
+                yaml::Node sequence{ yaml::NodeType::eSequence };
 
                 for ( const auto& item: value ) {
                     sequence.push_back( ToYaml( item ) );
@@ -321,7 +321,7 @@ namespace mikoto::editor::mcp {
                 return sequence;
             }
             case nlohmann::json::value_t::object: {
-                YAML::Node map{ YAML::NodeType::Map };
+                yaml::Node map{ yaml::NodeType::eMap };
 
                 for ( const auto& [key, item]: value.items() ) {
                     map[key] = ToYaml( item );
@@ -329,11 +329,11 @@ namespace mikoto::editor::mcp {
 
                 return map;
             }
-            default: return YAML::Node{ YAML::NodeType::Null };
+            default: return yaml::Node{ yaml::NodeType::eNull };
         }
     }
 
-    auto ToJson( const YAML::Node& node ) -> nlohmann::json {
+    auto ToJson( const yaml::Node& node ) -> nlohmann::json {
         if ( node.IsSequence() ) {
             nlohmann::json array = nlohmann::json::array();
 
@@ -380,7 +380,7 @@ namespace mikoto::editor::mcp {
         return text;
     }
 
-    auto MergeFields( YAML::Node record, const nlohmann::json& fields, const std::string_view what ) -> void {
+    auto MergeFields( yaml::Node record, const nlohmann::json& fields, const std::string_view what ) -> void {
         if ( !record || !record.IsMap() || !fields.is_object() ) {
             throw std::runtime_error{ fmt::format( "{} takes an object of fields", what ) };
         }
@@ -448,14 +448,14 @@ namespace mikoto::editor::mcp {
 
         const auto current{ edit.mLive ? CaptureActors( world, ids ) : before };
         auto after{ current };
-        after.mArchive.mDocument = YAML::Clone( current.mArchive.mDocument );
+        after.mArchive.mDocument = yaml::Clone( current.mArchive.mDocument );
 
         try {
             if ( edit.mRecords ) {
                 edit.mRecords( after.mArchive.mDocument[kObjectsKey] );
             }
 
-            const std::string text{ YAML::Dump( after.mArchive.mDocument ) };
+            const std::string text{ core::YamlParser::Write( after.mArchive.mDocument ) };
             after.mText.assign( text.data(), text.size() );
 
             if ( !( after == current ) ) {

@@ -43,6 +43,10 @@ namespace mikoto::editor {
 
     private:
         // [Internal usage]
+
+        /** The controls of an action as chips that open to their settings. @return Whether one changed. */
+        MKT_NODISCARD auto DrawBindings( platform::InputAction &action, core::usize index ) -> bool;
+
         MKT_NODISCARD static auto CaptureControl() -> eastl::optional<platform::InputBinding>;
         MKT_NODISCARD static auto DescribeControl( const platform::InputBinding &binding ) -> eastl::string;
 

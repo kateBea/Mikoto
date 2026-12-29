@@ -40,11 +40,11 @@ namespace mikoto::scene {
 
     /** The records of the actors that have something to do with the sky. */
     struct SkyRecords {
-        eastl::vector<YAML::Node> mLights{};
-        eastl::vector<YAML::Node> mSkyboxes{};
+        eastl::vector<yaml::Node> mLights{};
+        eastl::vector<yaml::Node> mSkyboxes{};
     };
 
-    static auto Collect( const YAML::Node &objects, SkyRecords &records ) -> void {
+    static auto Collect( const yaml::Node &objects, SkyRecords &records ) -> void {
         for ( const auto &object: objects ) {
             if ( object[kSkyLightKey] ) {
                 records.mLights.push_back( object );
@@ -60,17 +60,17 @@ namespace mikoto::scene {
         }
     }
 
-    static auto GetID( const YAML::Node &object ) -> core::u64 {
+    static auto GetID( const yaml::Node &object ) -> core::u64 {
         return object["ID"].as<core::u64>( 0 );
     }
 
-    static auto IsActive( const YAML::Node &object ) -> bool {
+    static auto IsActive( const yaml::Node &object ) -> bool {
         return object["TagComponent"]["Visibility"].as<bool>( true );
     }
 
     // The one that counted: active, with the lowest ID. Null without one.
-    static auto FindUsed( const eastl::vector<YAML::Node> &objects ) -> const YAML::Node * {
-        const YAML::Node *used{};
+    static auto FindUsed( const eastl::vector<yaml::Node> &objects ) -> const yaml::Node * {
+        const yaml::Node *used{};
 
         for ( const auto &object: objects ) {
             if ( IsActive( object ) && ( !used || GetID( object ) < GetID( *used ) ) ) {
@@ -81,34 +81,34 @@ namespace mikoto::scene {
         return used;
     }
 
-    static auto HasPicture( const YAML::Node &sky ) -> bool {
+    static auto HasPicture( const yaml::Node &sky ) -> bool {
         return static_cast<bool>( sky[kMaterialKey] );
     }
 
     // Older skyboxes were written in the component, newer ones in a file it names.
-    static auto CopyPicture( const YAML::Node &skybox, YAML::Node sky ) -> void {
+    static auto CopyPicture( const yaml::Node &skybox, yaml::Node sky ) -> void {
         if ( HasPicture( skybox ) ) {
             sky[kMaterialKey] = skybox[kMaterialKey].as<std::string>();
         }
         else if ( skybox.size() > 0 ) {
-            auto picture{ YAML::Clone( skybox ) };
+            auto picture{ yaml::Clone( skybox ) };
             picture["SkyboxType"] = skybox["Type"].as<core::i32>( 1 );
             sky[kInlineSkyPictureKey.data()] = picture;
         }
     }
 
     // Without occlusion, which only a Sky Light ever had.
-    static auto MakeSky( const core::i32 setting ) -> YAML::Node {
+    static auto MakeSky( const core::i32 setting ) -> yaml::Node {
         const auto source{ setting == kSettingAtmosphere ? SkyLightSource::eAtmosphere : SkyLightSource::ePicture };
-        YAML::Node sky{};
+        yaml::Node sky{};
         sky["Enabled"] = setting != kSettingLightsOnly;
         sky["Source"] = core::as<core::u32>( source );
         sky["OcclusionEnabled"] = false;
         return sky;
     }
 
-    static auto HasID( const YAML::Node &objects, const core::u64 id ) -> bool {
-        return eastl::any_of( objects.begin(), objects.end(), [id]( const YAML::Node &object ) {
+    static auto HasID( const yaml::Node &objects, const core::u64 id ) -> bool {
+        return eastl::any_of( objects.begin(), objects.end(), [id]( const yaml::Node &object ) {
             const auto children{ object["Children"] };
             return GetID( object ) == id || ( children && children.IsSequence() && HasID( children, id ) );
         } );
@@ -116,7 +116,7 @@ namespace mikoto::scene {
 
     // The same for a file each time, and hardly ever the same in two: scenes that are loaded together, and machines that
     // play together, rely on it.
-    static auto MakeID( const YAML::Node &document ) -> core::u64 {
+    static auto MakeID( const yaml::Node &document ) -> core::u64 {
         static constexpr core::u64 kSeed{ 14695981039346656037ull };
         static constexpr core::u64 kPrime{ 1099511628211ull };
         auto hash{ kSeed };
@@ -135,8 +135,8 @@ namespace mikoto::scene {
         return id;
     }
 
-    static auto AddSkyActor( YAML::Node document, const YAML::Node &sky ) -> void {
-        YAML::Node actor{};
+    static auto AddSkyActor( yaml::Node document, const yaml::Node &sky ) -> void {
+        yaml::Node actor{};
         actor["Type"] = 0;
         actor["ID"] = MakeID( document );
         actor["TagComponent"]["Name"] = "Sky";
@@ -144,7 +144,7 @@ namespace mikoto::scene {
         document["Objects"].push_back( actor );
     }
 
-    auto UpgradeSky( YAML::Node document, const bool hasSettings ) -> void {
+    auto UpgradeSky( yaml::Node document, const bool hasSettings ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !document.IsMap() || !document["Objects"].IsSequence() ) {
@@ -179,7 +179,7 @@ namespace mikoto::scene {
             AddSkyActor( document, MakeSky( setting ) );
         }
         else if ( !light && !skybox && setting == kSettingLightsOnly ) {
-            YAML::Node sky{};
+            yaml::Node sky{};
             sky["Source"] = core::as<core::u32>( SkyLightSource::eNone );
             AddSkyActor( document, sky );
         }

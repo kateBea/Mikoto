@@ -69,7 +69,6 @@ namespace mikoto::renderer {
             mGraph->SetGpuProfiler( profiler, mGpuView );
 
             for ( const auto &work: mWork ) {
-                mGraph->SetPassGroup( work.mName );
                 work.mRegistration( *mGraph );
             }
 

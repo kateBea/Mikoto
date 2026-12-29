@@ -15,10 +15,9 @@
 #ifndef MIKOTO_MATERIAL_OPEN_PBR_HH
 #define MIKOTO_MATERIAL_OPEN_PBR_HH
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 namespace mikoto::material {
 
@@ -178,10 +177,10 @@ namespace mikoto::material {
     MKT_NODISCARD auto SanitizeOpenPbr( OpenPbrParameters parameters ) -> OpenPbrParameters;
 
     /** The parameters as the material file's OpenPBR map ( groups and names as the specification ). */
-    MKT_NODISCARD auto SerializeOpenPbr( const OpenPbrParameters &parameters ) -> YAML::Node;
+    MKT_NODISCARD auto SerializeOpenPbr( const OpenPbrParameters &parameters ) -> yaml::Node;
 
     /** Reads the material file's OpenPBR map; a missing group or value keeps the specification's default. */
-    MKT_NODISCARD auto DeserializeOpenPbr( const YAML::Node &node ) -> OpenPbrParameters;
+    MKT_NODISCARD auto DeserializeOpenPbr( const yaml::Node &node ) -> OpenPbrParameters;
 
     /**
      * A glTF 2.0 material's factors and the KHR extensions OpenPBR can express, as a glTF importer

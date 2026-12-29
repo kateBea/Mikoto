@@ -26,6 +26,9 @@ namespace mikoto::renderer {
     /** Tone mapping into the display format, then optional anti-aliasing ( SMAA ) and chromatic aberration. */
     class CompatibilityPostProcessModule {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Post processing" };
+
         /** What the compatibility renderer does to the finished picture. */
         struct Settings {
             rhi::Color mClearColor{}; /**< Shown where the scene left alpha zero. */

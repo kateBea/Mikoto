@@ -16,7 +16,7 @@
 
 #include <EASTL/algorithm.h>
 
-#include <yaml-cpp/yaml.h>
+#include <Core/YamlParser.hh>
 
 #include <Scene/TagsAndLayers.hh>
 
@@ -64,43 +64,43 @@ namespace mikoto::scene {
 
     // Tags as a list; layers as a map of the named user layers, by number; the pairs of layers
     // that pass through each other as a list of two numbers each.
-    auto TagsAndLayers::Serialize( YAML::Emitter &out ) const -> void {
-        out << YAML::BeginMap;
-        out << YAML::Key << "Tags" << YAML::Value << YAML::BeginSeq;
+    auto TagsAndLayers::Serialize( yaml::Emitter &out ) const -> void {
+        out << yaml::kBeginMap;
+        out << yaml::kKey << "Tags" << yaml::kValue << yaml::kBeginSequence;
 
         for ( const auto &tag: mTags ) {
             out << tag.c_str();
         }
 
-        out << YAML::EndSeq;
-        out << YAML::Key << "Layers" << YAML::Value << YAML::BeginMap;
+        out << yaml::kEndSequence;
+        out << yaml::kKey << "Layers" << yaml::kValue << yaml::kBeginMap;
 
         for ( core::u32 layer{ kFirstUserLayer }; layer < kLayerCount; ++layer ) {
             if ( !mLayers[layer].empty() ) {
-                out << YAML::Key << layer << YAML::Value << mLayers[layer].c_str();
+                out << yaml::kKey << layer << yaml::kValue << mLayers[layer].c_str();
             }
         }
 
-        out << YAML::EndMap;
+        out << yaml::kEndMap;
 
         if ( mCollisions != MakeAllLayerCollisions() ) {
-            out << YAML::Key << "IgnoredCollisions" << YAML::Value << YAML::BeginSeq;
+            out << yaml::kKey << "IgnoredCollisions" << yaml::kValue << yaml::kBeginSequence;
 
             for ( core::u32 a{}; a < kLayerCount; ++a ) {
                 for ( auto b{ a }; b < kLayerCount; ++b ) {
                     if ( !DoLayersCollide( mCollisions, a, b ) ) {
-                        out << YAML::Flow << YAML::BeginSeq << a << b << YAML::EndSeq;
+                        out << yaml::kFlow << yaml::kBeginSequence << a << b << yaml::kEndSequence;
                     }
                 }
             }
 
-            out << YAML::EndSeq;
+            out << yaml::kEndSequence;
         }
 
-        out << YAML::EndMap;
+        out << yaml::kEndMap;
     }
 
-    auto TagsAndLayers::Deserialize( const YAML::Node &node ) -> TagsAndLayers {
+    auto TagsAndLayers::Deserialize( const yaml::Node &node ) -> TagsAndLayers {
         TagsAndLayers table{};
 
         if ( const auto tags{ node["Tags"] }; tags && tags.IsSequence() ) {

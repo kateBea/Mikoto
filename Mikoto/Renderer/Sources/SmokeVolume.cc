@@ -362,7 +362,7 @@ namespace mikoto::renderer {
         } };
 
         resources.mVoxels = graph.ImportBuffer( "Smoke_Voxels", [voxels = mVoxels] { return voxels; } );
-        auto upload{ FGTask::Transfer( "Smoke_Upload" ) };
+        auto upload{ FGTask::Transfer( "Smoke_Upload", kPassGroup ) };
         upload.CopyDestination( resources.mVoxels );
 
         if ( IsSimulated() ) {
@@ -485,7 +485,7 @@ namespace mikoto::renderer {
 
         // Everything, when a simulation begins; later only bricks that fell asleep.
         const auto registerClear{ [&]( cstr name, const bool isEverything, FGTask::WorkCondition condition ) {
-            auto task{ FGTask::Compute( name ) };
+            auto task{ FGTask::Compute( name, kPassGroup ) };
             task.Reads( resources.mFrame )
                 .Reads( resources.mLists )
                 .Writes( resources.mVoxels )
@@ -525,7 +525,7 @@ namespace mikoto::renderer {
         registerClear( "Smoke_Begin", true, [this] { return mIsReset; } );
 
         const auto activate{ pipeline( "Smoke_Activate", "smoke/SmokeActivate_Comp.slang" ) };
-        graph.AddTask( FGTask::Compute( "Smoke_Activate" )
+        graph.AddTask( FGTask::Compute( "Smoke_Activate", kPassGroup )
             .Reads( resources.mFrame )
             .Writes( resources.mState )
             .Writes( resources.mArguments )
@@ -564,14 +564,14 @@ namespace mikoto::renderer {
                 } ) );
         } };
 
-        registerStep( "Smoke_Curl", "smoke/SmokeCurl_Comp.slang", FGTask::Compute( "Smoke_Curl" ).Reads( resources.mVelocity ).Writes( resources.mCurl ),
+        registerStep( "Smoke_Curl", "smoke/SmokeCurl_Comp.slang", FGTask::Compute( "Smoke_Curl", kPassGroup ).Reads( resources.mVelocity ).Writes( resources.mCurl ),
             []( ComputeContext &context, const Resources &fields, SmokeParameters &values ) {
                 values.mVelocity = context.GetSRV( fields.mVelocity );
                 values.mOutputs[0] = context.GetUAV( fields.mCurl );
             }, isStepping );
 
         registerStep( "Smoke_Forces", "smoke/SmokeVelocity_Comp.slang",
-            FGTask::Compute( "Smoke_Forces" ).Reads( resources.mVelocity ).Reads( resources.mSmoke ).Reads( resources.mCurl ).Writes( resources.mForced ),
+            FGTask::Compute( "Smoke_Forces", kPassGroup ).Reads( resources.mVelocity ).Reads( resources.mSmoke ).Reads( resources.mCurl ).Writes( resources.mForced ),
             []( ComputeContext &context, const Resources &fields, SmokeParameters &values ) {
                 values.mVelocity = context.GetSRV( fields.mVelocity );
                 values.mSmoke = context.GetSRV( fields.mSmoke );
@@ -579,7 +579,7 @@ namespace mikoto::renderer {
                 values.mOutputs[0] = context.GetUAV( fields.mForced );
             }, isStepping );
 
-        registerStep( "Smoke_Divergence", "smoke/SmokeDivergence_Comp.slang", FGTask::Compute( "Smoke_Divergence" ).Reads( resources.mForced ).Writes( resources.mDivergence ),
+        registerStep( "Smoke_Divergence", "smoke/SmokeDivergence_Comp.slang", FGTask::Compute( "Smoke_Divergence", kPassGroup ).Reads( resources.mForced ).Writes( resources.mDivergence ),
             []( ComputeContext &context, const Resources &fields, SmokeParameters &values ) {
                 values.mVelocity = context.GetSRV( fields.mForced );
                 values.mOutputs[0] = context.GetUAV( fields.mDivergence );
@@ -587,7 +587,7 @@ namespace mikoto::renderer {
 
         // The last step's pressure is a good first guess, so a few rounds are enough.
         const auto solve{ pipeline( "Smoke_Pressure", "smoke/SmokePressure_Comp.slang" ) };
-        graph.AddTask( FGTask::Compute( "Smoke_Pressure" )
+        graph.AddTask( FGTask::Compute( "Smoke_Pressure", kPassGroup )
             .Reads( resources.mFrame )
             .Reads( resources.mLists )
             .Reads( resources.mForced )
@@ -616,7 +616,7 @@ namespace mikoto::renderer {
             } ) );
 
         registerStep( "Smoke_Project", "smoke/SmokeProject_Comp.slang",
-            FGTask::Compute( "Smoke_Project" ).Reads( resources.mForced ).Reads( resources.mPressure ).Writes( resources.mVelocity ),
+            FGTask::Compute( "Smoke_Project", kPassGroup ).Reads( resources.mForced ).Reads( resources.mPressure ).Writes( resources.mVelocity ),
             []( ComputeContext &context, const Resources &fields, SmokeParameters &values ) {
                 values.mVelocity = context.GetSRV( fields.mForced );
                 values.mPressure = context.GetSRV( fields.mPressure );
@@ -624,7 +624,7 @@ namespace mikoto::renderer {
             }, isStepping );
 
         registerStep( "Smoke_Predict", "smoke/SmokeAdvect_Comp.slang",
-            FGTask::Compute( "Smoke_Predict" ).Reads( resources.mVelocity ).Reads( resources.mSmoke ).Writes( resources.mPredicted ),
+            FGTask::Compute( "Smoke_Predict", kPassGroup ).Reads( resources.mVelocity ).Reads( resources.mSmoke ).Writes( resources.mPredicted ),
             []( ComputeContext &context, const Resources &fields, SmokeParameters &values ) {
                 values.mVelocity = context.GetSRV( fields.mVelocity );
                 values.mSmoke = context.GetSRV( fields.mSmoke );
@@ -633,7 +633,7 @@ namespace mikoto::renderer {
             }, isStepping );
 
         registerStep( "Smoke_Advect", "smoke/SmokeAdvect_Comp.slang",
-            FGTask::Compute( "Smoke_Advect" ).Reads( resources.mVelocity ).Reads( resources.mSmoke ).Reads( resources.mPredicted ).Writes( resources.mNextSmoke ),
+            FGTask::Compute( "Smoke_Advect", kPassGroup ).Reads( resources.mVelocity ).Reads( resources.mSmoke ).Reads( resources.mPredicted ).Writes( resources.mNextSmoke ),
             []( ComputeContext &context, const Resources &fields, SmokeParameters &values ) {
                 values.mVelocity = context.GetSRV( fields.mVelocity );
                 values.mSmoke = context.GetSRV( fields.mSmoke );
@@ -644,7 +644,7 @@ namespace mikoto::renderer {
 
         // Also when only the buffer changed: the fields are still there.
         registerStep( "Smoke_Publish", "smoke/SmokePublish_Comp.slang",
-            FGTask::Compute( "Smoke_Publish" ).Reads( resources.mNextSmoke ).Writes( resources.mSmoke ).Writes( resources.mState ).Writes( resources.mVoxels ),
+            FGTask::Compute( "Smoke_Publish", kPassGroup ).Reads( resources.mNextSmoke ).Writes( resources.mSmoke ).Writes( resources.mState ).Writes( resources.mVoxels ),
             []( ComputeContext &context, const Resources &fields, SmokeParameters &values ) {
                 values.mSmoke = context.GetSRV( fields.mNextSmoke );
                 values.mState = context.GetAddress( fields.mState );
@@ -659,7 +659,7 @@ namespace mikoto::renderer {
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "smoke/SmokeShadow_Comp.slang", FGStageType::eCompute ) ) };
 
-        graph.AddTask( FGTask::Compute( "Smoke_Shadow" )
+        graph.AddTask( FGTask::Compute( "Smoke_Shadow", kPassGroup )
             .Writes( graph.GetData<Resources>().mVoxels )
             .RunsWhen( [this] { return mIsShadowDue; } )
             .Executes( [this, pipeline]( ComputeContext &context, Blackboard &blackboard ) {

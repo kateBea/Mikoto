@@ -14,9 +14,8 @@
 
 #include <EASTL/algorithm.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/String.hh>
+#include <Core/YamlParser.hh>
 
 #include <Animation/AnimationDocument.hh>
 #include <Animation/AnimationGraph.hh>
@@ -65,9 +64,9 @@ namespace mikoto::animation {
 
     // ---------------------------------------------------------------- The file
 
-    static auto ToNode( const PoseNode &node ) -> YAML::Node {
+    static auto ToNode( const PoseNode &node ) -> yaml::Node {
         const PoseNode plain{};
-        YAML::Node result{};
+        yaml::Node result{};
         result["ID"] = node.mID;
         result["Type"] = kNodeTypeNames[static_cast<usize>( node.mType )];
         result["Place"] = ToNode( node.mPlace );
@@ -105,18 +104,18 @@ namespace mikoto::animation {
         }
 
         for ( const auto &point: node.mPoints ) {
-            YAML::Node entry{};
+            yaml::Node entry{};
             entry["At"] = ToNode( point.mPosition );
             entry["Clip"] = point.mClip.c_str();
             entry["Speed"] = point.mSpeed;
-            entry.SetStyle( YAML::EmitterStyle::Flow );
+            entry.SetStyle( yaml::NodeStyle::eFlow );
             result["Points"].push_back( entry );
         }
 
         return result;
     }
 
-    static auto ToPoseNode( const YAML::Node &source ) -> PoseNode {
+    static auto ToPoseNode( const yaml::Node &source ) -> PoseNode {
         PoseNode node{};
         node.mID = source["ID"].as<GraphID>( kInvalidGraphID );
         node.mType = ToEnum<PoseNodeType>( source["Type"], kNodeTypeNames );
@@ -153,8 +152,8 @@ namespace mikoto::animation {
         return node;
     }
 
-    static auto ToNode( const StateMachine &machine ) -> YAML::Node {
-        YAML::Node result{};
+    static auto ToNode( const StateMachine &machine ) -> yaml::Node {
+        yaml::Node result{};
         result["ID"] = machine.mID;
         result["Name"] = machine.mName.c_str();
         result["Entry"] = machine.mEntry;
@@ -162,7 +161,7 @@ namespace mikoto::animation {
         result["AnyPlace"] = ToNode( machine.mAnyPlace );
 
         for ( const auto &state: machine.mStates ) {
-            YAML::Node entry{};
+            yaml::Node entry{};
             entry["ID"] = state.mID;
             entry["Name"] = state.mName.c_str();
             entry["Graph"] = state.mGraph;
@@ -171,7 +170,7 @@ namespace mikoto::animation {
         }
 
         for ( const auto &transition: machine.mTransitions ) {
-            YAML::Node entry{};
+            yaml::Node entry{};
             entry["ID"] = transition.mID;
             entry["From"] = transition.mFrom;
             entry["To"] = transition.mTo;
@@ -186,11 +185,11 @@ namespace mikoto::animation {
             }
 
             for ( const auto &condition: transition.mConditions ) {
-                YAML::Node rule{};
+                yaml::Node rule{};
                 rule["Parameter"] = condition.mParameter;
                 rule["Is"] = kComparisonNames[static_cast<usize>( condition.mComparison )];
                 rule["Value"] = condition.mThreshold;
-                rule.SetStyle( YAML::EmitterStyle::Flow );
+                rule.SetStyle( yaml::NodeStyle::eFlow );
                 entry["Conditions"].push_back( rule );
             }
 
@@ -200,7 +199,7 @@ namespace mikoto::animation {
         return result;
     }
 
-    static auto ToMachine( const YAML::Node &source ) -> StateMachine {
+    static auto ToMachine( const yaml::Node &source ) -> StateMachine {
         StateMachine machine{
             .mID = source["ID"].as<GraphID>( kInvalidGraphID ),
             .mName = ToText( source["Name"] ),
@@ -281,24 +280,24 @@ namespace mikoto::animation {
     }
 
     auto AnimationGraph::Save( const filesystem::Path &path ) const -> bool {
-        YAML::Node document{};
+        yaml::Node document{};
         document[kGraphKey] = kGraphVersion;
         document["NextID"] = mNextID;
         document["Root"] = mRoot;
         document["Model"] = ToDocumentPath( path, mModel );
 
         for ( const auto &parameter: mParameters ) {
-            YAML::Node entry{};
+            yaml::Node entry{};
             entry["ID"] = parameter.mID;
             entry["Name"] = parameter.mName.c_str();
             entry["Type"] = kParameterTypeNames[static_cast<usize>( parameter.mType )];
             entry["Default"] = parameter.mDefault;
-            entry.SetStyle( YAML::EmitterStyle::Flow );
+            entry.SetStyle( yaml::NodeStyle::eFlow );
             document["Parameters"].push_back( entry );
         }
 
         for ( const auto &graph: mGraphs ) {
-            YAML::Node entry{};
+            yaml::Node entry{};
             entry["ID"] = graph.mID;
             entry["Name"] = graph.mName.c_str();
 

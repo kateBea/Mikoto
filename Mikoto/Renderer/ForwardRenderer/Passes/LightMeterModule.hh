@@ -35,6 +35,9 @@ namespace mikoto::renderer {
     /** Measures the picture's light for the editor's light meter. Its passes only run while a point is set. */
     class LightMeterModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Post processing" };
+
         /** @param point 0..1 across the picture, from the top left; empty switches the meter off. */
         auto SetPoint( eastl::optional<core::float2> point ) -> void;
         auto SetExposure( core::f32 exposure ) -> void;

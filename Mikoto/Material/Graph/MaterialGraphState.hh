@@ -20,9 +20,8 @@
 #include <EASTL/string_view.h>
 #include <EASTL/vector.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
+#include <Core/YamlParser.hh>
 
 #include <Material/MaterialGraphRuntime.hh>
 #include <Material/Graph/MaterialCompiler.hh>
@@ -78,7 +77,7 @@ namespace mikoto::material::graph {
          * to it, already hold what that node carried. Applies the graph afterwards, so a
          * loaded material has its program without an editor.
          */
-        auto Deserialize( const YAML::Node &data ) -> void;
+        auto Deserialize( const yaml::Node &data ) -> void;
 
         MKT_NODISCARD auto GetDomain() const -> MaterialDomain { return mDocument.GetDomain(); }
         MKT_NODISCARD auto GetDocument() const -> const MaterialDocument & { return mDocument; }
@@ -117,7 +116,7 @@ namespace mikoto::material::graph {
         MKT_NODISCARD auto IsAuthored() const -> bool;
 
         /** Null when there is nothing to save ( no graph and no overrides ). */
-        MKT_NODISCARD auto Serialize() const -> YAML::Node;
+        MKT_NODISCARD auto Serialize() const -> yaml::Node;
 
         /** Where material instances find their parents ( set by the asset registry ). */
         static auto SetParentResolver( ParentResolver resolver ) -> void;
@@ -131,8 +130,8 @@ namespace mikoto::material::graph {
     private:
         // [Internal usage]
         auto Encode() -> bool;
-        auto ReadOverrides( const YAML::Node &data ) -> void;
-        auto WriteOverrides( YAML::Node &data ) const -> void;
+        auto ReadOverrides( const yaml::Node &data ) -> void;
+        auto WriteOverrides( yaml::Node &data ) const -> void;
         auto EraseParameterValue( eastl::string_view name ) -> bool;
 
         MKT_NODISCARD auto PullParent() -> bool;

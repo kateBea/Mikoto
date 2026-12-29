@@ -122,7 +122,7 @@ namespace mikoto::renderer {
     }
 
     auto SurfaceModule::RegisterReset( FrameGraph &graph ) -> void {
-        auto task{ FGTask::Transfer( "Surface_Reset" ) };
+        auto task{ FGTask::Transfer( "Surface_Reset", kPassGroup ) };
         mTiles.DeclareReset( task );
 
         if ( IsDeferred( graph ) ) {
@@ -159,7 +159,7 @@ namespace mikoto::renderer {
             .SetUsage( rhi::BufferUsageFlagsBits::CopyDest )
             .SetHeapType( rhi::HeapType::eReadback ) );
 
-        graph.AddTask( FGTask::Transfer( "Surface_Statistics" )
+        graph.AddTask( FGTask::Transfer( "Surface_Statistics", kPassGroup )
             .CopySource( graph.GetData<SurfaceModuleInfo>().mLayerCount )
             .CopyDestination( mLayerCountReadback )
             .KeepAlive()
@@ -185,7 +185,7 @@ namespace mikoto::renderer {
         const bool isSorting{ list == kEveryTile };
         const bool isDeferred{ IsDeferred( graph ) };
 
-        auto task{ FGTask::Compute( name ) };
+        auto task{ FGTask::Compute( name, kPassGroup ) };
         task.Reads( prepass.mVisibilityTarget )
             .Reads( prepass.mPrepassDepthTarget )
             .Reads( graph.GetData<CameraModuleInfo>().mCameraData );

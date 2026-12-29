@@ -22,6 +22,7 @@
 #include <Application/BackgroundTasks.hh>
 #include <Application/EditorState.hh>
 #include <Application/PropertyWidgets.hh>
+#include <Application/TextureSlot.hh>
 #include <Application/WaterInspector.hh>
 #include <Application/WaterTools.hh>
 
@@ -47,7 +48,6 @@ namespace mikoto::editor {
     using FftSettings = scene::WaterSimulationComponent::FftSettings;
 
     static constexpr int kMostCells{ 1024 };
-    static constexpr f32 kTextureButtonRows{ 2.0f };
 
     // A number of a settings struct, as a row.
     template<typename SettingsType>
@@ -222,47 +222,20 @@ namespace mikoto::editor {
         return pressed;
     }
 
-    // A texture as a picture, to click or to drop one on.
+    // @returns The one picked just now, an empty path when it was taken away.
     static auto DrawTexture( const core::cstr key, const asset::AssetHandle<asset::Texture> &handle ) -> eastl::optional<filesystem::Path> {
-        eastl::optional<filesystem::Path> chosen{};
-        ImGui::PushID( key );
-        ImGui::TextUnformatted( MKT_LOC( key ).c_str() );
-
         const auto image{ handle.GetIfReady() };
-        const auto resource{ image ? image->GetResource() : asset::AssetRegistryService::Get()->GetDummyTexture() };
-        const f32 side{ ImGui::GetFrameHeight() * kTextureButtonRows };
-        bool browses{ imgui::widget::PushImageButton( "##Preview", imgui::ImGuiService::Get()->GetTextureID( resource ), { side, side } ) };
+        const auto edit{ DrawTextureSlot( {
+            .mName = MKT_LOC( key ),
+            .mTexture = image ? image->GetResource() : renderer::rhi::TextureHandle{},
+            .mPath = handle.GetRef().GetPath(),
+        } ) };
 
-        if ( ImGui::BeginDragDropTarget() ) {
-            if ( const auto *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_IMAGE" ) } ) {
-                chosen = filesystem::Path{ static_cast<core::cstr>( payload->Data ) };
-            }
-
-            ImGui::EndDragDropTarget();
+        if ( !edit.mIsRemoved && edit.mPicked.IsEmpty() ) {
+            return {};
         }
 
-        ImGui::SameLine();
-        ImGui::BeginGroup();
-        const auto &path{ handle.GetRef().GetPath() };
-        const eastl::string caption{ path.IsEmpty() ? eastl::string_view{ MKT_LOC( "water_choose_texture" ) } : path.GetFilename() };
-        browses |= ImGui::Button( caption.c_str() );
-
-        if ( !path.IsEmpty() && ImGui::Button( MKT_LOC( "water_clear_texture" ).c_str() ) ) {
-            chosen = filesystem::Path{};
-        }
-
-        ImGui::EndGroup();
-
-        if ( browses ) {
-            const auto file{ filesystem::OpenFileDialog( { { "Image", "png,jpg,jpeg,tga,bmp,exr,hdr,ktx,ktx2" } } ) };
-
-            if ( !file.IsEmpty() ) {
-                chosen = file;
-            }
-        }
-
-        ImGui::PopID();
-        return chosen;
+        return edit.mPicked;
     }
 
     // The colour of the water and of what is under it.
@@ -605,7 +578,7 @@ namespace mikoto::editor {
         for ( usize index{}; index < waves.size(); ++index ) {
             ImGui::PushID( static_cast<int>( index ) );
 
-            if ( ImGui::TreeNodeEx( "##Wave", ImGuiTreeNodeFlags_DefaultOpen, "%s %u", MKT_LOC( "water_wave" ).c_str(), static_cast<unsigned>( index + 1 ) ) ) {
+            if ( imgui::widget::Header( "Wave", string::Format( "{} {}", MKT_LOC( "water_wave" ), index + 1 ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
                 auto &wave{ waves[index] };
                 f32 direction{ glm::degrees( glm::atan( wave.mDirection.y, wave.mDirection.x ) ) };
 
@@ -622,8 +595,6 @@ namespace mikoto::editor {
                 if ( ImGui::Button( MKT_LOC( "water_remove_wave" ).c_str() ) ) {
                     removed = index;
                 }
-
-                ImGui::TreePop();
             }
 
             ImGui::PopID();

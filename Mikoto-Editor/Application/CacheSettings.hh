@@ -18,24 +18,28 @@
 #include <chrono>
 
 #include <EASTL/shared_ptr.h>
+#include <EASTL/vector.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <Filesystem/Path.hh>
+
 namespace mikoto::editor {
 
+    class SettingsForm;
+
     /**
-     * Preferences > Cache: what the open project and the engine have cached, with a button to clear
-     * each kind that is rebuilt on its own, the size limit, and the memory for making clusters.
+     * Preferences > Storage: what the open project and the engine have cached, with a button to clear each kind that is
+     * made again by itself, the size limit, and the memory for making clusters.
      */
     class CacheSettings final {
     public:
         /**
-         * @param limitGigabytes The limit per project, edited in place; zero for none.
-         * @param memoryGigabytes What imports may use, edited in place; zero for a share of what is free.
-         * @return Whether one of them changed.
+         * @param limitGigabytes The limit per project; zero for none.
+         * @param memoryGigabytes What imports may use; zero for a share of what is free.
          */
-        MKT_NODISCARD auto Draw( core::u32 &limitGigabytes, core::u32 &memoryGigabytes ) -> bool;
+        auto Draw( SettingsForm &form, core::u32 &limitGigabytes, core::u32 &memoryGigabytes ) -> void;
 
     private:
         // [Internal types]
@@ -46,6 +50,9 @@ namespace mikoto::editor {
 
         /** Measures every folder on a worker. */
         auto Refresh() -> void;
+
+        /** Deletes what is in the folders on a worker, and measures all of them again. */
+        auto Clear( eastl::vector<filesystem::Path> folders ) -> void;
 
     private:
         // Filled by a worker, which keeps it alive past this object.

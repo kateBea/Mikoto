@@ -41,10 +41,9 @@
 
 #include <entt/entt.hpp>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 #include <Scene/ActorArchive.hh>
 #include <Scene/FarGroves.hh>
@@ -77,8 +76,8 @@ namespace mikoto::scene {
 
         auto Sanitize() -> void;
 
-        auto Serialize( YAML::Emitter &out ) const -> void;
-        MKT_NODISCARD static auto Deserialize( const YAML::Node &node ) -> WorldPartitionSettings;
+        auto Serialize( yaml::Emitter &out ) const -> void;
+        MKT_NODISCARD static auto Deserialize( const yaml::Node &node ) -> WorldPartitionSettings;
 
         auto operator==( const WorldPartitionSettings &other ) const -> bool = default;
     };
@@ -176,7 +175,7 @@ namespace mikoto::scene {
         MKT_NODISCARD static auto ReadCooked( const filesystem::Path &sceneFile, core::u64 signature ) -> eastl::optional<CookedCells>;
 
         /** A hash of a scene document that skips asset paths, which packaging rewrites. */
-        MKT_NODISCARD static auto GetSignature( const YAML::Node &document ) -> core::u64;
+        MKT_NODISCARD static auto GetSignature( const yaml::Node &document ) -> core::u64;
 
         /** Where the cells of @p sceneFile are cooked: the file name plus ".cells". */
         MKT_NODISCARD static auto GetCookDirectory( const filesystem::Path &sceneFile ) -> filesystem::Path;

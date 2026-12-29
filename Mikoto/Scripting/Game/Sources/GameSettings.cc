@@ -27,9 +27,8 @@
 
 #include <fmt/format.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Profiler.hh>
+#include <Core/YamlParser.hh>
 
 #include <Engine/RuntimeConsole.hh>
 
@@ -247,7 +246,7 @@ namespace mikoto::scripting {
 
         try {
             if ( !path.IsEmpty() && std::filesystem::exists( path.GetPathTyped<std::filesystem::path>() ) ) {
-                const auto document{ YAML::LoadFile( path.GetPathTyped<std::filesystem::path>().string() ) };
+                const auto document{ core::YamlParser::ParseFile( path.GetPathTyped<std::filesystem::path>().string() ) };
                 const auto window{ document["Window"] };
                 const auto quality{ document["Quality"] };
                 const auto audio{ document["Audio"] };
@@ -304,23 +303,23 @@ namespace mikoto::scripting {
             return false;
         }
 
-        YAML::Emitter out{};
-        out << YAML::BeginMap;
-        out << YAML::Key << "Version" << YAML::Value << kFileVersion;
-        out << YAML::Key << "Window" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "Mode" << YAML::Value << static_cast<core::i32>( sValues.mWindowMode );
-        out << YAML::Key << "Width" << YAML::Value << sValues.mWidth;
-        out << YAML::Key << "Height" << YAML::Value << sValues.mHeight;
-        out << YAML::Key << "VSync" << YAML::Value << sValues.mVSync;
-        out << YAML::Key << "FrameCap" << YAML::Value << sValues.mFrameCap;
-        out << YAML::Key << "GpuOverlay" << YAML::Value << static_cast<core::i32>( sValues.mGpuOverlay );
-        out << YAML::EndMap;
-        out << YAML::Key << "Quality" << YAML::Value << YAML::BeginMap;
+        yaml::Emitter out{};
+        out << yaml::kBeginMap;
+        out << yaml::kKey << "Version" << yaml::kValue << kFileVersion;
+        out << yaml::kKey << "Window" << yaml::kValue << yaml::kBeginMap;
+        out << yaml::kKey << "Mode" << yaml::kValue << static_cast<core::i32>( sValues.mWindowMode );
+        out << yaml::kKey << "Width" << yaml::kValue << sValues.mWidth;
+        out << yaml::kKey << "Height" << yaml::kValue << sValues.mHeight;
+        out << yaml::kKey << "VSync" << yaml::kValue << sValues.mVSync;
+        out << yaml::kKey << "FrameCap" << yaml::kValue << sValues.mFrameCap;
+        out << yaml::kKey << "GpuOverlay" << yaml::kValue << static_cast<core::i32>( sValues.mGpuOverlay );
+        out << yaml::kEndMap;
+        out << yaml::kKey << "Quality" << yaml::kValue << yaml::kBeginMap;
 
         // Only what the player changed, so the rest keeps following the project.
         const auto writeQuality = [&out]( core::cstr key, auto value, auto fallback ) -> void {
             if ( value != fallback ) {
-                out << YAML::Key << key << YAML::Value;
+                out << yaml::kKey << key << yaml::kValue;
 
                 if constexpr ( std::is_same_v<decltype( value ), bool> ) {
                     out << value;
@@ -342,16 +341,16 @@ namespace mikoto::scripting {
         writeQuality( "Bloom", sValues.mBloom, base.mBloom );
         writeQuality( "RayTracedShadows", sValues.mRayTracedShadows, base.mRayTracedShadows );
         writeQuality( "IndirectLightQuality", sValues.mIndirectLightQuality, base.mIndirectLightQuality );
-        out << YAML::EndMap;
-        out << YAML::Key << "Audio" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "Master" << YAML::Value << sValues.mMasterVolume;
-        out << YAML::Key << "Volumes" << YAML::Value << YAML::BeginMap;
+        out << yaml::kEndMap;
+        out << yaml::kKey << "Audio" << yaml::kValue << yaml::kBeginMap;
+        out << yaml::kKey << "Master" << yaml::kValue << sValues.mMasterVolume;
+        out << yaml::kKey << "Volumes" << yaml::kValue << yaml::kBeginMap;
 
         for ( const auto &volume: sValues.mVolumes ) {
-            out << YAML::Key << volume.mName.c_str() << YAML::Value << volume.mValue;
+            out << yaml::kKey << volume.mName.c_str() << yaml::kValue << volume.mValue;
         }
 
-        out << YAML::EndMap << YAML::EndMap << YAML::EndMap;
+        out << yaml::kEndMap << yaml::kEndMap << yaml::kEndMap;
 
         std::ofstream stream{ path.GetPathTyped<std::filesystem::path>(), std::ios::binary | std::ios::trunc };
 

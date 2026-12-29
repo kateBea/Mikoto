@@ -234,14 +234,14 @@ namespace mikoto::renderer {
             .PushShader( "BRDFLut_Vert.slang", FGStageType::eVertex )
             .PushShader( "BRDFLut_Frag.slang", FGStageType::ePixel ) );
 
-        graph.AddTask( FGTask::Transfer( "Compatibility.Fallback" )
+        graph.AddTask( FGTask::Transfer( "Compatibility.Fallback", kPassGroup )
             .CopyDestination( targets.mFallback )
             .Executes( [fallback = targets.mFallback]( TransferContext &context ) {
                 context.UploadTexture( fallback, kWhiteTexel.data(), kWhiteTexel.size() );
             } ) );
         graph.SetExecutionPolicy( "Compatibility.Fallback", FGExecutionPolicy::eOnce );
 
-        graph.AddTask( FGTask::Raster( "Compatibility.BrdfLut" )
+        graph.AddTask( FGTask::Raster( "Compatibility.BrdfLut", kPassGroup )
             .ColorAttachment( targets.mBrdfLut )
             .Executes( [this, lut = targets.mBrdfLut]( RasterContext &context ) {
                 BeginCompatibilityTarget( context, lut, {}, kBrdfLutSize );
@@ -253,7 +253,7 @@ namespace mikoto::renderer {
 
         mAtmosphere.Register( graph, targets );
 
-        graph.AddTask( FGTask::Raster( kBakePass )
+        graph.AddTask( FGTask::Raster( kBakePass, kPassGroup )
             .Reads( targets.mFallback )
             .Reads( targets.mAtmosphereSky )
             .ColorAttachment( targets.mEnvironmentLighting )

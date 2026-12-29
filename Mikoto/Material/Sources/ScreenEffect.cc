@@ -33,7 +33,7 @@ namespace mikoto::material {
         return path.IsEmpty() ? std::string{} : filesystem::MakeSavedPath( std::filesystem::u8path( path.GetC_Str() ), directory );
     }
 
-    static auto LoadPath( const YAML::Node &node, const std::filesystem::path &directory ) -> filesystem::Path {
+    static auto LoadPath( const yaml::Node &node, const std::filesystem::path &directory ) -> filesystem::Path {
         const auto saved{ node.as<std::string>( "" ) };
         return saved.empty() ? filesystem::Path{} : filesystem::Path{ filesystem::ResolveSavedPath( saved, directory ) };
     }
@@ -69,13 +69,13 @@ namespace mikoto::material {
         } );
     }
 
-    auto SerializeScreenEffect( const ScreenEffectSettings &settings, const std::filesystem::path &directory ) -> YAML::Node {
-        YAML::Node node{ YAML::NodeType::Map };
+    auto SerializeScreenEffect( const ScreenEffectSettings &settings, const std::filesystem::path &directory ) -> yaml::Node {
+        yaml::Node node{ yaml::NodeType::eMap };
         node["Shader"] = SavePath( settings.mShader, directory );
         node["Effect"] = settings.mEffect.c_str();
 
         for ( const auto &value: settings.mValues ) {
-            YAML::Node entry{ YAML::NodeType::Map };
+            yaml::Node entry{ yaml::NodeType::eMap };
             entry["Name"] = value.mName.c_str();
 
             if ( !value.mTexture.IsEmpty() ) {
@@ -93,7 +93,7 @@ namespace mikoto::material {
         return node;
     }
 
-    auto DeserializeScreenEffect( const YAML::Node &node, const std::filesystem::path &directory ) -> ScreenEffectSettings {
+    auto DeserializeScreenEffect( const yaml::Node &node, const std::filesystem::path &directory ) -> ScreenEffectSettings {
         if ( !node || !node.IsMap() ) {
             return {};
         }

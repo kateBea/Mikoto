@@ -25,10 +25,9 @@
 #include <EASTL/string_view.h>
 #include <EASTL/vector.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 #include <Filesystem/Path.hh>
 
@@ -57,8 +56,8 @@ namespace mikoto::material {
     };
 
     /** Files below @p directory, or near it, are saved relative to it. */
-    MKT_NODISCARD auto SerializeScreenEffect( const ScreenEffectSettings &settings, const std::filesystem::path &directory ) -> YAML::Node;
-    MKT_NODISCARD auto DeserializeScreenEffect( const YAML::Node &node, const std::filesystem::path &directory ) -> ScreenEffectSettings;
+    MKT_NODISCARD auto SerializeScreenEffect( const ScreenEffectSettings &settings, const std::filesystem::path &directory ) -> yaml::Node;
+    MKT_NODISCARD auto DeserializeScreenEffect( const yaml::Node &node, const std::filesystem::path &directory ) -> ScreenEffectSettings;
 }// namespace mikoto::material
 
 #endif// MIKOTO_MATERIAL_SCREEN_EFFECT_HH

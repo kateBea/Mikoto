@@ -14,9 +14,9 @@
 
 #include <fstream>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Animation/AnimationDocument.hh>
+
+#include <Core/YamlParser.hh>
 
 #include <Filesystem/SavedPath.hh>
 
@@ -35,31 +35,28 @@ namespace mikoto::animation {
         return document.GetPathTyped<std::filesystem::path>().parent_path();
     }
 
-    auto ReadDocument( const filesystem::Path &path, const cstr key, const i32 version ) -> YAML::Node {
-        const auto file{ path.GetPathTyped<std::filesystem::path>() };
-        std::ifstream stream{ file, std::ios::binary };
-
-        if ( !stream ) {
-            return YAML::Node{ YAML::NodeType::Undefined };
+    auto ReadDocument( const filesystem::Path &path, const cstr key, const i32 version ) -> yaml::Node {
+        if ( !path.IsFile() ) {
+            return yaml::Node{ yaml::NodeType::eUndefined };
         }
 
         try {
-            auto document{ YAML::Load( stream ) };
+            auto document{ core::YamlParser::ParseFile( path.GetPathTyped<std::filesystem::path>() ) };
 
             if ( document[key].as<i32>( 0 ) == version ) {
                 return document;
             }
 
             MKT_CORE_LOGGER_WARN( "'{}' has an unknown version.", path.GetC_Str() );
-        } catch ( const YAML::Exception &exception ) {
+        } catch ( const yaml::Exception &exception ) {
             MKT_CORE_LOGGER_WARN( "'{}' cannot be read: {}", path.GetC_Str(), exception.what() );
         }
 
-        return YAML::Node{ YAML::NodeType::Undefined };
+        return yaml::Node{ yaml::NodeType::eUndefined };
     }
 
-    auto WriteDocument( const filesystem::Path &path, const YAML::Node &document ) -> bool {
-        YAML::Emitter emitter{};
+    auto WriteDocument( const filesystem::Path &path, const yaml::Node &document ) -> bool {
+        yaml::Emitter emitter{};
         emitter << document;
 
         std::ofstream stream{ path.GetPathTyped<std::filesystem::path>(), std::ios::binary | std::ios::trunc };
@@ -79,29 +76,29 @@ namespace mikoto::animation {
         return ToUtf8( path.GetPathTyped<std::filesystem::path>().lexically_normal() );
     }
 
-    auto ToNode( const float2 &value ) -> YAML::Node {
-        YAML::Node node{};
+    auto ToNode( const float2 &value ) -> yaml::Node {
+        yaml::Node node{};
         node.push_back( value.x );
         node.push_back( value.y );
-        node.SetStyle( YAML::EmitterStyle::Flow );
+        node.SetStyle( yaml::NodeStyle::eFlow );
         return node;
     }
 
-    auto ToNode( const float3 &value ) -> YAML::Node {
-        YAML::Node node{ ToNode( float2{ value } ) };
+    auto ToNode( const float3 &value ) -> yaml::Node {
+        yaml::Node node{ ToNode( float2{ value } ) };
         node.push_back( value.z );
         return node;
     }
 
-    auto ToFloat2( const YAML::Node &node, const float2 &fallback ) -> float2 {
+    auto ToFloat2( const yaml::Node &node, const float2 &fallback ) -> float2 {
         return node && node.IsSequence() && node.size() == 2 ? float2{ node[0].as<f32>( 0.0f ), node[1].as<f32>( 0.0f ) } : fallback;
     }
 
-    auto ToFloat3( const YAML::Node &node, const float3 &fallback ) -> float3 {
+    auto ToFloat3( const yaml::Node &node, const float3 &fallback ) -> float3 {
         return node && node.IsSequence() && node.size() == 3 ? float3{ node[0].as<f32>( 0.0f ), node[1].as<f32>( 0.0f ), node[2].as<f32>( 0.0f ) } : fallback;
     }
 
-    auto ToText( const YAML::Node &node ) -> eastl::string {
+    auto ToText( const yaml::Node &node ) -> eastl::string {
         return node && node.IsScalar() ? eastl::string{ node.Scalar().c_str() } : eastl::string{};
     }
 }// namespace mikoto::animation

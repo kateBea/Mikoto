@@ -47,7 +47,7 @@ namespace mikoto::renderer {
             .SetHeapType( rhi::HeapType::eReadback ) );
 
         // Nothing in the graph reads the readback buffer: keep the pass from being culled.
-        graph.AddTask( FGTask::Transfer( "ImageCapture_Copy" )
+        graph.AddTask( FGTask::Transfer( "ImageCapture_Copy", kPassGroup )
             .CopySource( mSource )
             .CopyDestination( mReadback )
             .KeepAlive()

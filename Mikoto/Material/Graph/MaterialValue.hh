@@ -17,10 +17,9 @@
 #include <EASTL/optional.h>
 #include <EASTL/string_view.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 #include <Filesystem/Path.hh>
 
@@ -90,10 +89,10 @@ namespace mikoto::material::graph {
         MKT_NODISCARD auto operator==( const Value &other ) const -> bool = default;
     };
 
-    MKT_NODISCARD auto WriteValue( const Value &value ) -> YAML::Node;
+    MKT_NODISCARD auto WriteValue( const Value &value ) -> yaml::Node;
 
     /** Reads a value written by WriteValue as @p type; malformed data yields nullopt. */
-    MKT_NODISCARD auto ReadValue( const YAML::Node &node, ValueType type ) -> eastl::optional<Value>;
+    MKT_NODISCARD auto ReadValue( const yaml::Node &node, ValueType type ) -> eastl::optional<Value>;
 }// namespace mikoto::material::graph
 
 #endif// MIKOTO_MATERIAL_GRAPH_MATERIAL_VALUE_HH

@@ -481,7 +481,8 @@ namespace mikoto::editor {
                                     MKT_LOC( "openpbr_model_anime" ) + '\0' };
 
         if ( DrawComboProperty( Label( "inspector_shading_model" ), &model, models.c_str() ) ) {
-            material.SetModel( as<SurfaceModel>( model ) );
+            const auto chosen{ as<SurfaceModel>( model ) };
+            chosen == SurfaceModel::eAnime && !material.HasAnimeSettings() ? material.MakeAnime() : material.SetModel( chosen );
             changed = true;
         }
 

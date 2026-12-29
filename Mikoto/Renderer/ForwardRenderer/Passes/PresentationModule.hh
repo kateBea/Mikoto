@@ -96,6 +96,9 @@ namespace mikoto::renderer {
     /** Turns a view's result, or one of its render outputs, into the final picture. */
     class PresentationModule {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Output" };
+
         explicit PresentationModule( renderer::rhi::RenderResolution resolution );
 
         /** A supplied display-color source bypasses raster debug-view selection. */

@@ -125,19 +125,36 @@ namespace mikoto::editor {
         ImGui::SetCursorScreenPos( { minimum.x, maximum.y + kLine } );
     }
 
-    // Two or more names to choose from, by their keys.
-    template<typename Enum, usize kCount>
-    static auto DrawSwitch( const cstr id, const eastl::array<cstr, kCount> &keys, Enum &value ) -> bool {
+    template<usize kCount>
+    MKT_NODISCARD static auto MakeSegments( const eastl::array<cstr, kCount> &keys ) -> eastl::array<imgui::widget::Segment, kCount> {
         eastl::array<imgui::widget::Segment, kCount> segments{};
 
         for ( usize index{}; index < kCount; ++index ) {
             segments[index].mName = MKT_LOC( keys[index] ).c_str();
         }
 
+        return segments;
+    }
+
+    // Two or more names to choose from, by their keys.
+    template<typename Enum, usize kCount>
+    static auto DrawSwitch( const cstr id, const eastl::array<cstr, kCount> &keys, Enum &value ) -> bool {
+        const auto segments{ MakeSegments( keys ) };
         auto selected{ static_cast<usize>( value ) };
         const bool hasChanged{ imgui::widget::SegmentedControl( id, segments, selected ) };
         value = static_cast<Enum>( selected );
         return hasChanged;
+    }
+
+    // The same as a row of settings.
+    template<typename Enum, usize kCount>
+    static auto DrawSwitchRow( SettingsForm &form, const cstr key, const eastl::array<cstr, kCount> &keys, Enum &value, const cstr helpKey ) -> void {
+        const auto segments{ MakeSegments( keys ) };
+        auto selected{ static_cast<usize>( value ) };
+
+        if ( form.Segments( key, segments, selected, {}, helpKey ) ) {
+            value = static_cast<Enum>( selected );
+        }
     }
 
     // For texts, which show an angle such as 22.5 as 23.
@@ -476,7 +493,7 @@ namespace mikoto::editor {
         const auto fontSize{ ImGui::GetFontSize() };
 
         if ( imgui::widget::BeginStrip( "Header", {}, { fontSize * kStripPadding, fontSize * kStripPadding }, ImGuiChildFlags_AutoResizeY ) ) {
-            const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, ImVec2{ ImGui::GetStyle().FramePadding.x, glm::floor( fontSize * kToolbarPadding ) } };
+            const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetToolbarPadding() };
 
             if ( DrawSwitch( "Show", kShows, mShow ) ) {
                 mIsStageCurrent = false;
@@ -1047,8 +1064,8 @@ namespace mikoto::editor {
             form.BeginPage( "face_shadow_title" );
 
             form.Heading( "face_shadow_brush" );
-            ( void )form.Row( "face_shadow_tool", true, "face_shadow_tool_help", [&] { return DrawSwitch( "Tool", kTools, mTool ); }, [] {} );
-            ( void )form.Row( "face_shadow_paints", true, "face_shadow_paints_help", [&] { return DrawSwitch( "Paints", kPaints, mPaintsLight ); }, [] {} );
+            DrawSwitchRow( form, "face_shadow_tool", kTools, mTool, "face_shadow_tool_help" );
+            DrawSwitchRow( form, "face_shadow_paints", kPaints, mPaintsLight, "face_shadow_paints_help" );
             ( void )form.Slider( "face_shadow_size", mBrushSize, kStandardBrush, { .mMinimum = kSmallestBrush, .mMaximum = kLargestBrush, .mFormat = "%.0f px" } );
             ( void )form.Slider( "face_shadow_steady", mSteadiness, kStandardSteadiness, { .mMaximum = kPercent, .mFormat = "%.0f %%" }, "face_shadow_steady_help" );
             ( void )form.Switch( "face_shadow_all_angles", mPaintsAllAngles, false, "face_shadow_all_angles_help" );

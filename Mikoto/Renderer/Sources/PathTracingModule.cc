@@ -88,7 +88,7 @@ namespace mikoto::renderer {
         // copy is rebuilt each frame, so particles/text/wind cannot leave trails
         // or contaminate later samples. Fullscreen sampling also handles differing
         // trace/viewport extents without native API blits or hidden barriers.
-        graph.AddTask( FGTask::Raster( "PathTracing_SceneComposite" )
+        graph.AddTask( FGTask::Raster( "PathTracing_SceneComposite", kPassGroup )
             .Reads( source )
             .ColorAttachment( info.mSceneColor )
             .Executes( [viewportResolution, source]( RasterContext &context, core::Blackboard &blackboard ) {

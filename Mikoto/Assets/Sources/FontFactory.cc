@@ -18,12 +18,11 @@
 #include <EASTL/sort.h>
 #include <EASTL/vector.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Assets/FontFactory.hh>
 
 #include <Core/Exception.hh>
 #include <Core/Profiler.hh>
+#include <Core/YamlParser.hh>
 
 #include <Filesystem/File.hh>
 #include <Filesystem/SavedPath.hh>
@@ -66,8 +65,8 @@ namespace mikoto::asset {
         }
 
         const filesystem::File file{ path };
-        const auto root = YAML::Load( file.GetContentsString().c_str() );
-        const auto resolve{ [folder = path.GetDirectory().GetPathTyped<std::filesystem::path>()]( const YAML::Node &node ) {
+        const auto root = core::YamlParser::Parse( file.GetContentsString() );
+        const auto resolve{ [folder = path.GetDirectory().GetPathTyped<std::filesystem::path>()]( const yaml::Node &node ) {
             return filesystem::Path{ filesystem::ResolveSavedPath( node.as<std::string>(), folder ) };
         } };
 

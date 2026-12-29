@@ -1275,6 +1275,11 @@ namespace mikoto::filesystem {
         // source paths remain part of the filename.
         const eastl::wstring source{ Path{ target.GetAbsolute() }.GetPathTyped<eastl::wstring>() };
         const eastl::wstring arguments{ eastl::wstring{ L"\"" } + source + L"\"" };
+
+        // VS Code would write its log into the console that the editor runs in.
+        // https://www.electronjs.org/docs/latest/api/environment-variables
+        SetEnvironmentVariableW( L"ELECTRON_NO_ATTACH_CONSOLE", L"1" );
+
         SHELLEXECUTEINFOW info{};
 
         info.cbSize = sizeof( info );

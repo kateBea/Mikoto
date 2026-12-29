@@ -109,7 +109,7 @@ namespace mikoto::renderer {
             .SetOutputSize( frame.mInputSize )
             .SetGuides( true ) );
 
-        graph.AddTask( FGTask::Compute( "OIDN_Initialize" )
+        graph.AddTask( FGTask::Compute( "OIDN_Initialize", kPassGroup )
             .Uses( FGPipelineStage::eCopy, state.mDenoiser, FGResourceAccess::eWrite )
             .Uses( FGPipelineStage::eComputeShader, state.mDenoiser, FGResourceAccess::eWrite )
             .Executes( [this]( ComputeContext &context, Blackboard & ) {
@@ -125,7 +125,7 @@ namespace mikoto::renderer {
             .PushShader( "Oidn_Guides.slang", FGStageType::eCompute ) ) };
 
         // The guides converge like the picture: averaged, they are worth many times the samples.
-        graph.AddTask( FGTask::Compute( "OIDN_Guides" )
+        graph.AddTask( FGTask::Compute( "OIDN_Guides", kPassGroup )
             .Reads( frame.mGuides.mDiffuseAlbedo )
             .Reads( frame.mGuides.mSpecularAlbedo )
             .Reads( frame.mGuides.mNormalRoughness )
@@ -166,7 +166,7 @@ namespace mikoto::renderer {
             } ) );
 
         // Storage reads give the library the general layout without making it a writer of its inputs.
-        graph.AddTask( FGTask::Compute( "OIDN_Filter" )
+        graph.AddTask( FGTask::Compute( "OIDN_Filter", kPassGroup )
             .Uses( FGPipelineStage::eComputeShader, state.mDenoiser, FGResourceAccess::eWrite )
             .ReadsStorage( frame.mAccumulated )
             .ReadsStorage( state.mAlbedo )

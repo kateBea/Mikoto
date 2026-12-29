@@ -464,70 +464,6 @@ namespace mikoto::editor {
         }
     }
 
-    auto HierarchyPanel::DrawPrefabMenu( scene::Actor *root ) -> void {
-        MKT_BEGIN_PROFILER_NAMED();
-
-        if ( ImGui::BeginMenu( imgui::widget::LocalizedLabel( "hierarchy_3d_object", "3D Object" ).c_str() ) ) {
-            if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_cube", "Cube" ).c_str() ) ) {
-                AddEntityWithModel( mEditorState->GetPrefabReference( PrefabModelType::eCube ), root );
-            }
-
-            if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_cone", "Cone" ).c_str() ) ) {
-                AddEntityWithModel( mEditorState->GetPrefabReference( PrefabModelType::eCone ), root );
-            }
-
-            if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_cylinder", "Cylinder" ).c_str() ) ) {
-                AddEntityWithModel( mEditorState->GetPrefabReference( PrefabModelType::eCylinder ), root );
-            }
-
-            if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_sphere", "Sphere" ).c_str() ) ) {
-                AddEntityWithModel( mEditorState->GetPrefabReference( PrefabModelType::eSphere ), root );
-            }
-
-            ImGui::EndMenu();
-        }
-    }
-
-    auto HierarchyPanel::DrawLightMenuItems( scene::Actor *root ) const -> void {
-        MKT_BEGIN_PROFILER_NAMED();
-
-        scene::ActorCreateInfo entityCreateInfo{
-            .mRoot = root,
-            .mEntityType = scene::ActorType::eLight
-        };
-
-        ImGui::Separator();
-
-        if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_sky_light", "Sky Light" ).c_str() ) ) {
-            entityCreateInfo.mName = MKT_LOC( "hierarchy_sky_light" ).c_str();
-            entityCreateInfo.mLightType = renderer::LightType::eSkyLight;
-        }
-
-        if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_directional_light", "Directional light" ).c_str() ) ) {
-            entityCreateInfo.mName = MKT_LOC( "hierarchy_directional_light" ).c_str();
-            entityCreateInfo.mLightType = renderer::LightType::eDirectional;
-        }
-
-        if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_point_light", "Point light" ).c_str() ) ) {
-            entityCreateInfo.mName = MKT_LOC( "hierarchy_point_light" ).c_str();
-            entityCreateInfo.mLightType = renderer::LightType::ePoint;
-        }
-
-        if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_spot_light", "Spot light" ).c_str() ) ) {
-            entityCreateInfo.mName = MKT_LOC( "hierarchy_spot_light" ).c_str();
-            entityCreateInfo.mLightType = renderer::LightType::eSpot;
-        }
-
-        if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_area_light", "Area light" ).c_str() ) ) {
-            entityCreateInfo.mName = MKT_LOC( "hierarchy_area_light" ).c_str();
-            entityCreateInfo.mLightType = renderer::LightType::eAreaLight;
-        }
-
-        if ( !entityCreateInfo.mName.empty() ) {
-            ( void )PushActor( *mEditorState, entityCreateInfo );
-        }
-    }
-
     auto HierarchyPanel::ObserveScene() -> void {
         auto *scene{ mEditorState->mActiveScene };
         const auto signal{ scene ? scene->GetHierarchySignal() : nullptr };
@@ -1112,7 +1048,7 @@ namespace mikoto::editor {
         imgui::ImGuiScopedStyleVar windowPadding{ ImGuiStyleVar_WindowPadding, ImVec2{ 12.0f, 12.0f } };
 
         if ( ImGui::BeginPopup( "##HierarchyEntityMenu" ) ) {
-            if ( ImGui::MenuItem( "Save hierarchy as prefab...", nullptr, false, !mEditorState->mRuntimeActive ) ) {
+            if ( imgui::widget::MenuItem( "Save hierarchy as prefab...", nullptr, false, !mEditorState->mRuntimeActive ) ) {
                 const auto filename{ string::Format( "{}.mktprefab", entity->GetComponent<TagComponent>().GetTag() ) };
                 const auto path{ filesystem::SaveFileDialog( filename.c_str(), { { "Mikoto prefab", "mktprefab" } } ) };
 
@@ -1133,65 +1069,44 @@ namespace mikoto::editor {
                 }
             }
 
-            if ( entity->HasComponent<PrefabInstanceComponent>() && ImGui::MenuItem( "Unpack prefab instance" ) ) {
+            if ( entity->HasComponent<PrefabInstanceComponent>() && imgui::widget::MenuItem( "Unpack prefab instance" ) ) {
                 const core::u64 id{ entity->GetComponent<TagComponent>().GetGuid() };
                 const ScopedActorEdit edit{ *mEditorState, MKT_LOC( "undo_unpack_prefab" ), eastl::span<const core::u64>{ &id, 1 } };
                 entity->RemoveComponent<PrefabInstanceComponent>();
                 mEditorState->mActiveScene->NotifyHierarchyChanged( false );
             }
 
-            if ( CanBecomeAnime( *mEditorState, *entity ) && ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_make_anime" ).c_str() ) ) {
+            if ( CanBecomeAnime( *mEditorState, *entity ) && imgui::widget::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_make_anime" ).c_str() ) ) {
                 MakeAnimeCharacter( *mEditorState, *entity );
             }
 
-            if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_rename", "Rename" ).c_str(), "F2" ) ) {
+            if ( imgui::widget::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_rename", "Rename" ).c_str(), "F2" ) ) {
                 BeginRename( *entity );
             }
 
-            if ( !entity->HasComponent<scene::GroupComponent>() && ImGui::BeginMenu( imgui::widget::LocalizedLabel( "hierarchy_add_component", "Add component" ).c_str() ) ) {
+            if ( !entity->HasComponent<scene::GroupComponent>() && imgui::widget::BeginMenu( imgui::widget::LocalizedLabel( "hierarchy_add_component", "Add component" ).c_str() ) ) {
                 DrawAddComponentMenu( *mEditorState, entity );
                 ImGui::EndMenu();
             }
 
-            if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_remove_object", "Remove object" ).c_str() ) ) {
+            if ( imgui::widget::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_remove_object", "Remove object" ).c_str() ) ) {
                 const core::u64 id{ entity->GetComponent<scene::TagComponent>().GetGuid() };
                 DeleteActors( *mEditorState, eastl::span<const core::u64>{ &id, 1 } );
                 ImGui::EndPopup();
                 return;
             }
 
-            if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_create_empty_object", "Create empty object" ).c_str() ) ) {
-                scene::ActorCreateInfo createInfo{
-                    .mRoot = entity,
-                    .mName = MKT_LOC( "hierarchy_empty_name" ).c_str(),
-                    .mEntityType = scene::ActorType::eEmpty,
-                };
-
-                ( void )PushActor( *mEditorState, createInfo );
-            }
-
-            if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_create_group" ).c_str() ) ) {
-                CreateGroup( entity );
-            }
-
             const auto entityID{ entity->GetComponent<scene::TagComponent>().GetGuid() };
 
             if ( mEditorState->mActiveScene->GetActorGroup( entityID ) &&
-                 ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_remove_from_group" ).c_str() ) ) {
+                 imgui::widget::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_remove_from_group" ).c_str() ) ) {
                 const core::u64 id{ entityID };
                 const ScopedActorEdit edit{ *mEditorState, MKT_LOC( "undo_remove_from_group" ), eastl::span<const core::u64>{ &id, 1 } };
                 mEditorState->mActiveScene->SetActorGroup( entityID, 0 );
             }
 
-            DrawPrefabMenu( entity );
-            DrawCanvasMenu( entity );
-            DrawModelLoadMenu( entity );
-            DrawLightMenuItems( entity );
-            DrawAudioMenu( entity );
-            DrawVideoMenu( entity );
-            DrawTerrainMenu( entity );
-            DrawTextMenu( entity );
-
+            ImGui::Separator();
+            DrawCreateMenu( entity );
             ImGui::EndPopup();
         }
     }
@@ -1313,7 +1228,7 @@ namespace mikoto::editor {
         if ( ImGui::BeginPopup( "##HierarchyFilterMenu" ) ) {
             auto filter{ mTypeFilter };
 
-            if ( ImGui::MenuItem( MKT_LOC( "inspector_none" ).c_str(), nullptr, filter == scene::ActorType::eCount ) ) {
+            if ( imgui::widget::MenuItem( MKT_LOC( "inspector_none" ).c_str(), nullptr, filter == scene::ActorType::eCount ) ) {
                 filter = scene::ActorType::eCount;
             }
 
@@ -1321,7 +1236,7 @@ namespace mikoto::editor {
                 for ( core::usize index{}; index < core::as<core::usize>( scene::ActorType::eCount ); ++index ) {
                     const auto type{ core::as<scene::ActorType>( index ) };
 
-                    if ( ImGui::MenuItem( GetHierarchyTypeLabel( type ).c_str(), nullptr, filter == type ) ) {
+                    if ( imgui::widget::MenuItem( GetHierarchyTypeLabel( type ).c_str(), nullptr, filter == type ) ) {
                         filter = type;
                     }
                 }
@@ -1347,7 +1262,7 @@ namespace mikoto::editor {
 
         if ( ImGui::BeginPopup( "##HierarchySortMenu" ) ) {
             const auto sortOption{ [&]( SortOrder order, core::cstr label ) {
-                if ( ImGui::MenuItem( MKT_LOC( label ).c_str(), nullptr, mSortOrder == order ) && mSortOrder != order ) {
+                if ( imgui::widget::MenuItem( MKT_LOC( label ).c_str(), nullptr, mSortOrder == order ) && mSortOrder != order ) {
                     mSortOrder = order;
                     mRowsDirty = true;
                 }
@@ -1357,63 +1272,6 @@ namespace mikoto::editor {
             sortOption( SortOrder::eNameAscending, "hierarchy_sort_name_ascending" );
             sortOption( SortOrder::eNameDescending, "hierarchy_sort_name_descending" );
             ImGui::EndPopup();
-        }
-    }
-
-    auto HierarchyPanel::DrawModelLoadMenu( scene::Actor *root ) -> void {
-        MKT_BEGIN_PROFILER_NAMED();
-
-        if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_load_model", "Load model" ).c_str() ) ) {
-            AddEntityWithModel( root );
-        }
-    }
-
-    auto HierarchyPanel::DrawCanvasMenu( scene::Actor *root ) -> void {
-        ImGui::Spacing();
-        ImGui::Separator();
-
-        if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_canvas", "Canvas" ).c_str() ) ) {
-            const scene::ActorCreateInfo entityCreateInfo{
-                .mRoot = root,
-                .mName = MKT_LOC( "hierarchy_canvas" ).c_str(),
-                .mEntityType = scene::ActorType::eCanvas
-            };
-            ( void )PushActor( *mEditorState, entityCreateInfo );
-        }
-    }
-
-    auto HierarchyPanel::DrawTextMenu( scene::Actor *root ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        ImGui::Spacing();
-        ImGui::Separator();
-
-        if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_text", "Text" ).c_str() ) ) {
-            const scene::ActorCreateInfo entityCreateInfo{
-                .mRoot = root,
-                .mName = MKT_LOC( "hierarchy_text" ).c_str(),
-                .mEntityType = scene::ActorType::eText,
-                .mIsWorldText = false,
-                .mTextSize = scene::TextComponent::GetMinLetterSize(),
-                .mTextSpacing = scene::TextComponent::GetMinLetterSpacing(),
-                .mInitialContents = "Example",
-            };
-
-            ( void )PushActor( *mEditorState, entityCreateInfo );
-        }
-
-        if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_text_3d", "Text 3D" ).c_str() ) ) {
-            const scene::ActorCreateInfo entityCreateInfo{
-                .mRoot = root,
-                .mName = MKT_LOC( "hierarchy_text" ).c_str(),
-                .mEntityType = scene::ActorType::eText,
-                .mIsWorldText = true,
-                .mTextSize = scene::TextComponent::GetMinLetterSize(),
-                .mTextSpacing = scene::TextComponent::GetMinLetterSpacing(),
-                .mInitialContents = "Example",
-            };
-
-            ( void )PushActor( *mEditorState, entityCreateInfo );
         }
     }
 
@@ -1518,65 +1376,6 @@ namespace mikoto::editor {
         }
     }
 
-    auto HierarchyPanel::DrawAudioMenu( scene::Actor *parent ) -> void {
-        if ( !ImGui::BeginMenu( imgui::widget::LocalizedLabel( "hierarchy_audio", "Audio" ).c_str() ) ) {
-            return;
-        }
-
-        const auto create{ [&]<typename Component>( const char *label ) {
-            if ( !ImGui::MenuItem( imgui::widget::LocalizedLabel( label ).c_str() ) ) {
-                return;
-            }
-
-            if ( auto *entity{ mEditorState->mActiveScene->CreateActor( scene::ActorCreateInfo{
-                     .mRoot = parent,
-                     .mName = MKT_LOC( label ).c_str(),
-                     .mEntityType = scene::ActorType::eSound } ) } ) {
-                entity->AddComponent<Component>();
-                RecordCreatedActor( *mEditorState, *entity );
-                mEditorState->SelectEntity( entity );
-
-                if ( parent ) {
-                    mExpandedEntities.insert( parent->GetComponent<scene::TagComponent>().GetGuid() );
-                }
-
-                mRowsDirty = true;
-            }
-        } };
-        create.operator()<scene::AudioSourceComponent>( "hierarchy_audio_source" );
-        create.operator()<scene::AudioListenerComponent>( "hierarchy_audio_listener" );
-        ImGui::EndMenu();
-    }
-
-    auto HierarchyPanel::DrawTerrainMenu( scene::Actor *parent ) -> void {
-        if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_terrain", "Terrain" ).c_str() ) ) {
-            mRowsDirty |= CreateTerrain( *mEditorState, parent ) != nullptr;
-        }
-    }
-
-    auto HierarchyPanel::DrawVideoMenu( scene::Actor *parent ) -> void {
-        if ( !ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_video", "Video" ).c_str() ) ) {
-            return;
-        }
-
-        auto *entity{ mEditorState->mActiveScene->CreateActor( scene::ActorCreateInfo{
-            .mRoot = parent,
-            .mName = "Video",
-            .mEntityType = scene::ActorType::eEmpty } ) };
-
-        if ( entity ) {
-            entity->AddComponent<scene::VideoComponent>();
-            RecordCreatedActor( *mEditorState, *entity );
-            mEditorState->SelectEntity( entity );
-
-            if ( parent ) {
-                mExpandedEntities.insert( parent->GetComponent<scene::TagComponent>().GetGuid() );
-            }
-
-            mRowsDirty = true;
-        }
-    }
-
     auto HierarchyPanel::BlankSpacePopupMenu() -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
@@ -1595,56 +1394,208 @@ namespace mikoto::editor {
         }
     }
 
-    auto HierarchyPanel::DrawCreateMenu() -> void {
-        if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_create_group" ).c_str() ) ) {
-            CreateGroup();
+    // =================================================
+    // Creating actors
+
+    auto HierarchyPanel::CreateEmpty( scene::Actor *parent ) -> void {
+        ( void )PushActor( *mEditorState, {
+            .mRoot = parent,
+            .mName = MKT_LOC( "hierarchy_empty_name" ).c_str(),
+        } );
+    }
+
+    template<typename Component>
+    auto HierarchyPanel::CreateWith( const cstr nameKey, const scene::ActorType type, scene::Actor *parent ) -> void {
+        auto *actor{ mEditorState->mActiveScene->CreateActor( scene::ActorCreateInfo{
+            .mRoot = parent,
+            .mName = MKT_LOC( nameKey ).c_str(),
+            .mEntityType = type,
+        } ) };
+
+        if ( !actor ) {
+            return;
         }
 
-        if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_empty_object", "Create empty" ).c_str() ) ) {
-            ( void )PushActor( *mEditorState, scene::ActorCreateInfo{ .mName = MKT_LOC( "hierarchy_empty_name" ).c_str() } );
+        ( void )scene::AddDefaultComponent<Component>( *actor );
+        RecordCreatedActor( *mEditorState, *actor );
+        mEditorState->SelectEntity( actor );
+
+        if ( parent ) {
+            mExpandedEntities.insert( parent->GetComponent<scene::TagComponent>().GetGuid() );
         }
 
-        DrawAudioMenu();
-        DrawVideoMenu();
-        DrawTerrainMenu();
+        mRowsDirty = true;
+    }
 
-        if ( ImGui::BeginMenu( imgui::widget::LocalizedLabel( "hierarchy_simulation", "Simulation" ).c_str() ) ) {
-            if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_simulation_particles", "Particles" ).c_str() ) ) {
-            }
+    auto HierarchyPanel::CreateText( const bool isInWorld, scene::Actor *parent ) -> void {
+        ( void )PushActor( *mEditorState, {
+            .mRoot = parent,
+            .mName = MKT_LOC( "hierarchy_text" ).c_str(),
+            .mEntityType = scene::ActorType::eText,
+            .mIsWorldText = isInWorld,
+            .mTextSize = scene::TextComponent::GetMinLetterSize(),
+            .mTextSpacing = scene::TextComponent::GetMinLetterSpacing(),
+            .mInitialContents = "Example",
+        } );
+    }
 
-            if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_simulation_water", "Water" ).c_str() ) ) {
-                ( void )PushActor( *mEditorState, scene::ActorCreateInfo{
-                    .mName = MKT_LOC( "hierarchy_simulation_water" ).c_str(),
-                    .mEntityType = scene::ActorType::eWater } );
-            }
+    auto HierarchyPanel::DrawObjectMenu( scene::Actor *parent ) -> void {
+        struct Shape {
+            cstr mNameKey{};
+            PrefabModelType mModel{};
+        };
 
-            if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "inspector_river", "River" ).c_str() ) ) {
-                const auto id{ PushActor( *mEditorState, scene::ActorCreateInfo{ .mName = MKT_LOC( "inspector_river" ).c_str() } ) };
+        static constexpr eastl::array kShapes{
+            Shape{ "hierarchy_cube", PrefabModelType::eCube },
+            Shape{ "hierarchy_sphere", PrefabModelType::eSphere },
+            Shape{ "hierarchy_cylinder", PrefabModelType::eCylinder },
+            Shape{ "hierarchy_cone", PrefabModelType::eCone },
+        };
 
-                if ( auto *river{ mEditorState->mActiveScene->FindByID( id ) } ) {
-                    scene::AddDefaultComponent<scene::RiverComponent>( *river );
-                }
-            }
-
-            ImGui::EndMenu();
+        if ( !widget::BeginMenu( widget::LocalizedLabel( "hierarchy_3d_object" ).c_str() ) ) {
+            return;
         }
 
-        if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_camera", "Camera" ).c_str() ) ) {
-            if ( auto *camera{ mEditorState->mActiveScene->CreateActor( scene::ActorCreateInfo{
-                     .mName = MKT_LOC( "hierarchy_camera" ).c_str(),
-                     .mEntityType = scene::ActorType::eCamera } ) } ) {
-                camera->AddComponent<scene::CameraComponent>();
-                RecordCreatedActor( *mEditorState, *camera );
-                mEditorState->SelectEntity( camera );
-                mRowsDirty = true;
+        for ( const auto &shape: kShapes ) {
+            if ( widget::MenuItem( widget::LocalizedLabel( shape.mNameKey ).c_str() ) ) {
+                AddEntityWithModel( mEditorState->GetPrefabReference( shape.mModel ), parent );
             }
         }
 
-        DrawPrefabMenu();
-        DrawCanvasMenu();
-        DrawModelLoadMenu();
-        DrawLightMenuItems();
-        DrawTextMenu();
+        ImGui::Separator();
+
+        if ( widget::MenuItem( widget::LocalizedLabel( "hierarchy_text_3d" ).c_str() ) ) {
+            CreateText( true, parent );
+        }
+
+        if ( widget::MenuItem( widget::LocalizedLabel( "hierarchy_terrain" ).c_str() ) ) {
+            mRowsDirty |= CreateTerrain( *mEditorState, parent ) != nullptr;
+        }
+
+        ImGui::EndMenu();
+    }
+
+    auto HierarchyPanel::DrawLightMenu( scene::Actor *parent ) -> void {
+        struct Light {
+            cstr mNameKey{};
+            renderer::LightType mType{};
+        };
+
+        static constexpr eastl::array kLights{
+            Light{ "hierarchy_directional_light", renderer::LightType::eDirectional },
+            Light{ "hierarchy_point_light", renderer::LightType::ePoint },
+            Light{ "hierarchy_spot_light", renderer::LightType::eSpot },
+            Light{ "hierarchy_area_light", renderer::LightType::eAreaLight },
+            Light{ "hierarchy_sky_light", renderer::LightType::eSkyLight },
+        };
+
+        if ( !widget::BeginMenu( widget::LocalizedLabel( "editor_layer_light" ).c_str() ) ) {
+            return;
+        }
+
+        for ( const auto &light: kLights ) {
+            if ( widget::MenuItem( widget::LocalizedLabel( light.mNameKey ).c_str() ) ) {
+                ( void )PushActor( *mEditorState, {
+                    .mRoot = parent,
+                    .mName = MKT_LOC( light.mNameKey ).c_str(),
+                    .mEntityType = scene::ActorType::eLight,
+                    .mLightType = light.mType,
+                } );
+            }
+        }
+
+        ImGui::EndMenu();
+    }
+
+    auto HierarchyPanel::DrawSimulationMenu( scene::Actor *parent ) -> void {
+        if ( !widget::BeginMenu( widget::LocalizedLabel( "hierarchy_simulation" ).c_str() ) ) {
+            return;
+        }
+
+        if ( widget::MenuItem( widget::LocalizedLabel( "hierarchy_simulation_particles" ).c_str() ) ) {
+            CreateWith<particles::ParticleSimulatorComponent>( "hierarchy_simulation_particles", scene::ActorType::eEmpty, parent );
+        }
+
+        if ( widget::MenuItem( widget::LocalizedLabel( "hierarchy_simulation_water" ).c_str() ) ) {
+            ( void )PushActor( *mEditorState, {
+                .mRoot = parent,
+                .mName = MKT_LOC( "hierarchy_simulation_water" ).c_str(),
+                .mEntityType = scene::ActorType::eWater,
+            } );
+        }
+
+        if ( widget::MenuItem( widget::LocalizedLabel( "inspector_river" ).c_str() ) ) {
+            CreateWith<scene::RiverComponent>( "inspector_river", scene::ActorType::eEmpty, parent );
+        }
+
+        ImGui::EndMenu();
+    }
+
+    auto HierarchyPanel::DrawAudioMenu( scene::Actor *parent ) -> void {
+        if ( !widget::BeginMenu( widget::LocalizedLabel( "hierarchy_audio" ).c_str() ) ) {
+            return;
+        }
+
+        if ( widget::MenuItem( widget::LocalizedLabel( "hierarchy_audio_source" ).c_str() ) ) {
+            CreateWith<scene::AudioSourceComponent>( "hierarchy_audio_source", scene::ActorType::eSound, parent );
+        }
+
+        if ( widget::MenuItem( widget::LocalizedLabel( "hierarchy_audio_listener" ).c_str() ) ) {
+            CreateWith<scene::AudioListenerComponent>( "hierarchy_audio_listener", scene::ActorType::eSound, parent );
+        }
+
+        ImGui::EndMenu();
+    }
+
+    auto HierarchyPanel::DrawInterfaceMenu( scene::Actor *parent ) -> void {
+        if ( !widget::BeginMenu( widget::LocalizedLabel( "hierarchy_interface" ).c_str() ) ) {
+            return;
+        }
+
+        if ( widget::MenuItem( widget::LocalizedLabel( "hierarchy_canvas" ).c_str() ) ) {
+            ( void )PushActor( *mEditorState, {
+                .mRoot = parent,
+                .mName = MKT_LOC( "hierarchy_canvas" ).c_str(),
+                .mEntityType = scene::ActorType::eCanvas,
+            } );
+        }
+
+        if ( widget::MenuItem( widget::LocalizedLabel( "hierarchy_text" ).c_str() ) ) {
+            CreateText( false, parent );
+        }
+
+        ImGui::EndMenu();
+    }
+
+    auto HierarchyPanel::DrawCreateMenu( scene::Actor *parent ) -> void {
+        if ( widget::MenuItem( widget::LocalizedLabel( "hierarchy_empty_object" ).c_str() ) ) {
+            CreateEmpty( parent );
+        }
+
+        if ( widget::MenuItem( widget::LocalizedLabel( "hierarchy_create_group" ).c_str() ) ) {
+            CreateGroup( parent );
+        }
+
+        ImGui::Separator();
+        DrawObjectMenu( parent );
+        DrawLightMenu( parent );
+        DrawSimulationMenu( parent );
+        DrawAudioMenu( parent );
+        DrawInterfaceMenu( parent );
+
+        if ( widget::MenuItem( widget::LocalizedLabel( "hierarchy_camera" ).c_str() ) ) {
+            CreateWith<scene::CameraComponent>( "hierarchy_camera", scene::ActorType::eCamera, parent );
+        }
+
+        if ( widget::MenuItem( widget::LocalizedLabel( "hierarchy_video" ).c_str() ) ) {
+            CreateWith<scene::VideoComponent>( "hierarchy_video", scene::ActorType::eEmpty, parent );
+        }
+
+        ImGui::Separator();
+
+        if ( widget::MenuItem( widget::LocalizedLabel( "hierarchy_load_model" ).c_str() ) ) {
+            AddEntityWithModel( parent );
+        }
     }
 
     HierarchyPanel::HierarchyPanel( const HierarchyPanelCreateInfo &createInfo )

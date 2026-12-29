@@ -283,8 +283,9 @@ namespace mikoto::renderer {
     // GeometryViewBatch
     // ------------------------------------------------------------------------------------
 
-    auto GeometryViewBatch::Register( FrameGraph &graph, eastl::string_view name, u32 maxViews, GeometryDrawSet set, FGBufferHandle after ) -> void {
+    auto GeometryViewBatch::Register( FrameGraph &graph, eastl::string_view name, eastl::string_view group, u32 maxViews, GeometryDrawSet set, FGBufferHandle after ) -> void {
         mName = name;
+        mPassGroup.assign( group.data(), group.size() );
         mSet = set;
         mMaxViews = eastl::min( maxViews, kGeometryMaxLightViews );
         mViews.clear();
@@ -298,14 +299,14 @@ namespace mikoto::renderer {
         mInstances = CreateBuffer( graph, mName + "_Instances", 65'536 );
         mCounts = CreateBuffer( graph, mName + "_Counts", mMaxViews * kCountsPerView * sizeof( u32 ), rhi::BufferUsageFlagsBits::IndirectDraw );
 
-        mPartitions.Create( graph, mName );
+        mPartitions.Create( graph, mName, mPassGroup );
 
         const auto resetPipeline{ CreatePipeline( graph, mName + "_ResetPipeline", "GeometryCullReset_Comp.slang" ) };
         const auto cullPipeline{ CreatePipeline( graph, mName + "_CullPipeline", "GeometryCull_Comp.slang" ) };
         const auto finalizePipeline{ CreatePipeline( graph, mName + "_FinalizePipeline", "GeometryCullFinalize_Comp.slang" ) };
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
 
-        auto upload{ FGTask::Transfer( mName + "_Upload" ) };
+        auto upload{ FGTask::Transfer( mName + "_Upload", mPassGroup ) };
         upload.CopyDestination( mViewBuffer )
             .CopyDestination( mCommands )
             .CopyDestination( mInstances );
@@ -346,7 +347,7 @@ namespace mikoto::renderer {
 
         const auto drawBuffer{ set == GeometryDrawSet::eLight ? scene.mLightDrawBuffer : scene.mCameraDrawBuffer };
 
-        graph.AddTask( FGTask::Compute( mName + "_Reset" )
+        graph.AddTask( FGTask::Compute( mName + "_Reset", mPassGroup )
             .Reads( drawBuffer )
             .Writes( mCommands )
             .Writes( mCounts )
@@ -377,7 +378,7 @@ namespace mikoto::renderer {
             .mCondition = mCondition,
         } );
 
-        auto task{ FGTask::Compute( mName + "_Cull" ) };
+        auto task{ FGTask::Compute( mName + "_Cull", mPassGroup ) };
         UseGeometryScene( task, scene, FGPipelineStage::eComputeShader );
         mPartitions.Use( task );
         task.Reads( drawBuffer )
@@ -412,7 +413,7 @@ namespace mikoto::renderer {
             mPartitions.Dispatch( context );
         } ) );
 
-        graph.AddTask( FGTask::Compute( mName + "_Finalize" )
+        graph.AddTask( FGTask::Compute( mName + "_Finalize", mPassGroup )
             .Reads( drawBuffer )
             .ReadsWrites( mCommands )
             .ReadsWrites( mCounts )
@@ -921,7 +922,7 @@ namespace mikoto::renderer {
     auto GeometryModule::RegisterSceneUpload( FrameGraph &graph ) -> void {
         const auto &info{ graph.GetData<GeometrySceneInfo>() };
         // The world graph uploads the world tables; a view uploads its materials and scene record.
-        auto task{ FGTask::Transfer( "GeometryUpload" ) };
+        auto task{ FGTask::Transfer( "GeometryUpload", kPassGroup ) };
         task.CopyDestination( info.mMaterialBuffer ).CopyDestination( info.mSceneBuffer );
 
         graph.AddTask( task.Executes( [this]( TransferContext &context, Blackboard &blackboard ) {
@@ -1376,6 +1377,7 @@ namespace mikoto::renderer {
 
             mClusterCulling.Register( graph, VirtualCullingDescription{
                 .mName = "Clusters",
+                .mPassGroup = kPassGroup,
                 .mHasOcclusion = view.mOcclusion,
                 .mListsSmall = mComputeClustersEnabled,
             } );
@@ -1400,15 +1402,15 @@ namespace mikoto::renderer {
 
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
         const auto &view{ graph.GetData<GeometryViewInfo>() };
-        mFirstPartitions.Create( graph, mOcclusionCullingEnabled ? "GeometryCullSeed" : "GeometryCull" );
+        mFirstPartitions.Create( graph, mOcclusionCullingEnabled ? "GeometryCullSeed" : "GeometryCull", kPassGroup );
 
         if ( mOcclusionCullingEnabled ) {
-            mFinalPartitions.Create( graph, "GeometryCullFinal" );
+            mFinalPartitions.Create( graph, "GeometryCullFinal", kPassGroup );
         }
 
         // Stream storage, blend order and the cull view of this camera.
         {
-            auto task{ FGTask::Transfer( "GeometryPrepareView" ) };
+            auto task{ FGTask::Transfer( "GeometryPrepareView", kPassGroup ) };
             task.CopyDestination( view.mCullView ).CopyDestination( view.mBlendOrder ).CopyDestination( view.mImpostors );
             mFirstPartitions.UsePrepare( task );
 
@@ -1433,7 +1435,7 @@ namespace mikoto::renderer {
 
         // Reset every stream this view uses.
         {
-            auto task{ FGTask::Compute( "GeometryReset" ) };
+            auto task{ FGTask::Compute( "GeometryReset", kPassGroup ) };
             task.Reads( scene.mCameraDrawBuffer ).Writes( view.mStatistics );
 
             for ( const auto &list: view.mStreams ) {
@@ -1487,7 +1489,7 @@ namespace mikoto::renderer {
         const auto &view{ graph.GetData<GeometryViewInfo>() };
 
         // Nothing in the graph reads the copy: keep the pass from being culled.
-        graph.AddTask( FGTask::Transfer( "GeometryCullStatistics_Copy" )
+        graph.AddTask( FGTask::Transfer( "GeometryCullStatistics_Copy", kPassGroup )
             .CopySource( view.mStatistics )
             .CopyDestination( view.mStatisticsReadback )
             .KeepAlive()
@@ -1533,7 +1535,7 @@ namespace mikoto::renderer {
             .mStatistics = counts ? view.mStatistics : FGBufferHandle{},
         } );
 
-        auto task{ FGTask::Compute( name ) };
+        auto task{ FGTask::Compute( name, kPassGroup ) };
         UseGeometryScene( task, scene, FGPipelineStage::eComputeShader );
         partitions.Use( task );
         task.Reads( scene.mCameraDrawBuffer )
@@ -1618,7 +1620,7 @@ namespace mikoto::renderer {
         const auto &list{ view.mStreams[as<usize>( stream )] };
         static constexpr eastl::array<core::cstr, kGeometryStreamCount> names{ "GeometryFinalize", "GeometryFinalizeSeed", "GeometryFinalizeRecovery" };
 
-        auto task{ FGTask::Compute( names[as<usize>( stream )] ) };
+        auto task{ FGTask::Compute( names[as<usize>( stream )], kPassGroup ) };
         task.Reads( scene.mCameraDrawBuffer )
             .Reads( view.mBlendOrder )
             .Reads( view.mCullView )
@@ -1668,7 +1670,7 @@ namespace mikoto::renderer {
         const auto size{ mHiZSize };
         const auto levels{ GetHiZLevels( size ) };
 
-        graph.AddTask( FGTask::Compute( "GeometryHiZ_Build" )
+        graph.AddTask( FGTask::Compute( "GeometryHiZ_Build", kPassGroup )
             .Reads( depth )
             .Writes( view.mHiZ )
             .Executes( [this, depth, pyramid = view.mHiZ, size, levels]( ComputeContext &context, Blackboard & ) {
@@ -1700,7 +1702,7 @@ namespace mikoto::renderer {
                 }
             } ) );
 
-        auto task{ FGTask::Transfer( "GeometryHiZFrame_Upload" ) };
+        auto task{ FGTask::Transfer( "GeometryHiZFrame_Upload", kPassGroup ) };
         task.CopyDestination( view.mHiZFrame );
 
         graph.AddTask( task.Executes( [this, size, levels]( TransferContext &context, Blackboard &blackboard ) {

@@ -36,6 +36,7 @@
 #include <Application/ModelImport.hh>
 #include <Application/PropertyWidgets.hh>
 #include <Application/RendererTools.hh>
+#include <Application/SettingsForm.hh>
 #include <Application/SkyProperties.hh>
 
 #include <Assets/AssetRegistryService.hh>
@@ -185,14 +186,6 @@ namespace mikoto::editor {
     static constexpr core::f32 kPathReach{ 200000.0f };
     // Held, a reflection probe's handles are its proxy's instead of its influence's.
     static constexpr ImGuiKey kProxyHandlesKey{ ImGuiKey_P };
-    // The snapping steps' ranges in the view settings: metres, degrees and scale factor.
-    static constexpr core::f32 kMinMoveStep{ 0.01f };
-    static constexpr core::f32 kMaxMoveStep{ 10.0f };
-    static constexpr core::f32 kMinRotateStep{ 1.0f };
-    static constexpr core::f32 kMaxRotateStep{ 90.0f };
-    static constexpr core::f32 kMinScaleStep{ 0.01f };
-    static constexpr core::f32 kMaxScaleStep{ 1.0f };
-
     // How far below its pivot End looks for something to drop the selection on, metres.
     static constexpr core::f32 kDropDistance{ 10000.0f };
 
@@ -238,19 +231,6 @@ namespace mikoto::editor {
         ImGui::SetNextItemWidth( -1.0f );
     }
 
-    MKT_NODISCARD static auto BeginViewSettingsGroup( core::cstr key ) -> bool {
-        ImGui::SeparatorText( MKT_LOC( key ).c_str() );
-        if ( !ImGui::BeginTable( key, 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoSavedSettings ) ) {
-            return false;
-        }
-
-        // Share the Inspector's label/control split. Hidden widget labels keep
-        // dropdowns and numeric inputs from pushing their captions off the popup.
-        ImGui::TableSetupColumn( "##Label", ImGuiTableColumnFlags_WidthStretch, 2.0f );
-        ImGui::TableSetupColumn( "##Value", ImGuiTableColumnFlags_WidthStretch, 3.0f );
-        return true;
-    }
-
     // A shape the picture can keep in the panel; zero fills it.
     struct AspectPreset {
         core::cstr mName{};
@@ -274,39 +254,6 @@ namespace mikoto::editor {
         }
 
         return MKT_LOC( "viewport_toolbar_free_aspect" );
-    }
-
-    static auto ViewSettingsProperty( core::cstr label ) -> void {
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn();
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextWrapped( "%s", label );
-        ImGui::TableNextColumn();
-        ImGui::SetNextItemWidth( -1.0f );
-    }
-
-    // A row with a switch at its right end. The text has all the room up to it.
-    static auto ViewSettingsSwitch( const core::cstr key, bool &value ) -> bool {
-        ImGui::PushID( key );
-        ImGui::TableNextRow();
-        ImGui::TableSetColumnIndex( 1 );
-
-        const float spare{ ImGui::GetContentRegionAvail().x - imgui::widget::GetToggleSwitchWidth() };
-        ImGui::SetCursorPosX( ImGui::GetCursorPosX() + glm::max( spare, 0.0f ) );
-        const float textEnd{ ImGui::GetCursorPosX() - ImGui::GetStyle().ItemSpacing.x };
-        const bool changed{ imgui::widget::ToggleSwitch( "##Switch", value ) };
-
-        // The background is as wide as the table, so the text isn't cut at its column.
-        ImGui::TableSetColumnIndex( 0 );
-        ImGui::TablePushBackgroundChannel();
-        ImGui::PushTextWrapPos( textEnd );
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted( MKT_LOC( key ).c_str() );
-        ImGui::PopTextWrapPos();
-        ImGui::TablePopBackgroundChannel();
-
-        ImGui::PopID();
-        return changed;
     }
 
     MKT_NODISCARD static auto GetGizmoType( imgui::GizmoType type ) -> ImGuizmo::OPERATION {
@@ -3512,7 +3459,11 @@ namespace mikoto::editor {
 
         ImGui::GetWindowDrawList()->AddRectFilled( { position.x + scale, position.y + 2.0f * scale },
             { end.x + scale, end.y + 2.0f * scale }, imgui::GetColorU32( imgui::ThemeColor::eShadow, kOverlayShadowOpacity ), rounding );
-        ImGui::RenderFrame( position, end, imgui::GetColorU32( imgui::ThemeColor::eOverlayBackground ), true, rounding );
+
+        // A window's color, but solid in themes whose windows let something through.
+        auto background{ ImGui::GetStyleColorVec4( ImGuiCol_WindowBg ) };
+        background.w = 1.0f;
+        ImGui::RenderFrame( position, end, ImGui::GetColorU32( background ), true, rounding );
 
         mPickingBlockedByOverlay |= ImRect{ position, end }.Contains( ImGui::GetMousePos() );
         return position;
@@ -3649,7 +3600,7 @@ namespace mikoto::editor {
             .mId = "SceneSnap",
             .mIcon = ICON_MDI_ARROW_COLLAPSE_ALL,
             .mTooltip = MKT_LOC( "viewport_snap_settings" ),
-            .mMenu = [this] { DrawSnapSettings(); },
+            .mMenu = [this] { DrawSettingsMenu( "viewport_snap_settings", &ViewportPanel::DrawSnapSettings ); },
             .mMenuWidth = kToolbarMenuWidth,
         } );
     }
@@ -3663,7 +3614,7 @@ namespace mikoto::editor {
             .mLabel = MKT_LOC( orthographic ? "viewport_toolbar_orthographic" : "viewport_toolbar_perspective" ),
             .mTooltip = MKT_LOC( orthographic ? "viewport_tool_orthographic" : "viewport_tool_perspective" ),
             .mClick = [this] { ToggleProjection(); },
-            .mMenu = [this] { DrawCameraLightSettings(); },
+            .mMenu = [this] { DrawSettingsMenu( "viewport_camera_light_settings", &ViewportPanel::DrawCameraLightSettings ); },
             .mMenuWidth = kToolbarMenuWidth,
         } );
     }
@@ -3711,7 +3662,7 @@ namespace mikoto::editor {
             .mIcon = ICON_MD_OPEN_WITH,
             .mTooltip = MKT_LOC( "viewport_show_gizmos" ),
             .mClick = [&view] { view.mShowGizmos = !view.mShowGizmos; },
-            .mMenu = [this] { DrawOverlaySettings(); },
+            .mMenu = [this] { DrawSettingsMenu( "viewport_overlay_settings", &ViewportPanel::DrawOverlaySettings ); },
             .mMenuWidth = kToolbarMenuWidth,
             .mIsActive = view.mShowGizmos,
         } );
@@ -3727,7 +3678,7 @@ namespace mikoto::editor {
                     settings.mView.mPhysicsDebug.mEnabled = !settings.mView.mPhysicsDebug.mEnabled;
                 } );
             },
-            .mMenu = [this] { DrawPhysicsSettings(); },
+            .mMenu = [this] { DrawSettingsMenu( "viewport_physics_settings", &ViewportPanel::DrawPhysicsSettings ); },
             .mMenuWidth = kToolbarMenuWidth,
             .mIsActive = sceneRenderer && sceneRenderer->GetSettings().mView.mPhysicsDebug.mEnabled,
             .mIsEnabled = sceneRenderer != nullptr,
@@ -4584,217 +4535,182 @@ namespace mikoto::editor {
     }
 
     auto ViewportPanel::DrawViewSettings() -> void {
-        DrawToolbarSettings();
-        DrawSelectionSettings();
-        DrawSnapSettings();
-        DrawOverlaySettings();
-        DrawCameraLightSettings();
-        DrawSimulationSettings();
-        DrawPhysicsSettings();
+        SettingsForm form{};
+        form.BeginPage( "viewport_scene_view_settings" );
+        DrawToolbarSettings( form );
+        DrawSceneSettings( form );
     }
 
-    auto ViewportPanel::DrawToolbarSettings() -> void {
+    // One group, for a toolbar's arrow.
+    auto ViewportPanel::DrawSettingsMenu( const core::cstr nameKey, void ( ViewportPanel::*draw )( SettingsForm & ) ) -> void {
+        SettingsForm form{};
+        form.BeginPage( nameKey );
+        ( this->*draw )( form );
+    }
+
+    auto ViewportPanel::DrawSceneSettings( SettingsForm &form ) -> void {
+        DrawSelectionSettings( form );
+        DrawSnapSettings( form );
+        DrawOverlaySettings( form );
+        DrawCameraLightSettings( form );
+        DrawSimulationSettings( form );
+        DrawPhysicsSettings( form );
+    }
+
+    auto ViewportPanel::DrawToolbarSettings( SettingsForm &form ) -> void {
+        using ToolsLayout = EditorState::ViewSettings::ToolsLayout;
+
+        // In the order of ToolsLayout.
+        static constexpr SettingOption kLayouts[]{
+            { "viewport_tools_layout_default" },
+            { "viewport_tools_layout_classic" },
+        };
+
         auto &view{ mEditorState->mViewSettings };
-        const bool classic{ view.mToolsLayout == EditorState::ViewSettings::ToolsLayout::eClassic };
+        const EditorState::ViewSettings standard{};
+        form.Heading( "viewport_toolbar_settings" );
+        ( void )form.Choice( "viewport_tools_layout", view.mToolsLayout, standard.mToolsLayout, kLayouts );
+        const bool isClassic{ view.mToolsLayout == ToolsLayout::eClassic };
 
-        if ( BeginViewSettingsGroup( "viewport_toolbar_settings" ) ) {
-            int toolsLayout{ core::as<int>( view.mToolsLayout ) };
-            const eastl::array<const char *, 2> layouts{
-                MKT_LOC( "viewport_tools_layout_default" ).c_str(),
-                MKT_LOC( "viewport_tools_layout_classic" ).c_str()
-            };
-            ViewSettingsProperty( MKT_LOC( "viewport_tools_layout" ).c_str() );
-
-            if ( ImGui::Combo( "##ToolsLayout", &toolsLayout, layouts.data(), core::as<int>( layouts.size() ) ) ) {
-                view.mToolsLayout = static_cast<EditorState::ViewSettings::ToolsLayout>( toolsLayout );
-            }
-
-            if ( classic ) {
-                ViewSettingsProperty( MKT_LOC( "viewport_toolbar_aspect_ratio" ).c_str() );
-
-                if ( ImGui::BeginCombo( "##AspectRatio", GetAspectLabel( mAspectRatio ).c_str() ) ) {
+        // The other layout has it in a toolbar.
+        if ( isClassic ) {
+            ( void )form.Row( "viewport_toolbar_aspect_ratio", mAspectRatio == 0.0f, nullptr, [this] {
+                if ( imgui::widget::BeginDropdown( "##Value", GetAspectLabel( mAspectRatio ).c_str() ) ) {
                     DrawAspectRatios();
                     ImGui::EndCombo();
                 }
-            }
 
-            ( void )ViewSettingsSwitch( "viewport_show_play_controls", view.mShowViewportControls );
-
-            auto &orientationAnchor{ classic ? view.mClassicOrientationAnchor : view.mOrientationAnchor };
-            int anchor{ core::as<int>( orientationAnchor ) };
-            ViewSettingsProperty( MKT_LOC( "viewport_orientation_anchor" ).c_str() );
-
-            if ( ImGui::Combo( "##OrientationAnchor", &anchor, MKT_LOC( "viewport_orientation_anchor_options" ).c_str() ) ) {
-                orientationAnchor = static_cast<EditorState::ViewSettings::OrientationAnchor>( anchor );
-            }
-
-            ImGui::EndTable();
+                return false;
+            }, [this] { mAspectRatio = 0.0f; } );
         }
 
-        if ( ImGui::Button( imgui::widget::LocalizedLabel( "viewport_restore_toolbar_positions", "RestoreToolbarPositions" ).c_str(), { -1.0f, 0 } ) ) {
+        auto &anchor{ isClassic ? view.mClassicOrientationAnchor : view.mOrientationAnchor };
+        ( void )form.List( "viewport_orientation_anchor", anchor, standard.mOrientationAnchor, "viewport_orientation_anchor_options" );
+        ( void )form.Switch( "viewport_show_play_controls", view.mShowViewportControls, standard.mShowViewportControls );
+
+        if ( form.Action( "viewport_moved_toolbars", "viewport_restore_toolbar_positions" ) ) {
             mTransformToolbarOffset = {};
             mViewToolbarOffset = {};
             mClassicToolbarOffset = {};
         }
     }
 
-    auto ViewportPanel::DrawSelectionSettings() -> void {
+    auto ViewportPanel::DrawSelectionSettings( SettingsForm &form ) -> void {
         auto &view{ mEditorState->mViewSettings };
+        form.Heading( "viewport_selection_settings" );
+        ( void )form.List( "viewport_selection_mode", view.mSelectRoot, false, "viewport_entity_hierarchy_root" );
 
-        if ( BeginViewSettingsGroup( "viewport_selection_settings" ) ) {
-            int mode{ view.mSelectRoot ? 1 : 0 };
-            ViewSettingsProperty( MKT_LOC( "viewport_selection_mode" ).c_str() );
+        // The first entry of the list is the center.
+        bool usesOrigin{ !mEditorState->mCenterPivot };
 
-            if ( ImGui::Combo( "##SelectionMode", &mode, MKT_LOC( "viewport_entity_hierarchy_root" ).c_str() ) ) {
-                view.mSelectRoot = mode == 1;
-            }
-
-            int pivot{ mEditorState->mCenterPivot ? 0 : 1 };
-            ViewSettingsProperty( MKT_LOC( "viewport_transform_pivot" ).c_str() );
-
-            if ( ImGui::Combo( "##TransformPivot", &pivot, MKT_LOC( "viewport_bounds_center_entity_origin" ).c_str() ) ) {
-                mEditorState->mCenterPivot = pivot == 0;
-            }
-
-            ImGui::EndTable();
+        if ( form.List( "viewport_transform_pivot", usesOrigin, false, "viewport_bounds_center_entity_origin" ) ) {
+            mEditorState->mCenterPivot = !usesOrigin;
         }
     }
 
     // Ctrl's steps while moving, turning or scaling with the gizmo or G, R and S.
-    auto ViewportPanel::DrawSnapSettings() -> void {
-        if ( BeginViewSettingsGroup( "viewport_snap_settings" ) ) {
-            auto &snap{ mEditorState->mViewSettings.mSnap };
-            ViewSettingsProperty( MKT_LOC( "viewport_snap_move" ).c_str() );
-            DrawFloatProperty( "##SnapMove", &snap.mMove, { kMinMoveStep, kMaxMoveStep }, "%.2f m", true );
-            ViewSettingsProperty( MKT_LOC( "viewport_snap_rotate" ).c_str() );
-            DrawFloatProperty( "##SnapRotate", &snap.mRotate, { kMinRotateStep, kMaxRotateStep }, "%.1f deg", true );
-            ViewSettingsProperty( MKT_LOC( "viewport_snap_scale" ).c_str() );
-            DrawFloatProperty( "##SnapScale", &snap.mScale, { kMinScaleStep, kMaxScaleStep }, "%.2f", true );
+    auto ViewportPanel::DrawSnapSettings( SettingsForm &form ) -> void {
+        static constexpr SettingRange kMoveRange{
+            .mMinimum = 0.01f,
+            .mMaximum = 10.0f,
+            .mFormat = "%.2f m",
+        };
+        static constexpr SettingRange kRotateRange{
+            .mMinimum = 1.0f,
+            .mMaximum = 90.0f,
+            .mFormat = "%.1f°",
+        };
+        static constexpr SettingRange kScaleRange{ .mMinimum = 0.01f };
 
-            int moves{ snap.mWorldGrid ? 0 : 1 };
-            ViewSettingsProperty( MKT_LOC( "viewport_snap_moves" ).c_str() );
+        auto &snap{ mEditorState->mViewSettings.mSnap };
+        const TransformSnap standard{};
+        form.Heading( "viewport_snap_settings" );
+        ( void )form.Slider( "viewport_snap_move", snap.mMove, standard.mMove, kMoveRange );
+        ( void )form.Slider( "viewport_snap_rotate", snap.mRotate, standard.mRotate, kRotateRange );
+        ( void )form.Slider( "viewport_snap_scale", snap.mScale, standard.mScale, kScaleRange );
+        bool stepsFromStart{ !snap.mWorldGrid };
 
-            if ( ImGui::Combo( "##SnapMoves", &moves, MKT_LOC( "viewport_snap_moves_options" ).c_str() ) ) {
-                snap.mWorldGrid = moves == 0;
-            }
-
-            imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_snap_moves_help" ).c_str() );
-            ImGui::EndTable();
+        if ( form.List( "viewport_snap_moves", stepsFromStart, !standard.mWorldGrid, "viewport_snap_moves_options", "viewport_snap_moves_help" ) ) {
+            snap.mWorldGrid = !stepsFromStart;
         }
     }
 
-    auto ViewportPanel::DrawOverlaySettings() -> void {
+    auto ViewportPanel::DrawOverlaySettings( SettingsForm &form ) -> void {
+        static constexpr SettingRange kLineRange{
+            .mMinimum = 1.0f,
+            .mMaximum = 6.0f,
+            .mFormat = "%.1f px",
+        };
+
         auto &view{ mEditorState->mViewSettings };
-
-        if ( BeginViewSettingsGroup( "viewport_overlay_settings" ) ) {
-            ( void )ViewSettingsSwitch( "viewport_show_icons", view.mShowIcons );
-            ( void )ViewSettingsSwitch( "viewport_show_gizmos", view.mShowGizmos );
-            ( void )ViewSettingsSwitch( "viewport_show_gizmos_in_play_mode", view.mShowGizmosInPlayMode );
-            ( void )ViewSettingsSwitch( "viewport_allow_universal_gizmo", view.mAllowUniversalGizmo );
-            ( void )ViewSettingsSwitch( "viewport_show_grid", view.mShowGrid );
-            ( void )ViewSettingsSwitch( "viewport_show_selected_wireframe", view.mShowSelectedWireframe );
-            ( void )ViewSettingsSwitch( "viewport_show_bounding_boxes", view.mShowBounds );
-            ( void )ViewSettingsSwitch( "viewport_show_audio_listeners", view.mShowAudioListeners );
-            imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_show_audio_listeners_help" ).c_str() );
-            ( void )ViewSettingsSwitch( "viewport_show_audio_listener_names", view.mShowAudioListenerNames );
-            imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_show_audio_listener_names_help" ).c_str() );
-            ( void )ViewSettingsSwitch( "viewport_renderer_info", mEditorState->mShowRendererInfo );
-
-            // The options follow GpuOverlayDetail.
-            int gpuOverlay{ static_cast<int>( mEditorState->mGpuOverlay ) };
-            ViewSettingsProperty( MKT_LOC( "viewport_gpu_overlay" ).c_str() );
-
-            if ( ImGui::Combo( "##GpuOverlay", &gpuOverlay, MKT_LOC( "viewport_gpu_overlay_options" ).c_str() ) ) {
-                mEditorState->mGpuOverlay = static_cast<renderer::GpuOverlayDetail>( gpuOverlay );
-            }
-
-            imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_gpu_overlay_help" ).c_str() );
-            ViewSettingsProperty( MKT_LOC( "viewport_line_width" ).c_str() );
-            DrawFloatProperty( "##LineWidth", &view.mLineWidth, { 1.0f, 6.0f }, "%.1f px", true );
-
-            ImGui::EndTable();
-        }
+        const EditorState::ViewSettings standard{};
+        form.Heading( "viewport_overlay_settings" );
+        ( void )form.Switch( "viewport_show_grid", view.mShowGrid, standard.mShowGrid );
+        ( void )form.Switch( "viewport_show_icons", view.mShowIcons, standard.mShowIcons );
+        ( void )form.Switch( "viewport_show_gizmos", view.mShowGizmos, standard.mShowGizmos );
+        ( void )form.Switch( "viewport_show_gizmos_in_play_mode", view.mShowGizmosInPlayMode, standard.mShowGizmosInPlayMode );
+        ( void )form.Switch( "viewport_allow_universal_gizmo", view.mAllowUniversalGizmo, standard.mAllowUniversalGizmo );
+        ( void )form.Switch( "viewport_show_selected_wireframe", view.mShowSelectedWireframe, standard.mShowSelectedWireframe );
+        ( void )form.Switch( "viewport_show_bounding_boxes", view.mShowBounds, standard.mShowBounds );
+        ( void )form.Switch( "viewport_show_audio_listeners", view.mShowAudioListeners, standard.mShowAudioListeners, "viewport_show_audio_listeners_help" );
+        ( void )form.Switch( "viewport_show_audio_listener_names", view.mShowAudioListenerNames, standard.mShowAudioListenerNames, "viewport_show_audio_listener_names_help" );
+        ( void )form.Switch( "viewport_renderer_info", mEditorState->mShowRendererInfo, false );
+        ( void )form.List( "viewport_gpu_overlay", mEditorState->mGpuOverlay, renderer::GpuOverlayDetail::eOff, "viewport_gpu_overlay_options", "viewport_gpu_overlay_help" );
+        ( void )form.Slider( "viewport_line_width", view.mLineWidth, standard.mLineWidth, kLineRange );
     }
 
-    auto ViewportPanel::DrawCameraLightSettings() -> void {
+    auto ViewportPanel::DrawCameraLightSettings( SettingsForm &form ) -> void {
+        static constexpr SettingRange kExposureRange{
+            .mMinimum = -4.0f,
+            .mMaximum = 20.0f,
+            .mFormat = "EV %.1f",
+        };
+
         auto &view{ mEditorState->mViewSettings };
+        const EditorState::ViewSettings standard{};
+        form.Heading( "viewport_camera_light_settings" );
+        ( void )form.Switch( "viewport_show_camera_frustums", view.mShowCameraFrustums, standard.mShowCameraFrustums );
+        ( void )form.Switch( "viewport_show_point_light_ranges", view.mShowPointLightRanges, standard.mShowPointLightRanges );
+        ( void )form.Switch( "viewport_show_spot_light_ranges", view.mShowSpotLightRanges, standard.mShowSpotLightRanges );
 
-        if ( BeginViewSettingsGroup( "viewport_camera_light_settings" ) ) {
-            ( void )ViewSettingsSwitch( "viewport_show_camera_frustums", view.mShowCameraFrustums );
-            ( void )ViewSettingsSwitch( "viewport_show_point_light_ranges", view.mShowPointLightRanges );
-            ( void )ViewSettingsSwitch( "viewport_show_spot_light_ranges", view.mShowSpotLightRanges );
+        // The first entry of the list is the selected ones only.
+        bool showsAlways{ !view.mCameraLightVolumesSelectedOnly };
 
-            ( void )ViewSettingsSwitch( "viewport_fixed_exposure", view.mFixedExposure );
-            imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_fixed_exposure_help" ).c_str() );
-
-            if ( view.mFixedExposure ) {
-                ViewSettingsProperty( MKT_LOC( "exposure_manual_ev" ).c_str() );
-                DrawFloatProperty( "##FixedEv", &view.mFixedEv, { -4.0f, 20.0f }, "EV %.1f", true );
-            }
-
-            ( void )ViewSettingsSwitch( "viewport_light_meter", view.mLightMeter );
-            imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_light_meter_help" ).c_str() );
-
-            int volumeVisibility{ view.mCameraLightVolumesSelectedOnly ? 0 : 1 };
-            ViewSettingsProperty( MKT_LOC( "viewport_volume_visibility" ).c_str() );
-
-            if ( ImGui::Combo( "##VolumeVisibility", &volumeVisibility, MKT_LOC( "viewport_selected_only_always" ).c_str() ) ) {
-                view.mCameraLightVolumesSelectedOnly = volumeVisibility == 0;
-            }
-
-            imgui::widget::ItemTooltip( MKT_LOC( "viewport_controls_enabled_camera_frustums_and_point_spot_light_ranges" ).c_str() );
-            ImGui::EndTable();
+        if ( form.List( "viewport_volume_visibility", showsAlways, false, "viewport_selected_only_always", "viewport_controls_enabled_camera_frustums_and_point_spot_light_ranges" ) ) {
+            view.mCameraLightVolumesSelectedOnly = !showsAlways;
         }
+
+        ( void )form.Switch( "viewport_fixed_exposure", view.mFixedExposure, standard.mFixedExposure, "viewport_fixed_exposure_help" );
+
+        if ( view.mFixedExposure ) {
+            ( void )form.Slider( "exposure_manual_ev", view.mFixedEv, standard.mFixedEv, kExposureRange );
+        }
+
+        ( void )form.Switch( "viewport_light_meter", view.mLightMeter, standard.mLightMeter, "viewport_light_meter_help" );
     }
 
-    auto ViewportPanel::DrawSimulationSettings() -> void {
+    auto ViewportPanel::DrawSimulationSettings( SettingsForm &form ) -> void {
         auto &view{ mEditorState->mViewSettings };
-
-        if ( BeginViewSettingsGroup( "viewport_animation_simulation_settings" ) ) {
-            int vertexVisibility{ core::as<int>( view.mSoftBodyVertexVisibility ) };
-            ViewSettingsProperty( MKT_LOC( "viewport_cloth_vertices" ).c_str() );
-
-            if ( ImGui::Combo( "##ClothVertices", &vertexVisibility, MKT_LOC( "viewport_cloth_vertices_options" ).c_str() ) ) {
-                view.mSoftBodyVertexVisibility = static_cast<EditorState::ViewSettings::SoftBodyVertexVisibility>( vertexVisibility );
-            }
-
-            int windDebugView{ core::as<int>( view.mWindDebugView ) };
-            ViewSettingsProperty( MKT_LOC( "viewport_wind_zones" ).c_str() );
-
-            if ( ImGui::Combo( "##WindZones", &windDebugView, MKT_LOC( "viewport_wind_zone_modes" ).c_str() ) ) {
-                view.mWindDebugView = static_cast<renderer::WindDebugView>( windDebugView );
-            }
-
-            imgui::widget::ItemTooltip( MKT_LOC( "viewport_wind_zones_hint" ).c_str() );
-            int armatureMode{ core::as<int>( view.mArmatureDebugMode ) };
-            ViewSettingsProperty( MKT_LOC( "viewport_armature" ).c_str() );
-
-            if ( ImGui::Combo( "##Armature", &armatureMode, MKT_LOC( "viewport_armature_modes" ).c_str() ) ) {
-                view.mArmatureDebugMode = static_cast<renderer::ArmatureDebugMode>( armatureMode );
-            }
-
-            ImGui::EndTable();
-        }
+        const EditorState::ViewSettings standard{};
+        form.Heading( "viewport_animation_simulation_settings" );
+        ( void )form.List( "viewport_cloth_vertices", view.mSoftBodyVertexVisibility, standard.mSoftBodyVertexVisibility, "viewport_cloth_vertices_options" );
+        ( void )form.List( "viewport_wind_zones", view.mWindDebugView, standard.mWindDebugView, "viewport_wind_zone_modes", "viewport_wind_zones_hint" );
+        ( void )form.List( "viewport_armature", view.mArmatureDebugMode, standard.mArmatureDebugMode, "viewport_armature_modes" );
     }
 
-    auto ViewportPanel::DrawPhysicsSettings() -> void {
-        if ( mEditorState->mEditorRenderer && BeginViewSettingsGroup( "viewport_physics_settings" ) ) {
-            auto settings{ mEditorState->mEditorRenderer->GetSettings() };
-            auto &physics{ settings.mView.mPhysicsDebug };
-            bool changed{ ViewSettingsSwitch( "viewport_show_physics_colliders", physics.mEnabled ) };
-            int filter{ physics.mSelectedOnly ? 1 : 0 };
-            ViewSettingsProperty( MKT_LOC( "viewport_physics_collider_mode" ).c_str() );
+    auto ViewportPanel::DrawPhysicsSettings( SettingsForm &form ) -> void {
+        if ( !mEditorState->mEditorRenderer ) {
+            return;
+        }
 
-            if ( ImGui::Combo( "##PhysicsColliderMode", &filter, MKT_LOC( "viewport_all_entities_selected_entity" ).c_str() ) ) {
-                physics.mSelectedOnly = filter == 1;
-                changed = true;
-            }
+        auto settings{ mEditorState->mEditorRenderer->GetSettings() };
+        auto &physics{ settings.mView.mPhysicsDebug };
+        form.Heading( "viewport_physics_settings" );
+        bool isEdited{ form.Switch( "viewport_show_physics_colliders", physics.mEnabled, false ) };
+        isEdited |= form.List( "viewport_physics_collider_mode", physics.mSelectedOnly, false, "viewport_all_entities_selected_entity" );
 
-            if ( changed ) {
-                mEditorState->mEditorRenderer->ApplySettings( settings );
-            }
-
-            ImGui::EndTable();
+        if ( isEdited ) {
+            mEditorState->mEditorRenderer->ApplySettings( settings );
         }
     }
 

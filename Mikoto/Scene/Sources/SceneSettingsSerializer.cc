@@ -45,19 +45,19 @@ namespace mikoto::scene {
     static constexpr core::cstr kSunIlluminanceKey{ "SunIlluminanceLux" };
 
     // A scene's GameMode and GameState: written only when the scene names one.
-    static auto SerializeGameClass( YAML::Emitter &output, const char *key, const GameClassReference &reference ) -> void {
+    static auto SerializeGameClass( yaml::Emitter &output, const char *key, const GameClassReference &reference ) -> void {
         if ( reference.IsEmpty() ) {
             return;
         }
 
-        output << YAML::Key << key << YAML::Value << YAML::BeginMap;
-        output << YAML::Key << "Language" << YAML::Value << reference.mLanguage.c_str();
-        output << YAML::Key << "Source" << YAML::Value << reference.mSource.c_str();
-        output << YAML::Key << "Class" << YAML::Value << reference.mClass.c_str();
-        output << YAML::EndMap;
+        output << yaml::kKey << key << yaml::kValue << yaml::kBeginMap;
+        output << yaml::kKey << "Language" << yaml::kValue << reference.mLanguage.c_str();
+        output << yaml::kKey << "Source" << yaml::kValue << reference.mSource.c_str();
+        output << yaml::kKey << "Class" << yaml::kValue << reference.mClass.c_str();
+        output << yaml::kEndMap;
     }
 
-    static auto DeserializeGameClass( const YAML::Node &node ) -> GameClassReference {
+    static auto DeserializeGameClass( const yaml::Node &node ) -> GameClassReference {
         if ( !node || !node.IsMap() ) {
             return {};
         }
@@ -69,22 +69,22 @@ namespace mikoto::scene {
         };
     }
 
-    auto SerializeAtmosphere( YAML::Emitter &output, const renderer::AtmosphereSettings &settings ) -> void {
-        output << YAML::BeginMap;
+    auto SerializeAtmosphere( yaml::Emitter &output, const renderer::AtmosphereSettings &settings ) -> void {
+        output << yaml::kBeginMap;
 
         for ( const auto &field: kAtmosphereFields ) {
-            output << YAML::Key << field.mName << YAML::Value << settings.*( field.mValue );
+            output << yaml::kKey << field.mName << yaml::kValue << settings.*( field.mValue );
         }
 
-        output << YAML::Key << kSunIlluminanceKey << YAML::Value << settings.mSunIlluminance;
+        output << yaml::kKey << kSunIlluminanceKey << yaml::kValue << settings.mSunIlluminance;
 
-        output << YAML::Key << "UseDirectionalLight" << YAML::Value << settings.mUseDirectionalLight;
-        output << YAML::Key << "SunActor" << YAML::Value << settings.mSunActor;
-        output << YAML::Key << "AerialPerspective" << YAML::Value << settings.mAerialPerspective;
-        output << YAML::EndMap;
+        output << yaml::kKey << "UseDirectionalLight" << yaml::kValue << settings.mUseDirectionalLight;
+        output << yaml::kKey << "SunActor" << yaml::kValue << settings.mSunActor;
+        output << yaml::kKey << "AerialPerspective" << yaml::kValue << settings.mAerialPerspective;
+        output << yaml::kEndMap;
     }
 
-    auto DeserializeAtmosphere( const YAML::Node &node ) -> renderer::AtmosphereSettings {
+    auto DeserializeAtmosphere( const yaml::Node &node ) -> renderer::AtmosphereSettings {
         renderer::AtmosphereSettings settings{};
 
         if ( !node ) {
@@ -92,7 +92,7 @@ namespace mikoto::scene {
         }
 
         if ( !node.IsMap() ) {
-            throw YAML::RepresentationException( node.Mark(), "Atmosphere must be a map." );
+            throw yaml::Exception{ "Atmosphere must be a map." };
         }
 
         for ( const auto &field: kAtmosphereFields ) {
@@ -113,18 +113,18 @@ namespace mikoto::scene {
         return settings;
     }
 
-    auto SerializePhysicsSettings( YAML::Emitter &output, const physics::PhysicsSceneSettings &settings ) -> void {
-        output << YAML::BeginMap;
-        output << YAML::Key << "Dimension" << YAML::Value << ( settings.mDimension == physics::PhysicsDimension::e2D ? "2D" : "3D" );
-        output << YAML::Key << "Backend" << YAML::Value << ( settings.mBackend ? physics::GetPhysicsBackendName( *settings.mBackend ) : kAutomaticPhysicsBackend );
-        output << YAML::Key << "Required" << YAML::Value << settings.mRequired.mData;
-        output << YAML::Key << "Preferred" << YAML::Value << settings.mPreferred.mData;
-        output << YAML::Key << "Gravity" << YAML::Value << static_cast<core::i32>( settings.mGravityBody );
-        output << YAML::Key << "MostDebris" << YAML::Value << settings.mMostDebris;
-        output << YAML::EndMap;
+    auto SerializePhysicsSettings( yaml::Emitter &output, const physics::PhysicsSceneSettings &settings ) -> void {
+        output << yaml::kBeginMap;
+        output << yaml::kKey << "Dimension" << yaml::kValue << ( settings.mDimension == physics::PhysicsDimension::e2D ? "2D" : "3D" );
+        output << yaml::kKey << "Backend" << yaml::kValue << ( settings.mBackend ? physics::GetPhysicsBackendName( *settings.mBackend ) : kAutomaticPhysicsBackend );
+        output << yaml::kKey << "Required" << yaml::kValue << settings.mRequired.mData;
+        output << yaml::kKey << "Preferred" << yaml::kValue << settings.mPreferred.mData;
+        output << yaml::kKey << "Gravity" << yaml::kValue << static_cast<core::i32>( settings.mGravityBody );
+        output << yaml::kKey << "MostDebris" << yaml::kValue << settings.mMostDebris;
+        output << yaml::kEndMap;
     }
 
-    auto DeserializePhysicsSettings( const YAML::Node &node ) -> physics::PhysicsSceneSettings {
+    auto DeserializePhysicsSettings( const yaml::Node &node ) -> physics::PhysicsSceneSettings {
         physics::PhysicsSceneSettings settings{};
 
         // Older scenes have no physics settings: 3D, automatic, the default capabilities.
@@ -160,11 +160,11 @@ namespace mikoto::scene {
         return settings;
     }
 
-    auto DeserializeGameRules( const YAML::Node &document ) -> SceneGameRules {
+    auto DeserializeGameRules( const yaml::Node &document ) -> SceneGameRules {
         return { .mGameMode = DeserializeGameClass( document["GameMode"] ), .mGameState = DeserializeGameClass( document["GameState"] ) };
     }
 
-    auto SerializeGameRules( YAML::Emitter &output, const SceneGameRules &rules ) -> void {
+    auto SerializeGameRules( yaml::Emitter &output, const SceneGameRules &rules ) -> void {
         SerializeGameClass( output, "GameMode", rules.mGameMode );
         SerializeGameClass( output, "GameState", rules.mGameState );
     }

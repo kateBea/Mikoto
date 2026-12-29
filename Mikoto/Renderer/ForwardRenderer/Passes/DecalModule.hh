@@ -160,6 +160,9 @@ namespace mikoto::renderer {
      */
     class DecalModule {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Decals" };
+
         auto SetScene( const scene::World *scene ) -> void;
 
         /** The view's camera: the nearest kMaxDecals to it are drawn. */

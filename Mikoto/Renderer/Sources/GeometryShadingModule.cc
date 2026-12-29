@@ -230,7 +230,7 @@ namespace mikoto::renderer {
             .PushShader( "Irradiance_Frag.slang", FGStageType::ePixel ) };
         info.mIrradiancePipeline = graph.Create( pipelineBuilder );
 
-        graph.AddTask( FGTask::Raster( "IrradiancePass" )
+        graph.AddTask( FGTask::Raster( "IrradiancePass", kSkyPassGroup )
             .ColorAttachment( info.mIrradianceCubeRT )
             .Reads( info.mSkyboxCubeRT )
             .Reads( info.mAtmosphereCube )
@@ -311,7 +311,7 @@ namespace mikoto::renderer {
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) };
         info.mBoxIndexBuffer = graph.Create( indexDesc );
 
-        graph.AddTask( FGTask::Transfer( "GeometryShadingBox_Upload" )
+        graph.AddTask( FGTask::Transfer( "GeometryShadingBox_Upload", kSkyPassGroup )
             .CopyDestination( info.mBoxVertexBuffer )
             .CopyDestination( info.mBoxIndexBuffer )
             .Executes( [box]( TransferContext &ctx, core::Blackboard &blackboard ) {
@@ -369,7 +369,7 @@ namespace mikoto::renderer {
             .PushShader( "Prefilter_Frag.slang", FGStageType::ePixel ) };
         info.mPrefilterPipeline = graph.Create( pipelineBuilder );
 
-        graph.AddTask( FGTask::Raster( "PrefilterPass" )
+        graph.AddTask( FGTask::Raster( "PrefilterPass", kSkyPassGroup )
             .ColorAttachment( info.mPrefilterCubeRT )
             .ColorAttachment( info.mAtmospherePrefilter )
             .Reads( info.mSkyboxCubeRT )
@@ -455,7 +455,7 @@ namespace mikoto::renderer {
             .PushShader( "BRDFLut_Frag.slang", FGStageType::ePixel ) };
         info.mBrdfPipeline = graph.Create( pipelineBuilder );
 
-        graph.AddTask( FGTask::Raster( "BRDFLut" )
+        graph.AddTask( FGTask::Raster( "BRDFLut", kTablePassGroup )
             .ColorAttachment( info.mBrdfColorTarget )
             .Executes( []( RasterContext &ctx, core::Blackboard &b ) -> void {
                 const auto &info{ b.Get<GeomShadingModuleInfo>() };
@@ -513,7 +513,7 @@ namespace mikoto::renderer {
             .SetSizeBytes( sizeof( material::MaterialGraphBinding ) )
             .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest ) );
 
-        graph.AddTask( FGTask::Transfer( "Skybox_MaterialGraphUpload" )
+        graph.AddTask( FGTask::Transfer( "Skybox_MaterialGraphUpload", kSkyPassGroup )
             .CopyDestination( graph.GetData<GeomShadingModuleInfo>().mSkyboxGraph )
             .Executes( [this, &graph]( TransferContext& context, core::Blackboard& blackboard ) {
                 const auto buffer{ blackboard.Get<GeomShadingModuleInfo>().mSkyboxGraph };
@@ -554,7 +554,7 @@ namespace mikoto::renderer {
             .PushShader( "SkyboxProjection_Vert.slang", FGStageType::eVertex )
             .PushShader( "SkyboxProjection_Frag.slang", FGStageType::ePixel ) );
 
-        graph.AddTask( FGTask::Raster( "SkyboxProjection" )
+        graph.AddTask( FGTask::Raster( "SkyboxProjection", kSkyPassGroup )
             .Reads( info.mSkyboxGraph )
             .ColorAttachment( info.mSkyboxCubeRT )
             .Reads( FGPipelineStage::eVertexShader, info.mBoxVertexBuffer )
@@ -615,7 +615,7 @@ namespace mikoto::renderer {
             .PushShader( "SkyboxProjectionGraphics_Vert.slang", FGStageType::eVertex )
             .PushShader( "SkyboxProjectionGraphics_Frag.slang", FGStageType::ePixel ) );
 
-        graph.AddTask( FGTask::Raster( "SkyboxProjection_Graphics" )
+        graph.AddTask( FGTask::Raster( "SkyboxProjection_Graphics", kSkyPassGroup )
             .Reads( info.mSkyboxGraph )
             .ColorAttachment( info.mSkyboxCubeRT )
             .Executes( [this]( RasterContext &ctx, core::Blackboard &blackboard ) {
@@ -785,7 +785,7 @@ namespace mikoto::renderer {
             const core::u32 dimension{ glm::max( 1u, mSkyboxDimensions >> mip ) };
 
             const auto renderName{ string::Format( "SkyboxMipmaps_Mip{}_Render", mip ) };
-            graph.AddTask( FGTask::Raster( renderName )
+            graph.AddTask( FGTask::Raster( renderName, kSkyPassGroup )
                 .Reads( cube )
                 .ColorAttachment( scratch )
                 .Executes( [this, cube, scratch, pipeline, mip, dimension]( RasterContext &ctx, core::Blackboard &blackboard ) {
@@ -828,7 +828,7 @@ namespace mikoto::renderer {
             graph.SetExecutionPolicy( renderName, FGExecutionPolicy::eOnWake );
 
             const auto copyName{ string::Format( "SkyboxMipmaps_Mip{}_Copy", mip ) };
-            graph.AddTask( FGTask::Transfer( copyName )
+            graph.AddTask( FGTask::Transfer( copyName, kSkyPassGroup )
                 .CopySource( scratch )
                 .CopyDestination( cube )
                 .Executes( [this, cube, scratch, mip, dimension]( TransferContext &ctx, core::Blackboard & ) {
@@ -907,7 +907,7 @@ namespace mikoto::renderer {
             .PushShader( "Skybox_Frag.slang", FGStageType::ePixel ) };
         info.mSkyboxRenderPipeline = graph.Create( pipelineBuilder );
 
-        auto task{ FGTask::Raster( "SkyboxRender" ) };
+        auto task{ FGTask::Raster( "SkyboxRender", kSkyPassGroup ) };
 
         const CameraModuleInfo &cameraData{ graph.GetData<CameraModuleInfo>() };
         const GeomShadingModuleInfo &finalCompData{ graph.GetData<GeomShadingModuleInfo>() };
@@ -1050,7 +1050,7 @@ namespace mikoto::renderer {
             .PushShader( "StylizedContour_Vert.slang", FGStageType::eVertex )
             .PushShader( "StylizedContour_Frag.slang", FGStageType::ePixel ) ) };
 
-        auto task{ FGTask::Raster( "Stylized_Contours" ) };
+        auto task{ FGTask::Raster( "Stylized_Contours", kPassGroup ) };
         UseGeometryDraws( task, scene, graph.GetData<GeometryViewInfo>(), GeometryStream::eFinal );
 
         task.Reads( scene.mMaterialBuffer )
@@ -1133,7 +1133,7 @@ namespace mikoto::renderer {
             .PushShader( "ThumbnailFullscreen_Vert.slang", FGStageType::eVertex )
             .PushShader( "StylizedCrease_Frag.slang", FGStageType::ePixel ) ) };
 
-        auto task{ FGTask::Raster( "Stylized_Creases" ) };
+        auto task{ FGTask::Raster( "Stylized_Creases", kPassGroup ) };
 
         for ( auto texture: { mask, normal, distance, color } ) {
             task.Reads( texture );
@@ -1208,7 +1208,7 @@ namespace mikoto::renderer {
             .PushShader( "ThumbnailFullscreen_Vert.slang", FGStageType::eVertex )
             .PushShader( "AnimeEdges_Frag.slang", FGStageType::ePixel ) ) };
 
-        auto task{ FGTask::Raster( "Anime_Edges" ) };
+        auto task{ FGTask::Raster( "Anime_Edges", kPassGroup ) };
 
         for ( const auto texture: { outline, color, normal, distance } ) {
             task.Reads( texture );
@@ -1284,7 +1284,7 @@ namespace mikoto::renderer {
         const auto layer{ info.mBehindHairColor };
         const auto target{ info.mRasterColorImage };
 
-        graph.AddTask( FGTask::Raster( "Anime_BehindHairBlend" )
+        graph.AddTask( FGTask::Raster( "Anime_BehindHairBlend", kPassGroup )
             .Reads( layer )
             .ColorAttachment( target )
             .RunsWhen( [&graph] {
@@ -1419,7 +1419,7 @@ namespace mikoto::renderer {
         const auto &cameraData{ graph.GetData<CameraModuleInfo>() };
         const auto &prePassData{ graph.GetData<PrepassModuleInfo>() };
 
-        auto task{ FGTask::Raster( refraction ? string::Format( "WaterRefraction_Meshes_{}", pass.mRefractionIndex ).c_str() : contour ? "Stylized_Contours" : behindHair ? "Anime_BehindHair" : subsurface ? "Subsurface_Lighting" : orderIndependent ? "PBR_TransparencyOit" : afterDepthOfField ? "PBR_AfterDepthOfField" : transparent ? "PBR_Transparency" : "PBR_Radiance" ) };
+        auto task{ FGTask::Raster( refraction ? string::Format( "WaterRefraction_Meshes_{}", pass.mRefractionIndex ).c_str() : contour ? "Stylized_Contours" : behindHair ? "Anime_BehindHair" : subsurface ? "Subsurface_Lighting" : orderIndependent ? "PBR_TransparencyOit" : afterDepthOfField ? "PBR_AfterDepthOfField" : transparent ? "PBR_Transparency" : "PBR_Radiance", refraction ? kRefractionPassGroup : transparent ? kTransparentPassGroup : kPassGroup ) };
 
         // Fragment shading reads camera position and clustering data as
         // well as the vertex transform; synchronize both consumers.
@@ -1794,7 +1794,7 @@ namespace mikoto::renderer {
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "ShadingRate_Comp.slang", FGStageType::eCompute ) ) };
 
-        graph.AddTask( FGTask::Compute( "ShadingRate_Measure" )
+        graph.AddTask( FGTask::Compute( "ShadingRate_Measure", kPassGroup )
             .Reads( graph.GetData<GeomShadingModuleInfo>().mRasterColorImage )
             .Reads( graph.GetData<SurfaceModuleInfo>().mSurface )
             .Writes( mRateChange )
@@ -1844,7 +1844,7 @@ namespace mikoto::renderer {
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal )
             .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured | renderer::rhi::BufferUsageFlagsBits::CopyDest ) );
 
-        auto task{ FGTask::Transfer( "Lighting_Frame" )
+        auto task{ FGTask::Transfer( "Lighting_Frame", kPassGroup )
             .CopyDestination( mLightingFrame ) };
         mLightingTiles.DeclareReset( task );
 
@@ -1952,7 +1952,7 @@ namespace mikoto::renderer {
         const auto &surface{ graph.GetData<SurfaceModuleInfo>() };
         const bool isSorting{ list == kEveryLightingTile };
 
-        auto task{ FGTask::Compute( name ) };
+        auto task{ FGTask::Compute( name, kPassGroup ) };
         task.Reads( mLightingFrame )
             .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
             .Reads( surface.mSurface )
@@ -2088,7 +2088,7 @@ namespace mikoto::renderer {
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "SceneResolve_Comp.slang", FGStageType::eCompute ) ) };
 
-        graph.AddTask( FGTask::Compute( transparent ? "Shading_Transparent_MSAA_Resolve" : "Shading_MSAA_Resolve" )
+        graph.AddTask( FGTask::Compute( transparent ? "Shading_Transparent_MSAA_Resolve" : "Shading_MSAA_Resolve", transparent ? kTransparentPassGroup : kPassGroup )
             .Reads( info.mRasterColorImage )
             .Reads( camera.mCameraData )
             .Reads( post.mExposureHistory )
@@ -2168,7 +2168,7 @@ namespace mikoto::renderer {
         const auto &cameraPassData{ graph.GetData<CameraModuleInfo>() };
         const auto &finalCompData{ graph.GetData<GeomShadingModuleInfo>() };
 
-        auto task{ FGTask::Raster( "WireframePass" ) };
+        auto task{ FGTask::Raster( "WireframePass", kDebugPassGroup ) };
 
         task.ColorAttachment( info.mColorImage );
 

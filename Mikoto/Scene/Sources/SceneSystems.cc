@@ -289,8 +289,34 @@ namespace mikoto::scene {
             listener->SetEnabled( active );
         }
 
+        // Soloed itself, or a group or mixer it goes through is.
+        const auto isInSolo{ [&]( const core::u64 sourceID, core::u64 outputID ) {
+            if ( !service->HasSolo() || service->IsSoloed( sourceID ) ) {
+                return true;
+            }
+
+            // Groups can't form a loop, but a file might say so.
+            for ( core::usize depth{}; outputID != 0 && depth <= groups.size_hint(); ++depth ) {
+                if ( service->IsSoloed( outputID ) ) {
+                    return true;
+                }
+
+                const auto *output{ world.FindByID( outputID ) };
+
+                if ( !output || !output->HasComponent<AudioMixerGroupComponent>() ) {
+                    return false;
+                }
+
+                const auto &group{ output->GetComponent<AudioMixerGroupComponent>() };
+                outputID = group.mOutputID != 0 ? group.mOutputID : group.mMixerID;
+            }
+
+            return false;
+        } };
+
         for ( auto [entity, transform, sourceComponent, tag]: registry.view<TransformComponent, AudioSourceComponent, TagComponent>().each() ) {
-            auto source{ registry.get_or_emplace<AudioVoice>( entity ).Follow( sourceComponent ) };
+            auto &voice{ registry.get_or_emplace<AudioVoice>( entity ) };
+            auto source{ voice.Follow( sourceComponent ) };
 
             if ( source.IsEmpty() ) {
                 continue;
@@ -312,6 +338,8 @@ namespace mikoto::scene {
                 groupID = 0;
             }
 
+            source->SetSilenced( !isInSolo( tag.GetGuid(), sourceComponent.mOutputID ) );
+
             if ( !source->SetOutput( mixer, mixer ? groupID : 0 ) ) {
                 source->SetOutput( nullptr );
             }
@@ -322,6 +350,9 @@ namespace mikoto::scene {
             if ( !active ) {
                 source->Stop();
             }
+
+            // Last, when it is in its place and goes to its output.
+            voice.SetRunning( active && sourceComponent.mPlaysOnStart && frame.mState != WorldState::eIdle );
         }
     }
 

@@ -201,7 +201,7 @@ namespace mikoto::renderer {
             .SetFilter( SamplerFilter::eLinear )
             .SetWrap( SamplerWrapMode::eClampToEdge ) );
 
-        auto task{ FGTask::Transfer( "Air_Upload" ) };
+        auto task{ FGTask::Transfer( "Air_Upload", kPassGroup ) };
         task.CopyDestination( info.mFrame );
 
         const auto [width, height]{ InferDimensions( mResolution ) };
@@ -357,7 +357,7 @@ namespace mikoto::renderer {
             .PushShader( "FogShadow_Comp.slang", FGStageType::eCompute ) ) };
         const auto &info{ graph.GetData<AirInfo>() };
 
-        graph.AddTask( FGTask::Compute( "Fog_Shadow" )
+        graph.AddTask( FGTask::Compute( "Fog_Shadow", kPassGroup )
             .Reads( info.mShadowFrame )
             .Reads( graph.GetData<VolumeModuleInfo>().mData )
             .Writes( info.mShadowDepth )
@@ -393,7 +393,7 @@ namespace mikoto::renderer {
         const auto &info{ graph.GetData<AirInfo>() };
         const auto &shadows{ graph.GetData<ShadowMapInfo>() };
 
-        auto task{ FGTask::Compute( "Fog_Lighting" ) };
+        auto task{ FGTask::Compute( "Fog_Lighting", kPassGroup ) };
         task.Reads( info.mFrame )
             .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
             .Reads( graph.GetData<GeomShadingModuleInfo>().mIrradianceCubeRT )
@@ -464,7 +464,7 @@ namespace mikoto::renderer {
             .PushShader( "FogIntegrate_Comp.slang", FGStageType::eCompute ) ) };
         const auto &info{ graph.GetData<AirInfo>() };
 
-        auto task{ FGTask::Compute( "Fog_Integration" ) };
+        auto task{ FGTask::Compute( "Fog_Integration", kPassGroup ) };
         task.Reads( info.mFrame )
             .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
             .Reads( info.mLighting )
@@ -519,7 +519,7 @@ namespace mikoto::renderer {
         auto &info{ graph.GetOrCreate<AirInfo>() };
         const auto &shadows{ graph.GetData<ShadowMapInfo>() };
 
-        auto task{ FGTask::Compute( "Smoke_Render" ) };
+        auto task{ FGTask::Compute( "Smoke_Render", kPassGroup ) };
         task.Reads( graph.GetData<CameraModuleInfo>().mCameraData )
             .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
             .Reads( graph.GetData<GeomShadingModuleInfo>().mIrradianceCubeRT )
@@ -594,7 +594,7 @@ namespace mikoto::renderer {
         const auto &info{ graph.GetData<AirInfo>() };
         const auto &shadows{ graph.GetData<ShadowMapInfo>() };
 
-        auto task{ FGTask::Compute( "Fog_Shafts" ) };
+        auto task{ FGTask::Compute( "Fog_Shafts", kPassGroup ) };
         task.Reads( graph.GetData<CameraModuleInfo>().mCameraData )
             .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
             .Reads( info.mSun )
@@ -680,7 +680,7 @@ namespace mikoto::renderer {
         const auto color{ graph.GetData<GeomShadingModuleInfo>().mColorImage };
         const auto runs{ [this] { return ( HasFog() || HasSmoke() ) && !mInputs.mIsAtmosphere; } };
 
-        graph.AddTask( FGTask::Transfer( "Fog_SceneCopy" )
+        graph.AddTask( FGTask::Transfer( "Fog_SceneCopy", kPassGroup )
             .CopySource( color )
             .CopyDestination( info.mSceneCopy )
             .RunsWhen( runs )
@@ -690,7 +690,7 @@ namespace mikoto::renderer {
                 context.CopyTexture( color, slice, blackboard.Get<AirInfo>().mSceneCopy, slice );
             } ) );
 
-        auto task{ FGTask::Raster( "Fog_Composite" ) };
+        auto task{ FGTask::Raster( "Fog_Composite", kPassGroup ) };
         task.Reads( info.mSceneCopy )
             .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
             .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
@@ -714,7 +714,7 @@ namespace mikoto::renderer {
         const auto pipeline{ graph.Create( GetCompositePipeline( graph, "Air_Multisample" ).SetMultisampling( samples ) ) };
         const auto &shading{ graph.GetData<GeomShadingModuleInfo>() };
 
-        graph.AddTask( FGTask::Raster( "Air_Multisample" )
+        graph.AddTask( FGTask::Raster( "Air_Multisample", kPassGroup )
             .Reads( shading.mColorImage )
             .ColorAttachment( shading.mRasterColorImage )
             .Executes( [this, pipeline]( RasterContext &context, Blackboard &blackboard ) {

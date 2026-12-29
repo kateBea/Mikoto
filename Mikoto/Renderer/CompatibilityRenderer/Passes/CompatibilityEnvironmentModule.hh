@@ -56,6 +56,9 @@ namespace mikoto::renderer {
      */
     class CompatibilityEnvironmentModule {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Sky light" };
+
         static constexpr eastl::string_view kBakePass{ "Compatibility.EnvironmentBake" };
 
         /** Creates the environment targets in the graph and registers the bake passes. */

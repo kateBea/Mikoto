@@ -178,6 +178,7 @@ namespace mikoto::editor {
             imgui::widget::Segment{ .mName = graphics.c_str() },
         };
         auto pool{ static_cast<usize>( mPool ) };
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetToolbarPadding() };
 
         if ( imgui::widget::SegmentedControl( "Pool", pools, pool ) ) {
             mPool = static_cast<MemoryPool>( pool );
@@ -188,15 +189,22 @@ namespace mikoto::editor {
         const auto total{ mOwners.GetTotalBytes( mPool ) };
         const auto of{ total ? string::Format( fmt::runtime( MKT_LOC( "stats_of" ).c_str() ), FormatMemory( total ) ) : eastl::string{} };
         const auto spacing{ ImGui::GetStyle().ItemInnerSpacing.x };
-        const auto width{ ImGui::CalcTextSize( used.c_str() ).x + spacing + ImGui::CalcTextSize( of.c_str() ).x };
+        const auto usedWidth{ ImGui::CalcTextSize( used.c_str() ).x };
+        const auto ofWidth{ spacing + ImGui::CalcTextSize( of.c_str() ).x };
 
-        // At the right end.
+        // At the right end. Where not all of it fits, what is used is what counts.
         ImGui::SameLine();
-        ImGui::SetCursorPosX( ImGui::GetCursorPosX() + glm::max( ImGui::GetContentRegionAvail().x - width, 0.0f ) );
+        const auto room{ ImGui::GetContentRegionAvail().x };
+        const bool showsAll{ usedWidth + ofWidth <= room };
+        ImGui::SetCursorPosX( ImGui::GetCursorPosX() + glm::max( room - usedWidth - ( showsAll ? ofWidth : 0.0f ), 0.0f ) );
         ImGui::AlignTextToFramePadding();
         imgui::widget::StrongText( used.c_str() );
-        ImGui::SameLine( 0.0f, spacing );
-        ImGui::TextDisabled( "%s", of.c_str() );
+
+        if ( showsAll ) {
+            ImGui::SameLine( 0.0f, spacing );
+            ImGui::TextDisabled( "%s", of.c_str() );
+        }
+
         ImGui::Spacing();
     }
 
@@ -236,6 +244,7 @@ namespace mikoto::editor {
     auto StatsPanel::DrawOwners( const f32 height ) -> void {
         constexpr ImGuiTableFlags kFlags{ ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersOuter | ImGuiTableFlags_NoSavedSettings };
 
+        const auto roomForOwners{ ImGui::GetContentRegionAvail().x };
         PushBoxColors();
         const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_CellPadding, ImVec2{ ImGui::GetFontSize() * kColumnPadding, ImGui::GetFontSize() * kRowPadding } };
         const bool isOpen{ ImGui::BeginTable( "Owners", 5, kFlags, { 0.0f, height } ) };
@@ -246,11 +255,21 @@ namespace mikoto::editor {
         }
 
         ImGui::TableSetupScrollFreeze( 0, 1 );
-        ImGui::TableSetupColumn( MKT_LOC( "memory_column_owner" ).c_str(), ImGuiTableColumnFlags_WidthStretch, 3.4f );
-        ImGui::TableSetupColumn( MKT_LOC( "memory_column_used" ).c_str(), ImGuiTableColumnFlags_WidthStretch, 1.9f );
-        ImGui::TableSetupColumn( MKT_LOC( "memory_column_share" ).c_str(), ImGuiTableColumnFlags_WidthStretch, 1.4f );
-        ImGui::TableSetupColumn( MKT_LOC( "memory_column_blocks" ).c_str(), ImGuiTableColumnFlags_WidthStretch, 1.5f );
-        ImGui::TableSetupColumn( MKT_LOC( "memory_column_change" ).c_str(), ImGuiTableColumnFlags_WidthStretch, 1.9f );
+
+        // The numbers take what they need, and the names get the rest: in a narrow panel the shares give way to them.
+        // Without a comparison there is no change to show.
+        static constexpr f32 kRoomForShares{ 26.0f }; /**< in font sizes */
+        const auto shares{ roomForOwners < ImGui::GetFontSize() * kRoomForShares ? ImGuiTableColumnFlags_Disabled : ImGuiTableColumnFlags_None };
+        const auto number{ []( const cstr titleKey, const cstr widest, const ImGuiTableColumnFlags flags = ImGuiTableColumnFlags_None ) {
+            const auto &title{ MKT_LOC( titleKey ) };
+            const auto width{ glm::max( ImGui::CalcTextSize( title.c_str() ).x, ImGui::CalcTextSize( widest ).x ) };
+            ImGui::TableSetupColumn( title.c_str(), ImGuiTableColumnFlags_WidthFixed | flags, width );
+        } };
+        ImGui::TableSetupColumn( MKT_LOC( "memory_column_owner" ).c_str(), ImGuiTableColumnFlags_WidthStretch, 4.0f );
+        number( "memory_column_used", "888.8 MB" );
+        ImGui::TableSetupColumn( MKT_LOC( "memory_column_share" ).c_str(), ImGuiTableColumnFlags_WidthStretch | shares, 1.0f );
+        number( "memory_column_blocks", "88888" );
+        number( "memory_column_change", "+888.8 MB", mOwners.IsComparing() ? ImGuiTableColumnFlags_None : ImGuiTableColumnFlags_Disabled );
         DrawNumberTitles();
 
         // Shares are of the largest, so that small ones can still be told apart.

@@ -29,7 +29,7 @@ namespace mikoto::renderer {
 
     auto HelperModule::RegisterImageBlitPass( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER();
-        graph.AddTask( FGTask::Raster( "ImageBlitPass" )
+        graph.AddTask( FGTask::Raster( "ImageBlitPass", kPassGroup )
             .Executes( []( RasterContext &ctx, core::Blackboard &b ) {
                 // const auto &data{ b.Get<ImageBlitModuleInfo>() };
                 // struct ComputeParams {

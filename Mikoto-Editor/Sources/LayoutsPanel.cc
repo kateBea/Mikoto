@@ -18,9 +18,8 @@
 
 #include <EASTL/sort.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Exception.hh>
+#include <Core/YamlParser.hh>
 #include <Text/LocalizationService.hh>
 
 #include <Filesystem/File.hh>
@@ -92,7 +91,7 @@ namespace mikoto::editor {
         std::filesystem::create_directories( native.parent_path() );
         size_t size{};
         const char* settings{ ImGui::SaveIniSettingsToMemory( &size ) };
-        YAML::Node document{};
+        yaml::Node document{};
         document["Name"] = name.c_str();
         document["ImGui"] = std::string{ settings, size };
 
@@ -103,7 +102,7 @@ namespace mikoto::editor {
             document["Panels"][panel.c_str()] = visible;
         }
 
-        YAML::Emitter output{};
+        yaml::Emitter output{};
         output << document;
         auto file{ filesystem::FileService::Get()->CreateNewFile( filesystem::Path{ native } ) };
 
@@ -125,7 +124,7 @@ namespace mikoto::editor {
         }
 
         file->UpdateContentsFromDisk();
-        const auto document{ YAML::Load( file->GetContentsString().c_str() ) };
+        const auto document{ core::YamlParser::Parse( file->GetContentsString() ) };
 
         if ( !document.IsMap() || !document["Name"].IsScalar() || !document["ImGui"].IsScalar() || !document["Panels"].IsMap() ) {
             MKT_THROW_RUNTIME_ERROR( MKT_LOC( "layouts_cannot_load" ).c_str() );

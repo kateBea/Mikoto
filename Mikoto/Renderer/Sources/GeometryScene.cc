@@ -1450,10 +1450,15 @@ namespace mikoto::renderer {
         const auto mesh{ mInstances[slot].mMesh };
         const bool isDecalBuffer{ ( record.mFlags & kGeometryDecalBufferBit ) != 0 };
         const auto geometryClass{ static_cast<GeometryClass>( ( record.mFlags & kGeometryAlphaMask ) >> kGeometryAlphaShift ) };
-        DrawPlaces places{ .mHasOwnDraws = isDecalBuffer };
+        const bool isShadowOnly{ ( record.mFlags & kGeometryShadowOnlyBit ) != 0 };
+        const auto &material{ mMaterials[mInstances[slot].mMaterial] };
+        DrawPlaces places{
+            .mHasOwnDraws = isDecalBuffer,
+            .mIsBehindHair = ( material.mIsAnimeFace || material.mShowsThroughHair ) && !isShadowOnly,
+        };
 
         // Shadow-only instances and DBuffer mesh decals are in no camera draw.
-        if ( !isDecalBuffer && ( record.mFlags & kGeometryShadowOnlyBit ) == 0 ) {
+        if ( !isDecalBuffer && !isShadowOnly ) {
             if ( geometryClass == GeometryClass::eBlend ) {
                 places.mHasOwnDraws = true;
             }
@@ -1512,7 +1517,7 @@ namespace mikoto::renderer {
 
         const bool isInCamera{ hasRoom( places.mCameraGroup ) };
         const bool isInLight{ hasRoom( places.mLightGroup ) };
-        return !places.mHasOwnDraws && isInCamera && isInLight;
+        return !places.mHasOwnDraws && !places.mIsBehindHair && isInCamera && isInLight;
     }
 
     // Everything the lists and counts say about an instance. The draws it has to itself are BuildDrawTables' to make.
@@ -1578,7 +1583,7 @@ namespace mikoto::renderer {
         mPartitions.Remove( slot );
 
         // The tables are built from nothing then, and so are the counts.
-        mDrawTablesDirty |= instance.mDraws.mHasOwnDraws;
+        mDrawTablesDirty |= instance.mDraws.mHasOwnDraws || instance.mDraws.mIsBehindHair;
 
         mInstances[mLiveInstances.back()].mLivePlace = instance.mLivePlace;
         SwapErase( mLiveInstances, instance.mLivePlace );
@@ -1771,9 +1776,8 @@ namespace mikoto::renderer {
             List( slot );
 
             const auto &mesh{ mArena.GetRecord( mInstances[slot].mMesh ) };
-            const auto &material{ mMaterials[mInstances[slot].mMaterial] };
 
-            if ( ( material.mIsAnimeFace || material.mShowsThroughHair ) && ( record.mFlags & kGeometryShadowOnlyBit ) == 0 ) {
+            if ( mInstances[slot].mDraws.mIsBehindHair ) {
                 mBehindHairDraws.push_back( GeometryMeshDraw{ .mSlot = slot, .mIndexCount = mesh.mIndexCount, .mFirstIndex = mesh.mFirstIndex } );
             }
 
@@ -1987,7 +1991,7 @@ namespace mikoto::renderer {
             .SetWrap( rhi::SamplerWrapMode::eRepeat )
             .SetBorderColor( rhi::kColorWhite ) );
 
-        auto task{ FGTask::Transfer( "WorldGeometryUpload" ) };
+        auto task{ FGTask::Transfer( "WorldGeometryUpload", kPassGroup ) };
         task.CopyDestination( info.mSceneBuffer ).CopyDestination( info.mWindFieldBuffer );
 
         for ( const auto buffer: { info.mAttributeBuffer, info.mIndexBuffer, info.mMeshBuffer, info.mLodBuffer, info.mInstanceBuffer,
@@ -2013,7 +2017,7 @@ namespace mikoto::renderer {
         mDeformPipeline = CreateComputePipeline( graph, "GeometryDeform_Pipeline", "GeometryDeform_Comp.slang" );
 
         // Not the two tables it writes: a pass may not both read and write one resource.
-        auto deform{ FGTask::Compute( "GeometryDeform" ) };
+        auto deform{ FGTask::Compute( "GeometryDeform", kPassGroup ) };
 
         for ( const auto buffer: { info.mSceneBuffer, info.mAttributeBuffer, info.mIndexBuffer, info.mMeshBuffer, info.mInstanceBuffer,
                   info.mTransformBuffer, info.mMaterialDeformBuffer, info.mPaletteBuffer, info.mSimulationBuffer, info.mWindListBuffer,

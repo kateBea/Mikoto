@@ -402,7 +402,7 @@ namespace mikoto::renderer {
             .SetWrap( rhi::SamplerWrapMode::eRepeat ) );
 
         // Allocate before the upload pass records barriers for the new storage.
-        graph.AddTask( FGTask::Transfer( "Pass_Volumes_Prepare" )
+        graph.AddTask( FGTask::Transfer( "Pass_Volumes_Prepare", kPassGroup )
             .CopyDestination( graph.GetData<VolumeModuleInfo>().mData )
             .CopySource( graph.GetData<VolumeModuleInfo>().mSmoke )
             .RunsWhen( [this] { return NeedsUpload(); } )
@@ -445,7 +445,7 @@ namespace mikoto::renderer {
                 }
             } ) );
 
-        graph.AddTask( FGTask::Transfer( "Pass_Volumes_Upload" )
+        graph.AddTask( FGTask::Transfer( "Pass_Volumes_Upload", kPassGroup )
             .CopyDestination( graph.GetData<VolumeModuleInfo>().mData )
             .RunsWhen( [this] { return NeedsUpload(); } )
             .Executes( [this]( TransferContext &context, Blackboard &b ) {

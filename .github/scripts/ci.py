@@ -16,10 +16,10 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SLANG_VERSION = "2026.17.1"
+SLANG_VERSION = "2026.24.2"
 SLANG_SHA256 = {
-    "windows": "a41896cba523ecfecaf67d18bdb7767349112a45540ac0b88e8ce48e10ce239f",
-    "linux": "163f9527bcb92e005e83a3441a77c92317c9ad478614a2af98333e660075def2",
+    "windows": "fb138ece3d9d67ecd34006a19cd08e60e089e3bbe2fab6949f6ae7f09bada757",
+    "linux": "043e3a4e6ad9a22354e4eb7f4ee4738557f65c49bf6174d22b5369d45707c633",
 }
 
 
@@ -118,7 +118,7 @@ def install_slang():
     filename = f"slang-{version}-{package}"
     # The standalone release has the API headers/import libraries expected by
     # CMake/Slang.cmake. LunarG's nested headers are a different SDK layout.
-    # https://github.com/shader-slang/slang/releases/tag/v2026.17.1
+    # https://github.com/shader-slang/slang/releases/tag/v2026.24.2
     archive = download_sdk(f"https://github.com/shader-slang/slang/releases/download/v{version}/{filename}", filename)
     with archive.open("rb") as source:
         if hashlib.file_digest(source, "sha256").hexdigest() != SLANG_SHA256[platform]:
@@ -169,7 +169,7 @@ def configure(preset, build_type):
         "-DVCPKG_INSTALL_OPTIONS=--clean-after-build",
         "-DMIKOTO_BUILD_EDITOR=ON",
         "-DMIKOTO_BUILD_RUNTIME=ON",
-        "-DMIKOTO_USE_PRECOMPILED_SLANG=ON",
+        "-DMKT_BUILD_SLANG=OFF",
         f"-DMIKOTO_SLANG_ROOT={os.environ['MIKOTO_CI_SLANG_ROOT']}",
         f"-DVK_OIDN_SLANGC={Path(os.environ['MIKOTO_CI_SLANG_ROOT']) / 'bin' / ('slangc.exe' if sys.platform == 'win32' else 'slangc')}",
     ], check=True, cwd=ROOT)

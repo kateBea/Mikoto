@@ -23,10 +23,9 @@
 #include <EASTL/string_view.h>
 #include <EASTL/vector.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 #include <Filesystem/Path.hh>
 
@@ -140,7 +139,7 @@ namespace mikoto::scripting {
         /** A scene being read on a worker thread. */
         struct PendingRead {
             eastl::string mPath{};
-            std::future<YAML::Node> mDocument{};
+            std::future<yaml::Node> mDocument{};
 
             MKT_NODISCARD auto IsReady() const -> bool;
         };
@@ -176,7 +175,7 @@ namespace mikoto::scripting {
         /** Replaces the level and its sub-scenes with @p document's scene, and rebuilds the
          * level rules. On failure the world keeps the game layer and nothing else.
          */
-        auto SwitchLevel( scene::World &world, const eastl::string &path, const YAML::Node &document ) -> void;
+        auto SwitchLevel( scene::World &world, const eastl::string &path, const yaml::Node &document ) -> void;
         auto RemoveActors( scene::World &world, eastl::span<const core::u64> ids ) -> void;
 
         auto CreateGameLayer( scene::World &world ) -> void;

@@ -222,6 +222,10 @@ namespace mikoto::renderer {
         mFrameDebugger->Update();
     }
 
+    auto RenderSystem::GetFrameGraphs() -> FrameGraphList& {
+        return mFrameGraphs;
+    }
+
     auto RenderSystem::GetFrameDebugger() -> FrameDebugger & {
         return *mFrameDebugger;
     }

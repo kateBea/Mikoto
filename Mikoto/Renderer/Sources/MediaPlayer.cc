@@ -129,7 +129,7 @@ namespace mikoto::renderer {
         // Decoded images, camera images and pictures are imported per frame, so every task
         // declares its resources in frame setups instead of statically.
         if ( RenderSystem::Get()->GetGpuDevice()->GetQueue( QueueType::eVideoDecode ) ) {
-            graph.AddTask( FGTask::VideoDecode( "Video_Decode" )
+            graph.AddTask( FGTask::VideoDecode( "Video_Decode", kPassGroup )
                 .Executes( [this]( VideoDecodeContext &context, Blackboard & ) {
                     RecordDecodeWork( context );
                 } ) );
@@ -139,7 +139,7 @@ namespace mikoto::renderer {
             } );
         }
 
-        graph.AddTask( FGTask::Compute( "Screen_Picture" )
+        graph.AddTask( FGTask::Compute( "Screen_Picture", kPassGroup )
             .Executes( [this]( ComputeContext &context, Blackboard & ) {
                 Compose( context );
             } ) );
@@ -148,7 +148,7 @@ namespace mikoto::renderer {
             PrepareComposeResources( builder );
         } );
 
-        graph.AddTask( FGTask::Compute( "Screen_PictureMips" )
+        graph.AddTask( FGTask::Compute( "Screen_PictureMips", kPassGroup )
             .Executes( [this]( ComputeContext &context, Blackboard & ) {
                 BuildMips( context );
             } ) );

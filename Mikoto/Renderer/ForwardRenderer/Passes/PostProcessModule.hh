@@ -176,6 +176,11 @@ namespace mikoto::renderer {
     /** Bloom, exposure and post-process materials. */
     class PostEffectsPass {
     public:
+        /** What the frame graph calls its passes, by what they do. */
+        static constexpr core::cstr kPassGroup{ "Post processing" };
+        static constexpr core::cstr kOcclusionPassGroup{ "Ambient occlusion" };
+        static constexpr core::cstr kDebugPassGroup{ "Debug views" };
+
         /** Maximum material applications per stage, matching the upload buffer. */
         static constexpr core::u32 kMaxPostProcessMaterials{ 4096 };
 

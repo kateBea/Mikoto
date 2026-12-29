@@ -398,7 +398,7 @@ namespace mikoto::renderer {
         RegisterUnpack( graph );
 
         // The captured face into the source cube's base level.
-        graph.AddTask( FGTask::Raster( kFacePass )
+        graph.AddTask( FGTask::Raster( kFacePass, kPassGroup )
             .KeepAlive()
             .Executes( [this]( RasterContext &ctx, core::Blackboard & ) {
                 RecordFace( ctx );
@@ -424,7 +424,7 @@ namespace mikoto::renderer {
             };
 
             const auto render{ string::Format( "ReflectionProbe_Mip{}_Render", mip ) };
-            graph.AddTask( FGTask::Raster( render )
+            graph.AddTask( FGTask::Raster( render, kPassGroup )
                 .ColorAttachment( mScratch )
                 .KeepAlive()
                 .Executes( [this, mip, active]( RasterContext &ctx, core::Blackboard & ) {
@@ -440,7 +440,7 @@ namespace mikoto::renderer {
             } );
 
             const auto copy{ string::Format( "ReflectionProbe_Mip{}_Copy", mip ) };
-            graph.AddTask( FGTask::Transfer( copy )
+            graph.AddTask( FGTask::Transfer( copy, kPassGroup )
                 .CopySource( mScratch )
                 .KeepAlive()
                 .Executes( [this, mip, active]( TransferContext &ctx, core::Blackboard & ) {
@@ -464,7 +464,7 @@ namespace mikoto::renderer {
         }
 
         // One roughness per mip of the probe's cube.
-        graph.AddTask( FGTask::Raster( kPrefilterPass )
+        graph.AddTask( FGTask::Raster( kPrefilterPass, kPassGroup )
             .KeepAlive()
             .Executes( [this]( RasterContext &ctx, core::Blackboard & ) {
                 RecordPrefilter( ctx );
@@ -486,7 +486,7 @@ namespace mikoto::renderer {
 
         // Every cube leaves sampled-ready: views read the probe cubes through bindless indices, and
         // the sources stay imported each frame so their access history carries on.
-        graph.AddTask( FGTask::General( kPublishPass )
+        graph.AddTask( FGTask::General( kPublishPass, kPassGroup )
             .KeepAlive()
             .Executes( []( GeneralContext &, core::Blackboard & ) {
             } ) );
@@ -539,7 +539,7 @@ namespace mikoto::renderer {
             .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
             .PushShader( "ReflectionProbeUnpack_Frag.slang", FGStageType::ePixel ) );
 
-        graph.AddTask( FGTask::Raster( kUnpackPass )
+        graph.AddTask( FGTask::Raster( kUnpackPass, kPassGroup )
             .KeepAlive()
             .Executes( [this]( RasterContext &ctx, core::Blackboard & ) {
                 for ( const auto &unpack: mFrame.mUnpacks ) {
@@ -595,7 +595,7 @@ namespace mikoto::renderer {
             .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
             .PushShader( "ReflectionProbePack_Frag.slang", FGStageType::ePixel ) );
 
-        graph.AddTask( FGTask::Raster( kPackPass )
+        graph.AddTask( FGTask::Raster( kPackPass, kPassGroup )
             .KeepAlive()
             .Executes( [this]( RasterContext &ctx, core::Blackboard & ) {
                 if ( !mFrame.mPack ) {
@@ -630,7 +630,7 @@ namespace mikoto::renderer {
             }
         } );
 
-        graph.AddTask( FGTask::Transfer( kReadbackPass )
+        graph.AddTask( FGTask::Transfer( kReadbackPass, kPassGroup )
             .CopyDestination( mReadback )
             .KeepAlive()
             .Executes( [this]( TransferContext &ctx, core::Blackboard & ) {

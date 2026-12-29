@@ -46,6 +46,13 @@ namespace mikoto::audio {
             MKT_THROW_RUNTIME_ERROR( "AudioMixer::Initialize could not create the master bus." );
         }
 
+        auto& engine{ mDevice->mImpl->mAudioEngine };
+
+        if ( !mImpl->mMeter.Initialize( engine, &mImpl->mMaster, ma_engine_get_endpoint( &engine ) ) ) {
+            ma_sound_group_uninit( &mImpl->mMaster );
+            MKT_THROW_RUNTIME_ERROR( "AudioMixer::Initialize could not create the master bus." );
+        }
+
         mixers.push_back( this );
         mIsInitialized = true;
     }
@@ -80,6 +87,11 @@ namespace mikoto::audio {
                 return false;
             }
 
+            if ( !group->mMeter.Initialize( mDevice->mImpl->mAudioEngine, &group->mNode, &mImpl->mMaster ) ) {
+                ma_sound_group_uninit( &group->mNode );
+                return false;
+            }
+
             it = mImpl->mGroups.emplace( id, eastl::move( group ) ).first;
         }
 
@@ -111,12 +123,26 @@ namespace mikoto::audio {
 
         ma_node* target{ output ? static_cast<ma_node*>( &mImpl->mGroups.at( output )->mNode ) : static_cast<ma_node*>( &mImpl->mMaster ) };
 
-        if ( ma_node_attach_output_bus( &it->second->mNode, 0, target, 0 ) != MA_SUCCESS ) {
+        if ( ma_node_attach_output_bus( &it->second->mMeter.mNode, 0, target, 0 ) != MA_SUCCESS ) {
             return false;
         }
 
         it->second->mOutput = output;
         return true;
+    }
+
+    auto AudioMixer::GetLevels() const -> core::float2 {
+        return mIsInitialized ? mImpl->mMeter.mLevels.Read( ma_engine_get_time_in_pcm_frames( &mDevice->mImpl->mAudioEngine ) ) : core::float2{};
+    }
+
+    auto AudioMixer::GetGroupLevels( const core::u64 id ) const -> core::float2 {
+        const auto it{ mImpl->mGroups.find( id ) };
+
+        if ( !mIsInitialized || it == mImpl->mGroups.end() ) {
+            return {};
+        }
+
+        return it->second->mMeter.mLevels.Read( ma_engine_get_time_in_pcm_frames( &mDevice->mImpl->mAudioEngine ) );
     }
 
     auto AudioMixer::RemoveGroup( core::u64 id ) -> void {
@@ -144,6 +170,7 @@ namespace mikoto::audio {
         }
 
         ma_sound_group_uninit( &it->second->mNode );
+        it->second->mMeter.Shutdown();
         mImpl->mGroups.erase( it );
     }
 
@@ -178,6 +205,7 @@ namespace mikoto::audio {
         }
 
         ma_sound_group_uninit( &mImpl->mMaster );
+        mImpl->mMeter.Shutdown();
         eastl::erase( mDevice->mImpl->mLiveMixers, this );
         mIsInitialized = false;
         mDevice = nullptr;

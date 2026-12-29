@@ -386,7 +386,7 @@ namespace mikoto::renderer {
         const auto inputTask{ [&graph]( eastl::string_view name ) {
             const auto &info{ graph.GetData<TerrainModuleInfo>() };
 
-            return FGTask::Transfer( name )
+            return FGTask::Transfer( name, kPassGroup )
                 .CopyDestination( info.mGrids )
                 .CopyDestination( info.mHeights )
                 .CopyDestination( info.mHoles )
@@ -459,7 +459,7 @@ namespace mikoto::renderer {
             .PushShader( "Noise_Vert.slang", FGStageType::eVertex )
             .PushShader( "TerrainNoise_Frag.slang", FGStageType::ePixel ) );
 
-        graph.AddTask( FGTask::Raster( "Terrain_NoiseGenerate" )
+        graph.AddTask( FGTask::Raster( "Terrain_NoiseGenerate", kPassGroup )
             .Reads( graph.GetData<TerrainModuleInfo>().mNoiseParameters )
             .ColorAttachment( graph.GetData<TerrainModuleInfo>().mNoiseTarget )
             .RunsWhen( [this] { return HasTerrain(); } )
@@ -484,7 +484,7 @@ namespace mikoto::renderer {
                 ctx.EndRender();
             } ) );
 
-        graph.AddTask( FGTask::Transfer( "Terrain_NoiseReadback" )
+        graph.AddTask( FGTask::Transfer( "Terrain_NoiseReadback", kPassGroup )
             .CopySource( info.mNoiseTarget )
             .CopyDestination( info.mNoiseReadback )
             .RunsWhen( [this] { return HasTerrain(); } )
@@ -670,7 +670,7 @@ namespace mikoto::renderer {
         for ( core::u32 phase{}; phase < 2; ++phase ) {
             const auto &info{ graph.GetData<TerrainModuleInfo>() };
 
-            auto task{ FGTask::Compute( phase == 0 ? "Pass_TerrainHeightBounds" : "Pass_TerrainHeightBoundsReduce" ) };
+            auto task{ FGTask::Compute( phase == 0 ? "Pass_TerrainHeightBounds" : "Pass_TerrainHeightBoundsReduce", kPassGroup ) };
 
             task.Reads( info.mHeights )
                 .Reads( info.mGrids )
@@ -1044,7 +1044,7 @@ namespace mikoto::renderer {
 
         // One task per level, bottom-up: each level reads the one below it.
         for ( core::u32 level{ kTerrainDetailLevels }; level < kTerrainMaxLevels; ++level ) {
-            graph.AddTask( FGTask::Compute( string::Format( "Terrain_NodeBounds_{}", level ).c_str() )
+            graph.AddTask( FGTask::Compute( string::Format( "Terrain_NodeBounds_{}", level ).c_str(), kPassGroup )
                 .Reads( info.mHeights )
                 .Reads( info.mGrids )
                 .Reads( info.mLodRecords )
@@ -1130,7 +1130,7 @@ namespace mikoto::renderer {
         const bool occlusion{ view && view->mOcclusion && view->mHiZ.mHandle != 0 };
         const auto hiZFrame{ occlusion ? view->mHiZFrame : FGBufferHandle{} };
 
-        graph.AddTask( FGTask::Transfer( "Terrain_LodPrepare" )
+        graph.AddTask( FGTask::Transfer( "Terrain_LodPrepare", kPassGroup )
             .CopyDestination( info.mLodCounters )
             .CopyDestination( info.mLodNodes[0] )
             .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
@@ -1142,7 +1142,7 @@ namespace mikoto::renderer {
             const auto input{ info.mLodNodes[step % 2] };
             const auto output{ info.mLodNodes[( step + 1 ) % 2] };
 
-            auto task{ FGTask::Compute( string::Format( "Terrain_LodSelect_{}", step ).c_str() ) };
+            auto task{ FGTask::Compute( string::Format( "Terrain_LodSelect_{}", step ).c_str(), kPassGroup ) };
             task.Reads( info.mLodRecords )
                 .Reads( info.mNodeBounds )
                 .Reads( info.mGrids )
@@ -1205,7 +1205,7 @@ namespace mikoto::renderer {
                 } ) );
         }
 
-        graph.AddTask( FGTask::Compute( "Terrain_LodArguments" )
+        graph.AddTask( FGTask::Compute( "Terrain_LodArguments", kPassGroup )
             .Reads( info.mLodRecords )
             .Reads( info.mLodCounters )
             .Writes( info.mPatchArguments )
@@ -1239,7 +1239,7 @@ namespace mikoto::renderer {
         auto &info{ graph.GetOrCreate<TerrainModuleInfo>() };
         const auto color{ hdr ? graph.GetData<GeomShadingModuleInfo>().mColorImage : graph.GetData<PresentationPassData>().mColorImage };
 
-        auto task{ FGTask::Transfer( "Terrain_UploadSurfaces" ) };
+        auto task{ FGTask::Transfer( "Terrain_UploadSurfaces", kPassGroup ) };
         task.CopyDestination( info.mSurfaces )
             .CopyDestination( info.mPaintWeights );
 
@@ -1307,7 +1307,7 @@ namespace mikoto::renderer {
         AddSurfaceFormats( description );
         const auto pipeline{ graph.Create( description ) };
 
-        auto task{ FGTask::Raster( "Terrain_Surface" ) };
+        auto task{ FGTask::Raster( "Terrain_Surface", kPassGroup ) };
         DeclareGroundReads( graph, task );
         task.Reads( info.mElevationColors )
             .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
@@ -1356,7 +1356,7 @@ namespace mikoto::renderer {
 
         const auto &info{ graph.GetData<TerrainModuleInfo>() };
 
-        auto task{ FGTask::Raster( refraction ? string::Format( "WaterRefraction_Terrain_{}", index ).c_str() : "Terrain_RenderGeometry" ) };
+        auto task{ FGTask::Raster( refraction ? string::Format( "WaterRefraction_Terrain_{}", index ).c_str() : "Terrain_RenderGeometry", kPassGroup ) };
 
         DeclareGroundReads( graph, task );
         task.Reads( refraction ? layer.mFrame : info.mElevationColors );
@@ -1492,7 +1492,7 @@ namespace mikoto::renderer {
 
         // Shadows need paint/placement before lighting exists. The later HDR
         // surface upload supplies lights/IBL without changing this buffer's size.
-        auto upload{ FGTask::Transfer( "Terrain_UploadShadowSurfaces" )
+        auto upload{ FGTask::Transfer( "Terrain_UploadShadowSurfaces", kPassGroup )
             .CopySource( info.mHeights )
             .CopyDestination( info.mSurfaces )
             .CopyDestination( info.mPaintWeights ) };
@@ -1534,7 +1534,7 @@ namespace mikoto::renderer {
 
         info.mTerrainDepthPipeline = graph.Create( terrainDepthPipeline );
 
-        auto task{ FGTask::Raster( "Terrain_Depth" ) };
+        auto task{ FGTask::Raster( "Terrain_Depth", kPassGroup ) };
 
         DeclareActorReads( graph, task );
         task.DepthAttachment( prepassInfo.mPrepassDepthTarget )
@@ -1584,7 +1584,7 @@ namespace mikoto::renderer {
         info.mShadowArguments = createBuffer( "Terrain_ShadowArguments", sizeof( DrawIndirectCommand ),
             rhi::BufferUsageFlags{ rhi::BufferUsageFlagsBits::CopyDest } | rhi::BufferUsageFlagsBits::IndirectDraw );
 
-        graph.AddTask( FGTask::Transfer( "Terrain_PrepareShadows" )
+        graph.AddTask( FGTask::Transfer( "Terrain_PrepareShadows", kPassGroup )
             // Orders it after the suns are known.
             .CopySource( shadows.mRecordsBuffer )
             .CopyDestination( info.mShadowCascades )
@@ -1619,7 +1619,7 @@ namespace mikoto::renderer {
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "TerrainShadowPatches_Comp.slang", FGStageType::eCompute ) ) };
 
-        graph.AddTask( FGTask::Compute( "Terrain_ShadowPatches" )
+        graph.AddTask( FGTask::Compute( "Terrain_ShadowPatches", kPassGroup )
             .Reads( info.mLodRecords )
             .Reads( info.mNodeBounds )
             .Reads( info.mGrids )
@@ -1689,7 +1689,7 @@ namespace mikoto::renderer {
             .PushShader( "TerrainShadow_Vert.slang", FGStageType::eVertex )
             .PushShader( "TerrainShadow_Frag.slang", FGStageType::ePixel ) ) };
 
-        auto task{ FGTask::Raster( "Terrain_Shadows" ) };
+        auto task{ FGTask::Raster( "Terrain_Shadows", kPassGroup ) };
         DeclareGroundReads( graph, task );
         task.Reads( FGPipelineStage::eVertexShader, info.mShadowPatches )
             .Reads( FGPipelineStage::eVertexShader, shadows.mRecordsBuffer )

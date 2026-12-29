@@ -18,10 +18,9 @@
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 #include <Scripting/Script.hh>
 
@@ -106,7 +105,7 @@ namespace mikoto::scripting {
 
         MKT_NODISCARD auto AddNode( ScriptNodeType type, core::float2 position = {} ) -> core::u64;
 
-        MKT_NODISCARD auto Serialize() const -> YAML::Node;
+        MKT_NODISCARD auto Serialize() const -> yaml::Node;
         MKT_NODISCARD auto GetNodes() -> eastl::vector<ScriptNode>&;
         MKT_NODISCARD auto FindPin( core::u64 id ) const -> const ScriptPin*;
         MKT_NODISCARD auto Validate() const -> eastl::vector<ScriptDiagnostic>;
@@ -116,7 +115,7 @@ namespace mikoto::scripting {
         MKT_NODISCARD auto CanConnect( core::u64 source, core::u64 destination ) const -> bool;
 
         /** Transactional load: leaves the current document untouched on failure. */
-        MKT_NODISCARD auto Deserialize( const YAML::Node& document, eastl::string& error ) -> bool;
+        MKT_NODISCARD auto Deserialize( const yaml::Node& document, eastl::string& error ) -> bool;
 
     private:
         eastl::vector<ScriptNode> mNodes{};

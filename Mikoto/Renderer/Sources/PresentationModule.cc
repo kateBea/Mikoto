@@ -85,7 +85,7 @@ namespace mikoto::renderer {
         const auto& presentData{ graph.GetData<PresentationPassData>() };
 
         // A general task: it records nothing, it only declares every consumer's stage.
-        auto task{ FGTask::General( "ResourceTransition" ) };
+        auto task{ FGTask::General( "ResourceTransition", kPassGroup ) };
 
         task.Reads( FGPipelineStage::ePixelShader, presentData.mColorImage )
             .Reads( FGPipelineStage::eComputeShader, presentData.mColorImage );
@@ -116,7 +116,7 @@ namespace mikoto::renderer {
 
         const auto source{ graph.GetData<PostProcessModuleInfo>().mBeforeToneMapping.mColorImage };
 
-        graph.AddTask( FGTask::Compute( "SceneRadiance_Export" )
+        graph.AddTask( FGTask::Compute( "SceneRadiance_Export", kPassGroup )
             .Reads( source )
             .Writes( radiance )
             .Executes( [source, radiance, pipeline, dimensions]( ComputeContext& ctx, core::Blackboard& ) {
@@ -141,7 +141,7 @@ namespace mikoto::renderer {
 
         // A copy for whoever keeps this frame's image beyond the next render ( each reflection probe
         // face its own texture, so one view can capture several faces in a frame ).
-        graph.AddTask( FGTask::Transfer( kRadianceCopyPass )
+        graph.AddTask( FGTask::Transfer( kRadianceCopyPass, kPassGroup )
             .CopySource( radiance )
             .KeepAlive()
             .Executes( [this, radiance, dimensions]( TransferContext& ctx, core::Blackboard& ) {
@@ -163,7 +163,7 @@ namespace mikoto::renderer {
         } );
 
         // Left sampled-ready for the world graph, which reads it into the probe's cube.
-        graph.AddTask( FGTask::General( kRadianceTransitionPass )
+        graph.AddTask( FGTask::General( kRadianceTransitionPass, kPassGroup )
             .Reads( FGPipelineStage::ePixelShader, radiance )
             .Reads( FGPipelineStage::eComputeShader, radiance )
             .KeepAlive()
@@ -462,7 +462,7 @@ namespace mikoto::renderer {
         const auto &presentData{ graph.GetData<PresentationPassData>() };
         const auto *rays{ graph.TryGetData<RayTracingInfo>() };
 
-        auto task{ FGTask::Raster( "FinalImage_Resolve" ) };
+        auto task{ FGTask::Raster( "FinalImage_Resolve", kPassGroup ) };
 
         // NRD alone provides a validation attachment. Declare its read
         // when allocated; readiness is updated later during filtering.

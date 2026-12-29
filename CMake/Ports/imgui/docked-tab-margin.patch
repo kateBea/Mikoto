@@ -1,0 +1,66 @@
+diff --git a/imgui.cpp b/imgui.cpp
+--- a/imgui.cpp
++++ b/imgui.cpp
+@@ -20050,13 +20050,15 @@
+     r.Min.x += style.WindowBorderSize;
+     r.Max.x -= style.WindowBorderSize;
+ 
++    // The buttons stand beside the names, which keep some distance from the top ( TabItemEx ).
++    const float button_y = r.Min.y + style.FramePadding.y + ImTrunc(ImTrunc(g.FontSize * 0.35f) * 0.5f);
+     float button_sz = g.FontSize;
+     r.Min.x += style.FramePadding.x;
+     r.Max.x -= style.FramePadding.x;
+-    ImVec2 window_menu_button_pos = ImVec2(r.Min.x, r.Min.y + style.FramePadding.y);
++    ImVec2 window_menu_button_pos = ImVec2(r.Min.x, button_y);
+     if (node->HasCloseButton)
+     {
+-        if (out_close_button_pos) *out_close_button_pos = ImVec2(r.Max.x - button_sz, r.Min.y + style.FramePadding.y);
++        if (out_close_button_pos) *out_close_button_pos = ImVec2(r.Max.x - button_sz, button_y);
+         r.Max.x -= button_sz + style.ItemInnerSpacing.x;
+     }
+     if (node->HasWindowMenuButton && style.WindowMenuButtonPosition == ImGuiDir_Left)
+@@ -20065,7 +20067,7 @@
+     }
+     else if (node->HasWindowMenuButton && style.WindowMenuButtonPosition == ImGuiDir_Right)
+     {
+-        window_menu_button_pos = ImVec2(r.Max.x - button_sz, r.Min.y + style.FramePadding.y);
++        window_menu_button_pos = ImVec2(r.Max.x - button_sz, button_y);
+         r.Max.x -= button_sz + style.ItemInnerSpacing.x;
+     }
+     if (out_tab_bar_rect) { *out_tab_bar_rect = r; }
+diff --git a/imgui_widgets.cpp b/imgui_widgets.cpp
+--- a/imgui_widgets.cpp
++++ b/imgui_widgets.cpp
+@@ -10930,12 +10930,20 @@
+     {
+         ImDrawList* display_draw_list = window->DrawList;
+         const ImU32 tab_col = GetColorU32((held || hovered) ? ImGuiCol_TabHovered : tab_contents_visible ? (tab_bar_focused ? ImGuiCol_TabSelected : ImGuiCol_TabDimmedSelected) : (tab_bar_focused ? ImGuiCol_Tab : ImGuiCol_TabDimmed));
+-        TabItemBackground(display_draw_list, bb, flags, tab_col);
++        // The tabs of docked windows keep some distance from the top, as the ones inside panels do. All of it still reacts.
++        ImRect shown_bb = bb;
++        ImVec2 label_padding = tab_bar->FramePadding;
++        if (tab_bar->Flags & ImGuiTabBarFlags_DockNode)
++        {
++            shown_bb.Min.y += ImTrunc(g.FontSize * 0.35f);
++            label_padding.y = ImTrunc((shown_bb.GetHeight() - g.FontSize) * 0.5f);
++        }
++        TabItemBackground(display_draw_list, shown_bb, flags, tab_col);
+         if (tab_contents_visible && (tab_bar->Flags & ImGuiTabBarFlags_DrawSelectedOverline) && style.TabBarOverlineSize > 0.0f)
+         {
+             // Might be moved to TabItemBackground() ?
+-            ImVec2 tl = bb.GetTL() + ImVec2(0, 1.0f * g.CurrentDpiScale);
+-            ImVec2 tr = bb.GetTR() + ImVec2(0, 1.0f * g.CurrentDpiScale);
++            ImVec2 tl = shown_bb.GetTL() + ImVec2(0, 1.0f * g.CurrentDpiScale);
++            ImVec2 tr = shown_bb.GetTR() + ImVec2(0, 1.0f * g.CurrentDpiScale);
+             ImU32 overline_col = GetColorU32(tab_bar_focused ? ImGuiCol_TabSelectedOverline : ImGuiCol_TabDimmedSelectedOverline);
+             if (style.TabRounding > 0.0f)
+             {
+@@ -10963,7 +10971,7 @@
+         const ImGuiID close_button_id = p_open ? GetIDWithSeed("#CLOSE", NULL, docked_window ? docked_window->ID : id) : 0;
+         bool just_closed;
+         bool text_clipped;
+-        TabItemLabelAndCloseButton(display_draw_list, bb, tab_just_unsaved ? (flags & ~ImGuiTabItemFlags_UnsavedDocument) : flags, tab_bar->FramePadding, label, id, close_button_id, tab_contents_visible, &just_closed, &text_clipped);
++        TabItemLabelAndCloseButton(display_draw_list, shown_bb, tab_just_unsaved ? (flags & ~ImGuiTabItemFlags_UnsavedDocument) : flags, label_padding, label, id, close_button_id, tab_contents_visible, &just_closed, &text_clipped);
+         if (just_closed && p_open != NULL)
+         {
+             *p_open = false;

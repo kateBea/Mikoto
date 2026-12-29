@@ -294,7 +294,7 @@ namespace mikoto::asset {
         struct MaterialGraphFile {
             std::filesystem::file_time_type mWriteTime{};
             eastl::string mType{};
-            YAML::Node mGraph{};
+            yaml::Node mGraph{};
         };
 
         struct ParameterCollectionEntry {

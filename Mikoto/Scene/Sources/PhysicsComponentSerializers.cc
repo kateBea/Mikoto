@@ -34,8 +34,8 @@ namespace mikoto::scene {
     using namespace mikoto::core;
 
     template<typename T>
-    static auto WritePhysicsValue( T value ) -> YAML::Node {
-        YAML::Node node{};
+    static auto WritePhysicsValue( T value ) -> yaml::Node {
+        yaml::Node node{};
 
         if constexpr ( std::is_enum_v<T> ) {
             node = static_cast<int>( value );
@@ -64,7 +64,7 @@ namespace mikoto::scene {
             }
         }
         else if constexpr ( requires { value.begin(); value.end(); } ) {
-            node = YAML::Node{ YAML::NodeType::Sequence };
+            node = yaml::Node{ yaml::NodeType::eSequence };
 
             for ( const auto &item: value ) {
                 node.push_back( WritePhysicsValue( item ) );
@@ -81,7 +81,7 @@ namespace mikoto::scene {
     }
 
     template<typename T>
-    static auto ReadPhysicsValue( const YAML::Node &node, T &value ) -> void {
+    static auto ReadPhysicsValue( const yaml::Node &node, T &value ) -> void {
         if constexpr ( std::is_enum_v<T> ) {
             value = static_cast<T>( node.as<int>() );
         }
@@ -173,12 +173,12 @@ namespace mikoto::scene {
         }
     }
 
-    static auto SerializeVehicleDetails( const VehicleComponent &vehicle, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::Key << "VehicleType" << YAML::Value << static_cast<int>( vehicle.GetVehicleType() );
-        emitter << YAML::Key << "Wheels" << YAML::Value << WritePhysicsValue( vehicle.GetWheelDescriptions() );
+    static auto SerializeVehicleDetails( const VehicleComponent &vehicle, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kKey << "VehicleType" << yaml::kValue << static_cast<int>( vehicle.GetVehicleType() );
+        emitter << yaml::kKey << "Wheels" << yaml::kValue << WritePhysicsValue( vehicle.GetWheelDescriptions() );
     }
 
-    static auto DeserializeVehicleDetails( VehicleComponent &vehicle, const YAML::Node &node ) -> void {
+    static auto DeserializeVehicleDetails( VehicleComponent &vehicle, const yaml::Node &node ) -> void {
         const int kind{ node["VehicleType"].as<int>( 0 ) };
 
         if ( kind < 0 || kind > static_cast<int>( VehicleType::eSixDof ) ) {
@@ -194,9 +194,9 @@ namespace mikoto::scene {
         }
     }
 
-    static auto SerializeRigidBody( const RigidBodyComponent &rb ) -> YAML::Node {
+    static auto SerializeRigidBody( const RigidBodyComponent &rb ) -> yaml::Node {
         MKT_BEGIN_PROFILER();
-        YAML::Node node{};
+        yaml::Node node{};
         node["BodyType"] = static_cast<int>( rb.GetBodyType() );
         node["Mass"] = rb.GetMass();
         node["Friction"] = rb.GetFriction();
@@ -208,7 +208,7 @@ namespace mikoto::scene {
         return node;
     }
 
-    static auto DeserializeRigidBody( const YAML::Node &node ) -> RigidBodyComponent {
+    static auto DeserializeRigidBody( const yaml::Node &node ) -> RigidBodyComponent {
         MKT_BEGIN_PROFILER();
         RigidBodyComponent rb{};
 
@@ -252,9 +252,9 @@ namespace mikoto::scene {
     }
 
     template<typename Collider>
-    static YAML::Node SerializeCollider( const Collider &collider ) {
+    static yaml::Node SerializeCollider( const Collider &collider ) {
         MKT_BEGIN_PROFILER();
-        YAML::Node node;
+        yaml::Node node;
         node["Offset"] = ToYaml( collider.GetOffset() );
         node["Trigger"] = collider.IsTrigger();
 
@@ -278,7 +278,7 @@ namespace mikoto::scene {
     }
 
     template<typename Collider>
-    static Collider DeserializeCollider( const YAML::Node &node ) {
+    static Collider DeserializeCollider( const yaml::Node &node ) {
         MKT_BEGIN_PROFILER();
         Collider collider;
 
@@ -323,36 +323,36 @@ namespace mikoto::scene {
         return collider;
     }
 
-    static auto SerializeComponent( const VehicleComponent &vehicle, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "HalfTrack" << YAML::Value << vehicle.mHalfTrack;
-        emitter << YAML::Key << "HalfWheelbase" << YAML::Value << vehicle.mHalfWheelbase;
-        emitter << YAML::Key << "WheelRadius" << YAML::Value << vehicle.mWheelRadius;
-        emitter << YAML::Key << "WheelWidth" << YAML::Value << vehicle.mWheelWidth;
-        emitter << YAML::Key << "SuspensionMin" << YAML::Value << vehicle.mSuspensionMin;
-        emitter << YAML::Key << "SuspensionMax" << YAML::Value << vehicle.mSuspensionMax;
-        emitter << YAML::Key << "MaxSteerDegrees" << YAML::Value << vehicle.mMaxSteerDegrees;
-        emitter << YAML::Key << "EngineTorque" << YAML::Value << vehicle.mEngineTorque;
-        emitter << YAML::Key << "WheelAnchorHeight" << YAML::Value << vehicle.mWheelAnchorHeight;
-        emitter << YAML::Key << "CenterOfMassOffsetY" << YAML::Value << vehicle.mCenterOfMassOffsetY;
-        emitter << YAML::Key << "SuspensionFrequency" << YAML::Value << vehicle.mSuspensionFrequency;
-        emitter << YAML::Key << "SuspensionDamping" << YAML::Value << vehicle.mSuspensionDamping;
-        emitter << YAML::Key << "MaxPitchRollDegrees" << YAML::Value << vehicle.mMaxPitchRollDegrees;
-        emitter << YAML::Key << "LongitudinalImpulseScale" << YAML::Value << vehicle.mLongitudinalImpulseScale;
-        emitter << YAML::Key << "FourWheelDrive" << YAML::Value << vehicle.mFourWheelDrive;
-        emitter << YAML::Key << "CylinderWheelCast" << YAML::Value << vehicle.mCylinderWheelCast;
+    static auto SerializeComponent( const VehicleComponent &vehicle, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "HalfTrack" << yaml::kValue << vehicle.mHalfTrack;
+        emitter << yaml::kKey << "HalfWheelbase" << yaml::kValue << vehicle.mHalfWheelbase;
+        emitter << yaml::kKey << "WheelRadius" << yaml::kValue << vehicle.mWheelRadius;
+        emitter << yaml::kKey << "WheelWidth" << yaml::kValue << vehicle.mWheelWidth;
+        emitter << yaml::kKey << "SuspensionMin" << yaml::kValue << vehicle.mSuspensionMin;
+        emitter << yaml::kKey << "SuspensionMax" << yaml::kValue << vehicle.mSuspensionMax;
+        emitter << yaml::kKey << "MaxSteerDegrees" << yaml::kValue << vehicle.mMaxSteerDegrees;
+        emitter << yaml::kKey << "EngineTorque" << yaml::kValue << vehicle.mEngineTorque;
+        emitter << yaml::kKey << "WheelAnchorHeight" << yaml::kValue << vehicle.mWheelAnchorHeight;
+        emitter << yaml::kKey << "CenterOfMassOffsetY" << yaml::kValue << vehicle.mCenterOfMassOffsetY;
+        emitter << yaml::kKey << "SuspensionFrequency" << yaml::kValue << vehicle.mSuspensionFrequency;
+        emitter << yaml::kKey << "SuspensionDamping" << yaml::kValue << vehicle.mSuspensionDamping;
+        emitter << yaml::kKey << "MaxPitchRollDegrees" << yaml::kValue << vehicle.mMaxPitchRollDegrees;
+        emitter << yaml::kKey << "LongitudinalImpulseScale" << yaml::kValue << vehicle.mLongitudinalImpulseScale;
+        emitter << yaml::kKey << "FourWheelDrive" << yaml::kValue << vehicle.mFourWheelDrive;
+        emitter << yaml::kKey << "CylinderWheelCast" << yaml::kValue << vehicle.mCylinderWheelCast;
         SerializeVehicleDetails( vehicle, emitter );
-        emitter << YAML::EndMap;
+        emitter << yaml::kEndMap;
     }
 
-    static auto SerializeComponent( const BridgeSegmentComponent &segment, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap << YAML::Key << "Index" << YAML::Value << segment.mIndex << YAML::EndMap;
+    static auto SerializeComponent( const BridgeSegmentComponent &segment, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap << yaml::kKey << "Index" << yaml::kValue << segment.mIndex << yaml::kEndMap;
     }
 
-    static auto SerializeComponent( const VehicleWheelComponent &wheel, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap << YAML::Key << "Index" << YAML::Value << wheel.mIndex;
-        emitter << YAML::Key << "FollowSpin" << YAML::Value << wheel.mFollowSpin;
-        emitter << YAML::Key << "VisualCorrection" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+    static auto SerializeComponent( const VehicleWheelComponent &wheel, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap << yaml::kKey << "Index" << yaml::kValue << wheel.mIndex;
+        emitter << yaml::kKey << "FollowSpin" << yaml::kValue << wheel.mFollowSpin;
+        emitter << yaml::kKey << "VisualCorrection" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence;
 
         for ( core::u32 column{}; column < 4; ++column ) {
             for ( core::u32 row{}; row < 4; ++row ) {
@@ -360,20 +360,20 @@ namespace mikoto::scene {
             }
         }
 
-        emitter << YAML::EndSeq << YAML::EndMap;
+        emitter << yaml::kEndSequence << yaml::kEndMap;
     }
 
-    static auto EmitNumbers( YAML::Emitter &emitter, const eastl::vector<core::u32> &numbers ) -> void {
-        emitter << YAML::Flow << YAML::BeginSeq;
+    static auto EmitNumbers( yaml::Emitter &emitter, const eastl::vector<core::u32> &numbers ) -> void {
+        emitter << yaml::kFlow << yaml::kBeginSequence;
 
         for ( const auto number: numbers ) {
             emitter << number;
         }
 
-        emitter << YAML::EndSeq;
+        emitter << yaml::kEndSequence;
     }
 
-    static auto ReadNumbers( const YAML::Node &node ) -> eastl::vector<core::u32> {
+    static auto ReadNumbers( const yaml::Node &node ) -> eastl::vector<core::u32> {
         eastl::vector<core::u32> numbers{};
 
         for ( const auto &number: node ) {
@@ -383,50 +383,50 @@ namespace mikoto::scene {
         return numbers;
     }
 
-    static auto SerializeComponent( const DestructibleComponent &destructible, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const DestructibleComponent &destructible, yaml::Emitter &emitter ) -> void {
         const auto &state{ destructible.mState };
 
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "FracturePath" << YAML::Value << destructible.mFracture.GetC_Str();
-        emitter << YAML::Key << "InsideMaterialPath" << YAML::Value << destructible.mInsideMaterial.GetC_Str();
-        emitter << YAML::Key << "IncludesChildren" << YAML::Value << destructible.mIncludesChildren;
-        emitter << YAML::Key << "Density" << YAML::Value << destructible.mDensity;
-        emitter << YAML::Key << "Strength" << YAML::Value << destructible.mStrength;
-        emitter << YAML::Key << "InnerStrength" << YAML::Value << destructible.mInnerStrength;
-        emitter << YAML::Key << "HitSpeed" << YAML::Value << destructible.mHitSpeed;
-        emitter << YAML::Key << "HitRadius" << YAML::Value << destructible.mHitRadius;
-        emitter << YAML::Key << "UsesStress" << YAML::Value << destructible.mUsesStress;
-        emitter << YAML::Key << "Anchors" << YAML::Value << static_cast<core::u32>( destructible.mAnchors );
-        emitter << YAML::Key << "Friction" << YAML::Value << destructible.mFriction;
-        emitter << YAML::Key << "Restitution" << YAML::Value << destructible.mRestitution;
-        emitter << YAML::Key << "DebrisLifetime" << YAML::Value << destructible.mDebris.mLifetime;
-        emitter << YAML::Key << "SmallestBody" << YAML::Value << destructible.mDebris.mSmallestBody;
-        emitter << YAML::Key << "BreakEffectPath" << YAML::Value << destructible.mBreakEffect.GetC_Str();
-        emitter << YAML::Key << "HitEffectPath" << YAML::Value << destructible.mHitEffect.GetC_Str();
-        emitter << YAML::Key << "EffectSeconds" << YAML::Value << destructible.mEffectSeconds;
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "FracturePath" << yaml::kValue << destructible.mFracture.GetC_Str();
+        emitter << yaml::kKey << "InsideMaterialPath" << yaml::kValue << destructible.mInsideMaterial.GetC_Str();
+        emitter << yaml::kKey << "IncludesChildren" << yaml::kValue << destructible.mIncludesChildren;
+        emitter << yaml::kKey << "Density" << yaml::kValue << destructible.mDensity;
+        emitter << yaml::kKey << "Strength" << yaml::kValue << destructible.mStrength;
+        emitter << yaml::kKey << "InnerStrength" << yaml::kValue << destructible.mInnerStrength;
+        emitter << yaml::kKey << "HitSpeed" << yaml::kValue << destructible.mHitSpeed;
+        emitter << yaml::kKey << "HitRadius" << yaml::kValue << destructible.mHitRadius;
+        emitter << yaml::kKey << "UsesStress" << yaml::kValue << destructible.mUsesStress;
+        emitter << yaml::kKey << "Anchors" << yaml::kValue << static_cast<core::u32>( destructible.mAnchors );
+        emitter << yaml::kKey << "Friction" << yaml::kValue << destructible.mFriction;
+        emitter << yaml::kKey << "Restitution" << yaml::kValue << destructible.mRestitution;
+        emitter << yaml::kKey << "DebrisLifetime" << yaml::kValue << destructible.mDebris.mLifetime;
+        emitter << yaml::kKey << "SmallestBody" << yaml::kValue << destructible.mDebris.mSmallestBody;
+        emitter << yaml::kKey << "BreakEffectPath" << yaml::kValue << destructible.mBreakEffect.GetC_Str();
+        emitter << yaml::kKey << "HitEffectPath" << yaml::kValue << destructible.mHitEffect.GetC_Str();
+        emitter << yaml::kKey << "EffectSeconds" << yaml::kValue << destructible.mEffectSeconds;
 
         if ( state.mIsBroken ) {
-            emitter << YAML::Key << "BrokenBonds" << YAML::Value;
+            emitter << yaml::kKey << "BrokenBonds" << yaml::kValue;
             EmitNumbers( emitter, state.mBrokenBonds );
-            emitter << YAML::Key << "Islands" << YAML::Value << YAML::BeginSeq;
+            emitter << yaml::kKey << "Islands" << yaml::kValue << yaml::kBeginSequence;
 
             for ( const auto &island: state.mIslands ) {
-                emitter << YAML::BeginMap;
-                emitter << YAML::Key << "Position" << YAML::Value << YAML::Flow << YAML::BeginSeq << island.mPosition.x << island.mPosition.y << island.mPosition.z << YAML::EndSeq;
-                emitter << YAML::Key << "Rotation" << YAML::Value << YAML::Flow << YAML::BeginSeq << island.mRotation.w << island.mRotation.x << island.mRotation.y
-                        << island.mRotation.z << YAML::EndSeq;
-                emitter << YAML::Key << "Pieces" << YAML::Value;
+                emitter << yaml::kBeginMap;
+                emitter << yaml::kKey << "Position" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << island.mPosition.x << island.mPosition.y << island.mPosition.z << yaml::kEndSequence;
+                emitter << yaml::kKey << "Rotation" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << island.mRotation.w << island.mRotation.x << island.mRotation.y
+                        << island.mRotation.z << yaml::kEndSequence;
+                emitter << yaml::kKey << "Pieces" << yaml::kValue;
                 EmitNumbers( emitter, island.mPieces );
-                emitter << YAML::EndMap;
+                emitter << yaml::kEndMap;
             }
 
-            emitter << YAML::EndSeq;
+            emitter << yaml::kEndSequence;
         }
 
-        emitter << YAML::EndMap;
+        emitter << yaml::kEndMap;
     }
 
-    static auto DeserializeDestructible( const YAML::Node &node ) -> DestructibleComponent {
+    static auto DeserializeDestructible( const yaml::Node &node ) -> DestructibleComponent {
         const auto read{ [&node]( const char *key, auto &value ) {
             if ( node[key] ) {
                 value = node[key].as<std::remove_cvref_t<decltype( value )>>();
@@ -482,27 +482,27 @@ namespace mikoto::scene {
         return destructible;
     }
 
-    static auto SerializeComponent( const RigidBodyComponent &physicsComponent, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const RigidBodyComponent &physicsComponent, yaml::Emitter &emitter ) -> void {
         MKT_BEGIN_PROFILER();
         emitter << SerializeRigidBody( physicsComponent );
     }
 
-    static auto SerializeComponent( const MeshColliderComponent &physicsComponent, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const MeshColliderComponent &physicsComponent, yaml::Emitter &emitter ) -> void {
         MKT_BEGIN_PROFILER();
         emitter << SerializeCollider( physicsComponent );
     }
 
-    static auto SerializeComponent( const BoxColliderComponent &collider, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const BoxColliderComponent &collider, yaml::Emitter &emitter ) -> void {
         MKT_BEGIN_PROFILER();
         emitter << SerializeCollider( collider );
     }
 
-    static auto SerializeComponent( const SphereColliderComponent &collider, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const SphereColliderComponent &collider, yaml::Emitter &emitter ) -> void {
         MKT_BEGIN_PROFILER();
         emitter << SerializeCollider( collider );
     }
 
-    static auto SerializeComponent( const CapsuleColliderComponent &collider, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const CapsuleColliderComponent &collider, yaml::Emitter &emitter ) -> void {
         MKT_BEGIN_PROFILER();
         emitter << SerializeCollider( collider );
     }
@@ -565,7 +565,7 @@ namespace mikoto::scene {
     // The keys of the basic colliders, of which an actor has at most one.
     static constexpr const char *kColliderKeys[]{ "BoxColliderComponent", "SphereColliderComponent", "CapsuleColliderComponent", "MeshColliderComponent" };
 
-    static auto CountColliders( const YAML::Node &object ) -> core::u32 {
+    static auto CountColliders( const yaml::Node &object ) -> core::u32 {
         core::u32 count{};
 
         for ( const auto *key: kColliderKeys ) {

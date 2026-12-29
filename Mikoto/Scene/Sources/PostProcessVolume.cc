@@ -34,8 +34,8 @@ namespace mikoto::scene {
         SanitizeExposure( settings.mExposure );
     }
 
-    auto SerializePostProcessVolume( const PostProcessVolumeSettings &settings ) -> YAML::Node {
-        YAML::Node node{};
+    auto SerializePostProcessVolume( const PostProcessVolumeSettings &settings ) -> yaml::Node {
+        yaml::Node node{};
         node["Enabled"] = settings.mEnabled;
         node["Unbound"] = settings.mUnbound;
         node["Priority"] = settings.mPriority;
@@ -50,7 +50,7 @@ namespace mikoto::scene {
         return node;
     }
 
-    auto DeserializePostProcessVolume( const YAML::Node &node ) -> PostProcessVolumeSettings {
+    auto DeserializePostProcessVolume( const yaml::Node &node ) -> PostProcessVolumeSettings {
         PostProcessVolumeSettings settings{};
         if ( !node ) {
             return settings;

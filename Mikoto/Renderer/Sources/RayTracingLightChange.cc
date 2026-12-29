@@ -16,6 +16,7 @@
 // and nowhere else.
 
 #include <Renderer/Core/CommandContext.hh>
+#include <Renderer/ForwardRenderer/Passes/DenoiserModule.hh>
 #include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
 
 namespace mikoto::renderer {
@@ -65,7 +66,7 @@ namespace mikoto::renderer {
         AddFeatureMacro( pipeline );
         mLightChangePipeline = graph.Create( pipeline );
 
-        auto task{ FGTask::Compute( "Denoiser_LightChange" ) };
+        auto task{ FGTask::Compute( "Denoiser_LightChange", DenoiserModule::kPassGroup ) };
         DeclareSceneReads( task, FGPipelineStage::eComputeShader, graph, atmosphere, mTracePassUsesPathTracing );
         task.Writes( mLightProbes )
             .Writes( mLightChange );

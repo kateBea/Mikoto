@@ -118,7 +118,7 @@ namespace mikoto::material::graph {
         }
     }
 
-    MKT_NODISCARD static auto ReadFloat4( const YAML::Node &node ) -> core::float4 {
+    MKT_NODISCARD static auto ReadFloat4( const yaml::Node &node ) -> core::float4 {
         core::float4 value{};
 
         for ( core::usize i{}; node && node.IsSequence() && i < node.size() && i < kMaxComponents; ++i ) {
@@ -138,11 +138,11 @@ namespace mikoto::material::graph {
         return eastl::nullopt;
     }
 
-    auto IsLegacyGraph( const YAML::Node &data ) -> bool {
+    auto IsLegacyGraph( const yaml::Node &data ) -> bool {
         return data && data["Version"] && data["Version"].as<core::u32>( 0 ) == kLegacyVersion;
     }
 
-    auto ConvertLegacyGraph( const YAML::Node &data ) -> LegacyConversion {
+    auto ConvertLegacyGraph( const yaml::Node &data ) -> LegacyConversion {
         LegacyConversion result{};
         const auto domainIndex{ data["Domain"].as<core::u32>( 1 ) };
         const auto domain{ domainIndex < kLegacyDomains.size() ? kLegacyDomains[domainIndex] : MaterialDomain::eSurface };

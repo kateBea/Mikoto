@@ -114,7 +114,7 @@ namespace mikoto::renderer {
         mProbeBakePipeline = graph.Create( pipeline );
 
         const auto stage{ FGPipelineStage::eComputeShader };
-        auto task{ FGTask::Compute( "ProbeBake_Trace" ) };
+        auto task{ FGTask::Compute( "ProbeBake_Trace", kPassGroup ) };
         DeclareSceneReads( task, stage, graph, atmosphere, false );
         task.Reads( stage, mProbeBakePositions )
             .Reads( stage, mProbeBakeFrameBuffer )
@@ -140,7 +140,7 @@ namespace mikoto::renderer {
             }
         } ) );
 
-        graph.AddTask( FGTask::Transfer( "ProbeBake_Copy" )
+        graph.AddTask( FGTask::Transfer( "ProbeBake_Copy", kPassGroup )
             .CopySource( mProbeBakeSums )
             .CopyDestination( mProbeBakeReadback )
             .KeepAlive()

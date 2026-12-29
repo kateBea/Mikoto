@@ -115,6 +115,9 @@ namespace mikoto::renderer {
      */
     class AmbientLightModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Indirect light" };
+
         auto SetView( const scene::World *world, const scene::Camera *camera ) -> void;
 
         /**

@@ -18,6 +18,7 @@
 
 #include <glm/common.hpp>
 
+#include <ImGui/IconsMaterialDesign.h>
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>
 
@@ -35,8 +36,10 @@ namespace mikoto::editor {
     static constexpr core::f32 kCaptureAxisThreshold{ 0.5f };
     static constexpr core::f32 kScaleStep{ 0.05f };
     static constexpr core::f32 kScaleLimit{ 10.0f };
-    static constexpr core::f32 kScaleWidth{ 80.0f };
-    static constexpr core::f32 kControlWidth{ 180.0f };
+
+    // In font sizes.
+    static constexpr core::f32 kNameWidth{ 12.0f };
+    static constexpr core::f32 kMenuWidth{ 16.0f };
 
     static constexpr const char *kGamepadButtonNames[]{ "South", "East", "West", "North", "Back", "Guide", "Start", "Left Stick", "Right Stick",
         "Left Shoulder", "Right Shoulder", "D-Pad Up", "D-Pad Down", "D-Pad Left", "D-Pad Right" };
@@ -101,6 +104,74 @@ namespace mikoto::editor {
         return eastl::nullopt;
     }
 
+    auto InputActionsEditor::DrawBindings( platform::InputAction &action, const core::usize index ) -> bool {
+        const auto &style{ ImGui::GetStyle() };
+        const auto right{ ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x };
+        eastl::optional<core::usize> removed{};
+        bool changed{};
+
+        for ( core::usize binding{}; binding < action.mBindings.size(); ++binding ) {
+            auto &control{ action.mBindings[binding] };
+            const bool isCapturing{ mCapture && mCapture->mAction == index && mCapture->mBinding == binding };
+            const auto name{ isCapturing ? MKT_LOC( "preferences_input_press" ) : eastl::string{ fmt::format( "{}   {:g}", DescribeControl( control ).c_str(), control.mScale ).c_str() } };
+            const auto width{ ImGui::CalcTextSize( name.c_str() ).x + style.FramePadding.x * 2.0f };
+
+            // As many in a line as fit.
+            if ( binding > 0 && ImGui::GetItemRectMax().x + style.ItemInnerSpacing.x + width <= right ) {
+                ImGui::SameLine( 0.0f, style.ItemInnerSpacing.x );
+            }
+
+            ImGui::PushID( static_cast<int>( binding ) );
+
+            if ( ImGui::Button( ( name + "###Control" ).c_str() ) ) {
+                ImGui::OpenPopup( "Settings" );
+            }
+
+            ImGui::SetNextWindowSize( { ImGui::GetFontSize() * kMenuWidth, 0.0f } );
+
+            if ( ImGui::BeginPopup( "Settings" ) ) {
+                // Press it, then the control: keyboard, mouse or the first gamepad.
+                if ( ImGui::Button( MKT_LOC( "preferences_input_other_control" ).c_str(), { -1.0f, 0.0f } ) ) {
+                    mCapture = Capture{ .mAction = index, .mBinding = binding };
+                    ImGui::CloseCurrentPopup();
+                }
+
+                changed |= ImGui::DragFloat( PropertyLabel( imgui::widget::LocalizedLabel( "preferences_input_scale" ) ).c_str(), &control.mScale, kScaleStep, -kScaleLimit, kScaleLimit, "%.2f" );
+
+                if ( ImGui::Button( MKT_LOC( "preferences_input_remove" ).c_str(), { -1.0f, 0.0f } ) ) {
+                    removed = binding;
+                    ImGui::CloseCurrentPopup();
+                }
+
+                ImGui::EndPopup();
+            }
+
+            ImGui::PopID();
+        }
+
+        const auto size{ ImGui::GetFrameHeight() };
+
+        if ( !action.mBindings.empty() && ImGui::GetItemRectMax().x + style.ItemInnerSpacing.x + size <= right ) {
+            ImGui::SameLine( 0.0f, style.ItemInnerSpacing.x );
+        }
+
+        if ( imgui::widget::IconButton( "Add", ICON_MD_ADD, { size, size } ) ) {
+            action.mBindings.push_back( {} );
+            mCapture = Capture{ .mAction = index, .mBinding = action.mBindings.size() - 1 };
+            changed = true;
+        }
+
+        imgui::widget::TooltipText( MKT_LOC( "preferences_input_add_binding" ) );
+
+        if ( removed ) {
+            action.mBindings.erase( action.mBindings.begin() + *removed );
+            mCapture.reset();
+            changed = true;
+        }
+
+        return changed;
+    }
+
     auto InputActionsEditor::Draw( const platform::InputActionMap &actions, bool editable ) -> eastl::optional<platform::InputActionMap> {
         auto edited{ actions };
         bool changed{};
@@ -121,70 +192,33 @@ namespace mikoto::editor {
         }
 
         eastl::optional<core::usize> removedAction{};
+        const auto size{ ImGui::GetFrameHeight() };
 
-        for ( core::usize index{}; index < edited.GetActions().size(); ++index ) {
-            auto &action{ edited.GetActions()[index] };
-            ImGui::PushID( static_cast<int>( index ) );
+        if ( ImGui::BeginTable( "Actions", 3, ImGuiTableFlags_NoSavedSettings | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_PadOuterX ) ) {
+            ImGui::TableSetupColumn( "Name", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * kNameWidth );
+            ImGui::TableSetupColumn( "Controls", ImGuiTableColumnFlags_WidthStretch );
+            ImGui::TableSetupColumn( "Remove", ImGuiTableColumnFlags_WidthFixed, size );
 
-            if ( ImGui::TreeNode( "##action", "%s", action.mName.c_str() ) ) {
-                char name[128]{};
-                action.mName.copy( name, sizeof( name ) - 1 );
+            for ( core::usize index{}; index < edited.GetActions().size(); ++index ) {
+                auto &action{ edited.GetActions()[index] };
+                ImGui::PushID( static_cast<int>( index ) );
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::SetNextItemWidth( -1.0f );
+                changed |= EditText( "##Name", action.mName );
+                ImGui::TableNextColumn();
+                changed |= DrawBindings( action, index );
+                ImGui::TableNextColumn();
 
-                if ( ImGui::InputText( PropertyLabel( imgui::widget::LocalizedLabel( "preferences_input_name" ) ).c_str(), name, sizeof( name ) ) ) {
-                    action.mName = name;
-                    changed = true;
-                }
-
-                eastl::optional<core::usize> removedBinding{};
-
-                for ( core::usize binding{}; binding < action.mBindings.size(); ++binding ) {
-                    ImGui::PushID( static_cast<int>( binding ) );
-                    const auto capturing{ mCapture && mCapture->mAction == index && mCapture->mBinding == binding };
-                    const auto label{ capturing ? MKT_LOC( "preferences_input_press" ) : DescribeControl( action.mBindings[binding] ) };
-
-                    // Click, then press the control: keyboard, mouse or the first gamepad.
-                    if ( ImGui::Button( label.c_str(), ImVec2{ kControlWidth, 0.0f } ) ) {
-                        mCapture = Capture{ .mAction = index, .mBinding = binding };
-                    }
-
-                    ImGui::SameLine();
-
-                    if ( ImGui::DragFloat( InlineLabel( imgui::widget::LocalizedLabel( "preferences_input_scale" ), kScaleWidth ).c_str(), &action.mBindings[binding].mScale, kScaleStep,
-                             -kScaleLimit, kScaleLimit, "%.2f" ) ) {
-                        changed = true;
-                    }
-
-                    ImGui::SameLine();
-
-                    if ( ImGui::SmallButton( imgui::widget::LocalizedLabel( "preferences_input_remove" ).c_str() ) ) {
-                        removedBinding = binding;
-                    }
-
-                    ImGui::PopID();
-                }
-
-                if ( removedBinding ) {
-                    action.mBindings.erase( action.mBindings.begin() + *removedBinding );
-                    mCapture.reset();
-                    changed = true;
-                }
-
-                if ( ImGui::Button( imgui::widget::LocalizedLabel( "preferences_input_add_binding" ).c_str() ) ) {
-                    action.mBindings.push_back( {} );
-                    mCapture = Capture{ .mAction = index, .mBinding = action.mBindings.size() - 1 };
-                    changed = true;
-                }
-
-                ImGui::SameLine();
-
-                if ( ImGui::Button( imgui::widget::LocalizedLabel( "preferences_input_remove_action" ).c_str() ) ) {
+                if ( imgui::widget::IconButton( "Remove", ICON_MD_CLOSE, { size, size } ) ) {
                     removedAction = index;
                 }
 
-                ImGui::TreePop();
+                imgui::widget::TooltipText( MKT_LOC( "preferences_input_remove_action" ) );
+                ImGui::PopID();
             }
 
-            ImGui::PopID();
+            ImGui::EndTable();
         }
 
         if ( removedAction ) {

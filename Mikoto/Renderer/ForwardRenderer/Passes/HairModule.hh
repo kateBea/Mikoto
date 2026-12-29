@@ -106,6 +106,9 @@ namespace mikoto::renderer {
     /** Draws a world's hair in a view, with its shadows. */
     class HairModule final : public IActorDrawer {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Hair" };
+
         explicit HairModule( rhi::RenderResolution resolution );
 
         auto SetScene( const scene::World *scene ) -> void;

@@ -29,14 +29,13 @@
 #include <EASTL/utility.h>
 #include <EASTL/vector.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Assets/AssetLoadRegistry.hh>
 #include <Assets/AssetTexture.hh>
 #include <Assets/Image.hh>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 #include <Filesystem/File.hh>
 #include <Filesystem/Path.hh>
@@ -322,6 +321,8 @@ namespace mikoto::material {
          * becomes the base color.
          */
         auto MakeAnime() -> void;
+        /** Whether it knows which part of a character it is. A model that was only switched over doesn't, and needs MakeAnime. */
+        MKT_NODISCARD auto HasAnimeSettings() const -> bool;
 
         auto SetConductor( const MeasuredConductor &conductor ) -> void;
 
@@ -515,7 +516,7 @@ namespace mikoto::material {
     private:
         // [Internal usage]
         auto AssignFrom( SurfaceMaterial &&other ) -> void;
-        auto RestoreProperties( const YAML::Node &node ) -> void;
+        auto RestoreProperties( const yaml::Node &node ) -> void;
 
         // Assigns a value and bumps the revision only when it changes.
         template<typename T>
@@ -530,7 +531,7 @@ namespace mikoto::material {
         MKT_NODISCARD auto IsSaved( const filesystem::Path &filename ) const -> bool;
 
         // YAML is an implementation detail of the ISerializable entry points.
-        MKT_NODISCARD auto SerializeProperties( bool includeGraph = true ) const -> YAML::Node;
+        MKT_NODISCARD auto SerializeProperties( bool includeGraph = true ) const -> yaml::Node;
 
     private:
         mutable filesystem::Path mSourcePath{};

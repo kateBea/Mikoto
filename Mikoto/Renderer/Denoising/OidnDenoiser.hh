@@ -23,6 +23,9 @@ namespace mikoto::renderer {
     /** Intel's Open Image Denoise: filters one whole picture without a memory of the last, so it suits still views. */
     class OidnDenoiser final : public IFrameDenoiser {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Denoising" };
+
         OidnDenoiser();
 
         auto Initialize( FrameGraph &graph, rhi::IGpuDevice &device, const DenoiserFrame &frame ) -> void override;

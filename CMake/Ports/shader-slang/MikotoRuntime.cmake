@@ -12,10 +12,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# This wrapper is compiled from the same source revision as slang::slang.
-# Upstream installs this optional module even when a static compiler does not
-# depend on it. Include it in the package build so install(EXPORT) stays valid.
+# Upstream installs this optional module even when no compiler depends on it. Include it in the package build so
+# install(EXPORT) stays valid.
 set_property(TARGET slang-glsl-module PROPERTY EXCLUDE_FROM_ALL FALSE)
+
+# What optimizes and checks SPIR-V, compiled from the same source revision as the compiler that loads it.
 find_package(glslang CONFIG REQUIRED)
 find_package(SPIRV-Tools CONFIG REQUIRED)
 find_package(SPIRV-Tools-opt CONFIG REQUIRED)
@@ -27,9 +28,18 @@ find_path(MIKOTO_GLSLANG_SOURCE_INCLUDE_DIR SPIRV/GlslangToSpv.h
 add_library(mikoto-slang-glslang MODULE "${CMAKE_CURRENT_SOURCE_DIR}/source/slang-glslang/slang-glslang.cpp")
 target_compile_features(mikoto-slang-glslang PRIVATE cxx_std_20)
 target_include_directories(mikoto-slang-glslang PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/include" "${MIKOTO_GLSLANG_SOURCE_INCLUDE_DIR}")
+    "${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/source" "${MIKOTO_GLSLANG_SOURCE_INCLUDE_DIR}")
 target_link_libraries(mikoto-slang-glslang PRIVATE
     glslang::glslang glslang::SPIRV SPIRV-Tools-opt SPIRV-Tools-link)
+if(SLANG_ENABLE_MIMALLOC)
+    # SPIRV-Tools comes without mimalloc from its own package: this gives it to the whole DLL.
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/mikoto-slang-glslang-allocator.cpp" "#include <mimalloc-new-delete.h>\n")
+    target_sources(mikoto-slang-glslang PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/mikoto-slang-glslang-allocator.cpp")
+    target_compile_definitions(mikoto-slang-glslang PRIVATE SLANG_GLSLANG_USES_MIMALLOC=1)
+    target_link_libraries(mikoto-slang-glslang PRIVATE mimalloc-static)
+    # Without the real language version, mimalloc leaves out aligned new and delete.
+    target_compile_options(mikoto-slang-glslang PRIVATE "$<$<CXX_COMPILER_ID:MSVC>:/Zc:__cplusplus>")
+endif()
 set_target_properties(mikoto-slang-glslang PROPERTIES
     EXPORT_NAME slang-glslang DEBUG_POSTFIX ""
     CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
@@ -44,10 +54,3 @@ install(TARGETS mikoto-slang-glslang EXPORT MikotoSlangRuntime
     LIBRARY DESTINATION ${mikoto_runtime_dir} RUNTIME DESTINATION bin)
 install(EXPORT MikotoSlangRuntime FILE mikoto-slang-glslang-config.cmake
     NAMESPACE mikoto:: DESTINATION share/mikoto-slang-glslang)
-
-# Upstream's static export hides build-local link dependencies. Package the
-# required archives explicitly so installed consumers get a complete link line.
-foreach(mikoto_slang_dependency IN ITEMS compiler-core libcmark-gfm core miniz lz4_static)
-    install(FILES "$<TARGET_FILE:${mikoto_slang_dependency}>" DESTINATION lib
-        RENAME "${CMAKE_STATIC_LIBRARY_PREFIX}mikoto-slang-${mikoto_slang_dependency}${CMAKE_STATIC_LIBRARY_SUFFIX}")
-endforeach()

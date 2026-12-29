@@ -165,6 +165,8 @@ namespace mikoto::renderer {
         /** A capture by its age: zero is the newest. */
         MKT_NODISCARD auto GetCapture( core::u32 age = 0 ) const -> const GpuFrameCapture &;
 
+        MKT_NODISCARD auto GetViewName( core::u32 view ) const -> eastl::string_view;
+
         /** Time of a view in the newest capture; zero when it wasn't drawn. */
         MKT_NODISCARD auto GetViewMilliseconds( core::u32 view ) const -> core::f64;
 

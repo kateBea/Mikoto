@@ -16,9 +16,9 @@
 
 #include <glm/glm.hpp>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Assets/AssetModel.hh>
+
+#include <Core/YamlParser.hh>
 
 #include <Logging/Logger.hh>
 
@@ -229,79 +229,79 @@ namespace mikoto::scene {
     // Serialization
     // =================================================
 
-    static auto EmitFloat3( YAML::Emitter &out, const float3 &value ) -> void {
-        out << YAML::Flow << YAML::BeginSeq << value.x << value.y << value.z << YAML::EndSeq;
+    static auto EmitFloat3( yaml::Emitter &out, const float3 &value ) -> void {
+        out << yaml::kFlow << yaml::kBeginSequence << value.x << value.y << value.z << yaml::kEndSequence;
     }
 
-    static auto ReadFloat3( const YAML::Node &node, const float3 &fallback ) -> float3 {
+    static auto ReadFloat3( const yaml::Node &node, const float3 &fallback ) -> float3 {
         return node && node.IsSequence() && node.size() == 3 ? float3{ node[0].as<f32>(), node[1].as<f32>(), node[2].as<f32>() } : fallback;
     }
 
-    auto GroomComponent::Serialize( YAML::Emitter &out ) const -> void {
-        out << YAML::BeginMap;
-        out << YAML::Key << "Source" << YAML::Value << static_cast<i32>( mSource );
-        out << YAML::Key << "GroomPath" << YAML::Value << mFile.GetC_Str();
-        out << YAML::Key << "CapRadius" << YAML::Value << mCapRadius;
-        out << YAML::Key << "FitToHead" << YAML::Value << mFitToHead;
-        out << YAML::Key << "MaterialPath" << YAML::Value << mMaterial.GetC_Str();
+    auto GroomComponent::Serialize( yaml::Emitter &out ) const -> void {
+        out << yaml::kBeginMap;
+        out << yaml::kKey << "Source" << yaml::kValue << static_cast<i32>( mSource );
+        out << yaml::kKey << "GroomPath" << yaml::kValue << mFile.GetC_Str();
+        out << yaml::kKey << "CapRadius" << yaml::kValue << mCapRadius;
+        out << yaml::kKey << "FitToHead" << yaml::kValue << mFitToHead;
+        out << yaml::kKey << "MaterialPath" << yaml::kValue << mMaterial.GetC_Str();
 
-        out << YAML::Key << "Shape" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "Strands" << YAML::Value << mShape.mStrandCount;
-        out << YAML::Key << "Points" << YAML::Value << mShape.mPointsPerStrand;
-        out << YAML::Key << "Clumps" << YAML::Value << mShape.mClumpCount;
-        out << YAML::Key << "Length" << YAML::Value << mShape.mLength;
-        out << YAML::Key << "LengthVariation" << YAML::Value << mShape.mLengthVariation;
-        out << YAML::Key << "RootRadius" << YAML::Value << mShape.mRootRadius;
-        out << YAML::Key << "TipRadius" << YAML::Value << mShape.mTipRadius;
-        out << YAML::Key << "Clumping" << YAML::Value << mShape.mClumping;
-        out << YAML::Key << "CurlRadius" << YAML::Value << mShape.mCurlRadius;
-        out << YAML::Key << "CurlTurns" << YAML::Value << mShape.mCurlTurns;
-        out << YAML::Key << "Droop" << YAML::Value << mShape.mDroop;
-        out << YAML::Key << "Frizz" << YAML::Value << mShape.mFrizz;
-        out << YAML::Key << "Seed" << YAML::Value << mShape.mSeed;
-        out << YAML::EndMap;
+        out << yaml::kKey << "Shape" << yaml::kValue << yaml::kBeginMap;
+        out << yaml::kKey << "Strands" << yaml::kValue << mShape.mStrandCount;
+        out << yaml::kKey << "Points" << yaml::kValue << mShape.mPointsPerStrand;
+        out << yaml::kKey << "Clumps" << yaml::kValue << mShape.mClumpCount;
+        out << yaml::kKey << "Length" << yaml::kValue << mShape.mLength;
+        out << yaml::kKey << "LengthVariation" << yaml::kValue << mShape.mLengthVariation;
+        out << yaml::kKey << "RootRadius" << yaml::kValue << mShape.mRootRadius;
+        out << yaml::kKey << "TipRadius" << yaml::kValue << mShape.mTipRadius;
+        out << yaml::kKey << "Clumping" << yaml::kValue << mShape.mClumping;
+        out << yaml::kKey << "CurlRadius" << yaml::kValue << mShape.mCurlRadius;
+        out << yaml::kKey << "CurlTurns" << yaml::kValue << mShape.mCurlTurns;
+        out << yaml::kKey << "Droop" << yaml::kValue << mShape.mDroop;
+        out << yaml::kKey << "Frizz" << yaml::kValue << mShape.mFrizz;
+        out << yaml::kKey << "Seed" << yaml::kValue << mShape.mSeed;
+        out << yaml::kEndMap;
 
-        out << YAML::Key << "Appearance" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "Eumelanin" << YAML::Value << mAppearance.mEumelanin;
-        out << YAML::Key << "Pheomelanin" << YAML::Value << mAppearance.mPheomelanin;
-        out << YAML::Key << "UseColor" << YAML::Value << mAppearance.mUseColor;
-        out << YAML::Key << "Color" << YAML::Value;
+        out << yaml::kKey << "Appearance" << yaml::kValue << yaml::kBeginMap;
+        out << yaml::kKey << "Eumelanin" << yaml::kValue << mAppearance.mEumelanin;
+        out << yaml::kKey << "Pheomelanin" << yaml::kValue << mAppearance.mPheomelanin;
+        out << yaml::kKey << "UseColor" << yaml::kValue << mAppearance.mUseColor;
+        out << yaml::kKey << "Color" << yaml::kValue;
         EmitFloat3( out, mAppearance.mColor );
-        out << YAML::Key << "LongitudinalRoughness" << YAML::Value << mAppearance.mLongitudinalRoughness;
-        out << YAML::Key << "AzimuthalRoughness" << YAML::Value << mAppearance.mAzimuthalRoughness;
-        out << YAML::Key << "CuticleTilt" << YAML::Value << mAppearance.mCuticleTilt;
-        out << YAML::Key << "IndexOfRefraction" << YAML::Value << mAppearance.mIndexOfRefraction;
-        out << YAML::EndMap;
+        out << yaml::kKey << "LongitudinalRoughness" << yaml::kValue << mAppearance.mLongitudinalRoughness;
+        out << yaml::kKey << "AzimuthalRoughness" << yaml::kValue << mAppearance.mAzimuthalRoughness;
+        out << yaml::kKey << "CuticleTilt" << yaml::kValue << mAppearance.mCuticleTilt;
+        out << yaml::kKey << "IndexOfRefraction" << yaml::kValue << mAppearance.mIndexOfRefraction;
+        out << yaml::kEndMap;
 
-        out << YAML::Key << "Simulation" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "Enabled" << YAML::Value << mSimulation.mEnabled;
-        out << YAML::Key << "Damping" << YAML::Value << mSimulation.mDamping;
-        out << YAML::Key << "LocalStiffness" << YAML::Value << mSimulation.mLocalStiffness;
-        out << YAML::Key << "GlobalStiffness" << YAML::Value << mSimulation.mGlobalStiffness;
-        out << YAML::Key << "Gravity" << YAML::Value << mSimulation.mGravity;
-        out << YAML::Key << "Wind" << YAML::Value << mSimulation.mWind;
-        out << YAML::Key << "Iterations" << YAML::Value << mSimulation.mIterations;
-        out << YAML::Key << "CollisionRadius" << YAML::Value << mSimulation.mCollisionRadius;
-        out << YAML::EndMap;
+        out << yaml::kKey << "Simulation" << yaml::kValue << yaml::kBeginMap;
+        out << yaml::kKey << "Enabled" << yaml::kValue << mSimulation.mEnabled;
+        out << yaml::kKey << "Damping" << yaml::kValue << mSimulation.mDamping;
+        out << yaml::kKey << "LocalStiffness" << yaml::kValue << mSimulation.mLocalStiffness;
+        out << yaml::kKey << "GlobalStiffness" << yaml::kValue << mSimulation.mGlobalStiffness;
+        out << yaml::kKey << "Gravity" << yaml::kValue << mSimulation.mGravity;
+        out << yaml::kKey << "Wind" << yaml::kValue << mSimulation.mWind;
+        out << yaml::kKey << "Iterations" << yaml::kValue << mSimulation.mIterations;
+        out << yaml::kKey << "CollisionRadius" << yaml::kValue << mSimulation.mCollisionRadius;
+        out << yaml::kEndMap;
 
-        out << YAML::Key << "Lod" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "Enabled" << YAML::Value << mLod.mEnabled;
-        out << YAML::Key << "StrandPixels" << YAML::Value << mLod.mStrandPixels;
-        out << YAML::Key << "MinimumFraction" << YAML::Value << mLod.mMinimumFraction;
-        out << YAML::EndMap;
+        out << yaml::kKey << "Lod" << yaml::kValue << yaml::kBeginMap;
+        out << yaml::kKey << "Enabled" << yaml::kValue << mLod.mEnabled;
+        out << yaml::kKey << "StrandPixels" << yaml::kValue << mLod.mStrandPixels;
+        out << yaml::kKey << "MinimumFraction" << yaml::kValue << mLod.mMinimumFraction;
+        out << yaml::kEndMap;
 
-        out << YAML::Key << "Cards" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "Enabled" << YAML::Value << mCards.mEnabled;
-        out << YAML::Key << "ScreenSize" << YAML::Value << mCards.mScreenSize;
-        out << YAML::Key << "Count" << YAML::Value << mCards.mShape.mCount;
-        out << YAML::Key << "Points" << YAML::Value << mCards.mShape.mPoints;
-        out << YAML::Key << "TextureSize" << YAML::Value << mCards.mShape.mTextureSize;
-        out << YAML::EndMap;
+        out << yaml::kKey << "Cards" << yaml::kValue << yaml::kBeginMap;
+        out << yaml::kKey << "Enabled" << yaml::kValue << mCards.mEnabled;
+        out << yaml::kKey << "ScreenSize" << yaml::kValue << mCards.mScreenSize;
+        out << yaml::kKey << "Count" << yaml::kValue << mCards.mShape.mCount;
+        out << yaml::kKey << "Points" << yaml::kValue << mCards.mShape.mPoints;
+        out << yaml::kKey << "TextureSize" << yaml::kValue << mCards.mShape.mTextureSize;
+        out << yaml::kEndMap;
 
-        out << YAML::EndMap;
+        out << yaml::kEndMap;
     }
 
-    auto GroomComponent::Deserialize( const YAML::Node &node ) -> void {
+    auto GroomComponent::Deserialize( const yaml::Node &node ) -> void {
         if ( !node || !node.IsMap() ) {
             return;
         }

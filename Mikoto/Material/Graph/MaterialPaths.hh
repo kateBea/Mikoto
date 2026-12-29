@@ -17,7 +17,7 @@
 
 #include <filesystem>
 
-#include <yaml-cpp/yaml.h>
+#include <Core/YamlParser.hh>
 
 namespace mikoto::material::graph {
     /**
@@ -27,16 +27,16 @@ namespace mikoto::material::graph {
      * @param graph The graph's document; may be missing.
      * @param directory The folder of the file being written.
      */
-    auto RelativizeGraphPaths( YAML::Node graph, const std::filesystem::path &directory ) -> void;
+    auto RelativizeGraphPaths( yaml::Node graph, const std::filesystem::path &directory ) -> void;
 
     /** The inverse, after reading a file in @p directory: every path becomes absolute. */
-    auto ResolveGraphPaths( YAML::Node graph, const std::filesystem::path &directory ) -> void;
+    auto ResolveGraphPaths( yaml::Node graph, const std::filesystem::path &directory ) -> void;
 
     /** RelativizeGraphPaths for all of a material's saved properties, its graph included. */
-    auto RelativizeMaterialPaths( YAML::Node properties, const std::filesystem::path &directory ) -> void;
+    auto RelativizeMaterialPaths( yaml::Node properties, const std::filesystem::path &directory ) -> void;
 
     /** ResolveGraphPaths for all of a material's saved properties, its graph included. */
-    auto ResolveMaterialPaths( YAML::Node properties, const std::filesystem::path &directory ) -> void;
+    auto ResolveMaterialPaths( yaml::Node properties, const std::filesystem::path &directory ) -> void;
 }// namespace mikoto::material::graph
 
 #endif// MIKOTO_MATERIAL_GRAPH_MATERIAL_PATHS_HH

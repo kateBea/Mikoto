@@ -67,13 +67,13 @@ namespace mikoto::material::graph {
         return found != mEntries.end() ? &*found : nullptr;
     }
 
-    auto ParameterCollection::Write() const -> YAML::Node {
-        YAML::Node data{};
+    auto ParameterCollection::Write() const -> yaml::Node {
+        yaml::Node data{};
         data["Version"] = kFormatVersion;
         data["Collection"] = true;
 
         for ( const auto &entry: mEntries ) {
-            YAML::Node written{};
+            yaml::Node written{};
             written["Name"] = std::string{ entry.mName.c_str() };
             written["Type"] = std::string{ GetTypeName( entry.mValue.mType ).data(), GetTypeName( entry.mValue.mType ).size() };
             written["Value"] = WriteValue( entry.mValue );
@@ -83,7 +83,7 @@ namespace mikoto::material::graph {
         return data;
     }
 
-    auto ParameterCollection::Read( const YAML::Node &data ) -> eastl::optional<ParameterCollection> {
+    auto ParameterCollection::Read( const yaml::Node &data ) -> eastl::optional<ParameterCollection> {
         if ( !data.IsMap() || !data["Collection"].as<bool>( false ) ) {
             return eastl::nullopt;
         }

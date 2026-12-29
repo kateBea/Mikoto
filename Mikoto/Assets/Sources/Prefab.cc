@@ -106,7 +106,7 @@ namespace mikoto::asset {
             return;
         }
 
-        YAML::Emitter emitter{};
+        yaml::Emitter emitter{};
         emitter << mData.mArchive.GetStorageDocument( target );
 
         if ( !emitter.good() ) {
@@ -133,7 +133,7 @@ namespace mikoto::asset {
 
         constexpr core::usize kMaximumPrefabBytes{ 1024ull * 1024 * 1024 };
         scene::ActorArchive archive{};
-        archive.mDocument = YAML::Load( file->GetDecodedContents( kMaximumPrefabBytes ).c_str() );
+        archive.mDocument = core::YamlParser::Parse( file->GetDecodedContents( kMaximumPrefabBytes ) );
         archive.mSourcePath = file->GetPath().ToAbsolute();
 
         if ( archive.mDocument["RelativeAssetPaths"].as<bool>( false ) ) {

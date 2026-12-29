@@ -43,6 +43,9 @@ namespace mikoto::renderer {
     /** Draws a view by tracing paths, gathering samples while nothing moves. */
     class PathTracingModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Ray tracing" };
+
         explicit PathTracingModule( rhi::RenderResolution resolution = rhi::RenderResolution::e1080P );
         explicit PathTracingModule( core::uint2 dimensions );
 

@@ -41,6 +41,9 @@ namespace mikoto::renderer {
      */
     class GameUiModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Interface" };
+
         explicit GameUiModule( rhi::RenderResolution resolution );
 
         /** The view's screen documents ( ui::kNoUiTarget: none ), world and camera. Sizes the

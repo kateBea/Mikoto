@@ -133,7 +133,7 @@ namespace mikoto::renderer {
         const auto stage{ FGPipelineStage::eComputeShader };
 
         // Sparse update paths through the path tracer.
-        auto update{ FGTask::Compute( "RadianceCache_Update" ) };
+        auto update{ FGTask::Compute( "RadianceCache_Update", kPassGroup ) };
         DeclareSceneReads( update, stage, graph, atmosphere, mTracePassUsesPathTracing );
         DeclareRadianceCacheBuffers( update, stage, true );
 
@@ -151,7 +151,7 @@ namespace mikoto::renderer {
         } ) );
 
         // Every slot: blend, age and free, or clear on a reset frame.
-        auto resolve{ FGTask::Compute( "RadianceCache_Resolve" ) };
+        auto resolve{ FGTask::Compute( "RadianceCache_Resolve", kPassGroup ) };
         resolve.Reads( stage, mFrameConstantsBuffer );
         DeclareRadianceCacheBuffers( resolve, stage, true );
 

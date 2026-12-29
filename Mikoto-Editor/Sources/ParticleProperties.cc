@@ -24,6 +24,7 @@
 #include <Application/ParticleProperties.hh>
 #include <Application/MaterialProperties.hh>
 #include <Application/PropertyWidgets.hh>
+#include <Application/TextureSlot.hh>
 
 #include <Assets/AssetRegistryService.hh>
 
@@ -451,7 +452,7 @@ namespace mikoto::editor {
                 ImGui::SetNextItemOpen( true );
             }
 
-            const bool open{ ImGui::TreeNodeEx( "##Module", ImGuiTreeNodeFlags_AllowOverlap | ImGuiTreeNodeFlags_SpanAvailWidth, "%s", GetModuleLabel( descriptor ).c_str() ) };
+            const bool open{ imgui::widget::Header( "Module", GetModuleLabel( descriptor ).c_str(), ImGuiTreeNodeFlags_AllowOverlap ) };
 
             if ( focused ) {
                 ImGui::SetScrollHereY( 0.0f );
@@ -496,7 +497,6 @@ namespace mikoto::editor {
                 }
 
                 ImGui::EndDisabled();
-                ImGui::TreePop();
             }
 
             ImGui::PopID();
@@ -729,7 +729,7 @@ namespace mikoto::editor {
             ImGui::PushID( static_cast<core::i32>( index ) );
 
             const auto rowEnd{ ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x };
-            const bool open{ ImGui::TreeNodeEx( "##Parameter", ImGuiTreeNodeFlags_AllowOverlap | ImGuiTreeNodeFlags_SpanAvailWidth, "%s", parameter.mName.c_str() ) };
+            const bool open{ imgui::widget::Header( "Parameter", parameter.mName.c_str(), ImGuiTreeNodeFlags_AllowOverlap ) };
             const auto buttonSize{ ImGui::GetFrameHeight() };
 
             ImGui::SameLine( rowEnd - buttonSize );
@@ -749,8 +749,6 @@ namespace mikoto::editor {
 
                     ImGui::EndTable();
                 }
-
-                ImGui::TreePop();
             }
 
             ImGui::PopID();
@@ -928,73 +926,14 @@ namespace mikoto::editor {
             ImGui::EndTable();
         }
         
-        ImGui::TextUnformatted( MKT_LOC( "particle_effect_billboard_texture" ).c_str() );
+        const auto edit{ DrawTextureSlot( {
+            .mName = MKT_LOC( "particle_effect_billboard_texture" ),
+            .mTexture = material.GetTexture(),
+            .mPath = material.GetTexturePath(),
+        } ) };
 
-        bool chooseTexture{};
-        bool clearTexture{};
-        filesystem::Path droppedPath{};
-
-        const auto currentPath{ material.GetTexturePath() };
-        const auto texture{ material.GetTexture() };
-        const auto preview{ texture ? texture : asset::AssetRegistryService::Get()->GetDummyTexture() };
-
-        // Both the thumbnail and filename accept the same content-browser texture payload.
-        const auto acceptDrop{ [&]() {
-            if ( ImGui::BeginDragDropTarget() ) {
-                if ( const auto *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_IMAGE" ) } ) {
-                    droppedPath = filesystem::Path{ static_cast<core::cstr>( payload->Data ) };
-                }
-
-                ImGui::EndDragDropTarget();
-            }
-        } };
-
-        const auto spacing{ ImGui::GetStyle().ItemSpacing.x };
-        const auto previewSize{ ImGui::GetFrameHeight() * 2.0f + ImGui::GetStyle().ItemSpacing.y };
-
-        if ( BeginParticleSettingsRows( "##ParticleTextureSlot" ) ) {
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-
-            {
-                const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, ImVec2{ 2, 2 } };
-                chooseTexture = imgui::widget::PushImageButton( "##ParticleTexturePreview",
-                    imgui::ImGuiService::Get()->GetTextureID( preview ), { previewSize - 4, previewSize - 4 } );
-            }
-
-            acceptDrop();
-
-            ImGui::TableNextColumn();
-
-            const auto caption{ currentPath.IsEmpty() ? MKT_LOC( "material_editor_choose_texture" ) : eastl::string{ currentPath.GetFilename() } };
-            const auto clearWidth{ ImGui::GetFrameHeight() };
-            const auto chooseWidth{ eastl::max( 1.0f, ImGui::GetContentRegionAvail().x - clearWidth - spacing ) };
-
-            chooseTexture |= ImGui::Button( string::Format( "{}###ChooseParticleTexture", caption ).c_str(), { chooseWidth, 0 } );
-            acceptDrop();
-
-            if ( !currentPath.IsEmpty() ) {
-                imgui::widget::ItemTooltip( "%s", currentPath.GetC_Str() );
-            }
-
-            ImGui::SameLine();
-            ImGui::BeginDisabled( currentPath.IsEmpty() );
-
-            clearTexture = imgui::widget::IconButton( "##ClearParticleTexture", ICON_MD_CLOSE, { ImGui::GetFrameHeight(), ImGui::GetFrameHeight() } );
-            imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_remove_texture" ).c_str() );
-
-            ImGui::EndDisabled();
-            ImGui::EndTable();
-        }
-
-        // Finish the ImGui table before asset loading can throw.
-        if ( chooseTexture ) {
-            droppedPath = filesystem::OpenFileDialog( { { MKT_LOC( "material_editor_texture" ).c_str(), "png,jpg,jpeg,tga,bmp,ktx2" } } );
-        }
-
-        if ( !droppedPath.IsEmpty() ) {
-            auto loaded{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>(
-                droppedPath, renderer::rhi::TextureDimension::eTexture2D ) };
+        if ( !edit.mPicked.IsEmpty() ) {
+            auto loaded{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( edit.mPicked, renderer::rhi::TextureDimension::eTexture2D ) };
 
             if ( !loaded.IsReady() ) {
                 MKT_THROW_RUNTIME_ERROR( MKT_LOC( "material_editor_texture_could_not_be_loaded" ).c_str() );
@@ -1004,7 +943,7 @@ namespace mikoto::editor {
             changed = true;
         }
 
-        if ( clearTexture ) {
+        if ( edit.mIsRemoved ) {
             material.SetTexture( {} );
             changed = true;
         }
@@ -1036,7 +975,7 @@ namespace mikoto::editor {
 
         if ( BeginParticleSettingsRows( "##EmitterMaterialActions" ) ) {
             ( void )ParticleControlRow( "material_editor_name" );
-            ImGui::TextWrapped( "%s", material ? material->GetName().c_str() : MKT_LOC( "texture_render_no_material" ).c_str() );
+            imgui::widget::ReadOnlyField( "##MaterialName", material ? eastl::string_view{ material->GetName() } : eastl::string_view{}, MKT_LOC( "texture_render_no_material" ).c_str() );
             acceptDrop();
 
             ( void )ParticleControlRow( "material_editor_material" );

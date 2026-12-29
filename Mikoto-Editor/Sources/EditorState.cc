@@ -22,6 +22,8 @@
 #include <ranges>
 #include <utility>
 
+#include <ankerl/unordered_dense.h>
+
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -195,8 +197,10 @@ namespace mikoto::editor {
 
     auto EditorState::SelectEntities( const eastl::vector<core::u64> &ids, bool append ) -> void {
         auto selection{ append ? mSelectedEntityIDs : eastl::vector<core::u64>{} };
+        ankerl::unordered_dense::set<core::u64> selected{ selection.begin(), selection.end() };
+
         for ( const auto id: ids ) {
-            if ( mActiveScene && mActiveScene->FindByID( id ) && eastl::find( selection.begin(), selection.end(), id ) == selection.end() ) {
+            if ( mActiveScene && mActiveScene->FindByID( id ) && selected.insert( id ).second ) {
                 selection.push_back( id );
             }
         }
@@ -204,6 +208,21 @@ namespace mikoto::editor {
         SelectEntity( selection.empty() ? nullptr : mActiveScene->FindByID( selection.front() ) );
 
         mSelectedEntityIDs = eastl::move( selection );
+    }
+
+    auto EditorState::SelectAll() -> void {
+        if ( !mActiveScene ) {
+            return;
+        }
+
+        eastl::vector<core::u64> ids{};
+        ids.reserve( mActiveScene->GetActors().size() );
+
+        for ( const auto &entry: mActiveScene->GetActors() ) {
+            ids.push_back( entry.first );
+        }
+
+        SelectEntities( ids );
     }
 
     auto EditorState::GetFocusedUndo() -> UndoHistory & {

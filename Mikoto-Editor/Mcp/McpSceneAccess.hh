@@ -24,10 +24,10 @@
 #include <EASTL/vector.h>
 
 #include <nlohmann/json.hpp>
-#include <yaml-cpp/yaml.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 #include <Mcp/McpCatalog.hh>
 
@@ -77,18 +77,18 @@ namespace mikoto::editor::mcp {
      */
     MKT_NODISCARD auto GetActorRecord( const scene::World& world, core::u64 id, bool includeChildren ) -> nlohmann::json;
 
-    MKT_NODISCARD auto ToYaml( const nlohmann::json& value ) -> YAML::Node;
-    MKT_NODISCARD auto ToJson( const YAML::Node& node ) -> nlohmann::json;
+    MKT_NODISCARD auto ToYaml( const nlohmann::json& value ) -> yaml::Node;
+    MKT_NODISCARD auto ToJson( const yaml::Node& node ) -> nlohmann::json;
 
     /**
      * Sets fields of a record from a JSON object; nested objects merge into nested maps.
      * @param what Names the record in errors ( "RigidBodyComponent" ).
      * @throws std::runtime_error For a key the record lacks, listing the keys it has.
      */
-    auto MergeFields( YAML::Node record, const nlohmann::json& fields, std::string_view what ) -> void;
+    auto MergeFields( yaml::Node record, const nlohmann::json& fields, std::string_view what ) -> void;
 
     /** The record of one actor inside a scene document's Objects tree. */
-    MKT_NODISCARD auto FindActorRecord( YAML::Node objects, core::u64 id ) -> YAML::Node;
+    MKT_NODISCARD auto FindActorRecord( yaml::Node objects, core::u64 id ) -> yaml::Node;
 
     /**
      * The scene agents may edit: open, and not playing.
@@ -105,7 +105,7 @@ namespace mikoto::editor::mcp {
         std::function<void()> mLive{};
 
         /** Changes the records of the scene document's Objects tree; throws to reject. */
-        std::function<void( YAML::Node objects )> mRecords{};
+        std::function<void( yaml::Node objects )> mRecords{};
     };
 
     /**

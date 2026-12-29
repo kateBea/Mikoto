@@ -18,9 +18,8 @@
 // The settings a scene document keeps beside its actors. Readers accept a missing node, from files
 // written before the setting existed, and give its defaults.
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
+#include <Core/YamlParser.hh>
 
 #include <Physics/PhysicsWorldDescription.hh>
 
@@ -31,16 +30,16 @@
 namespace mikoto::scene {
 
     /** Writes the GameMode and GameState keys, each only when the scene names one. */
-    auto SerializeGameRules( YAML::Emitter &output, const SceneGameRules &rules ) -> void;
+    auto SerializeGameRules( yaml::Emitter &output, const SceneGameRules &rules ) -> void;
 
-    auto SerializeAtmosphere( YAML::Emitter &output, const renderer::AtmosphereSettings &settings ) -> void;
-    auto SerializePhysicsSettings( YAML::Emitter &output, const physics::PhysicsSceneSettings &settings ) -> void;
+    auto SerializeAtmosphere( yaml::Emitter &output, const renderer::AtmosphereSettings &settings ) -> void;
+    auto SerializePhysicsSettings( yaml::Emitter &output, const physics::PhysicsSceneSettings &settings ) -> void;
 
     /** From the document itself, which holds both keys. */
-    MKT_NODISCARD auto DeserializeGameRules( const YAML::Node &document ) -> SceneGameRules;
+    MKT_NODISCARD auto DeserializeGameRules( const yaml::Node &document ) -> SceneGameRules;
 
-    MKT_NODISCARD auto DeserializeAtmosphere( const YAML::Node &node ) -> renderer::AtmosphereSettings;
-    MKT_NODISCARD auto DeserializePhysicsSettings( const YAML::Node &node ) -> physics::PhysicsSceneSettings;
+    MKT_NODISCARD auto DeserializeAtmosphere( const yaml::Node &node ) -> renderer::AtmosphereSettings;
+    MKT_NODISCARD auto DeserializePhysicsSettings( const yaml::Node &node ) -> physics::PhysicsSceneSettings;
 }// namespace mikoto::scene
 
 #endif// MIKOTO_SCENE_SCENE_SETTINGS_SERIALIZER_HH

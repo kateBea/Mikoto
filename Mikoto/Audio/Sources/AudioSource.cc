@@ -415,7 +415,7 @@ namespace mikoto::audio {
         // handle direction so the sound is not panned twice.
         ma_sound_set_directional_attenuation_factor( &mImpl->mSound, 0.0f );
 
-        if ( !mImpl->mBinaural.Initialize( mDevice->mImpl->mAudioEngine, mImpl->mSound,
+        if ( !mImpl->mBinaural.Initialize( mDevice->mImpl->mAudioEngine, mImpl->mSound, mDevice->mImpl->mClock,
                  mDevice->mImpl->mContext, mDevice->mImpl->mHrtf ) ) {
             ma_sound_uninit( &mImpl->mSound );
             MKT_CORE_LOGGER_ERROR( "Could not initialize Steam Audio source '{}'", mPath.GetC_Str() );
@@ -484,4 +484,47 @@ namespace mikoto::audio {
         MKT_BEGIN_PROFILER();
         return mVelocity;
     }
-}
+
+    auto AudioSource::SetSilenced( const bool isSilenced ) -> void {
+        mImpl->mBinaural.mIsSilenced.store( isSilenced, std::memory_order_relaxed );
+    }
+
+    auto AudioSource::GetLevels() const -> core::float2 {
+        return mIsAllocated ? mImpl->mBinaural.mLevels.Read( ma_engine_get_time_in_pcm_frames( &mDevice->mImpl->mAudioEngine ) ) : core::float2{};
+    }
+
+    auto AudioSource::GetLoad() const -> core::f32 {
+        return mIsAllocated ? mImpl->mBinaural.mLoad.Read() : 0.0f;
+    }
+
+    auto AudioSource::GetListenerDistance() const -> core::f32 {
+        if ( !mIsAllocated ) {
+            return 0.0f;
+        }
+
+        const auto listener{ ma_engine_listener_get_position( &mDevice->mImpl->mAudioEngine, ma_sound_get_listener_index( &mImpl->mSound ) ) };
+        return glm::distance( mPosition, core::float3{ listener.x, listener.y, listener.z } );
+    }
+
+    auto AudioSource::GetClipMemory() const -> core::u64 {
+        // What a program makes isn't kept.
+        if ( !mIsAllocated || mDataSource ) {
+            return 0;
+        }
+
+        ma_format format{};
+        ma_uint32 channels{};
+        ma_uint64 frames{};
+        auto* sound{ &mImpl->mSound };
+
+        if ( ma_sound_get_data_format( sound, &format, &channels, nullptr, nullptr, 0 ) != MA_SUCCESS || ma_sound_get_length_in_pcm_frames( sound, &frames ) != MA_SUCCESS ) {
+            return 0;
+        }
+
+        return frames * ma_get_bytes_per_frame( format, channels );
+    }
+
+    auto AudioSource::GetPath() const -> const filesystem::Path& {
+        return mPath;
+    }
+}// namespace mikoto::audio

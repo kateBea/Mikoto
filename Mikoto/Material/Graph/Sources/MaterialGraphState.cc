@@ -311,13 +311,13 @@ namespace mikoto::material::graph {
         return IsInstance() || HasGraph() || mDocument.GetNodes().size() > 1 || !mDocument.GetFrames().empty() || !mParameterValues.empty();
     }
 
-    auto MaterialGraphState::Serialize() const -> YAML::Node {
+    auto MaterialGraphState::Serialize() const -> yaml::Node {
         if ( !IsAuthored() ) {
             return {};
         }
 
         // An instance saves only its parent and its own values.
-        YAML::Node data{};
+        yaml::Node data{};
 
         if ( IsInstance() ) {
             data["Parent"] = std::string{ mParent.c_str() };
@@ -330,9 +330,9 @@ namespace mikoto::material::graph {
         return data;
     }
 
-    auto MaterialGraphState::WriteOverrides( YAML::Node &data ) const -> void {
+    auto MaterialGraphState::WriteOverrides( yaml::Node &data ) const -> void {
         for ( const auto &[name, value]: mParameterValues ) {
-            YAML::Node entry{};
+            yaml::Node entry{};
             entry["Name"] = std::string{ name.c_str() };
             entry["Type"] = std::string{ GetTypeName( value.mType ).data(), GetTypeName( value.mType ).size() };
             entry["Value"] = WriteValue( value );
@@ -344,7 +344,7 @@ namespace mikoto::material::graph {
         }
     }
 
-    auto MaterialGraphState::ReadOverrides( const YAML::Node &data ) -> void {
+    auto MaterialGraphState::ReadOverrides( const yaml::Node &data ) -> void {
         for ( const auto &entry: data["ParameterValues"] ) {
             const auto type{ ParseType( entry["Type"].as<std::string>( "" ).c_str() ) };
 
@@ -358,7 +358,7 @@ namespace mikoto::material::graph {
         }
     }
 
-    auto MaterialGraphState::Deserialize( const YAML::Node &data ) -> void {
+    auto MaterialGraphState::Deserialize( const yaml::Node &data ) -> void {
         const auto domain{ GetDomain() };
         mParameterValues.clear();
         mStaticSwitches.clear();

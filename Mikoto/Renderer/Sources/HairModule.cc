@@ -172,7 +172,7 @@ namespace mikoto::renderer {
             .SetHeapType( rhi::HeapType::eDeviceLocal ) );
 
         // Which strands this frame draws, for every pass, and room for their light.
-        graph.AddTask( FGTask::Transfer( "Hair_Select" )
+        graph.AddTask( FGTask::Transfer( "Hair_Select", kPassGroup )
             .CopyDestination( info.mLight )
             .RunsWhen( [this] { return HasHair(); } )
             .Executes( [this]( TransferContext &context, Blackboard &blackboard ) {
@@ -362,7 +362,7 @@ namespace mikoto::renderer {
         const auto &data{ graph.GetData<HairModuleInfo>() };
         const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
 
-        auto task{ FGTask::Raster( occupancy ? "Hair_Occupancy" : "Hair_Splat" ) };
+        auto task{ FGTask::Raster( occupancy ? "Hair_Occupancy" : "Hair_Splat", kPassGroup ) };
         UseStrands( task, data, camera );
         task.Reads( camera )
             .Reads( transparency.mFrame )
@@ -424,7 +424,7 @@ namespace mikoto::renderer {
         const auto &data{ graph.GetData<HairModuleInfo>() };
         const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
 
-        auto task{ FGTask::Raster( "Hair_Render" ) };
+        auto task{ FGTask::Raster( "Hair_Render", kPassGroup ) };
         UseStrands( task, data, camera );
         task.Reads( FGPipelineStage::eVertexShader, data.mLight )
             .Reads( camera )
@@ -480,7 +480,7 @@ namespace mikoto::renderer {
 
         const auto &shadows{ graph.GetData<ShadowMapInfo>() };
 
-        auto task{ FGTask::Compute( "Hair_Shade" ) };
+        auto task{ FGTask::Compute( "Hair_Shade", kPassGroup ) };
         task.Reads( info.Get( HairStorage::ePositions ) )
             .Reads( info.Get( HairStorage::eGrooms ) )
             .Reads( info.Get( HairStorage::eDensity ) )
@@ -584,7 +584,7 @@ namespace mikoto::renderer {
         const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
         const auto &temporal{ graph.GetData<TemporalModuleInfo>() };
 
-        auto task{ FGTask::Raster( "Hair_Motion" ) };
+        auto task{ FGTask::Raster( "Hair_Motion", kPassGroup ) };
         UseStrands( task, info, camera );
         task.Reads( FGPipelineStage::eVertexShader, info.Get( HairStorage::ePreviousFrame ) )
             .Reads( camera )
@@ -627,7 +627,7 @@ namespace mikoto::renderer {
             .PushShader( "HairDepth_Frag.slang", FGStageType::ePixel ) );
 
         const auto &data{ graph.GetData<HairModuleInfo>() };
-        auto task{ FGTask::Raster( "Hair_Depth" ) };
+        auto task{ FGTask::Raster( "Hair_Depth", kPassGroup ) };
         UseStrands( task, data, graph.GetData<CameraModuleInfo>().mCameraData );
 
         // Where the hair ends up mostly opaque, its nearest fragment writes depth.
@@ -780,7 +780,7 @@ namespace mikoto::renderer {
         const auto depthPipeline{ strandPipeline( "Hair_OpacityDepthPipeline", "HairOpacityDepth_Frag.slang", true ) };
         const auto opacityPipeline{ strandPipeline( "Hair_OpacityPipeline", "HairOpacity_Frag.slang", false ) };
 
-        graph.AddTask( FGTask::Transfer( "Hair_OpacityRecord" )
+        graph.AddTask( FGTask::Transfer( "Hair_OpacityRecord", kPassGroup )
             .CopyDestination( opacity.mRecord )
             .Executes( [this]( TransferContext &ctx, Blackboard &b ) {
                 const auto &shadows{ b.Get<ShadowMapInfo>() };
@@ -814,7 +814,7 @@ namespace mikoto::renderer {
         const auto &data{ graph.GetData<HairModuleInfo>() };
         const auto &shadow{ graph.GetData<ShadowMapInfo>() };
 
-        auto task{ FGTask::Raster( "Hair_OpacityShadows" ) };
+        auto task{ FGTask::Raster( "Hair_OpacityShadows", kPassGroup ) };
 
         for ( const auto buffer: { data.Get( HairStorage::ePositions ), data.Get( HairStorage::eGrooms ), shadow.mRecordsBuffer } ) {
             task.Reads( FGPipelineStage::eVertexShader, buffer );
@@ -900,7 +900,7 @@ namespace mikoto::renderer {
         const auto &data{ graph.GetData<HairModuleInfo>() };
         const auto &shadow{ graph.GetData<ShadowMapInfo>() };
 
-        auto task{ FGTask::Raster( "Hair_LocalShadows" ) };
+        auto task{ FGTask::Raster( "Hair_LocalShadows", kPassGroup ) };
 
         for ( const auto buffer: { data.Get( HairStorage::ePositions ), data.Get( HairStorage::eGrooms ), shadow.mRecordsBuffer } ) {
             task.Reads( FGPipelineStage::eVertexShader, buffer );

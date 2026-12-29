@@ -13,9 +13,14 @@
 // limitations under the License.
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <system_error>
+
+#include <EASTL/sort.h>
 
 #include <SDL3/SDL.h>
 
@@ -28,19 +33,22 @@
 #include <stb_truetype.h>
 
 #include <Application/SplashWindow.hh>
+#include <Core/WorkStatus.hh>
 #include <Logging/Logger.hh>
 
 namespace mikoto::editor {
 
-    // The layout in window points; the background image is twice this size.
-    static constexpr core::i32 kWidth{ 720 };
+    // The layout in window points; the images are twice this size.
+    static constexpr core::i32 kPanelWidth{ 290 };
+    static constexpr core::i32 kPictureWidth{ 430 };
+    static constexpr core::i32 kWidth{ kPanelWidth + kPictureWidth };
     static constexpr core::i32 kHeight{ 460 };
     static constexpr core::f32 kMargin{ 36.0f };
     static constexpr core::f32 kTextHeight{ 12.0f };
     static constexpr core::f32 kVersionY{ 370.0f };
     static constexpr core::f32 kStepY{ 394.0f };
     static constexpr core::f32 kBarY{ 422.0f };
-    static constexpr core::f32 kBarWidth{ 248.0f };
+    static constexpr core::f32 kPanelBarWidth{ 248.0f };
     static constexpr core::f32 kBarHeight{ 3.0f };
     static constexpr core::f32 kFailureY{ 236.0f };
     static constexpr core::f32 kLineSpacing{ 1.45f };
@@ -53,6 +61,11 @@ namespace mikoto::editor {
     static constexpr core::u32 kAccentColor{ 0xEC4834 };
     static constexpr core::u32 kTrackColor{ 0x3C3C40 };
     static constexpr core::u32 kFailureColor{ 0xF06E60 };
+
+    // Pictures: how long each stays, how long one takes to come in, and how wide the panel fades into them.
+    static constexpr core::u64 kPictureMilliseconds{ 3000 };
+    static constexpr core::u64 kPictureFadeMilliseconds{ 500 };
+    static constexpr core::f32 kPanelFadeWidth{ 110.0f };
 
     static constexpr Uint32 kFailureWaitMilliseconds{ 100 };
 
@@ -92,8 +105,21 @@ namespace mikoto::editor {
         SDL_SetRenderDrawColor( renderer, ( color >> 16 ) & 0xFF, ( color >> 8 ) & 0xFF, color & 0xFF, SDL_ALPHA_OPAQUE );
     }
 
+    static auto GetFloatColor( core::u32 color, core::f32 alpha ) -> SDL_FColor {
+        static constexpr core::f32 kMaximum{ 255.0f };
+        return {
+            static_cast<core::f32>( ( color >> 16 ) & 0xFF ) / kMaximum,
+            static_cast<core::f32>( ( color >> 8 ) & 0xFF ) / kMaximum,
+            static_cast<core::f32>( color & 0xFF ) / kMaximum,
+            alpha,
+        };
+    }
+
     auto SplashWindow::Create( const SplashDescription &description ) -> eastl::unique_ptr<SplashWindow> {
         eastl::unique_ptr<SplashWindow> splash{ new SplashWindow{} };
+        splash->FindPictures( description.mPictures );
+        const bool hasPictures{ !splash->mPictures.empty() };
+        splash->mBarWidth = hasPictures ? kPanelBarWidth : kWidth - kMargin * 2.0f;
 
         // Borderless and centred like the main window; not in the taskbar's way for long.
         splash->mWindow = SDL_CreateWindow( "Mikoto", kWidth, kHeight, SDL_WINDOW_BORDERLESS | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN );
@@ -106,23 +132,8 @@ namespace mikoto::editor {
         SDL_SetWindowPosition( splash->mWindow, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED );
         splash->mDensity = std::max( 1.0f, SDL_GetWindowPixelDensity( splash->mWindow ) );
 
-        const auto image{ ReadFile( description.mImage ) };
-        int width{};
-        int height{};
-        int channels{};
-
-        if ( auto *pixels{ image.empty() ? nullptr : stbi_load_from_memory( image.data(), static_cast<int>( image.size() ), &width, &height, &channels, STBI_rgb_alpha ) } ) {
-            if ( auto *surface{ SDL_CreateSurfaceFrom( width, height, SDL_PIXELFORMAT_RGBA32, pixels, width * STBI_rgb_alpha ) } ) {
-                splash->mBackground = SDL_CreateTextureFromSurface( splash->mRenderer, surface );
-                SDL_DestroySurface( surface );
-            }
-
-            stbi_image_free( pixels );
-        }
-
-        if ( !splash->mBackground ) {
-            MKT_CORE_LOGGER_WARN( "The splash image '{}' cannot be read.", description.mImage.GetC_Str() );
-        }
+        splash->mPanel = splash->LoadTexture( hasPictures ? description.mPanel : description.mBanner );
+        splash->ShowNextPicture();
 
         splash->mFontData = ReadFile( description.mFont );
         splash->mFont = eastl::make_unique<stbtt_fontinfo>();
@@ -146,8 +157,10 @@ namespace mikoto::editor {
             DestroyText( line );
         }
 
-        if ( mBackground ) {
-            SDL_DestroyTexture( mBackground );
+        for ( auto *texture: { mPanel, mPicture, mPreviousPicture } ) {
+            if ( texture ) {
+                SDL_DestroyTexture( texture );
+            }
         }
 
         if ( mRenderer ) {
@@ -157,6 +170,74 @@ namespace mikoto::editor {
         if ( mWindow ) {
             SDL_DestroyWindow( mWindow );
         }
+    }
+
+    auto SplashWindow::LoadTexture( const filesystem::Path &path ) -> SDL_Texture * {
+        const auto image{ ReadFile( path ) };
+        int width{};
+        int height{};
+        int channels{};
+        SDL_Texture *texture{};
+
+        if ( auto *pixels{ image.empty() ? nullptr : stbi_load_from_memory( image.data(), static_cast<int>( image.size() ), &width, &height, &channels, STBI_rgb_alpha ) } ) {
+            if ( auto *surface{ SDL_CreateSurfaceFrom( width, height, SDL_PIXELFORMAT_RGBA32, pixels, width * STBI_rgb_alpha ) } ) {
+                texture = SDL_CreateTextureFromSurface( mRenderer, surface );
+                SDL_DestroySurface( surface );
+            }
+
+            stbi_image_free( pixels );
+        }
+
+        if ( texture ) {
+            SDL_SetTextureBlendMode( texture, SDL_BLENDMODE_BLEND );
+        }
+        else {
+            MKT_CORE_LOGGER_WARN( "The splash image '{}' cannot be read.", path.GetC_Str() );
+        }
+
+        return texture;
+    }
+
+    auto SplashWindow::FindPictures( const filesystem::Path &folder ) -> void {
+        std::error_code error{};
+
+        for ( const auto &entry: std::filesystem::directory_iterator{ folder.GetPathTyped<std::filesystem::path>(), error } ) {
+            const auto extension{ entry.path().extension() };
+
+            if ( extension == ".jpg" || extension == ".jpeg" || extension == ".png" ) {
+                mPictures.emplace_back( entry.path() );
+            }
+        }
+
+        if ( mPictures.empty() ) {
+            return;
+        }
+
+        eastl::sort( mPictures.begin(), mPictures.end(), []( const auto &left, const auto &right ) {
+            return left.GetPath() < right.GetPath();
+        } );
+
+        const auto now{ std::chrono::system_clock::now().time_since_epoch() };
+        mNextPicture = static_cast<core::usize>( std::chrono::duration_cast<std::chrono::seconds>( now ).count() ) % mPictures.size();
+    }
+
+    auto SplashWindow::ShowNextPicture() -> void {
+        for ( core::usize attempt{}; attempt < mPictures.size(); ++attempt ) {
+            auto *picture{ LoadTexture( mPictures[mNextPicture] ) };
+            mNextPicture = ( mNextPicture + 1 ) % mPictures.size();
+
+            if ( picture ) {
+                if ( mPreviousPicture ) {
+                    SDL_DestroyTexture( mPreviousPicture );
+                }
+
+                mPreviousPicture = mPicture;
+                mPicture = picture;
+                break;
+            }
+        }
+
+        mPictureTime = SDL_GetTicks();
     }
 
     // One line of text at kTextHeight, rasterized at the display's pixel density.
@@ -270,7 +351,7 @@ namespace mikoto::editor {
     }
 
     // ( x, y ) in window points; the text's own size is in pixels.
-    auto SplashWindow::DrawText( const Text &text, core::f32 x, core::f32 y ) -> void {
+    auto SplashWindow::DrawLabel( const Text &text, core::f32 x, core::f32 y ) -> void {
         if ( !text.mTexture ) {
             return;
         }
@@ -279,23 +360,62 @@ namespace mikoto::editor {
         SDL_RenderTexture( mRenderer, text.mTexture, nullptr, &target );
     }
 
+    auto SplashWindow::DrawPictures() -> void {
+        if ( mPictures.size() > 1 && SDL_GetTicks() - mPictureTime >= kPictureMilliseconds ) {
+            ShowNextPicture();
+        }
+
+        const SDL_FRect area{ kPanelWidth * mDensity, 0.0f, kPictureWidth * mDensity, kHeight * mDensity };
+
+        // The first picture is there at once; a later one comes in over the one before.
+        if ( mPreviousPicture ) {
+            SDL_RenderTexture( mRenderer, mPreviousPicture, nullptr, &area );
+        }
+
+        if ( mPicture ) {
+            const auto age{ static_cast<core::f32>( SDL_GetTicks() - mPictureTime ) / static_cast<core::f32>( kPictureFadeMilliseconds ) };
+            SDL_SetTextureAlphaModFloat( mPicture, mPreviousPicture ? std::min( age, 1.0f ) : 1.0f );
+            SDL_RenderTexture( mRenderer, mPicture, nullptr, &area );
+        }
+
+        // The panel runs out into the picture.
+        const auto solid{ GetFloatColor( kBackgroundColor, 1.0f ) };
+        const auto clear{ GetFloatColor( kBackgroundColor, 0.0f ) };
+        const auto right{ area.x + kPanelFadeWidth * mDensity };
+        const SDL_Vertex corners[]{
+            { { area.x, 0.0f }, solid, {} },
+            { { right, 0.0f }, clear, {} },
+            { { right, area.h }, clear, {} },
+            { { area.x, area.h }, solid, {} },
+        };
+        static constexpr int kIndices[]{ 0, 1, 2, 0, 2, 3 };
+        SDL_SetRenderDrawBlendMode( mRenderer, SDL_BLENDMODE_BLEND );
+        SDL_RenderGeometry( mRenderer, nullptr, corners, static_cast<int>( std::size( corners ) ), kIndices, static_cast<int>( std::size( kIndices ) ) );
+    }
+
     auto SplashWindow::Draw() -> void {
         SetDrawColor( mRenderer, kBackgroundColor );
         SDL_RenderClear( mRenderer );
 
-        if ( mBackground ) {
-            SDL_RenderTexture( mRenderer, mBackground, nullptr, nullptr );
+        if ( !mPictures.empty() ) {
+            DrawPictures();
         }
 
-        DrawText( mVersion, kMargin, kVersionY );
+        if ( mPanel ) {
+            const auto width{ mPictures.empty() ? kWidth : kPanelWidth };
+            const SDL_FRect area{ 0.0f, 0.0f, static_cast<core::f32>( width ) * mDensity, kHeight * mDensity };
+            SDL_RenderTexture( mRenderer, mPanel, nullptr, &area );
+        }
+
+        DrawLabel( mVersion, kMargin, kVersionY );
 
         for ( core::usize line{}; line < mFailure.size(); ++line ) {
-            DrawText( mFailure[line], kMargin, kFailureY + static_cast<core::f32>( line ) * kTextHeight * kLineSpacing );
+            DrawLabel( mFailure[line], kMargin, kFailureY + static_cast<core::f32>( line ) * kTextHeight * kLineSpacing );
         }
 
-        DrawText( mStep, kMargin, kStepY );
+        DrawLabel( mStep, kMargin, kStepY );
 
-        const SDL_FRect track{ kMargin * mDensity, kBarY * mDensity, kBarWidth * mDensity, kBarHeight * mDensity };
+        const SDL_FRect track{ kMargin * mDensity, kBarY * mDensity, mBarWidth * mDensity, kBarHeight * mDensity };
         SetDrawColor( mRenderer, kTrackColor );
         SDL_RenderFillRect( mRenderer, &track );
 
@@ -306,14 +426,18 @@ namespace mikoto::editor {
         SDL_RenderPresent( mRenderer );
     }
 
-    auto SplashWindow::SetProgress( core::f32 fraction, eastl::string_view step ) -> void {
+    auto SplashWindow::SetProgress( core::f32 fraction ) -> void {
         // The bar only moves forward, even when a later stage reports from zero.
         mFraction = std::max( mFraction, fraction );
+        Update();
+    }
 
-        if ( step != eastl::string_view{ mStepText } ) {
-            mStepText = step;
+    auto SplashWindow::Update() -> void {
+        // Between two pieces of work the last one stays, instead of an empty line.
+        if ( auto step{ core::WorkStatus::GetText() }; !step.empty() && step != mStepText ) {
+            mStepText = eastl::move( step );
             DestroyText( mStep );
-            mStep = MakeText( step, kTextColor );
+            mStep = MakeText( mStepText, kTextColor );
         }
 
         // Keeps the system from flagging the process as not responding; events stay queued for the editor.
@@ -340,7 +464,7 @@ namespace mikoto::editor {
 
             const eastl::string candidate{ line.empty() ? eastl::string{ word } : line + " " + eastl::string{ word } };
 
-            if ( !line.empty() && widthOf( candidate ) > kBarWidth ) {
+            if ( !line.empty() && widthOf( candidate ) > mBarWidth ) {
                 mFailure.push_back( MakeText( line, kFailureColor ) );
                 line = word;
             }

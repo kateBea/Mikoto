@@ -23,14 +23,13 @@
 
 #include <glm/glm.hpp>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Application/EditorFolders.hh>
 #include <Application/ProjectCreationDialog.hh>
 #include <Application/SceneViewer.hh>
 
 #include <Assets/Utility.hh>
 #include <Core/String.hh>
+#include <Core/YamlParser.hh>
 #include <Filesystem/FileSystem.hh>
 #include <ImGui/IconsMaterialDesign.h>
 #include <ImGui/ImGuiWidget.hh>
@@ -52,7 +51,7 @@ namespace mikoto::editor {
 
     // An enum read back from the file, or the fallback when the number is out of range.
     template<typename Enum>
-    static auto ReadEnum( const YAML::Node &node, Enum last, Enum fallback ) -> Enum {
+    static auto ReadEnum( const yaml::Node &node, Enum last, Enum fallback ) -> Enum {
         const auto value{ node.as<core::i32>( static_cast<core::i32>( fallback ) ) };
         return value < 0 || value > static_cast<core::i32>( last ) ? fallback : static_cast<Enum>( value );
     }
@@ -67,7 +66,7 @@ namespace mikoto::editor {
         }
 
         try {
-            const auto document{ YAML::LoadFile( path.string() ) };
+            const auto document{ core::YamlParser::ParseFile( path.string() ) };
 
             if ( document["Version"].as<core::i32>( 0 ) != kSettingsVersion ) {
                 return settings;
@@ -86,7 +85,7 @@ namespace mikoto::editor {
             if ( const auto color{ document["BackgroundColor"] }; color.IsSequence() && color.size() == 3 ) {
                 settings.mBackgroundColor = { color[0].as<core::f32>(), color[1].as<core::f32>(), color[2].as<core::f32>() };
             }
-        } catch ( const YAML::Exception & ) {
+        } catch ( const yaml::Exception & ) {
             // A damaged file only loses the remembered choices.
             return SceneViewerSettings{};
         }
@@ -101,21 +100,21 @@ namespace mikoto::editor {
             return;
         }
 
-        YAML::Emitter out{};
-        out << YAML::BeginMap;
-        out << YAML::Key << "Version" << YAML::Value << kSettingsVersion;
-        out << YAML::Key << "Renderer" << YAML::Value << static_cast<core::i32>( mRenderer );
-        out << YAML::Key << "Resolution" << YAML::Value << static_cast<core::i32>( mResolution );
-        out << YAML::Key << "AntiAliasing" << YAML::Value << static_cast<core::i32>( mAntiAliasing );
-        out << YAML::Key << "Multisampling" << YAML::Value << static_cast<core::i32>( mMultisampling );
-        out << YAML::Key << "CompressTextures" << YAML::Value << mCompressTextures;
-        out << YAML::Key << "Environment" << YAML::Value << static_cast<core::i32>( mEnvironment );
-        out << YAML::Key << "EnvironmentImage" << YAML::Value << mEnvironmentImage.GetC_Str();
-        out << YAML::Key << "BackgroundColor" << YAML::Value << YAML::Flow << YAML::BeginSeq
-            << mBackgroundColor.x << mBackgroundColor.y << mBackgroundColor.z << YAML::EndSeq;
-        out << YAML::Key << "Lighting" << YAML::Value << static_cast<core::i32>( mLighting );
-        out << YAML::Key << "Camera" << YAML::Value << static_cast<core::i32>( mCamera );
-        out << YAML::EndMap;
+        yaml::Emitter out{};
+        out << yaml::kBeginMap;
+        out << yaml::kKey << "Version" << yaml::kValue << kSettingsVersion;
+        out << yaml::kKey << "Renderer" << yaml::kValue << static_cast<core::i32>( mRenderer );
+        out << yaml::kKey << "Resolution" << yaml::kValue << static_cast<core::i32>( mResolution );
+        out << yaml::kKey << "AntiAliasing" << yaml::kValue << static_cast<core::i32>( mAntiAliasing );
+        out << yaml::kKey << "Multisampling" << yaml::kValue << static_cast<core::i32>( mMultisampling );
+        out << yaml::kKey << "CompressTextures" << yaml::kValue << mCompressTextures;
+        out << yaml::kKey << "Environment" << yaml::kValue << static_cast<core::i32>( mEnvironment );
+        out << yaml::kKey << "EnvironmentImage" << yaml::kValue << mEnvironmentImage.GetC_Str();
+        out << yaml::kKey << "BackgroundColor" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence
+            << mBackgroundColor.x << mBackgroundColor.y << mBackgroundColor.z << yaml::kEndSequence;
+        out << yaml::kKey << "Lighting" << yaml::kValue << static_cast<core::i32>( mLighting );
+        out << yaml::kKey << "Camera" << yaml::kValue << static_cast<core::i32>( mCamera );
+        out << yaml::kEndMap;
 
         std::ofstream stream{ path, std::ios::binary | std::ios::trunc };
         stream << out.c_str();
@@ -289,7 +288,7 @@ namespace mikoto::editor {
         }
 
         ImGui::TextDisabled( "%s", MKT_LOC( "scene_viewer_file" ).c_str() );
-        ImGui::TextWrapped( "%s", mFile.GetC_Str() );
+        imgui::widget::ReadOnlyField( "##File", mFile.GetC_Str() );
         ImGui::Spacing();
 
         constexpr auto tableFlags{ ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoSavedSettings };

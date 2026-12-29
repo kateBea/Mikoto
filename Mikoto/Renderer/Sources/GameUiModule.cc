@@ -163,7 +163,7 @@ namespace mikoto::renderer {
         mResources.mGradients = buffer( "GameUi_Gradients", kMaxGradients * sizeof( ui::UiGradient ) );
         mResources.mFilters = buffer( "GameUi_Filters", kMaxFilters * sizeof( ui::UiFilter ) );
 
-        graph.AddTask( FGTask::Transfer( "GameUi_Upload" )
+        graph.AddTask( FGTask::Transfer( "GameUi_Upload", kPassGroup )
             .CopyDestination( mResources.mVertices )
             .CopyDestination( mResources.mIndices )
             .CopyDestination( mResources.mDraws )
@@ -370,7 +370,7 @@ namespace mikoto::renderer {
         CreateTargets( graph, layers );
         CreatePipelines( graph );
 
-        auto task{ FGTask::Raster( "GameUi_Render" ) };
+        auto task{ FGTask::Raster( "GameUi_Render", kPassGroup ) };
         task.Reads( FGPipelineStage::eVertexShader, mResources.mVertices )
             .Reads( FGPipelineStage::eVertexShader, mResources.mIndices )
             .Reads( mResources.mDraws )

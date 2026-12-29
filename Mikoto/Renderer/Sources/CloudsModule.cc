@@ -696,7 +696,7 @@ namespace mikoto::renderer {
 
         // Graph programs are appended to the model buffer, which may grow: that must happen
         // before the upload pass records its barriers.
-        graph.AddTask( FGTask::Transfer( "Pass_Clouds_Prepare" )
+        graph.AddTask( FGTask::Transfer( "Pass_Clouds_Prepare", kPassGroup )
             .CopyDestination( info.mModels )
             .Executes( [this]( TransferContext &ctx, Blackboard &b ) {
                 const auto &clouds{ b.Get<CloudsModuleInfo>() };
@@ -726,7 +726,7 @@ namespace mikoto::renderer {
             } ) );
 
         const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
-        auto task{ FGTask::Transfer( "Pass_Clouds_Upload" ) };
+        auto task{ FGTask::Transfer( "Pass_Clouds_Upload", kPassGroup ) };
 
         // Read for their addresses, after terrain growth.
         for ( const auto handle: { terrain.mGrids, terrain.mHeights, terrain.mHoles, terrain.mHeightBounds } ) {

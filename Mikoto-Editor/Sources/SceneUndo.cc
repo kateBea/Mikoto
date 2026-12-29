@@ -17,7 +17,6 @@
 #include <string>
 
 #include <ankerl/unordered_dense.h>
-#include <yaml-cpp/yaml.h>
 
 #include <EASTL/algorithm.h>
 
@@ -25,6 +24,7 @@
 #include <Application/SceneUndo.hh>
 
 #include <Core/Profiler.hh>
+#include <Core/YamlParser.hh>
 
 #include <Memory/HeapAllocator.hh>
 #include <Logging/Logger.hh>
@@ -48,8 +48,7 @@ namespace mikoto::editor {
         return actor.GetComponent<scene::RelationComponent>().GetParent().value_or( 0 );
     }
 
-    /** The actors of @p ids that exist and have no ancestor among @p ids, in order. */
-    static auto GetTopmostActors( const scene::World &world, eastl::span<const core::u64> ids ) -> eastl::vector<core::u64> {
+    auto GetTopmostActors( const scene::World &world, eastl::span<const core::u64> ids ) -> eastl::vector<core::u64> {
         ankerl::unordered_dense::set<core::u64> requested{};
 
         for ( const auto id: ids ) {
@@ -91,7 +90,7 @@ namespace mikoto::editor {
     }
 
     /** Every actor ID in a captured document, nested children included. */
-    static auto CollectDocumentIDs( const YAML::Node &objects, ankerl::unordered_dense::set<core::u64> &ids ) -> void {
+    static auto CollectDocumentIDs( const yaml::Node &objects, ankerl::unordered_dense::set<core::u64> &ids ) -> void {
         for ( const auto &object: objects ) {
             ids.insert( object["ID"].as<core::u64>( 0 ) );
 
@@ -106,18 +105,18 @@ namespace mikoto::editor {
      * group keeps the members captured with it; the others leave its list and become
      * placements, which restore re-applies by GUID once the group exists again.
      */
-    static auto DetachOutsideMembers( YAML::Node objects, const ankerl::unordered_dense::set<core::u64> &ids,
+    static auto DetachOutsideMembers( yaml::Node objects, const ankerl::unordered_dense::set<core::u64> &ids,
         eastl::vector<eastl::pair<core::u64, core::u64>> &groups ) -> void {
         for ( auto object: objects ) {
             // Read through a const view: a missing key must not be created. A missing key is an
             // invalid node, and indexing an invalid node throws, so each level is checked.
-            const YAML::Node &view{ object };
+            const yaml::Node &view{ object };
             const auto group{ view["GroupComponent"] };
-            const auto members{ group && group.IsMap() ? group["Members"] : YAML::Node{} };
+            const auto members{ group && group.IsMap() ? group["Members"] : yaml::Node{} };
 
             if ( members && members.IsSequence() ) {
                 const auto groupID{ view["ID"].as<core::u64>( 0 ) };
-                YAML::Node kept{ YAML::NodeType::Sequence };
+                yaml::Node kept{ yaml::NodeType::eSequence };
 
                 for ( const auto &member: members ) {
                     const auto id{ member.as<core::u64>() };
@@ -184,7 +183,7 @@ namespace mikoto::editor {
         CollectDocumentIDs( snapshot.mArchive.mDocument["Objects"], captured );
         DetachOutsideMembers( snapshot.mArchive.mDocument["Objects"], captured, snapshot.mGroups );
 
-        const std::string text{ YAML::Dump( snapshot.mArchive.mDocument ) };
+        const std::string text{ core::YamlParser::Write( snapshot.mArchive.mDocument ) };
         snapshot.mText.assign( text.data(), text.size() );
 
         return snapshot;

@@ -157,9 +157,16 @@ namespace mikoto::renderer {
 
         mScheduler = eastl::make_unique<FGScheduler>( mDevice );
         mGraphCompiler = eastl::make_unique<FGCompiler>( mDevice );
+
+        RenderSystem::Get()->GetFrameGraphs().Add( *this );
     }
 
-    FrameGraph::~FrameGraph() = default;
+    FrameGraph::~FrameGraph() {
+        // The last ones go with the render system itself.
+        if ( auto *system{ RenderSystem::GetPtr() } ) {
+            system->GetFrameGraphs().Remove( *this );
+        }
+    }
 
     auto FrameGraph::IsBindless() const -> bool {
         return mBindless;
@@ -371,7 +378,7 @@ namespace mikoto::renderer {
             MKT_THROW_INVALID_ARGUMENT( "A graph task needs a name and an Executes callback." );
         }
 
-        FrameGraphPass &node{ CreatePassNode( task.GetName(), task.GetPassType(), task.GetCallback(), source ) };
+        FrameGraphPass &node{ CreatePassNode( task.GetName(), task.GetGroup(), task.GetPassType(), task.GetCallback(), source ) };
         FGNodeBuilder builder{ node, *mNodeControl, mResourceManager.get() };
 
         // Declaration order is dependency order: each use links to the current
@@ -417,7 +424,7 @@ namespace mikoto::renderer {
         }
     }
 
-    auto FrameGraph::CreatePassNode( eastl::string_view name, FGPassType type, FGTask::ExecuteCallback execute,
+    auto FrameGraph::CreatePassNode( eastl::string_view name, eastl::string_view group, FGPassType type, FGTask::ExecuteCallback execute,
         std::source_location source ) -> FrameGraphPass & {
         MKT_BEGIN_PROFILER();
         const eastl::string key{ name.data(), name.size() };
@@ -428,7 +435,7 @@ namespace mikoto::renderer {
 
         FrameGraphPass &node{ mNodeControl->mNodes[key] = FrameGraphPass{
                                   .mName{ key },
-                                  .mGroup{ mPassGroup },
+                                  .mGroup{ group },
                                   .mDebugLabel{ string::Format( "Pass: {}", key.c_str() ) },
                                   .mSourceLocation = source,
                                   .mType = type,
@@ -571,10 +578,6 @@ namespace mikoto::renderer {
     auto FrameGraph::GetStatisticsManager() const -> const FGStatisticsManager & {
         MKT_BEGIN_PROFILER();
         return *mStatisticsManager;
-    }
-
-    auto FrameGraph::SetPassGroup( const eastl::string_view group ) -> void {
-        mPassGroup = group;
     }
 
     auto FrameGraph::SetGpuProfiler( GpuProfiler &profiler, const core::u32 view ) -> void {

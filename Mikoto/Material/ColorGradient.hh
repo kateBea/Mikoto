@@ -16,10 +16,10 @@
 #define MIKOTO_MATERIAL_COLOR_GRADIENT_HH
 
 #include <EASTL/array.h>
-#include <yaml-cpp/yaml.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 namespace mikoto::material {
 
@@ -55,8 +55,8 @@ namespace mikoto::material {
 
     auto SanitizeColorGradient( ColorGradientSettings &settings ) -> void;
     MKT_NODISCARD auto EvaluateColorGradient( const ColorGradientSettings &settings, core::f32 coordinate ) -> core::float4;
-    MKT_NODISCARD auto SerializeColorGradient( const ColorGradientSettings &settings ) -> YAML::Node;
-    MKT_NODISCARD auto DeserializeColorGradient( const YAML::Node &node, ColorGradientSettings defaults = {} ) -> ColorGradientSettings;
+    MKT_NODISCARD auto SerializeColorGradient( const ColorGradientSettings &settings ) -> yaml::Node;
+    MKT_NODISCARD auto DeserializeColorGradient( const yaml::Node &node, ColorGradientSettings defaults = {} ) -> ColorGradientSettings;
 
 }// namespace mikoto::material
 

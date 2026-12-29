@@ -23,10 +23,6 @@ FetchContent_Declare(luau
     EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(luau)
 
-if(MIKOTO_USE_VCPKG)
-    find_package(yaml-cpp CONFIG REQUIRED)
-endif()
-
 target_link_libraries(Mikoto PUBLIC
     Luau.VM
     Luau.Compiler
@@ -34,5 +30,4 @@ target_link_libraries(Mikoto PUBLIC
     Luau.Analysis
     Luau.Config
     Luau.Ast
-    Luau.Common
-    yaml-cpp::yaml-cpp)
+    Luau.Common)

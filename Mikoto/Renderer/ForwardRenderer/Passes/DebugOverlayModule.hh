@@ -76,6 +76,9 @@ namespace mikoto::renderer {
     /** Draws lines and shapes over the scene: volumes, the physics view, and what scripts draw with Debug. */
     class DebugOverlayModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Debug views" };
+
         explicit DebugOverlayModule( rhi::RenderResolution resolution );
 
         auto SetMultisampling( rhi::Multisampling multisampling ) -> void;

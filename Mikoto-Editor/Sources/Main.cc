@@ -32,6 +32,7 @@
 #include <Core/Profiler.hh>
 #include <Core/Exception.hh>
 #include <Core/CLAParser.hh>
+#include <Core/WorkStatus.hh>
 
 #include <Logging/Logger.hh>
 
@@ -42,6 +43,7 @@
 #include <Platform/WindowsService.hh>
 #include <Platform/Windows/Windows.hh>
 
+#include <Application/StartupPreferences.hh>
 #include <Application/EditorRestart.hh>
 #include <Application/EditorApp.hh>
 #include <Application/Configuration.hh>
@@ -81,6 +83,9 @@ mikoto::platform::WindowsService* gWindowsService{ nullptr };
 // Shown from the window service's start until the editor's first frame.
 eastl::unique_ptr<mikoto::editor::SplashWindow> gSplash{};
 eastl::string gStartupError{};
+
+// From the preferences; empty when the configuration decides.
+eastl::string gPreferredGraphicsApi{};
 
 constexpr eastl::string_view kConfigPath{ "app-config.toml" };
 mikoto::editor::BaseConfiguration gConfiguration{};
@@ -128,7 +133,7 @@ auto InitCVariables() -> void {
     // The start screen shows the splash art while there are no recent projects.
     mikoto::core::CVarRegistry::Get()->Register<eastl::string>(
         "editor.splash",
-        "The editor's splash image, also the start screen's welcome art.",
+        "The start screen's welcome art.",
         gConfiguration.Get<eastl::string>( "visual.splash", "" ),
         mikoto::core::CVarFlags::eReadOnly );
 
@@ -347,7 +352,9 @@ auto InitWindow() -> bool {
 
     // The splash needs the window service ( SDL's video ) and nothing else; it is optional.
     gSplash = mikoto::editor::SplashWindow::Create( mikoto::editor::SplashDescription{
-        .mImage = mikoto::filesystem::Path{ gConfiguration.Get<eastl::string>( "visual.splash", "" ) },
+        .mPanel = mikoto::filesystem::Path{ gConfiguration.Get<eastl::string>( "visual.splash_panel", "" ) },
+        .mPictures = mikoto::filesystem::Path{ gConfiguration.Get<eastl::string>( "visual.splash_pictures", "" ) },
+        .mBanner = mikoto::filesystem::Path{ gConfiguration.Get<eastl::string>( "visual.splash_banner", "" ) },
         .mFont = mikoto::filesystem::Path{ gConfiguration.Get<eastl::string>( "visual.splash_font", "" ) },
         .mVersion = mikoto::string::Format( "Version {}.{}.{}",
             gConfiguration.Get<mikoto::core::i64>( "engine.version_major" ),
@@ -356,7 +363,8 @@ auto InitWindow() -> bool {
     } );
 
     if ( gSplash ) {
-        gSplash->SetProgress( 0.0f, "Starting the engine" );
+        mikoto::core::WorkStatus::SetListener( [] { gSplash->Update(); } );
+        gSplash->SetProgress( 0.0f );
     }
 
     // Load main window properties.
@@ -365,12 +373,15 @@ auto InitWindow() -> bool {
     const mikoto::core::i32 defaultWidth{ configuredWidth > 0 && configuredWidth <= eastl::numeric_limits<mikoto::core::i32>::max() ? mikoto::core::as<mikoto::core::i32>( configuredWidth ) : 1280 };
     const mikoto::core::i32 defaultHeight{ configuredHeight > 0 && configuredHeight <= eastl::numeric_limits<mikoto::core::i32>::max() ? mikoto::core::as<mikoto::core::i32>( configuredHeight ) : 720 };
     
+    gPreferredGraphicsApi = mikoto::editor::ReadGraphicsApiPreference();
+    const auto graphicsApi{ gPreferredGraphicsApi.empty() ? gConfiguration.Get<eastl::string>( "renderer.api" ) : gPreferredGraphicsApi };
+
     // Create the main window
     const mikoto::platform::WindowProperties properties{
         .mTitle = gConfiguration.Get<eastl::string>( "application.title", "Mikoto - Engine" ),
         .mWidth = gConfiguration.Get<mikoto::core::i32>( "application.width", defaultWidth ),
         .mHeight = gConfiguration.Get<mikoto::core::i32>( "application.height", defaultHeight ),
-        .mBackend = mikoto::renderer::rhi::InferAPI( gConfiguration.Get<eastl::string>( "renderer.api" ) ),
+        .mBackend = mikoto::renderer::rhi::InferAPI( graphicsApi ),
         .mResizable = gConfiguration.Get<bool>( "application.resizable" ),
         .mCustomTitleBar = true,
         .mStartHidden = gSplash != nullptr,
@@ -395,8 +406,8 @@ auto InitializeApplication() -> void {
     };
 
     if ( gSplash ) {
-        gApplication->SetStartupProgress( []( mikoto::core::f32 fraction, eastl::string_view step ) {
-            gSplash->SetProgress( fraction, step );
+        gApplication->SetStartupProgress( []( mikoto::core::f32 fraction ) {
+            gSplash->SetProgress( fraction );
         } );
     }
 
@@ -404,8 +415,10 @@ auto InitializeApplication() -> void {
 }
 
 auto InitializeMainLayers() -> void {
+    const mikoto::core::WorkScope work{ "Loading", "the editor" };
+
     if ( gSplash ) {
-        gSplash->SetProgress( mikoto::editor::kStartupEditorProgress, "Loading the editor" );
+        gSplash->SetProgress( mikoto::editor::kStartupEditorProgress );
     }
 
     // Editor layer always gets pushed
@@ -483,6 +496,7 @@ auto Cleanup() -> void {
     MKT_BEGIN_PROFILER();
 
     // Before the window service, which owns SDL's video.
+    mikoto::core::WorkStatus::SetListener( {} );
     gSplash.reset();
 
     // Cleanup app
@@ -547,7 +561,15 @@ auto RunEditor( const int argc, char** argv ) -> int {
     InitCVariables();
 
     if ( !InitEditor() ) {
+        // Otherwise the preference could only be changed back by hand.
+        if ( !gPreferredGraphicsApi.empty() ) {
+            mikoto::editor::ForgetGraphicsApiPreference();
+            gStartupError += "\nThe graphics API picked in the preferences was set back to the standard one.";
+        }
+
         // The splash keeps the reason on screen until the user closes it.
+        mikoto::core::WorkStatus::SetListener( {} );
+
         if ( gSplash ) {
             gSplash->ShowFailure( gStartupError.empty() ? eastl::string{ "See the log for details." } : gStartupError );
             gSplash.reset();
@@ -559,8 +581,9 @@ auto RunEditor( const int argc, char** argv ) -> int {
 
     // The editor is ready: its window takes over from the splash.
     if ( gSplash ) {
-        gSplash->SetProgress( 1.0f, "Opening the editor" );
+        gSplash->SetProgress( 1.0f );
         gWindow->Show();
+        mikoto::core::WorkStatus::SetListener( {} );
         gSplash.reset();
     }
 

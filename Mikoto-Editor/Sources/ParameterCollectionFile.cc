@@ -15,9 +15,8 @@
 #include <filesystem>
 #include <fstream>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Exception.hh>
+#include <Core/YamlParser.hh>
 
 #include <Filesystem/FileSystem.hh>
 
@@ -27,7 +26,7 @@ namespace mikoto::editor {
 
     auto ReadParameterCollection( const filesystem::Path &path ) -> eastl::optional<material::graph::ParameterCollection> {
         try {
-            return material::graph::ParameterCollection::Read( YAML::LoadFile( path.GetC_Str() ) );
+            return material::graph::ParameterCollection::Read( core::YamlParser::ParseFile( path.GetC_Str() ) );
         }
         catch ( const std::exception & ) {
             return eastl::nullopt;
@@ -42,7 +41,7 @@ namespace mikoto::editor {
         }
 
         std::ofstream stream{ file };
-        stream << YAML::Dump( collection.Write() );
+        stream << core::YamlParser::Write( collection.Write() );
         stream.flush();
 
         if ( !stream ) {

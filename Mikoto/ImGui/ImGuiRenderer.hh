@@ -129,6 +129,9 @@ namespace mikoto::imgui {
      */
     class ImGuiRenderer final : public core::INonCopyable, public core::INonMoveable {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Interface" };
+
         /** Needs ImGui's context, before any font is added to it. */
         explicit ImGuiRenderer( const ImGuiRendererCreateInfo &createInfo );
 

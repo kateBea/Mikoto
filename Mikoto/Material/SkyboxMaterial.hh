@@ -21,10 +21,9 @@
 
 #include <ankerl/unordered_dense.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 #include <Assets/AssetTexture.hh>
 
@@ -127,10 +126,10 @@ namespace mikoto::material {
 
     private:
         // [Internal usage]
-        auto RestoreProperties( const YAML::Node& node ) -> void;
+        auto RestoreProperties( const yaml::Node& node ) -> void;
 
         // YAML is an implementation detail of the ISerializable entry points.
-        MKT_NODISCARD auto SerializeProperties( bool includeGraph = true ) const -> YAML::Node;
+        MKT_NODISCARD auto SerializeProperties( bool includeGraph = true ) const -> yaml::Node;
 
     private:
         mutable filesystem::Path mSourcePath{};

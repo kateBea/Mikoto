@@ -66,6 +66,9 @@ namespace mikoto::renderer {
      */
     class ImpostorModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Impostors" };
+
         explicit ImpostorModule( rhi::RenderResolution resolution );
 
         auto SetScene( const scene::World *scene ) -> void;

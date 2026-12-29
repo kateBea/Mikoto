@@ -42,11 +42,21 @@ namespace mikoto::audio {
         // A stereo graph lets 2D voices pass through unchanged and 3D voices
         // deliver Steam Audio's binaural output on the same endpoint.
         mImpl->mEngineConfig.channels = kChannelCount;
-        mImpl->mEngineConfig.sampleRate = 48000;
+        mImpl->mEngineConfig.sampleRate = kSampleRate;
         mImpl->mEngineConfig.periodSizeInFrames = kAudioBlockFrames;
         mImpl->mEngineConfig.pProcessUserData = mImpl.get();
+
+        // As miniaudio's own callback does, with the time taken around it.
+        mImpl->mEngineConfig.dataCallback = []( ma_device *device, void *output, const void *, ma_uint32 count ) {
+            auto *engine{ static_cast<ma_engine *>( device->pUserData ) };
+            static_cast<Impl *>( engine->pProcessUserData )->mClock.Begin();
+            ma_engine_read_pcm_frames( engine, output, count, nullptr );
+        };
+
         mImpl->mEngineConfig.onProcess = []( void *self, float *frames, ma_uint64 count ) {
             auto &impl{ *static_cast<Impl *>( self ) };
+            impl.mLevels.Measure( frames, static_cast<u32>( count ), ma_engine_get_time_in_pcm_frames( &impl.mAudioEngine ) );
+            impl.mLoad.Measure( impl.mClock.GetSeconds(), static_cast<u32>( count ) );
 
             if ( impl.mIsCapturing ) {
                 const std::lock_guard lock{ impl.mCaptureMutex };
@@ -205,8 +215,16 @@ namespace mikoto::audio {
         }
     }
 
-    auto AudioDevice::GetMasterVolume() -> float {
+    auto AudioDevice::GetMasterVolume() const -> float {
         return mInitialized ? ma_engine_get_volume( &mImpl->mAudioEngine ) : 0.0f;
+    }
+
+    auto AudioDevice::GetLevels() const -> core::float2 {
+        return mInitialized ? mImpl->mLevels.Read( ma_engine_get_time_in_pcm_frames( &mImpl->mAudioEngine ) ) : core::float2{};
+    }
+
+    auto AudioDevice::GetLoad() const -> f32 {
+        return mInitialized ? mImpl->mLoad.Read() : 0.0f;
     }
 
     auto AudioDevice::GetOutputLatencySeconds() const -> f64 {
@@ -253,6 +271,7 @@ namespace mikoto::audio {
 
     auto AudioDevice::RenderOffline( float* output, core::u64 frames ) -> bool {
         MKT_BEGIN_PROFILER();
+        mImpl->mClock.Begin();
         return mInitialized && mImpl->mEngineConfig.noDevice && output &&
                ma_engine_read_pcm_frames( &mImpl->mAudioEngine, output, frames, nullptr ) == MA_SUCCESS;
     }

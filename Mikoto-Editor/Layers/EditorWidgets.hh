@@ -27,23 +27,6 @@
 namespace mikoto::editor {
     using namespace mikoto::core;
 
-    MKT_NODISCARD inline auto EditorBeginMenu( const char *label, bool enabled = true ) -> bool {
-        // Share a minimum width across dropdowns, including nested menus, while
-        // letting ImGui fit longer labels, shortcuts and menu markers automatically.
-        const float minimumWidth{ ImGui::GetFontSize() * 13.0f };
-        ImGui::SetNextWindowSizeConstraints( ImVec2{ minimumWidth, 0.0f },
-            ImVec2{ std::numeric_limits<float>::max(), std::numeric_limits<float>::max() } );
-        return ImGui::BeginMenu( label, enabled );
-    }
-
-    MKT_NODISCARD inline auto EditorMenuItem( const char *label, const char *shortcut = nullptr, bool selected = false, bool enabled = true ) -> bool {
-        return ImGui::MenuItem( label, shortcut, selected, enabled );
-    }
-
-    MKT_NODISCARD inline auto EditorMenuItem( const char *label, const char *shortcut, bool *selected, bool enabled = true ) -> bool {
-        return ImGui::MenuItem( label, shortcut, selected, enabled );
-    }
-
     MKT_NODISCARD inline auto UtilityBarHeight() -> f32 {
         return ImGui::GetFontSize() + 22.0f;
     }

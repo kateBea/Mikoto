@@ -15,9 +15,8 @@
 #include <filesystem>
 #include <fstream>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Exception.hh>
+#include <Core/YamlParser.hh>
 
 #include <Filesystem/FileSystem.hh>
 
@@ -28,7 +27,7 @@
 namespace mikoto::editor {
     auto ReadMaterialFunction( const filesystem::Path &path ) -> eastl::optional<material::graph::MaterialDocument> {
         try {
-            auto data{ YAML::LoadFile( path.GetC_Str() ) };
+            auto data{ core::YamlParser::ParseFile( path.GetC_Str() ) };
             material::graph::ResolveGraphPaths( data, path.GetPathTyped<std::filesystem::path>().parent_path() );
             auto document{ material::graph::MaterialDocument::Read( data ) };
 
@@ -54,7 +53,7 @@ namespace mikoto::editor {
         material::graph::RelativizeGraphPaths( data, std::filesystem::absolute( file ).parent_path() );
 
         std::ofstream stream{ file };
-        stream << YAML::Dump( data );
+        stream << core::YamlParser::Write( data );
         stream.flush();
 
         if ( !stream ) {

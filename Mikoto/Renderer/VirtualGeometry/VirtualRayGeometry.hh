@@ -54,6 +54,9 @@ namespace mikoto::renderer {
      */
     class VirtualRayGeometry final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Ray tracing" };
+
         /** Whether this device can. */
         MKT_NODISCARD static auto IsSupported() -> bool;
 

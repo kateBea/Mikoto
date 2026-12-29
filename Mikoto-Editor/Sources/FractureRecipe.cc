@@ -17,68 +17,68 @@
 
 #include <EASTL/algorithm.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Application/FractureRecipe.hh>
+
+#include <Core/YamlParser.hh>
 
 #include <Logging/Logger.hh>
 
 namespace mikoto::editor {
 
-    static auto Emit( YAML::Emitter &emitter, const char *key, const core::float3 &value ) -> void {
-        emitter << YAML::Key << key << YAML::Value << YAML::Flow << YAML::BeginSeq << value.x << value.y << value.z << YAML::EndSeq;
+    static auto Emit( yaml::Emitter &emitter, const char *key, const core::float3 &value ) -> void {
+        emitter << yaml::kKey << key << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << value.x << value.y << value.z << yaml::kEndSequence;
     }
 
-    static auto Read( const YAML::Node &node, const char *key, core::float3 &value ) -> void {
+    static auto Read( const yaml::Node &node, const char *key, core::float3 &value ) -> void {
         if ( const auto list{ node[key] }; list && list.IsSequence() && list.size() == 3 ) {
             value = { list[0].as<core::f32>(), list[1].as<core::f32>(), list[2].as<core::f32>() };
         }
     }
 
     template<typename Value>
-    static auto Read( const YAML::Node &node, const char *key, Value &value ) -> void {
+    static auto Read( const yaml::Node &node, const char *key, Value &value ) -> void {
         if ( node[key] ) {
             value = node[key].as<Value>();
         }
     }
 
     auto FractureRecipe::ToText() const -> eastl::string {
-        YAML::Emitter emitter{};
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "ByPart" << YAML::Value << mIsByPart;
-        emitter << YAML::Key << "Thickness" << YAML::Value << mThickness;
-        emitter << YAML::Key << "Seed" << YAML::Value << mSeed;
-        emitter << YAML::Key << "Roughness" << YAML::Value << mRoughness;
-        emitter << YAML::Key << "RoughnessSize" << YAML::Value << mRoughnessSize;
-        emitter << YAML::Key << "InsideScale" << YAML::Value << mInsideScale;
-        emitter << YAML::Key << "MergeBelow" << YAML::Value << mMergeBelow;
-        emitter << YAML::Key << "MostHulls" << YAML::Value << mMostHulls;
-        emitter << YAML::Key << "Cuts" << YAML::Value << YAML::BeginSeq;
+        yaml::Emitter emitter{};
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "ByPart" << yaml::kValue << mIsByPart;
+        emitter << yaml::kKey << "Thickness" << yaml::kValue << mThickness;
+        emitter << yaml::kKey << "Seed" << yaml::kValue << mSeed;
+        emitter << yaml::kKey << "Roughness" << yaml::kValue << mRoughness;
+        emitter << yaml::kKey << "RoughnessSize" << yaml::kValue << mRoughnessSize;
+        emitter << yaml::kKey << "InsideScale" << yaml::kValue << mInsideScale;
+        emitter << yaml::kKey << "MergeBelow" << yaml::kValue << mMergeBelow;
+        emitter << yaml::kKey << "MostHulls" << yaml::kValue << mMostHulls;
+        emitter << yaml::kKey << "Cuts" << yaml::kValue << yaml::kBeginSequence;
 
         for ( const auto &cut: mCuts ) {
-            emitter << YAML::BeginMap;
-            emitter << YAML::Key << "Pattern" << YAML::Value << static_cast<core::u32>( cut.mPattern );
-            emitter << YAML::Key << "Pieces" << YAML::Value << cut.mPieces;
-            emitter << YAML::Key << "Clusters" << YAML::Value << cut.mClusters;
-            emitter << YAML::Key << "Radius" << YAML::Value << cut.mRadius;
+            emitter << yaml::kBeginMap;
+            emitter << yaml::kKey << "Pattern" << yaml::kValue << static_cast<core::u32>( cut.mPattern );
+            emitter << yaml::kKey << "Pieces" << yaml::kValue << cut.mPieces;
+            emitter << yaml::kKey << "Clusters" << yaml::kValue << cut.mClusters;
+            emitter << yaml::kKey << "Radius" << yaml::kValue << cut.mRadius;
             Emit( emitter, "Stretch", cut.mStretch );
             Emit( emitter, "Point", cut.mPoint );
             Emit( emitter, "End", cut.mEnd );
             Emit( emitter, "Normal", cut.mNormal );
-            emitter << YAML::Key << "Rings" << YAML::Value << cut.mRings;
-            emitter << YAML::Key << "Spokes" << YAML::Value << cut.mSpokes;
+            emitter << yaml::kKey << "Rings" << yaml::kValue << cut.mRings;
+            emitter << yaml::kKey << "Spokes" << yaml::kValue << cut.mSpokes;
             Emit( emitter, "Slices", core::float3{ cut.mSlices } );
             Emit( emitter, "Brick", cut.mBrick );
-            emitter << YAML::Key << "Unevenness" << YAML::Value << cut.mUnevenness;
-            emitter << YAML::Key << "Picture" << YAML::Value << cut.mPicture.GetC_Str();
-            emitter << YAML::Key << "PictureSize" << YAML::Value << cut.mPictureSize;
-            emitter << YAML::Key << "Smallest" << YAML::Value << cut.mSmallest;
+            emitter << yaml::kKey << "Unevenness" << yaml::kValue << cut.mUnevenness;
+            emitter << yaml::kKey << "Picture" << yaml::kValue << cut.mPicture.GetC_Str();
+            emitter << yaml::kKey << "PictureSize" << yaml::kValue << cut.mPictureSize;
+            emitter << yaml::kKey << "Smallest" << yaml::kValue << cut.mSmallest;
             Emit( emitter, "Center", cut.mCenter );
-            emitter << YAML::Key << "Reach" << YAML::Value << cut.mReach;
-            emitter << YAML::EndMap;
+            emitter << yaml::kKey << "Reach" << yaml::kValue << cut.mReach;
+            emitter << yaml::kEndMap;
         }
 
-        emitter << YAML::EndSeq << YAML::EndMap;
+        emitter << yaml::kEndSequence << yaml::kEndMap;
         return emitter.c_str();
     }
 
@@ -86,7 +86,7 @@ namespace mikoto::editor {
         FractureRecipe recipe{};
 
         try {
-            const auto node{ YAML::Load( text.c_str() ) };
+            const auto node{ core::YamlParser::Parse( text.c_str() ) };
 
             if ( !node.IsMap() ) {
                 return recipe;
@@ -129,7 +129,7 @@ namespace mikoto::editor {
                 cut.mSlices = core::uint3{ glm::max( slices, core::float3{ 0.0f } ) };
                 cut.mPicture = filesystem::Path{ picture.c_str() };
             }
-        } catch ( const YAML::Exception &error ) {
+        } catch ( const yaml::Exception &error ) {
             MKT_CORE_LOGGER_WARN( "How these pieces were cut can't be read: {}", error.what() );
         }
 

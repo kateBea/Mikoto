@@ -235,7 +235,7 @@ namespace mikoto::editor {
             ImGui::EndTable();
         }
 
-        if ( ( current == TerrainTool::eErosion || current == TerrainTool::eHydro ) && ImGui::TreeNode( MKT_LOC( "terrain_advanced" ).c_str() ) ) {
+        if ( ( current == TerrainTool::eErosion || current == TerrainTool::eHydro ) && imgui::widget::Section( "terrain_advanced" ) ) {
             if ( BeginTerrainTable( "##TerrainToolDetails" ) ) {
                 if ( current == TerrainTool::eErosion ) {
                     DrawTerrainErosion( settings.mErosion, true );
@@ -246,8 +246,6 @@ namespace mikoto::editor {
 
                 ImGui::EndTable();
             }
-
-            ImGui::TreePop();
         }
 
         if ( current == TerrainTool::eCopy ) {

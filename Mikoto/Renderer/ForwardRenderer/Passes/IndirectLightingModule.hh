@@ -59,6 +59,9 @@ namespace mikoto::renderer {
     /** Owns stochastic reflection tracing, spatial reconstruction and per-view temporal history. */
     class IndirectLightingModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Reflections" };
+
         explicit IndirectLightingModule( rhi::RenderResolution resolution );
 
         auto SetCamera( const scene::Camera* camera ) -> void;

@@ -18,10 +18,9 @@
 #include <EASTL/array.h>
 #include <EASTL/vector.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Resource.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 #include <Particles/ParticleMaterial.hh>
 #include <Particles/ParticleMeshSampling.hh>
@@ -68,8 +67,8 @@ namespace mikoto::particles {
         MKT_NODISCARD auto GetFlipbookCells() const -> core::u32;
 
         auto Sanitize() -> void;
-        auto Serialize( YAML::Emitter &out ) const -> void;
-        auto Deserialize( const YAML::Node &node ) -> void;
+        auto Serialize( yaml::Emitter &out ) const -> void;
+        auto Deserialize( const yaml::Node &node ) -> void;
 
         auto operator==( const ParticleSpriteSettings &other ) const -> bool = default;
     };
@@ -102,7 +101,7 @@ namespace mikoto::particles {
         auto Sanitize() -> void;
 
         /** Writes the version 2 emitter; the material is written by the effect, as a path. */
-        auto Serialize( YAML::Emitter &out ) const -> void;
+        auto Serialize( yaml::Emitter &out ) const -> void;
 
         /** Whether any module takes a value from the effect's user parameters. */
         MKT_NODISCARD auto HasLinks() const -> bool;
@@ -124,7 +123,7 @@ namespace mikoto::particles {
         /** The emitter a new effect starts with ( the ParticleEmitterPreset defaults ). */
         MKT_NODISCARD static auto MakeDefault() -> ParticleEmitterDescription;
 
-        MKT_NODISCARD static auto Deserialize( const YAML::Node &node ) -> ParticleEmitterDescription;
+        MKT_NODISCARD static auto Deserialize( const yaml::Node &node ) -> ParticleEmitterDescription;
     };
 
     /** An emitter recipe. Immutable: editing creates a new emitter, so instances never see half an edit. */

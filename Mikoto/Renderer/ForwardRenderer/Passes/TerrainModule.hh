@@ -81,6 +81,9 @@ namespace mikoto::renderer {
     /** Draws terrains with as much detail as a view needs. */
     class TerrainModule final : public IActorDrawer {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Terrain" };
+
         struct Terrain;
 
         /** A terrain on the graphics card. */

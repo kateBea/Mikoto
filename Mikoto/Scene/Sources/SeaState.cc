@@ -17,7 +17,7 @@
 
 #include <EASTL/array.h>
 
-#include <yaml-cpp/yaml.h>
+#include <Core/YamlParser.hh>
 
 #include <Logging/Logger.hh>
 
@@ -140,7 +140,7 @@ namespace mikoto::scene {
         const auto file{ path.GetPathTyped<std::filesystem::path>() };
 
         try {
-            const auto document{ YAML::LoadFile( file.string() ) };
+            const auto document{ core::YamlParser::ParseFile( file.string() ) };
 
             if ( document["SeaState"].as<i32>( 0 ) != kSeaStateVersion ) {
                 MKT_CORE_LOGGER_WARN( "Sea state '{}' has an unknown version.", path.GetC_Str() );
@@ -154,21 +154,21 @@ namespace mikoto::scene {
             }
 
             return state;
-        } catch ( const YAML::Exception &exception ) {
+        } catch ( const yaml::Exception &exception ) {
             MKT_CORE_LOGGER_WARN( "Sea state '{}' cannot be read: {}", path.GetC_Str(), exception.what() );
             return eastl::nullopt;
         }
     }
 
     auto SeaState::Save( const filesystem::Path &path, const SeaState &state ) -> bool {
-        YAML::Emitter out{};
-        out << YAML::BeginMap << YAML::Key << "SeaState" << YAML::Value << kSeaStateVersion;
+        yaml::Emitter out{};
+        out << yaml::kBeginMap << yaml::kKey << "SeaState" << yaml::kValue << kSeaStateVersion;
 
         for ( const auto &[key, value]: kValues ) {
-            out << YAML::Key << key << YAML::Value << state.*value;
+            out << yaml::kKey << key << yaml::kValue << state.*value;
         }
 
-        out << YAML::EndMap;
+        out << yaml::kEndMap;
 
         std::ofstream stream{ path.GetPathTyped<std::filesystem::path>(), std::ios::binary | std::ios::trunc };
         stream << out.c_str() << '\n';

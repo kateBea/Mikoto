@@ -197,7 +197,7 @@ namespace mikoto::renderer {
             .SetSizeBytes( sizeof( AtmosphereData ) )
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) );
 
-        graph.AddTask( FGTask::Transfer( "Atmosphere_Upload" )
+        graph.AddTask( FGTask::Transfer( "Atmosphere_Upload", kPassGroup )
             .CopyDestination( graph.GetData<AtmosphereModuleInfo>().mParameters )
             .Executes( [this]( TransferContext& ctx, core::Blackboard& b ) {
                 ctx.Upload( b.Get<AtmosphereModuleInfo>().mParameters, 0, &mData, sizeof( mData ) );
@@ -247,7 +247,7 @@ namespace mikoto::renderer {
 
         const auto& data{ graph.GetData<AtmosphereModuleInfo>() };
 
-        graph.AddTask( FGTask::Compute( "Atmosphere_MultipleScattering" )
+        graph.AddTask( FGTask::Compute( "Atmosphere_MultipleScattering", kPassGroup )
             .Reads( data.mParameters )
             .Reads( data.mTransmittance )
             .Writes( data.mMultipleScattering )
@@ -307,7 +307,7 @@ namespace mikoto::renderer {
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "Atmosphere_Haze_Comp.slang", FGStageType::eCompute ) ) };
 
-        graph.AddTask( FGTask::Compute( "Atmosphere_AerialPerspective" )
+        graph.AddTask( FGTask::Compute( "Atmosphere_AerialPerspective", kPassGroup )
             .Reads( info.mParameters )
             .Reads( info.mTransmittance )
             .Reads( info.mMultipleScattering )
@@ -333,7 +333,7 @@ namespace mikoto::renderer {
     auto AtmosphereModule::RegisterLookupTablePass( FrameGraph& graph, core::cstr name, FGTextureHandle output, core::u32 stage ) -> void {
         const auto& data{ graph.GetData<AtmosphereModuleInfo>() };
 
-        auto task{ FGTask::Raster( name ) };
+        auto task{ FGTask::Raster( name, kPassGroup ) };
 
         task.ColorAttachment( output )
             .Reads( data.mParameters );
@@ -414,7 +414,7 @@ namespace mikoto::renderer {
         const auto& info{ graph.GetData<AtmosphereModuleInfo>() };
         const auto color{ graph.GetData<GeomShadingModuleInfo>().mColorImage };
 
-        auto task{ FGTask::Raster( stage == 5 ? "Atmosphere_SceneCopy" : stage == 6 ? "Atmosphere_Composite" : "Atmosphere_Sun" ) };
+        auto task{ FGTask::Raster( stage == 5 ? "Atmosphere_SceneCopy" : stage == 6 ? "Atmosphere_Composite" : "Atmosphere_Sun", kPassGroup ) };
 
         task.Reads( stage == 5 ? color : info.mSceneCopy )
             .ColorAttachment( stage == 5 ? info.mSceneCopy : color );

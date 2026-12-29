@@ -179,34 +179,38 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetPassType() const -> FGPassType;
         MKT_NODISCARD auto GetQueue() const -> rhi::QueueType;
         MKT_NODISCARD auto GetName() const -> eastl::string_view;
+        MKT_NODISCARD auto GetGroup() const -> eastl::string_view;
         MKT_NODISCARD auto GetCallback() const -> const ExecuteCallback &;
         MKT_NODISCARD auto GetWorkCondition() const -> const WorkCondition &;
         MKT_NODISCARD auto GetUses() const -> const eastl::fixed_vector<FGTaskUse, kMaxUses> &;
 
+        // A group is what the pass is part of, such as "Shadows": profiles and the frame graph's panel show its passes as
+        // one step. Without one the pass stands for itself.
+
         /** A pass that decodes pictures, on the decode queue. */
-        MKT_NODISCARD static auto VideoDecode( eastl::string_view name ) -> FGTask;
+        MKT_NODISCARD static auto VideoDecode( eastl::string_view name, eastl::string_view group = {} ) -> FGTask;
 
         /** A pass that encodes pictures, on the encode queue. */
-        MKT_NODISCARD static auto VideoEncode( eastl::string_view name ) -> FGTask;
+        MKT_NODISCARD static auto VideoEncode( eastl::string_view name, eastl::string_view group = {} ) -> FGTask;
 
         /** A pass that draws, on the graphics queue. */
-        MKT_NODISCARD static auto Raster( eastl::string_view name ) -> FGTask;
+        MKT_NODISCARD static auto Raster( eastl::string_view name, eastl::string_view group = {} ) -> FGTask;
 
         /** A pass that only dispatches, so it may run on the compute queue. */
-        MKT_NODISCARD static auto Compute( eastl::string_view name ) -> FGTask;
+        MKT_NODISCARD static auto Compute( eastl::string_view name, eastl::string_view group = {} ) -> FGTask;
 
         /** A pass that may draw and dispatch. */
-        MKT_NODISCARD static auto General( eastl::string_view name ) -> FGTask;
+        MKT_NODISCARD static auto General( eastl::string_view name, eastl::string_view group = {} ) -> FGTask;
 
         /** A pass that only copies. */
-        MKT_NODISCARD static auto Transfer( eastl::string_view name ) -> FGTask;
+        MKT_NODISCARD static auto Transfer( eastl::string_view name, eastl::string_view group = {} ) -> FGTask;
 
         /** A pass that traces rays. */
-        MKT_NODISCARD static auto RayTracing( eastl::string_view name ) -> FGTask;
+        MKT_NODISCARD static auto RayTracing( eastl::string_view name, eastl::string_view group = {} ) -> FGTask;
 
     private:
         // [Internal usage]
-        FGTask( eastl::string_view name, FGPassType type, FGPipelineStage defaultStage );
+        FGTask( eastl::string_view name, eastl::string_view group, FGPassType type, FGPipelineStage defaultStage );
 
         // Throws when a callback's context does not belong to this task's kind.
         auto RequirePassType( FGPassType contextType ) const -> void;
@@ -214,6 +218,7 @@ namespace mikoto::renderer {
 
     private:
         eastl::string mName{};
+        eastl::string mGroup{};
         FGPassType mPassType{ FGPassType::eGraphics };
         rhi::QueueType mQueue{ rhi::QueueType::eGraphics };
         FGPipelineStage mDefaultStage{ FGPipelineStage::ePixelShader };

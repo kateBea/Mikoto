@@ -994,7 +994,7 @@ namespace mikoto::renderer {
 
         using enum HairStorage;
 
-        graph.AddTask( FGTask::Transfer( "Hair_Upload" )
+        graph.AddTask( FGTask::Transfer( "Hair_Upload", kPassGroup )
             .CopyDestination( info.Get( eRest ) )
             .CopyDestination( info.Get( eStrands ) )
             .CopyDestination( info.Get( eGuides ) )
@@ -1035,7 +1035,7 @@ namespace mikoto::renderer {
             } ) );
 
         // Before anything moves: what the strands' motion is measured from.
-        graph.AddTask( FGTask::Transfer( "Hair_KeepPositions" )
+        graph.AddTask( FGTask::Transfer( "Hair_KeepPositions", kPassGroup )
             .CopySource( info.Get( ePositions ) )
             .CopyDestination( info.Get( ePreviousFrame ) )
             .RunsWhen( [this] { return !mRecords.empty(); } )
@@ -1044,7 +1044,7 @@ namespace mikoto::renderer {
                 context.CopyBuffer( data.Get( ePositions ), data.Get( ePreviousFrame ) );
             } ) );
 
-        graph.AddTask( FGTask::Compute( "Hair_Simulate" )
+        graph.AddTask( FGTask::Compute( "Hair_Simulate", kPassGroup )
             .Reads( info.Get( eRest ) )
             .Reads( info.Get( eStrands ) )
             .Reads( info.Get( eGuides ) )
@@ -1062,7 +1062,7 @@ namespace mikoto::renderer {
                 dispatch( context, guides );
             } ) );
 
-        graph.AddTask( FGTask::Compute( "Hair_Follow" )
+        graph.AddTask( FGTask::Compute( "Hair_Follow", kPassGroup )
             .Reads( info.Get( eRest ) )
             .Reads( info.Get( eStrands ) )
             .Reads( info.Get( eGrooms ) )
@@ -1078,7 +1078,7 @@ namespace mikoto::renderer {
                 dispatch( context, strands );
             } ) );
 
-        graph.AddTask( FGTask::Compute( "Hair_Look" )
+        graph.AddTask( FGTask::Compute( "Hair_Look", kPassGroup )
             .Reads( info.Get( ePositions ) )
             .Reads( info.Get( eStrands ) )
             .Reads( info.Get( eGrooms ) )
@@ -1127,7 +1127,7 @@ namespace mikoto::renderer {
                 }
             } ) );
 
-        auto cards{ FGTask::Compute( "Hair_Cards" ) };
+        auto cards{ FGTask::Compute( "Hair_Cards", kPassGroup ) };
 
         for ( const auto storage: { ePositions, eRest, eStrands, eGrooms, eFrames, eLooks, eCards, eCardRest } ) {
             cards.Reads( info.Get( storage ) );
@@ -1190,7 +1190,7 @@ namespace mikoto::renderer {
                 }
             } ) );
 
-        graph.AddTask( FGTask::Compute( "Hair_DensityClear" )
+        graph.AddTask( FGTask::Compute( "Hair_DensityClear", kPassGroup )
             .Writes( info.Get( eDensity ) )
             .RunsWhen( [this] { return mDensityGrooms != 0 && !mRecords.empty(); } )
             .Executes( [this, parameters, dispatch]( ComputeContext &context, Blackboard &blackboard ) {
@@ -1203,7 +1203,7 @@ namespace mikoto::renderer {
             } ) );
 
         // Each groom's box around its strands as they are this frame, before the splat fills it.
-        graph.AddTask( FGTask::Compute( "Hair_DensityBounds" )
+        graph.AddTask( FGTask::Compute( "Hair_DensityBounds", kPassGroup )
             .Reads( info.Get( ePositions ) )
             .Reads( info.Get( eStrands ) )
             .Reads( info.Get( eGrooms ) )
@@ -1218,7 +1218,7 @@ namespace mikoto::renderer {
                 dispatch( context, strands );
             } ) );
 
-        graph.AddTask( FGTask::Compute( "Hair_DensitySplat" )
+        graph.AddTask( FGTask::Compute( "Hair_DensitySplat", kPassGroup )
             .Reads( info.Get( ePositions ) )
             .Reads( info.Get( eStrands ) )
             .Reads( info.Get( eGrooms ) )

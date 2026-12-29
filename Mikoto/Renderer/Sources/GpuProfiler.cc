@@ -496,6 +496,10 @@ namespace mikoto::renderer {
         return age < GetCaptureCount() ? mCaptures[( mCaptureCount - 1 - age ) % kHistoryFrames] : none;
     }
 
+    auto GpuProfiler::GetViewName( const u32 view ) const -> eastl::string_view {
+        return view < mViewNames.size() ? mViewNames[view] : eastl::string_view{};
+    }
+
     auto GpuProfiler::GetViewMilliseconds( const u32 view ) const -> f64 {
         const auto *found{ GetCapture().FindView( view ) };
         return found ? found->mMilliseconds : 0.0;

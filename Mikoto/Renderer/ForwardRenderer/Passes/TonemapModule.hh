@@ -85,6 +85,9 @@ namespace mikoto::renderer {
     /** Turns the scene's light into colors a screen can show. */
     class TonemapModule {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Post processing" };
+
         explicit TonemapModule( rhi::RenderResolution resolution );
 
         auto RegisterColorGradientPass( FrameGraph& graph ) -> void;

@@ -49,8 +49,9 @@ namespace mikoto::editor {
     static constexpr core::f32 kPressedOpacity{ 0.18f };
     static constexpr core::f32 kActiveHoveredOpacity{ 0.85f };
 
-    // How strong the handle's dots and the mark of a menu show.
+    // How strong the handle's dots and the mark of a menu show, and the lines between groups.
     static constexpr core::f32 kMarkOpacity{ 0.5f };
+    static constexpr core::f32 kDividerOpacity{ 0.2f };
 
     static constexpr core::cstr kMenuPopup{ "##Menu" };
 
@@ -89,7 +90,7 @@ namespace mikoto::editor {
             color = imgui::GetColorU32( imgui::ThemeColor::eAccent, hovered ? kActiveHoveredOpacity : 1.0f );
         }
         else if ( hovered ) {
-            color = imgui::GetColorU32( imgui::ThemeColor::eOverlayText, ImGui::IsItemActive() ? kPressedOpacity : kHoveredOpacity );
+            color = ImGui::GetColorU32( ImGuiCol_Text, ImGui::IsItemActive() ? kPressedOpacity : kHoveredOpacity );
         }
 
         if ( color ) {
@@ -208,7 +209,7 @@ namespace mikoto::editor {
                     for ( int dot{ -1 }; dot <= 1; ++dot ) {
                         const auto offset{ static_cast<core::f32>( dot ) * kHandleDotGap * scale };
                         const ImVec2 center{ IsVertical() ? ImVec2{ middle.x + offset, middle.y } : ImVec2{ middle.x, middle.y + offset } };
-                        draw->AddCircleFilled( center, kHandleDotRadius * scale, imgui::GetColorU32( imgui::ThemeColor::eOverlayText, kMarkOpacity ) );
+                        draw->AddCircleFilled( center, kHandleDotRadius * scale, ImGui::GetColorU32( ImGuiCol_Text, kMarkOpacity ) );
                     }
                     break;
 
@@ -216,7 +217,7 @@ namespace mikoto::editor {
                     const auto inset{ kDividerInset * scale };
                     const ImVec2 start{ IsVertical() ? ImVec2{ position.x + inset, middle.y } : ImVec2{ middle.x, position.y + inset } };
                     const ImVec2 end{ IsVertical() ? ImVec2{ position.x + size.x - inset, middle.y } : ImVec2{ middle.x, position.y + size.y - inset } };
-                    draw->AddLine( start, end, imgui::GetColorU32( imgui::ThemeColor::eOverlayDivider ) );
+                    draw->AddLine( start, end, ImGui::GetColorU32( ImGuiCol_Text, kDividerOpacity ) );
                     break;
                 }
             }
@@ -260,9 +261,10 @@ namespace mikoto::editor {
             used |= ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) || ImGui::IsItemActive();
         }
 
+        const auto textColor{ item.mIsActive ? imgui::GetColor( imgui::ThemeColor::eAccentText ) : ImGui::GetStyleColorVec4( ImGuiCol_Text ) };
+
         {
-            // Not the theme's own text color: the overlay is dark in light themes too.
-            const imgui::ImGuiScopedColor text{ ImGuiCol_Text, imgui::GetColor( item.mIsActive ? imgui::ThemeColor::eAccentText : imgui::ThemeColor::eOverlayText ) };
+            const imgui::ImGuiScopedColor text{ ImGuiCol_Text, textColor };
 
             if ( showsLabel ) {
                 const auto iconLeft{ minimum.x + kLabelPadding * scale };
@@ -280,11 +282,10 @@ namespace mikoto::editor {
             // No room for an arrow: a corner tells that there is more.
             const auto side{ kMenuMarkSize * scale };
             const ImVec2 corner{ maximum.x - kMenuMarkInset * scale, maximum.y - kMenuMarkInset * scale };
-            const auto color{ item.mIsActive ? imgui::ThemeColor::eAccentText : imgui::ThemeColor::eOverlayText };
-            ImGui::GetWindowDrawList()->AddTriangleFilled( { corner.x, corner.y - side }, corner, { corner.x - side, corner.y }, imgui::GetColorU32( color, kMarkOpacity ) );
+            const ImVec4 markColor{ textColor.x, textColor.y, textColor.z, textColor.w * kMarkOpacity };
+            ImGui::GetWindowDrawList()->AddTriangleFilled( { corner.x, corner.y - side }, corner, { corner.x - side, corner.y }, ImGui::GetColorU32( markColor ) );
         }
         else if ( item.mMenu ) {
-            const imgui::ImGuiScopedColor text{ ImGuiCol_Text, imgui::GetColor( imgui::ThemeColor::eOverlayText ) };
             imgui::widget::DrawCenteredIcon( ICON_MD_EXPAND_MORE, { faceRight, minimum.y }, maximum );
         }
 

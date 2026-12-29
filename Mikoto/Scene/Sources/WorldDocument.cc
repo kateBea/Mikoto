@@ -31,11 +31,10 @@
 
 #include <glm/glm.hpp>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Exception.hh>
 #include <Core/Profiler.hh>
 #include <Core/String.hh>
+#include <Core/YamlParser.hh>
 
 #include <Memory/HeapAllocator.hh>
 
@@ -100,7 +99,7 @@ namespace mikoto::scene {
     static constexpr std::chrono::milliseconds kSceneWriteSlice{ 1'000 };
 
     // An actor's record with all those below it.
-    static auto SerializeActor( YAML::Emitter &emitter, const Actor *root, const World &world, ActorMaterialTable &materials, ActorMaterialFiles &materialFiles ) -> void {
+    static auto SerializeActor( yaml::Emitter &emitter, const Actor *root, const World &world, ActorMaterialTable &materials, ActorMaterialFiles &materialFiles ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( root == nullptr ) {
@@ -117,14 +116,14 @@ namespace mikoto::scene {
         CloseActorRecord( emitter );
     }
 
-    auto World::ConvertSceneAssetPaths( YAML::Node node, const filesystem::Path &sceneFile, bool relative ) -> void {
+    auto World::ConvertSceneAssetPaths( yaml::Node node, const filesystem::Path &sceneFile, bool relative ) -> void {
         MKT_BEGIN_PROFILER();
         const auto directory{ std::filesystem::absolute( sceneFile.GetPathTyped<std::filesystem::path>() ).parent_path() };
 
         // Paths are relative to the scene file, never the process working directory.
         // Moving a whole project therefore preserves its asset references.
         core::usize visited{};
-        const auto visit = [&]( auto &&self, YAML::Node value, core::u32 depth ) -> void {
+        const auto visit = [&]( auto &&self, yaml::Node value, core::u32 depth ) -> void {
             // A saved 80^3 instancing demo contains over a million YAML values.
             // Keep the nesting guard while allowing the complete stress scene.
             if ( depth > 256 || ++visited > 16000000 ) {
@@ -203,16 +202,16 @@ namespace mikoto::scene {
         return writer.GetText();
     }
 
-    auto World::SerializeSettings( YAML::Emitter &emitter ) const -> void {
-        emitter << YAML::Key << "Version" << YAML::Value << kSceneDocumentVersion;
+    auto World::SerializeSettings( yaml::Emitter &emitter ) const -> void {
+        emitter << yaml::kKey << "Version" << yaml::kValue << kSceneDocumentVersion;
 
-        emitter << YAML::Key << "Scene" << YAML::Value << GetName().data();
-        emitter << YAML::Key << "Atmosphere" << YAML::Value;
+        emitter << yaml::kKey << "Scene" << yaml::kValue << GetName().data();
+        emitter << yaml::kKey << "Atmosphere" << yaml::kValue;
         SerializeAtmosphere( emitter, mAtmosphereSettings );
-        emitter << YAML::Key << "ToneMapping" << YAML::Value << static_cast<core::i32>( mToneMapping );
-        emitter << YAML::Key << "WorldPartition" << YAML::Value;
+        emitter << yaml::kKey << "ToneMapping" << yaml::kValue << static_cast<core::i32>( mToneMapping );
+        emitter << yaml::kKey << "WorldPartition" << yaml::kValue;
         mPartitionSettings.Serialize( emitter );
-        emitter << YAML::Key << "Physics" << YAML::Value;
+        emitter << yaml::kKey << "Physics" << yaml::kValue;
         SerializePhysicsSettings( emitter, mPhysicsSettings );
         SerializeGameRules( emitter, mGameRules );
     }
@@ -287,12 +286,12 @@ namespace mikoto::scene {
         ActorArchive archive{};
         ActorMaterialFiles materialFiles{ archive.mMaterials };
         ActorMaterialTable materials{};
-        YAML::Emitter emitter{};
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "Version" << YAML::Value << kSceneDocumentVersion;
-        emitter << YAML::Key << "Scene" << YAML::Value << root.GetComponent<TagComponent>().GetTag().c_str();
-        emitter << YAML::Key << "PrefabRoot" << YAML::Value << rootID;
-        emitter << YAML::Key << "Objects" << YAML::Value << YAML::BeginSeq;
+        yaml::Emitter emitter{};
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "Version" << yaml::kValue << kSceneDocumentVersion;
+        emitter << yaml::kKey << "Scene" << yaml::kValue << root.GetComponent<TagComponent>().GetTag().c_str();
+        emitter << yaml::kKey << "PrefabRoot" << yaml::kValue << rootID;
+        emitter << yaml::kKey << "Objects" << yaml::kValue << yaml::kBeginSequence;
 
         for ( const auto id: included ) {
             const auto *actor{ FindByID( id ) };
@@ -305,12 +304,12 @@ namespace mikoto::scene {
             }
         }
 
-        emitter << YAML::EndSeq;
-        emitter << YAML::Key << "Materials" << YAML::Value << materials.mReferences;
-        emitter << YAML::EndMap;
-        archive.mDocument = YAML::Load( emitter.c_str() );
+        emitter << yaml::kEndSequence;
+        emitter << yaml::kKey << "Materials" << yaml::kValue << materials.mReferences;
+        emitter << yaml::kEndMap;
+        archive.mDocument = core::YamlParser::Parse( emitter.c_str() );
 
-        const auto stripRootLink = [&]( auto &&self, YAML::Node node ) -> void {
+        const auto stripRootLink = [&]( auto &&self, yaml::Node node ) -> void {
             if ( node["ID"].as<core::u64>() == rootID ) {
                 node.remove( "PrefabInstanceComponent" );
             }
@@ -327,8 +326,8 @@ namespace mikoto::scene {
         // A group can own actors whose transform parents are elsewhere. A prefab
         // needs one physical root so placement and later runtime movement affect
         // the complete instance. Keep nested folders as organizational groups.
-        YAML::Node rootNode{};
-        eastl::vector<YAML::Node> detachedRoots{};
+        yaml::Node rootNode{};
+        eastl::vector<yaml::Node> detachedRoots{};
 
         for ( auto actor: archive.mDocument["Objects"] ) {
             if ( actor["ID"].as<core::u64>() == rootID ) {
@@ -362,7 +361,7 @@ namespace mikoto::scene {
             }
         }
 
-        YAML::Node objects{ YAML::NodeType::Sequence };
+        yaml::Node objects{ yaml::NodeType::eSequence };
         objects.push_back( rootNode );
         archive.mDocument["Objects"] = objects;
         archive.RebuildMetadata();
@@ -377,22 +376,22 @@ namespace mikoto::scene {
         ActorArchive cell{};
         ActorMaterialFiles materialFiles{ cell.mMaterials };
         ActorMaterialTable materials{};
-        YAML::Emitter emitter{};
+        yaml::Emitter emitter{};
 
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "Version" << YAML::Value << kSceneDocumentVersion;
-        emitter << YAML::Key << "Scene" << YAML::Value << GetName().data();
-        emitter << YAML::Key << "Objects" << YAML::Value << YAML::BeginSeq;
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "Version" << yaml::kValue << kSceneDocumentVersion;
+        emitter << yaml::kKey << "Scene" << yaml::kValue << GetName().data();
+        emitter << yaml::kKey << "Objects" << yaml::kValue << yaml::kBeginSequence;
 
         for ( const auto id: roots ) {
             SerializeActor( emitter, FindByID( id ), *this, materials, materialFiles );
         }
 
-        emitter << YAML::EndSeq;
-        emitter << YAML::Key << "Materials" << YAML::Value << materials.mReferences;
-        emitter << YAML::EndMap;
+        emitter << yaml::kEndSequence;
+        emitter << yaml::kKey << "Materials" << yaml::kValue << materials.mReferences;
+        emitter << yaml::kEndMap;
 
-        cell.mDocument = YAML::Load( emitter.c_str() );
+        cell.mDocument = core::YamlParser::Parse( emitter.c_str() );
         cell.mActorCount = roots.size();
         return cell;
     }
@@ -436,7 +435,7 @@ namespace mikoto::scene {
     static constexpr core::i32 kMaterialFilesVersion{ 3 };
     static constexpr core::i32 kActorIDsVersion{ 5 };
 
-    static auto ReadMaterialTable( const YAML::Node &document, core::i32 version, ActorMaterialFiles &files ) -> eastl::vector<material::MaterialHandle> {
+    static auto ReadMaterialTable( const yaml::Node &document, core::i32 version, ActorMaterialFiles &files ) -> eastl::vector<material::MaterialHandle> {
         eastl::vector<material::MaterialHandle> materials{};
 
         if ( version < kMaterialTableVersion ) {
@@ -468,7 +467,7 @@ namespace mikoto::scene {
         return materials;
     }
 
-    static auto ReadActor( const YAML::Node &object, core::i32 parent, core::i32 version, ActorMaterialFiles &files,
+    static auto ReadActor( const yaml::Node &object, core::i32 parent, core::i32 version, ActorMaterialFiles &files,
         eastl::span<const material::MaterialHandle> materials, AnimatorArchive &animators ) -> ActorRecord {
         ActorRecord record{ .mParent = parent };
 
@@ -522,7 +521,7 @@ namespace mikoto::scene {
         return record;
     }
 
-    static auto ReadActors( const YAML::Node &object, core::i32 parent, core::u32 depth, core::i32 version, ActorMaterialFiles &files,
+    static auto ReadActors( const yaml::Node &object, core::i32 parent, core::u32 depth, core::i32 version, ActorMaterialFiles &files,
         eastl::span<const material::MaterialHandle> materials, AnimatorArchive &animators, eastl::vector<ActorRecord> &records ) -> void {
         if ( depth == kLargeHierarchyDepth || records.size() == kLargeHierarchyActors ) {
             MKT_CORE_LOGGER_WARN( "Scene hierarchy is too large." );
@@ -612,7 +611,7 @@ namespace mikoto::scene {
         return groupParents;
     }
 
-    auto World::LoadActorDocument( const YAML::Node &data, const filesystem::Path &sourcePath,
+    auto World::LoadActorDocument( const yaml::Node &data, const filesystem::Path &sourcePath,
         const eastl::vector<material::MaterialHandle> *retainedMaterials, ActorDocumentMode mode,
         Actor *parent, const eastl::optional<core::float4x4> &rootTransform, eastl::vector<core::u64> *createdRoots, const eastl::span<const core::u64> ids ) -> Actor * {
         MKT_BEGIN_PROFILER();
@@ -834,7 +833,7 @@ namespace mikoto::scene {
         }
 
         constexpr core::usize kMaximumWorldBytes{ 1024ull * 1024 * 1024 };
-        auto data{ YAML::Load( file->GetDecodedContents( kMaximumWorldBytes ).c_str() ) };
+        auto data{ core::YamlParser::Parse( file->GetDecodedContents( kMaximumWorldBytes ) ) };
 
         // With a current cook, the streamed hierarchies stay in their cell files until a
         // streaming source comes near ( WorldPartition::Build, Update ).
@@ -848,7 +847,7 @@ namespace mikoto::scene {
                     streamed.insert( cell.mRoots.begin(), cell.mRoots.end() );
                 }
 
-                YAML::Node kept{ YAML::NodeType::Sequence };
+                yaml::Node kept{ yaml::NodeType::eSequence };
 
                 for ( const auto &record: data["Objects"] ) {
                     if ( !streamed.contains( record["ID"].as<core::u64>( 0 ) ) ) {
@@ -879,7 +878,7 @@ namespace mikoto::scene {
         return roots;
     }
 
-    auto World::ReadSceneDocument( const filesystem::Path &path ) -> YAML::Node {
+    auto World::ReadSceneDocument( const filesystem::Path &path ) -> yaml::Node {
         MKT_BEGIN_PROFILER();
         const memory::AllocationScope memoryOwner{ "Scene/Documents" };
 
@@ -890,7 +889,7 @@ namespace mikoto::scene {
         // As Deserialize reads it, whole: a scene added at runtime has no cooked cells.
         constexpr core::usize kMaximumWorldBytes{ 1024ull * 1024 * 1024 };
         const auto file{ filesystem::FileHandle::New( path ) };
-        auto document{ YAML::Load( file->GetDecodedContents( kMaximumWorldBytes ).c_str() ) };
+        auto document{ core::YamlParser::Parse( file->GetDecodedContents( kMaximumWorldBytes ) ) };
 
         if ( document["RelativeAssetPaths"].as<bool>( false ) ) {
             ConvertSceneAssetPaths( document, path, false );
@@ -899,7 +898,7 @@ namespace mikoto::scene {
         return document;
     }
 
-    auto World::AddScene( const YAML::Node &document, const filesystem::Path &path, bool applySettings ) -> eastl::vector<core::u64> {
+    auto World::AddScene( const yaml::Node &document, const filesystem::Path &path, bool applySettings ) -> eastl::vector<core::u64> {
         MKT_BEGIN_PROFILER();
         const memory::AllocationScope memoryOwner{ "Scene/World" };
 
@@ -909,7 +908,7 @@ namespace mikoto::scene {
 
         // Saved ids are kept, so references inside the scene hold; two scenes loaded together
         // must not share one ( the editor gives every actor a random 64-bit id ).
-        const auto clash = [&]( auto &&self, const YAML::Node &objects ) -> core::u64 {
+        const auto clash = [&]( auto &&self, const yaml::Node &objects ) -> core::u64 {
             for ( const auto &object: objects ) {
                 if ( const auto id{ object["ID"].as<core::u64>( 0 ) }; id != 0 && FindByID( id ) ) {
                     return id;
@@ -962,15 +961,15 @@ namespace mikoto::scene {
         // Validate mutable archive data at the public boundary before touching the world.
         auto checked{ archive };
         checked.RebuildMetadata();
-        auto document{ YAML::Clone( archive.mDocument ) };
+        auto document{ yaml::Clone( archive.mDocument ) };
         document["PrefabRoot"] = checked.mRootActorID;
         return LoadActorDocument( document, archive.mSourcePath, &archive.mMaterials, ActorDocumentMode::ePrefab, parent, rootTransform, nullptr, ids );
     }
 
-    auto ActorArchive::GetStorageDocument( const filesystem::Path &filename ) const -> YAML::Node {
-        auto document{ YAML::Clone( mDocument ) };
+    auto ActorArchive::GetStorageDocument( const filesystem::Path &filename ) const -> yaml::Node {
+        auto document{ yaml::Clone( mDocument ) };
         ActorMaterialFiles materials{ filename, true };
-        const auto resolve = [&]( auto &&self, YAML::Node node ) -> void {
+        const auto resolve = [&]( auto &&self, yaml::Node node ) -> void {
             if ( node.IsMap() ) {
                 for ( const auto &entry: node ) {
                     const auto key{ entry.first.as<std::string>() };

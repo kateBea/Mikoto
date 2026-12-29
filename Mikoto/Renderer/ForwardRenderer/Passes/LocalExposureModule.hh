@@ -39,6 +39,9 @@ namespace mikoto::renderer {
      */
     class LocalExposureModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Post processing" };
+
         /**
          * @param size The picture's, in pixels.
          * @param picture What the tone mapping reads. The view's exposure passes come first.

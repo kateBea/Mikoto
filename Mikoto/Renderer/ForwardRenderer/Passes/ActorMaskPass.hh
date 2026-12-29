@@ -46,6 +46,9 @@ namespace mikoto::renderer {
      */
     class ActorMaskPass final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Selection" };
+
         /** One draw of the mask. */
         struct Description {
             eastl::string_view mName{ "Draw" };

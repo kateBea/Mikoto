@@ -81,6 +81,9 @@ namespace mikoto::renderer {
      */
     class SmokeVolume final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Smoke" };
+
         /** @param voxels The buffer of all smokes. */
         explicit SmokeVolume( eastl::shared_ptr<FGSharedBufferStorage> voxels );
 

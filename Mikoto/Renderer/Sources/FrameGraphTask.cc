@@ -23,39 +23,40 @@
 
 namespace mikoto::renderer {
 
-    FGTask::FGTask( eastl::string_view name, FGPassType type, FGPipelineStage defaultStage )
+    FGTask::FGTask( eastl::string_view name, eastl::string_view group, FGPassType type, FGPipelineStage defaultStage )
         : mName{ name },
+          mGroup{ group },
           mPassType{ type },
           mDefaultStage{ defaultStage },
           mQueue{ GetDefaultQueue( type ) } {
     }
 
-    auto FGTask::Raster( eastl::string_view name ) -> FGTask {
-        return FGTask{ name, FGPassType::eGraphics, FGPipelineStage::ePixelShader };
+    auto FGTask::Raster( eastl::string_view name, eastl::string_view group ) -> FGTask {
+        return FGTask{ name, group, FGPassType::eGraphics, FGPipelineStage::ePixelShader };
     }
 
-    auto FGTask::Compute( eastl::string_view name ) -> FGTask {
-        return FGTask{ name, FGPassType::eCompute, FGPipelineStage::eComputeShader };
+    auto FGTask::Compute( eastl::string_view name, eastl::string_view group ) -> FGTask {
+        return FGTask{ name, group, FGPassType::eCompute, FGPipelineStage::eComputeShader };
     }
 
-    auto FGTask::RayTracing( eastl::string_view name ) -> FGTask {
-        return FGTask{ name, FGPassType::eRayTracing, FGPipelineStage::eRayTracingShader };
+    auto FGTask::RayTracing( eastl::string_view name, eastl::string_view group ) -> FGTask {
+        return FGTask{ name, group, FGPassType::eRayTracing, FGPipelineStage::eRayTracingShader };
     }
 
-    auto FGTask::Transfer( eastl::string_view name ) -> FGTask {
-        return FGTask{ name, FGPassType::eTransfer, FGPipelineStage::eCopy };
+    auto FGTask::Transfer( eastl::string_view name, eastl::string_view group ) -> FGTask {
+        return FGTask{ name, group, FGPassType::eTransfer, FGPipelineStage::eCopy };
     }
 
-    auto FGTask::VideoDecode( eastl::string_view name ) -> FGTask {
-        return FGTask{ name, FGPassType::eVideoDecode, FGPipelineStage::eVideoDecodeOutput };
+    auto FGTask::VideoDecode( eastl::string_view name, eastl::string_view group ) -> FGTask {
+        return FGTask{ name, group, FGPassType::eVideoDecode, FGPipelineStage::eVideoDecodeOutput };
     }
 
-    auto FGTask::VideoEncode( eastl::string_view name ) -> FGTask {
-        return FGTask{ name, FGPassType::eVideoEncode, FGPipelineStage::eVideoEncodeSource };
+    auto FGTask::VideoEncode( eastl::string_view name, eastl::string_view group ) -> FGTask {
+        return FGTask{ name, group, FGPassType::eVideoEncode, FGPipelineStage::eVideoEncodeSource };
     }
 
-    auto FGTask::General( eastl::string_view name ) -> FGTask {
-        return FGTask{ name, FGPassType::eGeneric, FGPipelineStage::eUnknown };
+    auto FGTask::General( eastl::string_view name, eastl::string_view group ) -> FGTask {
+        return FGTask{ name, group, FGPassType::eGeneric, FGPipelineStage::eUnknown };
     }
 
     auto FGTask::Use( FGResourceHandle handle, FGResourceType type, FGPipelineStage stage, FGResourceAccess access ) -> FGTask & {
@@ -233,6 +234,10 @@ namespace mikoto::renderer {
 
     auto FGTask::GetName() const -> eastl::string_view {
         return mName;
+    }
+
+    auto FGTask::GetGroup() const -> eastl::string_view {
+        return mGroup;
     }
 
     auto FGTask::GetPassType() const -> FGPassType {

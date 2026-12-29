@@ -50,7 +50,7 @@ namespace mikoto::renderer {
             .SetFormat( rhi::Format::eR32_UINT )
             .SetSizeBytes( kInitialIndexBytes ) );
 
-        graph.AddTask( FGTask::Transfer( kUploadPass )
+        graph.AddTask( FGTask::Transfer( kUploadPass, kPassGroup )
             .CopyDestination( mAttributes )
             .CopyDestination( mIndices )
             .Executes( [this]( TransferContext &context ) {

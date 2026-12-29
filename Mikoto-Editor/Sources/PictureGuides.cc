@@ -107,16 +107,16 @@ namespace mikoto::editor {
             return;
         }
 
-        ImGui::MenuItem( imgui::widget::LocalizedLabel( "guides_thirds" ).c_str(), nullptr, &guides.mThirds );
-        ImGui::MenuItem( imgui::widget::LocalizedLabel( "guides_safe_area" ).c_str(), nullptr, &guides.mSafeArea );
+        imgui::widget::MenuItem( imgui::widget::LocalizedLabel( "guides_thirds" ).c_str(), nullptr, &guides.mThirds );
+        imgui::widget::MenuItem( imgui::widget::LocalizedLabel( "guides_safe_area" ).c_str(), nullptr, &guides.mSafeArea );
         ImGui::SeparatorText( MKT_LOC( "guides_bars" ).c_str() );
 
-        if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "guides_no_bars" ).c_str(), nullptr, guides.mShape <= 0.0f ) ) {
+        if ( imgui::widget::MenuItem( imgui::widget::LocalizedLabel( "guides_no_bars" ).c_str(), nullptr, guides.mShape <= 0.0f ) ) {
             guides.mShape = 0.0f;
         }
 
         for ( const auto &shape: kShapes ) {
-            if ( ImGui::MenuItem( shape.mName, nullptr, guides.mShape == shape.mShape ) ) {
+            if ( imgui::widget::MenuItem( shape.mName, nullptr, guides.mShape == shape.mShape ) ) {
                 guides.mShape = shape.mShape;
             }
         }

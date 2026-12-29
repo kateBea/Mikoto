@@ -14,76 +14,82 @@
 
 include_guard(GLOBAL)
 
-# Read before project(): the vcpkg manifest must also skip Slang in SDK mode.
-option(MIKOTO_USE_PRECOMPILED_SLANG "Use a local Slang SDK instead of building Slang" OFF)
-set(MIKOTO_SLANG_ROOT "" CACHE PATH "Slang SDK directory (empty uses Mikoto/Vendor/Slang's platform default)")
+# The release in Vendor/Slang, which is also the one that gets built ( Ports/shader-slang ).
+set(MIKOTO_SLANG_VERSION 2026.24.2)
 
-function(mikoto_import_precompiled_slang)
-    set(slang_architecture "${CMAKE_SYSTEM_PROCESSOR}")
-    if(CMAKE_CXX_COMPILER_ARCHITECTURE_ID)
-        set(slang_architecture "${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}")
-    endif()
-    string(TOLOWER "${slang_architecture}" slang_architecture)
-    if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR NOT slang_architecture MATCHES "^(amd64|x86_64|x64)$")
-        message(FATAL_ERROR "Precompiled Slang currently requires an x86_64 target; selected architecture: ${slang_architecture}")
+# Whether Slang is built with the engine is up to the application: it sets MKT_BUILD_SLANG before project(), where vcpkg
+# reads it ( Mikoto-Editor/EngineOptions.cmake ). Without it, the binaries in Vendor/Slang are used, and where there are
+# none for the platform, it is built after all.
+set(MIKOTO_SLANG_ROOT "" CACHE PATH "Folder of the shipped Slang binaries (empty uses the one in Mikoto/Vendor/Slang for this platform)")
+
+# The compiler, and what it loads to optimize SPIR-V. The rest of a Slang release is for other targets than ours.
+if(CMAKE_HOST_WIN32)
+    set(MIKOTO_SLANG_LIBRARY bin/slang-compiler.dll)
+    set(MIKOTO_SLANG_PLUGIN bin/slang-glslang.dll)
+    set(MIKOTO_SLANG_IMPORT_LIBRARY lib/slang-compiler.lib)
+else()
+    # Their own names, not the links to them: git on Windows checks links out as text.
+    set(MIKOTO_SLANG_LIBRARY "lib/libslang-compiler.so.0.${MIKOTO_SLANG_VERSION}")
+    set(MIKOTO_SLANG_PLUGIN "lib/libslang-glslang-${MIKOTO_SLANG_VERSION}.so")
+    set(MIKOTO_SLANG_IMPORT_LIBRARY "")
+endif()
+
+# The folder with the binaries for this platform, empty when we ship none. It runs before project(), which is why it asks
+# for the machine that builds.
+function(mikoto_find_shipped_slang result)
+    cmake_host_system_information(RESULT architecture QUERY OS_PLATFORM)
+    string(TOLOWER "${architecture}" architecture)
+
+    if(NOT architecture MATCHES "^(amd64|x86_64|x64)$")
+        set(platform "")
+    elseif(CMAKE_HOST_WIN32)
+        set(platform windows-x86_64)
+    elseif(CMAKE_HOST_UNIX AND NOT CMAKE_HOST_APPLE)
+        set(platform linux-x86_64-glibc-2.28)
     endif()
 
-    if(WIN32 AND MSVC)
-        set(slang_sdk_name "slang-2026.17-windows-x86_64")
-    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        set(slang_sdk_name "slang-2026.17-linux-x86_64-glibc-2.28")
+    set(folder "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../Mikoto/Vendor/Slang/slang-${MIKOTO_SLANG_VERSION}-${platform}")
+    cmake_path(NORMAL_PATH folder)
+
+    if(platform AND EXISTS "${folder}/${MIKOTO_SLANG_LIBRARY}")
+        set(${result} "${folder}" PARENT_SCOPE)
     else()
-        message(FATAL_ERROR "Precompiled Slang is supported on Windows with MSVC and on Linux. Disable MIKOTO_USE_PRECOMPILED_SLANG to build from source.")
+        set(${result} "" PARENT_SCOPE)
     endif()
+endfunction()
 
+if(NOT MKT_BUILD_SLANG)
     if(MIKOTO_SLANG_ROOT)
-        get_filename_component(slang_root "${MIKOTO_SLANG_ROOT}" ABSOLUTE BASE_DIR "${MIKOTO_SOURCE_DIR}")
+        get_filename_component(MIKOTO_SHIPPED_SLANG "${MIKOTO_SLANG_ROOT}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_LIST_DIR}/../Mikoto")
     else()
-        set(slang_root "${MIKOTO_SOURCE_DIR}/Vendor/Slang/${slang_sdk_name}")
+        mikoto_find_shipped_slang(MIKOTO_SHIPPED_SLANG)
     endif()
 
-    set(slang_required_files "${slang_root}/include/slang.h")
-    if(WIN32)
-        set(slang_library "${slang_root}/lib/slang.lib")
-        set(slang_compiler_library "${slang_root}/lib/slang-compiler.lib")
-        set(slang_runtime "${slang_root}/bin/slang.dll")
-        set(slang_compiler_runtime "${slang_root}/bin/slang-compiler.dll")
-        list(APPEND slang_required_files "${slang_runtime}" "${slang_compiler_runtime}")
-        file(GLOB slang_runtime_files CONFIGURE_DEPENDS
-            "${slang_root}/bin/*.dll" "${slang_root}/lib/*.dll")
-    else()
-        set(slang_library "${slang_root}/lib/libslang.so")
-        set(slang_compiler_library "${slang_root}/lib/libslang-compiler.so")
-        # Include versioned names as well, so the ELF loader can resolve SONAMEs.
-        file(GLOB slang_runtime_files CONFIGURE_DEPENDS
-            "${slang_root}/lib/*.so*" "${slang_root}/bin/*.so*")
+    if(NOT MIKOTO_SHIPPED_SLANG)
+        message(STATUS "Slang: no binaries for this platform, so it is built with the engine")
+        set(MKT_BUILD_SLANG ON)
     endif()
-    list(APPEND slang_required_files "${slang_library}" "${slang_compiler_library}")
-    foreach(slang_file IN LISTS slang_required_files)
-        if(NOT EXISTS "${slang_file}")
+endif()
+
+function(mikoto_import_shipped_slang)
+    foreach(slang_file IN ITEMS include/slang.h "${MIKOTO_SLANG_LIBRARY}" "${MIKOTO_SLANG_PLUGIN}" ${MIKOTO_SLANG_IMPORT_LIBRARY})
+        if(NOT EXISTS "${MIKOTO_SHIPPED_SLANG}/${slang_file}")
             message(FATAL_ERROR
-                "Precompiled Slang file is missing: ${slang_file}. "
-                "Restore the SDK to ${slang_root}, set MIKOTO_SLANG_ROOT to its location, "
-                "or disable MIKOTO_USE_PRECOMPILED_SLANG.")
+                "Slang's binaries are incomplete: ${MIKOTO_SHIPPED_SLANG}/${slang_file} is missing. Unpack Slang "
+                "${MIKOTO_SLANG_VERSION} there, set MIKOTO_SLANG_ROOT to where it is, or set MKT_BUILD_SLANG=ON to build it.")
         endif()
     endforeach()
 
+    # The same two targets that a build of Slang has.
     add_library(slang SHARED IMPORTED GLOBAL)
-    add_library(mikoto-slang-compiler SHARED IMPORTED GLOBAL)
-    if(WIN32)
-        # The .lib files are DLL import libraries, not static Slang builds.
-        set_target_properties(slang PROPERTIES
-            IMPORTED_IMPLIB "${slang_library}" IMPORTED_LOCATION "${slang_runtime}")
-        set_target_properties(mikoto-slang-compiler PROPERTIES
-            IMPORTED_IMPLIB "${slang_compiler_library}" IMPORTED_LOCATION "${slang_compiler_runtime}")
-    else()
-        set_target_properties(slang PROPERTIES IMPORTED_LOCATION "${slang_library}")
-        set_target_properties(mikoto-slang-compiler PROPERTIES IMPORTED_LOCATION "${slang_compiler_library}")
-    endif()
     set_target_properties(slang PROPERTIES
-        INTERFACE_INCLUDE_DIRECTORIES "${slang_root}/include"
-        INTERFACE_LINK_LIBRARIES mikoto-slang-compiler
-        MIKOTO_RUNTIME_FILES "${slang_runtime_files}")
+        IMPORTED_LOCATION "${MIKOTO_SHIPPED_SLANG}/${MIKOTO_SLANG_LIBRARY}"
+        INTERFACE_INCLUDE_DIRECTORIES "${MIKOTO_SHIPPED_SLANG}/include")
+    if(MIKOTO_SLANG_IMPORT_LIBRARY)
+        set_target_properties(slang PROPERTIES IMPORTED_IMPLIB "${MIKOTO_SHIPPED_SLANG}/${MIKOTO_SLANG_IMPORT_LIBRARY}")
+    endif()
+    add_library(mikoto-slang-glslang MODULE IMPORTED GLOBAL)
+    set_target_properties(mikoto-slang-glslang PROPERTIES IMPORTED_LOCATION "${MIKOTO_SHIPPED_SLANG}/${MIKOTO_SLANG_PLUGIN}")
 
-    message(STATUS "Slang: precompiled x86_64 SDK at ${slang_root}")
+    message(STATUS "Slang: the binaries in ${MIKOTO_SHIPPED_SLANG}")
 endfunction()

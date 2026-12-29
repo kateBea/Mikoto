@@ -21,9 +21,8 @@
 #include <EASTL/string_view.h>
 #include <EASTL/vector.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
+#include <Core/YamlParser.hh>
 
 #include <Material/Graph/MaterialValue.hh>
 
@@ -45,10 +44,10 @@ namespace mikoto::material::graph {
         eastl::vector<CollectionEntry> mEntries{};
 
         MKT_NODISCARD auto Find( eastl::string_view name ) const -> const CollectionEntry *;
-        MKT_NODISCARD auto Write() const -> YAML::Node;
+        MKT_NODISCARD auto Write() const -> yaml::Node;
 
         /** Nullopt when @p data is not a collection; malformed entries are skipped. */
-        MKT_NODISCARD static auto Read( const YAML::Node &data ) -> eastl::optional<ParameterCollection>;
+        MKT_NODISCARD static auto Read( const yaml::Node &data ) -> eastl::optional<ParameterCollection>;
 
         MKT_NODISCARD auto operator==( const ParameterCollection &other ) const -> bool = default;
     };

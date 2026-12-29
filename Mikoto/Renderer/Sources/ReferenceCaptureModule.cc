@@ -58,7 +58,7 @@ namespace mikoto::renderer {
         }
 
         // Nothing in the graph reads the readback buffers: keep the pass from being culled.
-        auto task{ FGTask::Transfer( "ReferenceCapture_Copy" ) };
+        auto task{ FGTask::Transfer( "ReferenceCapture_Copy", kPassGroup ) };
         for ( const auto &copy: mCopies ) {
             task.CopySource( copy.mSource ).CopyDestination( copy.mReadback );
         }

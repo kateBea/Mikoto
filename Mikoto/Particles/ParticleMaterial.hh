@@ -18,13 +18,12 @@
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Assets/AssetLoadRegistry.hh>
 #include <Assets/AssetTexture.hh>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 #include <Filesystem/File.hh>
 #include <Filesystem/Path.hh>
@@ -85,9 +84,9 @@ namespace mikoto::particles {
 
     private:
         // [Internal usage]
-        auto RestoreProperties( const YAML::Node &node ) -> void;
+        auto RestoreProperties( const yaml::Node &node ) -> void;
 
-        MKT_NODISCARD auto SerializeProperties( bool includeGraph = true ) const -> YAML::Node;
+        MKT_NODISCARD auto SerializeProperties( bool includeGraph = true ) const -> yaml::Node;
 
     private:
         eastl::string mName{};

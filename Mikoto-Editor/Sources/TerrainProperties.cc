@@ -17,6 +17,7 @@
 #include <Application/DecalInspector.hh>
 #include <Application/PropertyWidgets.hh>
 #include <Application/TerrainProperties.hh>
+#include <Application/TextureSlot.hh>
 #include <Application/MaterialProperties.hh>
 
 #include <Assets/AssetRegistryService.hh>
@@ -327,32 +328,13 @@ namespace mikoto::editor {
                 DrawTerrainRow( label );
                 auto &request{ previews.mTextures[slot] };
                 const auto preview{ GetPreview( request, reference ) };
-                bool choose{ imgui::widget::PushImageButton( "##LayerPreview", imgui::ImGuiService::Get()->GetTextureID( preview ), { 52, 52 } ) };
-                filesystem::Path path{};
+                const auto edit{ DrawTextureSlot( {
+                    .mTexture = reference.GetPath().IsEmpty() ? renderer::rhi::TextureHandle{} : preview,
+                    .mPath = reference.GetPath(),
+                } ) };
 
-                if ( ImGui::BeginDragDropTarget() ) {
-                    if ( const auto *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_IMAGE" ) } ) {
-                        path = filesystem::Path{ static_cast<const char *>( payload->Data ) };
-                    }
-
-                    ImGui::EndDragDropTarget();
-                }
-
-                ImGui::SameLine();
-                choose |= ImGui::Button( MKT_LOC( "terrain_choose_texture" ).c_str() );
-                ImGui::SameLine();
-
-                if ( imgui::widget::IconButton( "##ClearLayerTexture", ICON_MD_CLOSE, { ImGui::GetFrameHeight(), ImGui::GetFrameHeight() } ) ) {
-                    reference = {};
-                    changed = true;
-                }
-
-                if ( choose ) {
-                    path = filesystem::OpenFileDialog( { { "Texture", "png,jpg,jpeg,bmp,tga,hdr,ktx2" } } );
-                }
-
-                if ( !path.IsEmpty() ) {
-                    reference = asset::AssetRef<asset::Texture>{ path };
+                if ( edit.mIsRemoved || !edit.mPicked.IsEmpty() ) {
+                    reference = edit.mPicked.IsEmpty() ? asset::AssetRef<asset::Texture>{} : asset::AssetRef<asset::Texture>{ edit.mPicked };
                     changed = true;
                 }
 

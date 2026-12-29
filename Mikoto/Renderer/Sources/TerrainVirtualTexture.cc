@@ -142,7 +142,7 @@ namespace mikoto::renderer {
     }
 
     auto TerrainVirtualTexture::RegisterBake( FrameGraph &graph, FGBufferHandle surfaces, FGBufferHandle grids, FGBufferHandle heights, FGBufferHandle weights ) -> void {
-        graph.AddTask( FGTask::Compute( "TerrainVirtual_Bake" )
+        graph.AddTask( FGTask::Compute( "TerrainVirtual_Bake", kPassGroup )
             .Reads( mInfo.mBakes )
             .Reads( surfaces )
             .Reads( grids )
@@ -165,7 +165,7 @@ namespace mikoto::renderer {
     }
 
     auto TerrainVirtualTexture::RegisterFeedback( FrameGraph &graph ) -> void {
-        graph.AddTask( FGTask::Compute( "TerrainVirtual_Feedback" )
+        graph.AddTask( FGTask::Compute( "TerrainVirtual_Feedback", kPassGroup )
             .ReadsWrites( mInfo.mRequests )
             .ReadsWrites( mInfo.mFeedback )
             .Executes( [this]( ComputeContext &ctx, Blackboard &b ) {
@@ -190,7 +190,7 @@ namespace mikoto::renderer {
                 ctx.Dispatch( ( kRequestWords + kFeedbackGroupSize - 1 ) / kFeedbackGroupSize, 1, 1 );
             } ) );
 
-        graph.AddTask( FGTask::Transfer( "TerrainVirtual_FeedbackCopy" )
+        graph.AddTask( FGTask::Transfer( "TerrainVirtual_FeedbackCopy", kPassGroup )
             .CopySource( mInfo.mFeedback )
             .CopyDestination( mInfo.mFeedbackReadback )
             .Executes( []( TransferContext &ctx, Blackboard &b ) {

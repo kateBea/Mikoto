@@ -22,6 +22,7 @@
 #include <Material/Material.hh>
 
 namespace mikoto::scene {
+    class Actor;
     class SkyLightComponent;
 }
 
@@ -31,6 +32,20 @@ namespace mikoto::editor {
 
     /** Everything about a scene's sky but the air ( LightingPanel ). The Inspector and the Lighting panel show the same. */
     auto DrawSkyLight( EditorState &state, scene::SkyLightComponent &sky ) -> void;
+
+    // Its parts, for a panel that puts something between them.
+
+    /** Atmosphere, picture or none, and the picture. */
+    auto DrawSkySource( EditorState &state, scene::SkyLightComponent &sky ) -> void;
+
+    /** Says so when the main camera doesn't show the sky, with a button that changes it. */
+    auto DrawSkyCameraHint( EditorState &state ) -> void;
+
+    /** The light that comes from the sky. */
+    auto DrawSkyBrightness( scene::SkyLightComponent &sky ) -> void;
+
+    /** Turns an actor's directional light. @param toSun From the world to the sun, of unit length. */
+    auto PointSun( scene::Actor &actor, const core::float3 &toSun ) -> void;
 
     /** Gives the scene a Sky Light, as one undo step. */
     auto AddSkyLight( EditorState &state ) -> void;

@@ -149,7 +149,13 @@ namespace mikoto::audio {
          *
          * @return Linear gain, or zero when uninitialized.
          */
-        MKT_NODISCARD auto GetMasterVolume() -> float;
+        MKT_NODISCARD auto GetMasterVolume() const -> float;
+
+        /** How loud the output is, left and right: 1 is the loudest that plays without distortion. */
+        MKT_NODISCARD auto GetLevels() const -> core::float2;
+
+        /** The share of the time that mixing takes: at 1 the sound cuts out. */
+        MKT_NODISCARD auto GetLoad() const -> core::f32;
 
         /**
          * Queries how long mixed audio waits in the device before it is heard.

@@ -58,11 +58,15 @@ if(CMAKE_HOST_WIN32 AND NOT VCPKG_TARGET_TRIPLET STREQUAL "x64-windows-mikoto")
     message(FATAL_ERROR "Use -DVCPKG_TARGET_TRIPLET=x64-windows-mikoto for the Windows build. Mikoto requires the static CRT and dependency settings defined by this triplet.")
 endif()
 
-# Slang is an optional manifest feature so SDK mode does not download/build it.
-if(MIKOTO_USE_PRECOMPILED_SLANG)
-    list(REMOVE_ITEM VCPKG_MANIFEST_FEATURES source-slang)
-else()
+# Everything from vcpkg is linked into the programs, and Slang's libraries are copied by Deployment.cmake. vcpkg's own copy
+# fails where it has installed no library that could be copied.
+set(VCPKG_APPLOCAL_DEPS OFF CACHE BOOL "Let vcpkg copy libraries beside the programs" FORCE)
+
+# Slang is a feature of the manifest, so that vcpkg leaves it alone where the shipped binaries are used.
+if(MKT_BUILD_SLANG)
     list(APPEND VCPKG_MANIFEST_FEATURES source-slang)
+else()
+    list(REMOVE_ITEM VCPKG_MANIFEST_FEATURES source-slang)
 endif()
 
 if(MIKOTO_ENABLE_TRACY_PROFILING)

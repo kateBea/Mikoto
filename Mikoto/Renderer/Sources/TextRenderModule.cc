@@ -69,7 +69,7 @@ namespace mikoto::renderer {
             .SetDepthTest( true )
             .SetDepthFormat( rhi::Format::eD32 ) );
 
-        auto upload{ FGTask::Transfer( "Text_Upload" ) };
+        auto upload{ FGTask::Transfer( "Text_Upload", kPassGroup ) };
         mStream.DeclareUpload( upload );
         graph.AddTask( upload
             .CopyDestination( mRecordBuffer )
@@ -89,7 +89,7 @@ namespace mikoto::renderer {
         const auto color{ graph.GetData<GeomShadingModuleInfo>().mColorImage };
         const auto depth{ graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget };
 
-        auto render{ FGTask::Raster( "Text_World" ) };
+        auto render{ FGTask::Raster( "Text_World", kPassGroup ) };
         mStream.DeclareReads( render );
         ReadAirLight( render, graph ).Reads( graph.GetData<CameraModuleInfo>().mCameraData );
         graph.AddTask( render
@@ -109,7 +109,7 @@ namespace mikoto::renderer {
         const auto color{ graph.GetData<WaterSimulationModuleInfo>().mSceneColor };
         const auto depth{ graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget };
 
-        auto render{ FGTask::Raster( "Text_BehindWater" ) };
+        auto render{ FGTask::Raster( "Text_BehindWater", kPassGroup ) };
         mStream.DeclareReads( render );
         ReadAirLight( render, graph ).Reads( graph.GetData<CameraModuleInfo>().mCameraData );
         graph.AddTask( render
@@ -148,7 +148,7 @@ namespace mikoto::renderer {
         const auto pipeline{ graph.Create( CanvasStream::DescribePipeline( "Text_Screen", rhi::Format::eBGRA8_UNORM ).AddMacro( kGraphMacro ) ) };
         const auto color{ graph.GetData<PresentationPassData>().mColorImage };
 
-        auto render{ FGTask::Raster( "Text_Screen" ) };
+        auto render{ FGTask::Raster( "Text_Screen", kPassGroup ) };
         mStream.DeclareReads( render );
         graph.AddTask( render
             .Reads( FGPipelineStage::eVertexShader, mRecordBuffer )

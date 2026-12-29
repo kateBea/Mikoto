@@ -30,31 +30,26 @@ namespace mikoto::editor {
     /** The window that edits a theme's colors and sizes. */
     class ThemeEditor final {
     public:
-        /** What happened to the theme in use. */
-        struct Result {
-            bool mChanged{}; /**< it looks different, or is another one */
-            bool mWantsSave{};
-        };
-
         explicit ThemeEditor( const filesystem::Path &userDirectory );
 
-        /** Writes the theme called @p name, when it has changes. Throws when it cannot. */
-        auto Save( eastl::string_view name ) -> void;
-
-        /** The list and its actions, for Preferences.
+        /**
+         * All themes as cards with their colors, and what can be done with them, for Preferences.
          * @param active The name of the theme in use, changed by choosing another.
          * @return Whether the theme in use looks different now.
          */
         MKT_NODISCARD auto DrawSelector( eastl::string &active ) -> bool;
 
-        /** The window that edits the theme in use, while it is open. */
-        MKT_NODISCARD auto DrawWindow( eastl::string &active ) -> Result;
+        /** The window that edits the theme in use, while it is open. It returns the same. */
+        MKT_NODISCARD auto DrawWindow( eastl::string &active ) -> bool;
 
         /** The theme called @p name, or the default one when it is gone. */
         MKT_NODISCARD auto Resolve( eastl::string_view name ) const -> const imgui::Theme &;
 
     private:
         // [Internal usage]
+
+        /** Writes a theme to its file, or says why it can't. */
+        auto Save( core::usize index ) -> void;
         auto DrawName( core::usize index, eastl::string &active ) -> bool;
 
         MKT_NODISCARD auto DrawActions( core::usize index, eastl::string &active ) -> bool;

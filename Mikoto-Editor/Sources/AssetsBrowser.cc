@@ -15,13 +15,12 @@
 #include <filesystem>
 #include <mutex>
 
-#include <yaml-cpp/yaml.h>
-
 #include <EASTL/sort.h>
 #include <EASTL/vector.h>
 #include <EASTL/algorithm.h>
 
 #include <Core/Profiler.hh>
+#include <Core/YamlParser.hh>
 #include <Text/LocalizationService.hh>
 
 #include <Assets/AssetMaterial.hh>
@@ -296,7 +295,7 @@ namespace mikoto::editor {
 
                     try {
                         const File file{ path };
-                        const auto document{ YAML::Load( file.GetContentsString().c_str() ) };
+                        const auto document{ core::YamlParser::Parse( file.GetContentsString() ) };
                         entry.mType = document["Type"].as<std::string>( "" ).c_str();
                     } catch ( const std::exception & ) {
                     }

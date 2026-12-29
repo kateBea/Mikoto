@@ -35,6 +35,9 @@ namespace mikoto::renderer {
      */
     class CaptureModule {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Capture" };
+
         explicit CaptureModule( rhi::RenderResolution resolution );
 
         auto RegisterCapture( FrameGraph &graph ) -> void;

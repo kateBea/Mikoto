@@ -145,6 +145,9 @@ namespace mikoto::renderer {
      */
     class CloudsModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Clouds" };
+
         explicit CloudsModule( rhi::RenderResolution resolution );
 
         auto SetSettings( const CloudsSettings &settings ) -> void;

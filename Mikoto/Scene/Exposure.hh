@@ -17,10 +17,9 @@
 
 #include <EASTL/array.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 namespace mikoto::scene {
 
@@ -85,8 +84,8 @@ namespace mikoto::scene {
 
     auto SanitizeExposure( ExposureSettings &settings ) -> void;
 
-    MKT_NODISCARD auto SerializeExposure( const ExposureSettings &settings ) -> YAML::Node;
-    MKT_NODISCARD auto DeserializeExposure( const YAML::Node &node ) -> ExposureSettings;
+    MKT_NODISCARD auto SerializeExposure( const ExposureSettings &settings ) -> yaml::Node;
+    MKT_NODISCARD auto DeserializeExposure( const yaml::Node &node ) -> ExposureSettings;
 
     /** The EV100 a real camera with these settings is right for. */
     MKT_NODISCARD auto GetCameraEv( const ExposureSettings &settings, core::f32 aperture ) -> core::f32;

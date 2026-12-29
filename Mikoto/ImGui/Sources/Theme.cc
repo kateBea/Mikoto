@@ -12,6 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <imgui.h>
+#include <imgui_internal.h>
+
 #include <ImGui/Theme.hh>
 
 namespace mikoto::imgui {
@@ -63,7 +66,6 @@ namespace mikoto::imgui {
         { "ViewportBackground", "Viewport tools", Rgb( 0, 0, 0 ) },
         { "ViewportEmpty", "Viewport tools", Rgb( 28, 28, 30 ) },
         { "OverlayBackground", "Viewport tools", Rgb( 37, 39, 42, 230 ) },
-        { "OverlayDivider", "Viewport tools", Rgb( 80, 83, 88 ) },
         { "OverlayOutline", "Viewport tools", Rgb( 18, 22, 27, 230 ) },
         { "OverlayText", "Viewport tools", Rgb( 240, 240, 240 ) },
 
@@ -162,7 +164,6 @@ namespace mikoto::imgui {
         // Neutral gray surfaces, with brighter shades for selection and keyboard focus.
         constexpr ImVec4 panel{ 0.19f, 0.19f, 0.19f, 1.0f };
         constexpr ImVec4 toolbar{ 0.15f, 0.15f, 0.15f, 1.0f };
-        constexpr ImVec4 titleBar{ 0.10f, 0.10f, 0.10f, 1.0f };
         constexpr ImVec4 field{ 0.13f, 0.13f, 0.13f, 1.0f };
         constexpr ImVec4 selection{ 0.28f, 0.28f, 0.28f, 1.0f };
         constexpr ImVec4 selectionHovered{ 0.34f, 0.34f, 0.34f, 1.0f };
@@ -174,9 +175,9 @@ namespace mikoto::imgui {
         colors[ImGuiCol_ChildBg] = { 0, 0, 0, 0 };
         colors[ImGuiCol_PopupBg] = { 0.17f, 0.17f, 0.17f, 0.98f };
         colors[ImGuiCol_MenuBarBg] = toolbar;
-        colors[ImGuiCol_TitleBg] = titleBar;
-        colors[ImGuiCol_TitleBgActive] = titleBar;
-        colors[ImGuiCol_TitleBgCollapsed] = titleBar;
+        colors[ImGuiCol_TitleBg] = toolbar;
+        colors[ImGuiCol_TitleBgActive] = toolbar;
+        colors[ImGuiCol_TitleBgCollapsed] = toolbar;
         colors[ImGuiCol_Border] = { 0.0f, 0.0f, 0.0f, 1.0f };
         colors[ImGuiCol_BorderShadow] = { 0, 0, 0, 0 };
 
@@ -196,13 +197,20 @@ namespace mikoto::imgui {
         colors[ImGuiCol_HeaderHovered] = selectionHovered;
         colors[ImGuiCol_HeaderActive] = selection;
         colors[ImGuiCol_TableHeaderBg] = { 0.22f, 0.22f, 0.22f, 1.0f };
+
+        // The picked tab is a part of its panel, with a line of the highlight on top: a quiet one where another window has the
+        // focus. A hovered tab is in between.
+        static constexpr float kHoveredTab{ 0.5f };
+        static constexpr float kQuietLine{ 0.45f };
+        constexpr ImVec4 highlight{ Rgb( 232, 191, 124 ) };
+
         colors[ImGuiCol_Tab] = toolbar;
-        colors[ImGuiCol_TabHovered] = { 0.29f, 0.29f, 0.29f, 1.0f };
-        colors[ImGuiCol_TabActive] = { 0.23f, 0.23f, 0.23f, 1.0f };
+        colors[ImGuiCol_TabHovered] = ImLerp( toolbar, panel, kHoveredTab );
+        colors[ImGuiCol_TabActive] = panel;
         colors[ImGuiCol_TabUnfocused] = toolbar;
         colors[ImGuiCol_TabUnfocusedActive] = panel;
-        colors[ImGuiCol_TabSelectedOverline] = colors[ImGuiCol_Border];
-        colors[ImGuiCol_TabDimmedSelectedOverline] = colors[ImGuiCol_Border];
+        colors[ImGuiCol_TabSelectedOverline] = highlight;
+        colors[ImGuiCol_TabDimmedSelectedOverline] = ImLerp( toolbar, highlight, kQuietLine );
 
         colors[ImGuiCol_ScrollbarBg] = toolbar;
         colors[ImGuiCol_ScrollbarGrab] = { 0.34f, 0.34f, 0.34f, 1.0f };
@@ -226,14 +234,14 @@ namespace mikoto::imgui {
         style.FramePadding = { 6.0f, 4.0f };
         style.ItemSpacing = { 8.0f, 6.0f };
 
-        // Outline panels and tabs while keeping the controls inside them visually lighter.
+        // Outline panels while keeping the controls inside them visually lighter.
         style.WindowBorderSize = 1.0f;
         style.ChildBorderSize = 1.0f;
         style.FrameBorderSize = 0.0f;
         style.PopupBorderSize = 1.0f;
-        style.TabBorderSize = 1.0f;
-        style.TabBarBorderSize = 1.0f;
-        style.TabBarOverlineSize = 0.0f;
+        style.TabBorderSize = 0.0f;
+        style.TabBarBorderSize = 0.0f;
+        style.TabBarOverlineSize = 2.0f;
         style.TabMinWidthBase = 96.0f;
 
         // Use small corner radii without rounding row selections or drag targets.

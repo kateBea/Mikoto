@@ -269,7 +269,7 @@ namespace mikoto::renderer {
         graph.GetOrCreate<ShadowPagesInfo>() = mInfo;
 
         // After the pass that uploads the records, which prepares this one.
-        graph.AddTask( FGTask::Transfer( "ShadowPages_Upload" )
+        graph.AddTask( FGTask::Transfer( "ShadowPages_Upload", kPassGroup )
             .CopySource( records )
             .CopyDestination( mInfo.mFrame )
             .CopyDestination( mBoxes )
@@ -291,7 +291,7 @@ namespace mikoto::renderer {
         const auto depth{ graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget };
         const auto distance{ graph.GetData<PrepassModuleInfo>().mGBufferDistanceTarget };
 
-        graph.AddTask( FGTask::Compute( "ShadowPages_Reset" )
+        graph.AddTask( FGTask::Compute( "ShadowPages_Reset", kPassGroup )
             .Reads( mInfo.mFrame )
             .Writes( mWanted )
             .Writes( mInfo.mTable )
@@ -309,7 +309,7 @@ namespace mikoto::renderer {
                 context.Dispatch( GetGroups( kShadowPageLevels * kWindowPages, kThreads ), 1, 1 );
             } ) );
 
-        graph.AddTask( FGTask::Compute( "ShadowPages_Wanted" )
+        graph.AddTask( FGTask::Compute( "ShadowPages_Wanted", kPassGroup )
             .Reads( mInfo.mFrame )
             .Reads( camera )
             .Reads( depth )
@@ -339,7 +339,7 @@ namespace mikoto::renderer {
                 context.Dispatch( GetGroups( resolution.x, kWantedGroupSide ), GetGroups( resolution.y, kWantedGroupSide ), 1 );
             } ) );
 
-        auto stale{ FGTask::Compute( "ShadowPages_Stale" ) };
+        auto stale{ FGTask::Compute( "ShadowPages_Stale", kPassGroup ) };
         UseGeometryScene( stale, scene, FGPipelineStage::eComputeShader );
         graph.AddTask( stale.Reads( mInfo.mFrame )
             .Reads( mBoxes )
@@ -377,7 +377,7 @@ namespace mikoto::renderer {
                 mark( 0, scene.mInstanceSlotCount );
             } ) );
 
-        graph.AddTask( FGTask::Compute( "ShadowPages_Update" )
+        graph.AddTask( FGTask::Compute( "ShadowPages_Update", kPassGroup )
             .Reads( mInfo.mFrame )
             .Reads( mWanted )
             .Reads( mStale )
@@ -401,7 +401,7 @@ namespace mikoto::renderer {
                 context.Dispatch( GetGroups( kShadowPageLevels * kWindowPages, kThreads ), 1, 1 );
             } ) );
 
-        graph.AddTask( FGTask::Compute( "ShadowPages_Empty" )
+        graph.AddTask( FGTask::Compute( "ShadowPages_Empty", kPassGroup )
             .Reads( mInfo.mFrame )
             .Reads( mInfo.mTable )
             .Reads( mLists )
@@ -423,7 +423,7 @@ namespace mikoto::renderer {
                 context.Dispatch( mPoolPages * kEmptyGroupsPerPage, 1, 1 );
             } ) );
 
-        graph.AddTask( FGTask::Transfer( "ShadowPages_CopyCounts" )
+        graph.AddTask( FGTask::Transfer( "ShadowPages_CopyCounts", kPassGroup )
             .CopySource( mCounts )
             .CopyDestination( mCountsReadback )
             .KeepAlive()
@@ -449,7 +449,7 @@ namespace mikoto::renderer {
         mCasters.SetViewSource( [this]( eastl::vector<GeometryCullView> &views ) {
             BuildViews( views );
         } );
-        mCasters.Register( graph, "ShadowPageCasters", kShadowPageLevels, GeometryDrawSet::eLight, mInfo.mFrame );
+        mCasters.Register( graph, "ShadowPageCasters", kPassGroup, kShadowPageLevels, GeometryDrawSet::eLight, mInfo.mFrame );
 
         if ( mVirtualGeometryEnabled ) {
             mClusters.SetCondition( [this] { return IsPlanned(); } );
@@ -459,6 +459,7 @@ namespace mikoto::renderer {
             } );
             mClusters.Register( graph, VirtualCullingDescription{
                 .mName = "ShadowPageClusters",
+                .mPassGroup = kPassGroup,
                 .mMaximumViews = kShadowPageLevels,
                 .mIsLight = true,
                 .mAfter = records,
@@ -470,7 +471,7 @@ namespace mikoto::renderer {
 
     auto ShadowPages::RegisterDraw( FrameGraph &graph, const FGBufferHandle records ) -> void {
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
-        auto draw{ FGTask::Raster( "ShadowPages_Draw" ) };
+        auto draw{ FGTask::Raster( "ShadowPages_Draw", kPassGroup ) };
         UseGeometryScene( draw, scene, FGPipelineStage::eVertexShader );
         mCasters.Use( draw, FGPipelineStage::eVertexShader );
 

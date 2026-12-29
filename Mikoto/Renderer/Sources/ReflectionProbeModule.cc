@@ -186,7 +186,7 @@ namespace mikoto::renderer {
         info.mRecords = buffer( "ReflectionProbe_Records", sizeof( ReflectionProbeRecord ) );
         info.mClusters = buffer( "ReflectionProbe_Clusters", kClusterMaskBytes );
 
-        graph.AddTask( FGTask::Transfer( "ReflectionProbe_Upload" )
+        graph.AddTask( FGTask::Transfer( "ReflectionProbe_Upload", kPassGroup )
             .CopyDestination( info.mFrame )
             .CopyDestination( info.mRecords )
             .CopyDestination( info.mClusters )
@@ -221,7 +221,7 @@ namespace mikoto::renderer {
             .PushShader( "ReflectionProbeCulling_Comp.slang", FGStageType::eCompute ) ) };
         const auto &probes{ graph.GetData<ReflectionProbeModuleInfo>() };
 
-        graph.AddTask( FGTask::Compute( "ReflectionProbe_Culling" )
+        graph.AddTask( FGTask::Compute( "ReflectionProbe_Culling", kPassGroup )
             .Writes( probes.mClusters )
             .Reads( probes.mFrame )
             .Reads( probes.mRecords )
@@ -266,7 +266,7 @@ namespace mikoto::renderer {
             .PushShader( "ReflectionProbeDebug_Frag.slang", FGStageType::ePixel ) ) };
         const auto &prepass{ graph.GetData<PrepassModuleInfo>() };
 
-        auto task{ FGTask::Raster( "ReflectionProbe_Debug" )
+        auto task{ FGTask::Raster( "ReflectionProbe_Debug", kPassGroup )
             .Reads( prepass.mPrepassDepthTarget )
             .Reads( prepass.mGBufferNormalTarget )
             .Reads( graph.GetData<CameraModuleInfo>().mCameraData ) };

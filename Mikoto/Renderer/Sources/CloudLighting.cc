@@ -353,7 +353,7 @@ namespace mikoto::renderer {
         }
 
         {
-            auto task{ FGTask::Transfer( "Pass_Clouds_LightUpload" ) };
+            auto task{ FGTask::Transfer( "Pass_Clouds_LightUpload", kPassGroup ) };
 
             for ( const auto handle: { info.mFrame, info.mLocalLights, info.mMeshShadows, info.mBolts } ) {
                 task.CopyDestination( handle );
@@ -366,7 +366,7 @@ namespace mikoto::renderer {
 
         // Every redrawn map is a view of one GPU caster cull; UploadMeshLighting picks the views.
         mCasters.SetCondition( [this] { return mGeometry && !mClouds.empty(); } );
-        mCasters.Register( graph, "Clouds_Casters", mCapacity + kMaxCloudLocalLights * kCloudCubeFaces, GeometryDrawSet::eLight, info.mMeshShadows );
+        mCasters.Register( graph, "Clouds_Casters", kPassGroup, mCapacity + kMaxCloudLocalLights * kCloudCubeFaces, GeometryDrawSet::eLight, info.mMeshShadows );
         mCasters.SetViewSource( [this]( eastl::vector<GeometryCullView> &views ) {
             views.assign( mCasterViews.begin(), mCasterViews.end() );
         } );
@@ -374,7 +374,7 @@ namespace mikoto::renderer {
         // Sun maps store projected z, so they need no depth export and keep early depth.
         const auto pipelines{ CreateShadowCasterPipelines( graph, "Clouds_MeshShadow" ) };
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
-        auto task{ FGTask::Raster( "Pass_Clouds_MeshShadows" ) };
+        auto task{ FGTask::Raster( "Pass_Clouds_MeshShadows", kPassGroup ) };
 
         for ( u32 index{}; index < mCapacity; ++index ) {
             task.DepthAttachment( info.mSunMaps[index] );
@@ -550,7 +550,7 @@ namespace mikoto::renderer {
         for ( u32 index{}; index < mCapacity; ++index ) {
             const auto &info{ graph.GetData<CloudsModuleInfo>() };
             const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
-            auto task{ FGTask::Compute( string::Format( "Pass_Clouds_LocalLighting_{}", index ) ) };
+            auto task{ FGTask::Compute( string::Format( "Pass_Clouds_LocalLighting_{}", index ), kPassGroup ) };
 
             for ( const auto handle: { info.mFrame, info.mModels, info.mInteractions, info.mHullPlanes, info.mPaths, info.mLocalLights, info.mMeshShadows, info.mDistanceFields,
                       terrain.mGrids, terrain.mHeights, terrain.mHoles, terrain.mHeightBounds } ) {
@@ -607,7 +607,7 @@ namespace mikoto::renderer {
 
         const auto &info{ graph.GetData<CloudsModuleInfo>() };
         const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
-        auto task{ FGTask::Raster( "Pass_Clouds_LightningBolts" ) };
+        auto task{ FGTask::Raster( "Pass_Clouds_LightningBolts", kPassGroup ) };
 
         task.Reads( FGPipelineStage::eVertexShader, info.mFrame )
             .Reads( FGPipelineStage::eVertexShader, info.mBolts )

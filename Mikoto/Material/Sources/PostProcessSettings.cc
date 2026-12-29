@@ -65,8 +65,8 @@ namespace mikoto::material {
         settings.mScale = glm::clamp( settings.mScale, minimumScale, 4.0f );
     }
 
-    auto SerializeColorCorrection( const ColorCorrectionSettings &settings ) -> YAML::Node {
-        YAML::Node node{};
+    auto SerializeColorCorrection( const ColorCorrectionSettings &settings ) -> yaml::Node {
+        yaml::Node node{};
         node["Enabled"] = settings.mEnabled;
         node["Temperature"] = settings.mTemperature;
         node["Tint"] = settings.mTint;
@@ -82,7 +82,7 @@ namespace mikoto::material {
         return node;
     }
 
-    auto DeserializeColorCorrection( const YAML::Node &node ) -> ColorCorrectionSettings {
+    auto DeserializeColorCorrection( const yaml::Node &node ) -> ColorCorrectionSettings {
         ColorCorrectionSettings settings{};
         if ( !node ) {
             return settings;
@@ -118,8 +118,8 @@ namespace mikoto::material {
         return settings;
     }
 
-    auto SerializeColorGrading( const ColorGradingSettings &settings ) -> YAML::Node {
-        YAML::Node node{};
+    auto SerializeColorGrading( const ColorGradingSettings &settings ) -> yaml::Node {
+        yaml::Node node{};
         node["Enabled"] = settings.mEnabled;
         for ( core::u32 channel{}; channel < 3; ++channel ) {
             node["Slope"].push_back( settings.mSlope[channel] );
@@ -148,7 +148,7 @@ namespace mikoto::material {
         return node;
     }
 
-    auto DeserializeColorGrading( const YAML::Node &node ) -> ColorGradingSettings {
+    auto DeserializeColorGrading( const yaml::Node &node ) -> ColorGradingSettings {
         ColorGradingSettings settings{};
         if ( !node ) {
             return settings;
@@ -219,8 +219,8 @@ namespace mikoto::material {
         return settings;
     }
 
-    auto SerializeFilmGrain( const FilmGrainSettings &settings ) -> YAML::Node {
-        YAML::Node node{};
+    auto SerializeFilmGrain( const FilmGrainSettings &settings ) -> yaml::Node {
+        yaml::Node node{};
         node["Amount"] = settings.mAmount;
         node["Radius"] = settings.mRadius;
         node["RadiusVariation"] = settings.mRadiusVariation;
@@ -232,7 +232,7 @@ namespace mikoto::material {
         return node;
     }
 
-    auto DeserializeFilmGrain( const YAML::Node &node ) -> FilmGrainSettings {
+    auto DeserializeFilmGrain( const yaml::Node &node ) -> FilmGrainSettings {
         FilmGrainSettings settings{};
         if ( !node ) {
             return settings;
@@ -251,8 +251,8 @@ namespace mikoto::material {
         return settings;
     }
 
-    auto SerializeLensDistortion( const LensDistortionSettings &settings ) -> YAML::Node {
-        YAML::Node node{};
+    auto SerializeLensDistortion( const LensDistortionSettings &settings ) -> yaml::Node {
+        yaml::Node node{};
         node["Enabled"] = settings.mEnabled;
         node["UseCalibration"] = settings.mUseCalibration;
         node["AutoCrop"] = settings.mAutoCrop;
@@ -280,7 +280,7 @@ namespace mikoto::material {
         return node;
     }
 
-    auto DeserializeLensDistortion( const YAML::Node &node ) -> LensDistortionSettings {
+    auto DeserializeLensDistortion( const yaml::Node &node ) -> LensDistortionSettings {
         LensDistortionSettings settings{};
         if ( !node ) {
             return settings;

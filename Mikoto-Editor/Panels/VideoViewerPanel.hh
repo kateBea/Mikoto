@@ -27,6 +27,8 @@
 #include <Scene/SceneCamera.hh>
 #include <Scene/World.hh>
 
+#include <Application/VideoViews.hh>
+
 #include <Panels/Panel.hh>
 
 namespace mikoto::scene {
@@ -45,10 +47,9 @@ namespace mikoto::editor {
     };
 
     /**
-     * Plays a clip from the Content Browser on its own: playback controls, the clip's details, and
-     * the picture either as composed for a video material or on a lit screen in a small world.
-     * Opened by right-click > Open in Video Viewer or a double-click on a video. The
-     * viewer's world is its own; nothing in the open scene changes until Add to scene.
+     * Plays a clip from the Content Browser on its own: the picture as it is or on a screen in a small lit world, a
+     * timeline of pictures with the sound below, and what the clip and the screen are like. The world is the panel's own;
+     * nothing in the open scene changes until the screen is added to it.
      */
     class VideoViewerPanel final : public Panel {
     public:
@@ -60,23 +61,30 @@ namespace mikoto::editor {
 
     private:
         // [Internal types]
-        enum class View : core::u32 { eScreen, eFrame, eSideBySide };
+        enum class View : core::usize { eScreen, eFrame, eSideBySide };
 
     private:
         // [Internal usage]
         auto Close() -> void;
         auto AddToScene() -> void;
         auto EnsureWorld() -> bool;
-        auto DrawDetails() -> void;
-        auto DrawControls() -> void;
-        auto DrawMaterial() -> void;
-        auto DrawPicture( core::f32 timeStep ) -> void;
         auto Open( const filesystem::Path &clip ) -> void;
+        auto SaveMaterial() -> void;
+
+        auto DrawViews() -> void;
+        auto DrawPicture( core::f32 timeStep, const ImVec2 &size ) -> void;
+        auto DrawControls() -> void;
+        auto DrawSettings() -> void;
+        auto DrawSide() -> void;
+        auto DrawFile() -> void;
+        auto DrawMaterial() -> void;
 
         MKT_NODISCARD auto GetVideo() -> scene::VideoComponent *;
 
         /** What the screen plays; null before its first update. */
-        MKT_NODISCARD auto GetScreen() const -> const scene::VideoScreen *;
+        MKT_NODISCARD auto GetScreen() const -> scene::VideoScreen *;
+        MKT_NODISCARD auto GetPlayback() const -> mediaplayer::VideoPlaybackHandle;
+        MKT_NODISCARD auto GetClip() const -> core::Ref<asset::VideoClip>;
 
     private:
         EditorState *mState{};
@@ -88,6 +96,7 @@ namespace mikoto::editor {
         entt::entity mScreen{ entt::null };
 
         filesystem::Path mClip{};
+        VideoStrip mStrip{};
         View mView{ View::eScreen };
         core::f32 mExposure{};
     };

@@ -38,6 +38,10 @@ namespace mikoto::renderer {
      */
     class CompatibilityRenderer final : public ISceneRenderer, public IScenePicking, public ISceneDiagnostics, public IGraphInspection {
     public:
+        /** What the frame graph calls its passes, by what they do. */
+        static constexpr core::cstr kPassGroup{ "Shading" };
+        static constexpr core::cstr kOutputPassGroup{ "Output" };
+
         explicit CompatibilityRenderer( const SceneRendererCreateInfo& createInfo );
 
         auto Render() -> void override;

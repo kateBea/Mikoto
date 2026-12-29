@@ -15,95 +15,82 @@
 #ifndef MIKOTO_EDITOR_PANELS_AUDIO_PANEL_HH
 #define MIKOTO_EDITOR_PANELS_AUDIO_PANEL_HH
 
-#include <EASTL/shared_ptr.h>
+#include <EASTL/string.h>
 #include <EASTL/unique_ptr.h>
+
+#include <Audio/AudioDevice.hh>
+#include <Audio/AudioListener.hh>
+#include <Audio/AudioSource.hh>
+
+#include <Core/Core.hh>
+#include <Core/Types.hh>
 
 #include <Filesystem/Path.hh>
 
-#include <Audio/AudioDevice.hh>
-#include <Audio/AudioSource.hh>
-#include <Audio/AudioListener.hh>
-
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Application/SoundViews.hh>
 
 #include <Panels/Panel.hh>
 
 namespace mikoto::editor {
     struct EditorState;
 
-    /**
-     * Draws the shared distance-curve editor used by audio previews and the inspector.
-     * @param[in,out] settings Independent source settings whose selected curve is edited.
-     * @returns True when a curve's points, interpolation or enabled state changes.
-     * Selection and drag state are scoped to the current ImGui window and ID stack.
-     */
-    auto DrawAudioDistanceCurves( audio::SourceSettings& settings ) -> bool;
-
     /** What the Audio panel is made with. */
     struct AudioPanelCreateInfo {
-        EditorState* mState{};
-        renderer::rhi::IGpuDevice* mDevice{};
+        EditorState *mState{};
         eastl::string mGroup{ "Audio" };
         bool mIsToggleable{ true };
     };
 
-    /** Auditions audio files with a full-clip waveform and an independent spatial listener. */
+    /**
+     * Plays a sound file on its own: its waveform, how it sounds from a place, and what its curves do. It has its own
+     * audio device and listener, so nothing here changes the scene until the sound is added to it.
+     */
     class AudioPanel final : public Panel {
     public:
-        /** Creates an initially hidden preview panel.
-         * @param description Editor state, texture device and panel menu configuration.
-         * The panel opens its own audio device lazily and never borrows scene audio objects.
-         */
-        explicit AudioPanel( const AudioPanelCreateInfo& description );
+        explicit AudioPanel( const AudioPanelCreateInfo &info );
 
-        /** Updates waveform loading and draws playback, source and listener controls.
-         * @param timeStep Elapsed editor frame time in seconds.
-         */
-        auto OnRender( float timeStep ) -> void override;
+        auto OnRender( core::f32 timeStep ) -> void override;
 
-        /** Stops preview playback and releases its source before its listener and audio device. */
         ~AudioPanel() override;
-
-    private:
-        // [Internal types]
-        struct WaveformLoad;
 
     private:
         // [Internal usage]
         auto ClearClip() -> void;
-        auto PollWaveform() -> void;
-        auto DrawWaveform() -> void;
+        auto LoadClip( const filesystem::Path &path ) -> void;
+        auto AddToScene() const -> void;
+        auto ApplyPose() -> void;
+
+        auto DrawClip() -> void;
+        auto DrawMap() -> void;
+        auto DrawPose() -> void;
+
+        // Whether a setting of the source was edited.
         auto DrawPlayback() -> bool;
-        auto RequestWaveform() -> void;
-        auto ApplyPreviewPose() -> void;
-        auto DrawSpatialSettings() -> bool;
-        auto LoadClip( const filesystem::Path& path ) -> void;
+        auto DrawSettings() -> bool;
+
+        MKT_NODISCARD auto GetDistance() const -> core::f32;
 
     private:
-        EditorState* mState{};
-        renderer::rhi::IGpuDevice* mDevice{};
+        EditorState *mState{};
 
         filesystem::Path mPath{};
         eastl::string mError{};
+        core::u64 mFileSize{};
+        WaveformView mWaveform{};
 
-        renderer::rhi::TextureHandle mWaveform{};
-        eastl::shared_ptr<WaveformLoad> mWaveformLoad{};
-
-        // Gives the preview its own playback cursor, volume, spatial settings,
-        // and listener pose. Changing those controls doesn’t modify an entity’s audio component.
-
-        // Member order keeps the device alive until all its borrowers have gone.
-        eastl::unique_ptr<audio::AudioDevice> mAudioDevice{};
+        // The device goes last: the listener and the source need it.
+        eastl::unique_ptr<audio::AudioDevice> mDevice{};
         eastl::unique_ptr<audio::AudioListener> mListener{};
         audio::AudioSourceHandle mSource{};
         audio::SourceSettings mSettings{};
 
+        // Where both are, in meters and meters per second.
         core::float3 mSourcePosition{ 0.0f, 0.0f, -3.0f };
         core::float3 mSourceVelocity{};
-
         core::float3 mListenerPosition{};
         core::float3 mListenerVelocity{};
-        core::float2 mListenerAngles{};
+        core::float2 mListenerAngles{}; /**< turned by and looking up by, in degrees */
+        core::f32 mMapRadius{ 5.0f };
     };
 }// namespace mikoto::editor
 

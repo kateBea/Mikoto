@@ -581,8 +581,8 @@ namespace mikoto::editor {
             const auto wanted{ eastl::exchange( mWantedDebugger, FrameDebuggerType::eNone ) };
             ImGui::CloseCurrentPopup();
 
-            if ( restarts && mEditorState->mCommands.mRestartWithDebugger ) {
-                mEditorState->mCommands.mRestartWithDebugger( wanted );
+            if ( restarts && mEditorState->mCommands.mRestart ) {
+                mEditorState->mCommands.mRestart( wanted );
             }
         }
 

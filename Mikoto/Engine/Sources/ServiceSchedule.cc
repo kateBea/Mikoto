@@ -143,7 +143,7 @@ namespace mikoto::engine {
     // How often a waiting caller is polled: one frame at 60 Hz.
     static constexpr std::chrono::milliseconds kPollInterval{ 16 };
 
-    auto ServiceSchedule::Run( tf::Executor& executor, const eastl::function<void( core::usize )>& poll ) -> void {
+    auto ServiceSchedule::Run( tf::Executor& executor, const eastl::function<void()>& poll ) -> void {
         MKT_BEGIN_PROFILER();
 
         for ( auto& batch: mBatches ) {
@@ -151,7 +151,7 @@ namespace mikoto::engine {
                 auto running{ executor.run( *batch.mWorkers ) };
 
                 while ( poll && running.wait_for( kPollInterval ) != std::future_status::ready ) {
-                    poll( kNoNode );
+                    poll();
                 }
 
                 // get(), unlike wait(), also propagates the task exception.
@@ -159,7 +159,7 @@ namespace mikoto::engine {
             }
             else {
                 if ( poll ) {
-                    poll( batch.mMainThreadNode );
+                    poll();
                 }
 
                 mCallback( batch.mMainThreadNode );

@@ -25,12 +25,12 @@ namespace mikoto::material::graph {
         return std::string{ text.data(), text.size() };
     }
 
-    MKT_NODISCARD static auto ToEastl( const YAML::Node &node ) -> eastl::string {
+    MKT_NODISCARD static auto ToEastl( const yaml::Node &node ) -> eastl::string {
         return eastl::string{ node.as<std::string>( "" ).c_str() };
     }
 
-    MKT_NODISCARD static auto WriteTypedValue( const Value &value ) -> YAML::Node {
-        YAML::Node node{};
+    MKT_NODISCARD static auto WriteTypedValue( const Value &value ) -> yaml::Node {
+        yaml::Node node{};
         node["Type"] = ToStd( GetTypeName( value.mType ) );
 
         if ( value.mType != ValueType::eNone ) {
@@ -40,7 +40,7 @@ namespace mikoto::material::graph {
         return node;
     }
 
-    MKT_NODISCARD static auto ReadTypedValue( const YAML::Node &node ) -> Value {
+    MKT_NODISCARD static auto ReadTypedValue( const yaml::Node &node ) -> Value {
         if ( !node || !node["Type"] ) {
             return {};
         }
@@ -49,23 +49,23 @@ namespace mikoto::material::graph {
         return node["Data"] ? ReadValue( node["Data"], type ).value_or( Value{} ) : Value{ .mType = type };
     }
 
-    MKT_NODISCARD static auto WriteFloat2( core::float2 value ) -> YAML::Node {
-        YAML::Node node{};
+    MKT_NODISCARD static auto WriteFloat2( core::float2 value ) -> yaml::Node {
+        yaml::Node node{};
         node.push_back( value.x );
         node.push_back( value.y );
-        node.SetStyle( YAML::EmitterStyle::Flow );
+        node.SetStyle( yaml::NodeStyle::eFlow );
         return node;
     }
 
-    MKT_NODISCARD static auto ReadFloat2( const YAML::Node &node, core::float2 fallback = {} ) -> core::float2 {
+    MKT_NODISCARD static auto ReadFloat2( const yaml::Node &node, core::float2 fallback = {} ) -> core::float2 {
         return node && node.IsSequence() && node.size() == 2 ? core::float2{ node[0].as<core::f32>(), node[1].as<core::f32>() } : fallback;
     }
 
-    MKT_NODISCARD static auto WritePins( const eastl::vector<InterfacePin> &pins ) -> YAML::Node {
-        YAML::Node node{ YAML::NodeType::Sequence };
+    MKT_NODISCARD static auto WritePins( const eastl::vector<InterfacePin> &pins ) -> yaml::Node {
+        yaml::Node node{ yaml::NodeType::eSequence };
 
         for ( const auto &pin: pins ) {
-            YAML::Node entry{};
+            yaml::Node entry{};
             entry["Name"] = ToStd( pin.mName );
             entry["Type"] = ToStd( GetTypeName( pin.mType ) );
             entry["Default"] = WriteTypedValue( pin.mDefault );
@@ -75,7 +75,7 @@ namespace mikoto::material::graph {
         return node;
     }
 
-    MKT_NODISCARD static auto ReadPins( const YAML::Node &node ) -> eastl::vector<InterfacePin> {
+    MKT_NODISCARD static auto ReadPins( const yaml::Node &node ) -> eastl::vector<InterfacePin> {
         eastl::vector<InterfacePin> pins{};
 
         for ( const auto &entry: node ) {
@@ -89,14 +89,14 @@ namespace mikoto::material::graph {
         return pins;
     }
 
-    MKT_NODISCARD static auto WriteInterface( const MaterialInterface &pins ) -> YAML::Node {
-        YAML::Node node{};
+    MKT_NODISCARD static auto WriteInterface( const MaterialInterface &pins ) -> yaml::Node {
+        yaml::Node node{};
         node["Inputs"] = WritePins( pins.mInputs );
         node["Outputs"] = WritePins( pins.mOutputs );
         return node;
     }
 
-    MKT_NODISCARD static auto ReadInterface( const YAML::Node &node ) -> MaterialInterface {
+    MKT_NODISCARD static auto ReadInterface( const yaml::Node &node ) -> MaterialInterface {
         return node ? MaterialInterface{ ReadPins( node["Inputs"] ), ReadPins( node["Outputs"] ) } : MaterialInterface{};
     }
 
@@ -382,8 +382,8 @@ namespace mikoto::material::graph {
         } );
     }
 
-    auto MaterialDocument::Write() const -> YAML::Node {
-        YAML::Node data{};
+    auto MaterialDocument::Write() const -> yaml::Node {
+        yaml::Node data{};
         data["Version"] = kFormatVersion;
         data["Domain"] = ToStd( GetDomainName( mDomain ) );
         data["Function"] = mFunction;
@@ -396,10 +396,10 @@ namespace mikoto::material::graph {
             data["Interface"] = WriteInterface( mInterface );
         }
 
-        data["Nodes"] = YAML::Node{ YAML::NodeType::Sequence };
+        data["Nodes"] = yaml::Node{ yaml::NodeType::eSequence };
 
         for ( const auto &node: mNodes ) {
-            YAML::Node entry{};
+            yaml::Node entry{};
             entry["ID"] = node.mID;
             entry["Type"] = ToStd( node.mType );
             entry["Position"] = WriteFloat2( node.mPosition );
@@ -411,7 +411,7 @@ namespace mikoto::material::graph {
             const auto &settings{ node.mSettings };
 
             if ( !( settings == NodeSettings{} ) ) {
-                YAML::Node written{};
+                yaml::Node written{};
 
                 if ( settings.mValue.mType != ValueType::eNone ) {
                     written["Value"] = WriteTypedValue( settings.mValue );
@@ -434,14 +434,14 @@ namespace mikoto::material::graph {
                 }
 
                 for ( const auto &stop: settings.mRamp ) {
-                    YAML::Node entry{};
+                    yaml::Node entry{};
                     entry.push_back( stop.mPosition );
 
                     for ( core::i32 i{}; i < static_cast<core::i32>( kMaxComponents ); ++i ) {
                         entry.push_back( stop.mColor[i] );
                     }
 
-                    entry.SetStyle( YAML::EmitterStyle::Flow );
+                    entry.SetStyle( yaml::NodeStyle::eFlow );
                     written["Ramp"].push_back( entry );
                 }
 
@@ -460,18 +460,18 @@ namespace mikoto::material::graph {
         }
 
         for ( const auto &link: mLinks ) {
-            YAML::Node entry{};
+            yaml::Node entry{};
             entry["From"].push_back( link.mFromNode );
             entry["From"].push_back( ToStd( link.mFromPin ) );
             entry["To"].push_back( link.mToNode );
             entry["To"].push_back( ToStd( link.mToPin ) );
-            entry["From"].SetStyle( YAML::EmitterStyle::Flow );
-            entry["To"].SetStyle( YAML::EmitterStyle::Flow );
+            entry["From"].SetStyle( yaml::NodeStyle::eFlow );
+            entry["To"].SetStyle( yaml::NodeStyle::eFlow );
             data["Links"].push_back( entry );
         }
 
         for ( const auto &frame: mFrames ) {
-            YAML::Node entry{};
+            yaml::Node entry{};
             entry["ID"] = frame.mID;
             entry["Name"] = ToStd( frame.mName );
             entry["Position"] = WriteFloat2( frame.mPosition );
@@ -482,7 +482,7 @@ namespace mikoto::material::graph {
         return data;
     }
 
-    auto MaterialDocument::Read( const YAML::Node &data ) -> eastl::optional<MaterialDocument> {
+    auto MaterialDocument::Read( const yaml::Node &data ) -> eastl::optional<MaterialDocument> {
         try {
             if ( !data || data["Version"].as<core::u32>( 0 ) != kFormatVersion ) {
                 return eastl::nullopt;
@@ -526,7 +526,7 @@ namespace mikoto::material::graph {
                 }
 
                 for ( const auto &value: entry["Defaults"] ) {
-                    node.mDefaults.emplace_back( ToEastl( value.first ), ReadTypedValue( value.second ) );
+                    node.mDefaults.emplace_back( value.first.as<eastl::string>(), ReadTypedValue( value.second ) );
                 }
 
                 document.mNextID = eastl::max( document.mNextID, node.mID + 1 );
@@ -555,7 +555,7 @@ namespace mikoto::material::graph {
             }
 
             return document;
-        } catch ( const YAML::Exception & ) {
+        } catch ( const yaml::Exception & ) {
             return eastl::nullopt;
         }
     }

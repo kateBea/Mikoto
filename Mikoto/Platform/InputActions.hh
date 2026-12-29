@@ -23,10 +23,10 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-namespace YAML {
+namespace mikoto::yaml {
     class Emitter;
     class Node;
-}// namespace YAML
+}// namespace mikoto::yaml
 
 namespace mikoto::platform {
 
@@ -70,7 +70,7 @@ namespace mikoto::platform {
         auto Add( InputAction action ) -> void;
         auto Remove( core::usize index ) -> void;
 
-        auto Serialize( YAML::Emitter &out ) const -> void;
+        auto Serialize( yaml::Emitter &out ) const -> void;
 
         MKT_NODISCARD auto GetActions() -> eastl::span<InputAction>;
         MKT_NODISCARD auto GetActions() const -> eastl::span<const InputAction>;
@@ -81,7 +81,7 @@ namespace mikoto::platform {
         /** Unity's usual set: Horizontal, Vertical, Look X/Y, Jump, Fire, Submit, Cancel, Pause. */
         MKT_NODISCARD static auto CreateDefault() -> InputActionMap;
 
-        MKT_NODISCARD static auto Deserialize( const YAML::Node &node ) -> InputActionMap;
+        MKT_NODISCARD static auto Deserialize( const yaml::Node &node ) -> InputActionMap;
 
     private:
         eastl::vector<InputAction> mActions{};

@@ -225,7 +225,7 @@ namespace mikoto::renderer {
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "Denoiser_Accumulate_Comp.slang", FGStageType::eCompute ) ) };
 
-        graph.AddTask( FGTask::Compute( "Denoiser_Accumulate" )
+        graph.AddTask( FGTask::Compute( "Denoiser_Accumulate", kPassGroup )
             .Reads( mFrame.mSignals.mColor )
             .Writes( mFrame.mAccumulated )
             .Executes( [this, pipeline]( ComputeContext &context, Blackboard &blackboard ) {
@@ -289,7 +289,7 @@ namespace mikoto::renderer {
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "Denoiser_Compose_Comp.slang", FGStageType::eCompute ) ) };
 
-        auto task{ FGTask::Compute( "Denoiser_Compose" ) };
+        auto task{ FGTask::Compute( "Denoiser_Compose", kPassGroup ) };
         task.Reads( mFrame.mSignals.mColor )
             .Writes( mOutput );
 

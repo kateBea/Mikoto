@@ -60,6 +60,9 @@ namespace mikoto::renderer {
     /** Finds the actor under the mouse, and draws outlines around the selection. */
     class MousePickingModule final : public core::RevisionTracked {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Selection" };
+
         explicit MousePickingModule( rhi::RenderResolution resolution );
 
         /** The ID image and its readback. Register after everything the actor drawers read. */

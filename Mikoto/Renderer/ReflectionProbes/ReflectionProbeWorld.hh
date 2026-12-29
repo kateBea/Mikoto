@@ -86,6 +86,9 @@ namespace mikoto::renderer {
     /** A world's probe captures: what to capture next, and the filtered cubemaps. */
     class ReflectionProbeWorld final : public core::INonCopyable {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Reflection probes" };
+
         /** Adds a face for the next world graph; the faces of one frame belong to one probe. */
         auto SubmitFace( const ReflectionProbeFace &face ) -> void;
 

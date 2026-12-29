@@ -110,8 +110,7 @@ namespace mikoto::editor {
                     return;
                 }
 
-                const auto fraction{ kStartupEngineShare * static_cast<core::f32>( progress.mStarted ) / static_cast<core::f32>( progress.mTotal ) };
-                mStartupProgressTask( fraction, progress.mService.empty() ? eastl::string{ "Starting the engine" } : string::Format( "Starting {}", eastl::string{ progress.mService }.c_str() ) );
+                mStartupProgressTask( kStartupEngineShare * static_cast<core::f32>( progress.mStarted ) / static_cast<core::f32>( progress.mTotal ) );
             },
         };
 

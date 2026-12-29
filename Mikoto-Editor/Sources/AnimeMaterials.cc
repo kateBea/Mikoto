@@ -302,11 +302,14 @@ namespace mikoto::editor {
         return surfaces;
     }
 
+    MKT_NODISCARD static auto IsAnime( const SurfaceMaterial &material ) -> bool {
+        return material.GetModel() == material::SurfaceModel::eAnime && material.HasAnimeSettings();
+    }
+
     auto CanBecomeAnime( EditorState &state, scene::Actor &actor ) -> bool {
         const auto surfaces{ CollectSurfaces( state, actor ) };
         return eastl::any_of( surfaces.begin(), surfaces.end(), []( const scene::Actor *part ) {
-            const auto *surface{ static_cast<const SurfaceMaterial *>( part->GetComponent<scene::MaterialComponent>().GetMaterial().GetPtr() ) };
-            return surface->GetModel() != material::SurfaceModel::eAnime;
+            return !IsAnime( *static_cast<const SurfaceMaterial *>( part->GetComponent<scene::MaterialComponent>().GetMaterial().GetPtr() ) );
         } );
     }
 
@@ -325,7 +328,7 @@ namespace mikoto::editor {
             auto &component{ part->GetComponent<scene::MaterialComponent>() };
             const auto *source{ static_cast<const SurfaceMaterial *>( component.GetMaterial().GetPtr() ) };
 
-            if ( source->GetModel() == material::SurfaceModel::eAnime ) {
+            if ( IsAnime( *source ) ) {
                 continue;
             }
 

@@ -22,7 +22,9 @@ if ("docking-experimental" IN_LIST FEATURES)
         REF "v${VERSION}b-docking"
         SHA512 7eddcdb475f1db1fc8242d918533b955c964d2267abe713bdf23f8e2444770946d3c79c7855e360bab6168e36231b95bd05a84106c08f876dcd53daac9caccac
         HEAD_REF docking
-        PATCHES tab-fill-border-alignment.patch
+        PATCHES
+            tab-fill-border-alignment.patch
+            docked-tab-margin.patch
     )
 else()
     vcpkg_from_github(

@@ -20,13 +20,12 @@
 #include <EASTL/sort.h>
 #include <EASTL/unique_ptr.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
 #include <Core/Exception.hh>
 #include <Core/Singleton.hh>
+#include <Core/YamlParser.hh>
 
 #include <Memory/HeapAllocator.hh>
 
@@ -77,7 +76,7 @@ namespace mikoto::asset {
 
     auto AssetRegistryService::SaveAssetMetadata( const AssetMetadata& metadata ) -> bool {
         try {
-            YAML::Node node;
+            yaml::Node node;
             node["Version"] = 1;
             node["ID"] = metadata.GetID();
             node["Source"] = filesystem::CacheDirectories::GetKey( metadata.GetPath() ).c_str();
@@ -90,7 +89,7 @@ namespace mikoto::asset {
                 node["Dependencies"].push_back( dependency );
             }
 
-            const auto text{ YAML::Dump( node ) };
+            const auto text{ core::YamlParser::Write( node ) };
 
             if ( !filesystem::ReplaceFileContents( GetMetadataPath( metadata.GetPath() ), text.data(), text.size() ) ) {
                 MKT_THROW_RUNTIME_ERROR( "Cannot write the metadata file." );
@@ -116,7 +115,7 @@ namespace mikoto::asset {
         const filesystem::Path input{ hasCachedMetadata ? cached : filesystem::Path{ source.GetAbsolute() + ".mktmeta" } };
 
         if ( input.Exists() ) {
-            const auto node{ YAML::Load( filesystem::File{ input }.GetContentsString().c_str() ) };
+            const auto node{ core::YamlParser::Parse( filesystem::File{ input }.GetContentsString() ) };
 
             if ( node["Version"].as<core::u32>( 0 ) != 1 || !node["ID"] || !node["ID"].as<AssetID>() ) {
                 MKT_THROW_RUNTIME_ERROR( "Invalid asset metadata identity." );
@@ -464,7 +463,7 @@ namespace mikoto::asset {
 
         try {
             // Paths inside a function are relative to its file.
-            auto data{ YAML::LoadFile( file.string() ) };
+            auto data{ core::YamlParser::ParseFile( file.string() ) };
             material::graph::ResolveGraphPaths( data, file.parent_path() );
             auto document{ material::graph::MaterialDocument::Read( data ) };
 
@@ -535,8 +534,8 @@ namespace mikoto::asset {
 
         if ( entry.mType.empty() ) {
             try {
-                const auto root{ YAML::LoadFile( file.string() ) };
-                entry = { .mWriteTime = writeTime, .mType = root["Type"].as<std::string>( "" ).c_str(), .mGraph = YAML::Clone( root["Material"]["Graph"] ) };
+                const auto root{ core::YamlParser::ParseFile( file.string() ) };
+                entry = { .mWriteTime = writeTime, .mType = root["Type"].as<std::string>( "" ).c_str(), .mGraph = yaml::Clone( root["Material"]["Graph"] ) };
 
                 // Paths inside the parent's graph are relative to the parent's file.
                 ResolveGraphPaths( entry.mGraph, file.parent_path() );
@@ -596,7 +595,7 @@ namespace mikoto::asset {
         }
 
         try {
-            auto collection{ material::graph::ParameterCollection::Read( YAML::LoadFile( file.string() ) ) };
+            auto collection{ material::graph::ParameterCollection::Read( core::YamlParser::ParseFile( file.string() ) ) };
 
             if ( !collection ) {
                 MKT_CORE_LOGGER_ERROR( "'{}' is not a material parameter collection.", file.string() );
@@ -1003,7 +1002,7 @@ namespace mikoto::asset {
         MKT_BEGIN_PROFILER();
 
         const filesystem::File file{ description.mPath };
-        const auto root{ YAML::Load( file.GetContentsString().c_str() ) };
+        const auto root{ core::YamlParser::Parse( file.GetContentsString() ) };
 
         if ( !root.IsMap() ) {
             MKT_THROW_RUNTIME_ERROR( "Invalid particle effect asset." );

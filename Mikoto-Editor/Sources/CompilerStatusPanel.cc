@@ -124,7 +124,7 @@ namespace mikoto::editor {
             const auto flags{ error.empty() ? ImGuiTreeNodeFlags_Leaf : ImGuiTreeNodeFlags_DefaultOpen };
             ImGui::PushID( shader.get() );
 
-            if ( ImGui::TreeNodeEx( "##Shader", flags, "%s: %s", name.c_str(), MKT_LOC( state ).c_str() ) ) {
+            if ( imgui::widget::Header( "Shader", string::Format( "{}: {}", name, MKT_LOC( state ) ).c_str(), flags ) ) {
                 if ( !error.empty() ) {
                     if ( ImGui::Button( imgui::widget::LocalizedLabel( "shader_open", "OpenShader" ).c_str() ) ) {
                         mState->mOpen.mShader.Request( shader->GetPath() );
@@ -138,8 +138,6 @@ namespace mikoto::editor {
 
                     ImGui::TextUnformatted( error.c_str() );
                 }
-
-                ImGui::TreePop();
             }
 
             ImGui::PopID();
@@ -173,7 +171,7 @@ namespace mikoto::editor {
                     : result->mSucceeded            ? MKT_LOC( "compiler_status_succeeded" ).c_str()
                                                     : MKT_LOC( "compiler_status_failed" ).c_str() };
 
-            if ( ImGui::TreeNodeEx( "##Build", ImGuiTreeNodeFlags_DefaultOpen, "%s: %s", name.c_str(), state ) ) {
+            if ( imgui::widget::Header( "Build", string::Format( "{}: {}", name, state ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
                 ImGui::BeginDisabled( builder.IsBuilding() );
 
                 if ( ImGui::Button( imgui::widget::LocalizedLabel( "compiler_status_build_now", "Build now" ).c_str() ) ) {
@@ -195,8 +193,6 @@ namespace mikoto::editor {
                     const bool shown{ mFilter.PassFilter( result->mOutput.c_str() ) };
                     ImGui::TextWrapped( "%s", result->mOutput.empty() || !shown ? MKT_LOC( "compiler_status_no_diagnostics" ).c_str() : result->mOutput.c_str() );
                 }
-
-                ImGui::TreePop();
             }
 
             ImGui::PopID();

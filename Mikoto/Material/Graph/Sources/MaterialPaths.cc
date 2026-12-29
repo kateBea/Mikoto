@@ -38,15 +38,15 @@ namespace mikoto::material::graph {
         return view == GetTypeName( ValueType::eTexture2D ) || view == GetTypeName( ValueType::eTextureCube );
     }
 
-    static auto RewriteScalar( YAML::Node node, const PathRewrite &rewrite ) -> void {
+    static auto RewriteScalar( yaml::Node node, const PathRewrite &rewrite ) -> void {
         if ( node && node.IsScalar() && !node.as<std::string>().empty() ) {
             node = rewrite( node.as<std::string>() );
         }
     }
 
-    static auto Walk( YAML::Node node, const PathRewrite &rewrite ) -> void;
+    static auto Walk( yaml::Node node, const PathRewrite &rewrite ) -> void;
 
-    static auto RewriteProperty( const std::string &name, const YAML::Node &value, const PathRewrite &rewrite ) -> void {
+    static auto RewriteProperty( const std::string &name, const yaml::Node &value, const PathRewrite &rewrite ) -> void {
         if ( value.IsMap() || value.IsSequence() ) {
             Walk( value, rewrite );
         }
@@ -55,7 +55,7 @@ namespace mikoto::material::graph {
         }
     }
 
-    static auto Walk( YAML::Node node, const PathRewrite &rewrite ) -> void {
+    static auto Walk( yaml::Node node, const PathRewrite &rewrite ) -> void {
         if ( node.IsSequence() ) {
             for ( auto entry: node ) {
                 Walk( entry, rewrite );
@@ -87,14 +87,14 @@ namespace mikoto::material::graph {
         }
     }
 
-    static auto RewriteGraph( YAML::Node graph, const PathRewrite &rewrite ) -> void {
+    static auto RewriteGraph( yaml::Node graph, const PathRewrite &rewrite ) -> void {
         if ( graph ) {
             RewriteScalar( graph["Parent"], rewrite );
             Walk( graph, rewrite );
         }
     }
 
-    static auto RewriteMaterial( YAML::Node properties, const PathRewrite &rewrite ) -> void {
+    static auto RewriteMaterial( yaml::Node properties, const PathRewrite &rewrite ) -> void {
         RewriteGraph( properties["Graph"], rewrite );
 
         for ( auto entry: properties ) {
@@ -117,19 +117,19 @@ namespace mikoto::material::graph {
         };
     }
 
-    auto RelativizeGraphPaths( YAML::Node graph, const std::filesystem::path &directory ) -> void {
+    auto RelativizeGraphPaths( yaml::Node graph, const std::filesystem::path &directory ) -> void {
         RewriteGraph( graph, MakeRelativize( directory ) );
     }
 
-    auto ResolveGraphPaths( YAML::Node graph, const std::filesystem::path &directory ) -> void {
+    auto ResolveGraphPaths( yaml::Node graph, const std::filesystem::path &directory ) -> void {
         RewriteGraph( graph, MakeResolve( directory ) );
     }
 
-    auto RelativizeMaterialPaths( YAML::Node properties, const std::filesystem::path &directory ) -> void {
+    auto RelativizeMaterialPaths( yaml::Node properties, const std::filesystem::path &directory ) -> void {
         RewriteMaterial( properties, MakeRelativize( directory ) );
     }
 
-    auto ResolveMaterialPaths( YAML::Node properties, const std::filesystem::path &directory ) -> void {
+    auto ResolveMaterialPaths( yaml::Node properties, const std::filesystem::path &directory ) -> void {
         RewriteMaterial( properties, MakeResolve( directory ) );
     }
 }// namespace mikoto::material::graph

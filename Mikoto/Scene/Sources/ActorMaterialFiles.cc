@@ -70,7 +70,7 @@ namespace mikoto::scene {
         return path;
     }
 
-    auto ActorMaterialFiles::Load( const YAML::Node &reference ) -> material::MaterialHandle {
+    auto ActorMaterialFiles::Load( const yaml::Node &reference ) -> material::MaterialHandle {
         const filesystem::Path path{ reference["MaterialPath"].as<std::string>().c_str() };
         const std::string_view text{ path.GetC_Str() };
 
@@ -111,22 +111,22 @@ namespace mikoto::scene {
         return material;
     }
 
-    auto ActorMaterialFiles::ImportLegacy( const YAML::Node &data, const char *type ) -> material::MaterialHandle {
+    auto ActorMaterialFiles::ImportLegacy( const yaml::Node &data, const char *type ) -> material::MaterialHandle {
         // Migrate the old envelope unchanged; only the material interprets its properties.
-        YAML::Node root{};
+        yaml::Node root{};
 
         if ( data["Version"] && data["Material"] ) {
-            root = YAML::Clone( data );
+            root = yaml::Clone( data );
         }
         else {
             root["Version"] = material::kMaterialFileVersion;
             root["Type"] = type;
             root["Name"] = data["Name"].as<std::string>( type );
-            root["Material"] = YAML::Clone( data );
+            root["Material"] = yaml::Clone( data );
         }
 
         const auto path{ CreatePath() };
-        YAML::Emitter emitter{};
+        yaml::Emitter emitter{};
         emitter << root;
 
         if ( !emitter.good() ) {

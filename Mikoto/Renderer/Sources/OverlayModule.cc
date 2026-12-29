@@ -698,7 +698,7 @@ namespace mikoto::renderer {
             precedingPasses.push_back( name );
         }
 
-        auto gather{ FGTask::Transfer( "Overlay_Upload" ) };
+        auto gather{ FGTask::Transfer( "Overlay_Upload", kPassGroup ) };
         mStream.DeclareUpload( gather );
         graph.AddTask( gather.Executes( [this, &graph]( TransferContext &ctx, Blackboard & ) {
                 Gather( ctx, graph );
@@ -710,7 +710,7 @@ namespace mikoto::renderer {
             upload.mDependsOn.insert( name );
         }
 
-        auto overlay{ FGTask::Raster( "Overlay_Draw" ) };
+        auto overlay{ FGTask::Raster( "Overlay_Draw", kPassGroup ) };
         mStream.DeclareReads( overlay );
         overlay.ColorAttachment( graph.GetData<PresentationPassData>().mColorImage );
 

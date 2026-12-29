@@ -33,19 +33,19 @@
 
 namespace mikoto::scene {
 
-    static auto CanvasVector( core::float2 value ) -> YAML::Node {
-        YAML::Node n;
+    static auto CanvasVector( core::float2 value ) -> yaml::Node {
+        yaml::Node n;
         n.push_back( value.x );
         n.push_back( value.y );
         return n;
     }
 
-    static auto CanvasScalar( const YAML::Node &n, float fallback = 0 ) -> float {
+    static auto CanvasScalar( const yaml::Node &n, float fallback = 0 ) -> float {
         float value = n ? n.as<float>() : fallback;
         return value;
     }
 
-    static auto CanvasVector( const YAML::Node &n, core::float2 fallback = {} ) -> core::float2 {
+    static auto CanvasVector( const yaml::Node &n, core::float2 fallback = {} ) -> core::float2 {
         if ( !n ) {
             return fallback;
         }
@@ -57,17 +57,17 @@ namespace mikoto::scene {
         return { CanvasScalar( n[0] ), CanvasScalar( n[1] ) };
     }
 
-    static auto SerializeCanvas( const renderer::Canvas &canvas ) -> YAML::Node {
-        YAML::Node n;
+    static auto SerializeCanvas( const renderer::Canvas &canvas ) -> yaml::Node {
+        yaml::Node n;
         n["Version"] = 2;
         n["Overlay"] = canvas.IsOverlay();
         n["ReferenceSize"] = CanvasVector( canvas.GetReferenceSize() );
         n["WorldScale"] = canvas.GetWorldScale();
         n["SortOrder"] = canvas.GetSortOrder();
-        n["Elements"] = YAML::Node( YAML::NodeType::Sequence );
+        n["Elements"] = yaml::Node( yaml::NodeType::eSequence );
 
         for ( const auto &command: canvas.GetCommands() ) {
-            YAML::Node c;
+            yaml::Node c;
             c["Id"] = command.mId;
             c["Parent"] = command.mParentId;
             c["Name"] = command.mName.c_str();
@@ -125,7 +125,7 @@ namespace mikoto::scene {
         return n;
     }
 
-    static auto DeserializeCanvas( const YAML::Node &n ) -> renderer::Canvas {
+    static auto DeserializeCanvas( const yaml::Node &n ) -> renderer::Canvas {
         renderer::Canvas result;
         const auto version{ n["Version"].as<core::u32>( 1 ) };
 
@@ -250,106 +250,106 @@ namespace mikoto::scene {
         return result;
     }
 
-    static auto SerializeComponent( const CanvasComponent &component, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const CanvasComponent &component, yaml::Emitter &emitter ) -> void {
         emitter << SerializeCanvas( component.GetCanvas() );
     }
 
-    static auto SerializeComponent( const TextComponent &textComponent, YAML::Emitter &emitter, ActorMaterialFiles &materialFiles ) -> void {
+    static auto SerializeComponent( const TextComponent &textComponent, yaml::Emitter &emitter, ActorMaterialFiles &materialFiles ) -> void {
         MKT_BEGIN_PROFILER();
-        emitter << YAML::BeginMap;
+        emitter << yaml::kBeginMap;
 
-        emitter << YAML::Key << "Contents" << YAML::Value << textComponent.GetContents().c_str();
+        emitter << yaml::kKey << "Contents" << yaml::kValue << textComponent.GetContents().c_str();
 
         const auto &style{ textComponent.GetStyle() };
-        emitter << YAML::Key << "Color" << YAML::Value << style.mColor;
-        emitter << YAML::Key << "OutlineWidth" << YAML::Value << style.mOutlineWidth;
-        emitter << YAML::Key << "OutlineColor" << YAML::Value << style.mOutlineColor;
-        emitter << YAML::Key << "ShadowColor" << YAML::Value << style.mShadowColor;
-        emitter << YAML::Key << "ShadowOffset" << YAML::Value;
+        emitter << yaml::kKey << "Color" << yaml::kValue << style.mColor;
+        emitter << yaml::kKey << "OutlineWidth" << yaml::kValue << style.mOutlineWidth;
+        emitter << yaml::kKey << "OutlineColor" << yaml::kValue << style.mOutlineColor;
+        emitter << yaml::kKey << "ShadowColor" << yaml::kValue << style.mShadowColor;
+        emitter << yaml::kKey << "ShadowOffset" << yaml::kValue;
         EmitFloats( emitter, { style.mShadowOffset.x, style.mShadowOffset.y } );
-        emitter << YAML::Key << "ShadowBlur" << YAML::Value << style.mShadowBlur;
-        emitter << YAML::Key << "GlowColor" << YAML::Value << style.mGlowColor;
-        emitter << YAML::Key << "GlowRadius" << YAML::Value << style.mGlowRadius;
+        emitter << yaml::kKey << "ShadowBlur" << yaml::kValue << style.mShadowBlur;
+        emitter << yaml::kKey << "GlowColor" << yaml::kValue << style.mGlowColor;
+        emitter << yaml::kKey << "GlowRadius" << yaml::kValue << style.mGlowRadius;
 
-        emitter << YAML::Key << "CastShadows" << YAML::Value << textComponent.IsCastingShadows();
-        emitter << YAML::Key << "Depth" << YAML::Value << textComponent.GetDepth();
-        emitter << YAML::Key << "Bevel" << YAML::Value << textComponent.GetBevel();
+        emitter << yaml::kKey << "CastShadows" << yaml::kValue << textComponent.IsCastingShadows();
+        emitter << yaml::kKey << "Depth" << yaml::kValue << textComponent.GetDepth();
+        emitter << yaml::kKey << "Bevel" << yaml::kValue << textComponent.GetBevel();
 
         const auto emitSurface{ [&]( const char *key, const material::MaterialHandle &material ) {
             if ( material ) {
-                emitter << YAML::Key << key << YAML::Value << YAML::BeginMap;
-                emitter << YAML::Key << "MaterialPath" << YAML::Value << materialFiles.Save( material ).GetC_Str();
-                emitter << YAML::EndMap;
+                emitter << yaml::kKey << key << yaml::kValue << yaml::kBeginMap;
+                emitter << yaml::kKey << "MaterialPath" << yaml::kValue << materialFiles.Save( material ).GetC_Str();
+                emitter << yaml::kEndMap;
             }
         } };
 
         emitSurface( "FrontMaterial", textComponent.GetFrontMaterial() );
         emitSurface( "SideMaterial", textComponent.GetSideMaterial() );
 
-        emitter << YAML::Key << "BackgroundColor" << YAML::Value << textComponent.GetBackground();
-        emitter << YAML::Key << "BackgroundPadding" << YAML::Value << textComponent.GetBackgroundPadding();
+        emitter << yaml::kKey << "BackgroundColor" << yaml::kValue << textComponent.GetBackground();
+        emitter << yaml::kKey << "BackgroundPadding" << yaml::kValue << textComponent.GetBackgroundPadding();
 
         if ( const auto material{ textComponent.GetMaterial() } ) {
-            emitter << YAML::Key << "MaterialPath" << YAML::Value << materialFiles.Save( material ).GetC_Str();
+            emitter << yaml::kKey << "MaterialPath" << yaml::kValue << materialFiles.Save( material ).GetC_Str();
         }
 
-        emitter << YAML::Key << "IsWorldText" << YAML::Value << textComponent.IsWorldText();
-        emitter << YAML::Key << "Size" << YAML::Value << textComponent.GetSize();
-        emitter << YAML::Key << "Spacing" << YAML::Value << textComponent.GetSpacing();
-        emitter << YAML::Key << "WorldSize" << YAML::Value << textComponent.GetSize( true );
-        emitter << YAML::Key << "ScreenSize" << YAML::Value << textComponent.GetSize( false );
-        emitter << YAML::Key << "WorldSpacing" << YAML::Value << textComponent.GetSpacing( true );
-        emitter << YAML::Key << "ScreenSpacing" << YAML::Value << textComponent.GetSpacing( false );
+        emitter << yaml::kKey << "IsWorldText" << yaml::kValue << textComponent.IsWorldText();
+        emitter << yaml::kKey << "Size" << yaml::kValue << textComponent.GetSize();
+        emitter << yaml::kKey << "Spacing" << yaml::kValue << textComponent.GetSpacing();
+        emitter << yaml::kKey << "WorldSize" << yaml::kValue << textComponent.GetSize( true );
+        emitter << yaml::kKey << "ScreenSize" << yaml::kValue << textComponent.GetSize( false );
+        emitter << yaml::kKey << "WorldSpacing" << yaml::kValue << textComponent.GetSpacing( true );
+        emitter << yaml::kKey << "ScreenSpacing" << yaml::kValue << textComponent.GetSpacing( false );
 
         const auto &screen = textComponent.GetScreenPlacement();
-        emitter << YAML::Key << "ScreenPosition" << YAML::Value << mikoto::core::float3{ screen.mPosition, 0 };
-        emitter << YAML::Key << "ScreenScale" << YAML::Value << mikoto::core::float3{ screen.mScale, 1 };
-        emitter << YAML::Key << "ScreenRotation" << YAML::Value << screen.mRotation;
-        emitter << YAML::Key << "LineSpacing" << YAML::Value << textComponent.GetLineSpacing();
-        emitter << YAML::Key << "Alignment" << YAML::Value << static_cast<int>( textComponent.GetAlignment() );
+        emitter << yaml::kKey << "ScreenPosition" << yaml::kValue << mikoto::core::float3{ screen.mPosition, 0 };
+        emitter << yaml::kKey << "ScreenScale" << yaml::kValue << mikoto::core::float3{ screen.mScale, 1 };
+        emitter << yaml::kKey << "ScreenRotation" << yaml::kValue << screen.mRotation;
+        emitter << yaml::kKey << "LineSpacing" << yaml::kValue << textComponent.GetLineSpacing();
+        emitter << yaml::kKey << "Alignment" << yaml::kValue << static_cast<int>( textComponent.GetAlignment() );
 
         if ( textComponent.HasFont() ) {
-            emitter << YAML::Key << "FontPath" << YAML::Value << textComponent.GetFont()->GetPath().GetC_Str();
+            emitter << yaml::kKey << "FontPath" << yaml::kValue << textComponent.GetFont()->GetPath().GetC_Str();
         }
 
-        emitter << YAML::EndMap;
+        emitter << yaml::kEndMap;
     }
 
     // Sources use the TexturePath key, which ConvertSceneAssetPaths keeps relative to the scene.
-    static auto SerializeComponent( const SpriteRendererComponent &sprite, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "TexturePath" << YAML::Value << sprite.mSource.GetC_Str();
-        emitter << YAML::Key << "Frame" << YAML::Value << sprite.mFrame.c_str();
-        emitter << YAML::Key << "Color" << YAML::Value;
+    static auto SerializeComponent( const SpriteRendererComponent &sprite, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "TexturePath" << yaml::kValue << sprite.mSource.GetC_Str();
+        emitter << yaml::kKey << "Frame" << yaml::kValue << sprite.mFrame.c_str();
+        emitter << yaml::kKey << "Color" << yaml::kValue;
         EmitFloats( emitter, { sprite.mColor.r, sprite.mColor.g, sprite.mColor.b, sprite.mColor.a } );
-        emitter << YAML::Key << "PixelsPerUnit" << YAML::Value << sprite.mPixelsPerUnit;
-        emitter << YAML::Key << "Pivot" << YAML::Value;
+        emitter << yaml::kKey << "PixelsPerUnit" << yaml::kValue << sprite.mPixelsPerUnit;
+        emitter << yaml::kKey << "Pivot" << yaml::kValue;
         EmitFloats( emitter, { sprite.mPivot.x, sprite.mPivot.y } );
-        emitter << YAML::Key << "SortingOrder" << YAML::Value << sprite.mSortingOrder;
-        emitter << YAML::Key << "FlipX" << YAML::Value << sprite.mFlipX;
-        emitter << YAML::Key << "FlipY" << YAML::Value << sprite.mFlipY;
-        emitter << YAML::Key << "DefaultAnimation" << YAML::Value << sprite.mDefaultAnimation.c_str();
-        emitter << YAML::Key << "Animations" << YAML::Value << YAML::BeginSeq;
+        emitter << yaml::kKey << "SortingOrder" << yaml::kValue << sprite.mSortingOrder;
+        emitter << yaml::kKey << "FlipX" << yaml::kValue << sprite.mFlipX;
+        emitter << yaml::kKey << "FlipY" << yaml::kValue << sprite.mFlipY;
+        emitter << yaml::kKey << "DefaultAnimation" << yaml::kValue << sprite.mDefaultAnimation.c_str();
+        emitter << yaml::kKey << "Animations" << yaml::kValue << yaml::kBeginSequence;
 
         for ( const auto &animation: sprite.mAnimations ) {
-            emitter << YAML::BeginMap;
-            emitter << YAML::Key << "Name" << YAML::Value << animation.mName.c_str();
-            emitter << YAML::Key << "Frames" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+            emitter << yaml::kBeginMap;
+            emitter << yaml::kKey << "Name" << yaml::kValue << animation.mName.c_str();
+            emitter << yaml::kKey << "Frames" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence;
 
             for ( const auto &frame: animation.mFrames ) {
                 emitter << frame.c_str();
             }
 
-            emitter << YAML::EndSeq;
-            emitter << YAML::Key << "FramesPerSecond" << YAML::Value << animation.mFramesPerSecond;
-            emitter << YAML::Key << "Looping" << YAML::Value << animation.mLooping;
-            emitter << YAML::EndMap;
+            emitter << yaml::kEndSequence;
+            emitter << yaml::kKey << "FramesPerSecond" << yaml::kValue << animation.mFramesPerSecond;
+            emitter << yaml::kKey << "Looping" << yaml::kValue << animation.mLooping;
+            emitter << yaml::kEndMap;
         }
 
-        emitter << YAML::EndSeq << YAML::EndMap;
+        emitter << yaml::kEndSequence << yaml::kEndMap;
     }
 
-    static auto DeserializeSprite( const YAML::Node &node ) -> SpriteRendererComponent {
+    static auto DeserializeSprite( const yaml::Node &node ) -> SpriteRendererComponent {
         SpriteRendererComponent sprite{};
         sprite.mSource = filesystem::Path{ node["TexturePath"].as<std::string>( "" ).c_str() };
         sprite.mFrame = node["Frame"].as<std::string>( "" ).c_str();
@@ -384,35 +384,35 @@ namespace mikoto::scene {
         return sprite;
     }
 
-    static auto SerializeComponent( const TilemapComponent &tilemap, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "TexturePath" << YAML::Value << tilemap.mSource.GetC_Str();
-        emitter << YAML::Key << "CellSize" << YAML::Value << tilemap.mCellSize;
-        emitter << YAML::Key << "Color" << YAML::Value;
+    static auto SerializeComponent( const TilemapComponent &tilemap, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "TexturePath" << yaml::kValue << tilemap.mSource.GetC_Str();
+        emitter << yaml::kKey << "CellSize" << yaml::kValue << tilemap.mCellSize;
+        emitter << yaml::kKey << "Color" << yaml::kValue;
         EmitFloats( emitter, { tilemap.mColor.r, tilemap.mColor.g, tilemap.mColor.b, tilemap.mColor.a } );
-        emitter << YAML::Key << "SortingOrder" << YAML::Value << tilemap.mSortingOrder;
-        emitter << YAML::Key << "Legend" << YAML::Value << YAML::BeginSeq;
+        emitter << yaml::kKey << "SortingOrder" << yaml::kValue << tilemap.mSortingOrder;
+        emitter << yaml::kKey << "Legend" << yaml::kValue << yaml::kBeginSequence;
 
         for ( const auto &entry: tilemap.mLegend ) {
-            emitter << YAML::Flow << YAML::BeginMap;
-            emitter << YAML::Key << "Symbol" << YAML::Value << std::string( 1, entry.mSymbol );
-            emitter << YAML::Key << "Frame" << YAML::Value << entry.mFrame.c_str();
-            emitter << YAML::Key << "Solid" << YAML::Value << entry.mSolid;
-            emitter << YAML::EndMap;
+            emitter << yaml::kFlow << yaml::kBeginMap;
+            emitter << yaml::kKey << "Symbol" << yaml::kValue << std::string( 1, entry.mSymbol );
+            emitter << yaml::kKey << "Frame" << yaml::kValue << entry.mFrame.c_str();
+            emitter << yaml::kKey << "Solid" << yaml::kValue << entry.mSolid;
+            emitter << yaml::kEndMap;
         }
 
-        emitter << YAML::EndSeq;
-        emitter << YAML::Key << "Rows" << YAML::Value << YAML::BeginSeq;
+        emitter << yaml::kEndSequence;
+        emitter << yaml::kKey << "Rows" << yaml::kValue << yaml::kBeginSequence;
 
         // Quoted, so leading spaces survive.
         for ( const auto &row: tilemap.mRows ) {
-            emitter << YAML::DoubleQuoted << row.c_str();
+            emitter << yaml::kDoubleQuoted << row.c_str();
         }
 
-        emitter << YAML::EndSeq << YAML::EndMap;
+        emitter << yaml::kEndSequence << yaml::kEndMap;
     }
 
-    static auto DeserializeTilemap( const YAML::Node &node ) -> TilemapComponent {
+    static auto DeserializeTilemap( const yaml::Node &node ) -> TilemapComponent {
         TilemapComponent tilemap{};
         tilemap.mSource = filesystem::Path{ node["TexturePath"].as<std::string>( "" ).c_str() };
         tilemap.mCellSize = std::max( node["CellSize"].as<core::f32>( 1.0f ), 0.001f );
@@ -438,21 +438,21 @@ namespace mikoto::scene {
         return tilemap;
     }
 
-    static auto SerializeComponent( const UiDocumentComponent &document, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "Path" << YAML::Value << document.mPath.c_str();
-        emitter << YAML::Key << "Order" << YAML::Value << document.mOrder;
-        emitter << YAML::Key << "Visible" << YAML::Value << document.mVisible;
-        emitter << YAML::Key << "Space" << YAML::Value << static_cast<core::u32>( document.mSpace );
-        emitter << YAML::Key << "WorldWidth" << YAML::Value << document.mWorldSize.x;
-        emitter << YAML::Key << "WorldHeight" << YAML::Value << document.mWorldSize.y;
-        emitter << YAML::Key << "ResolutionX" << YAML::Value << document.mResolution.x;
-        emitter << YAML::Key << "ResolutionY" << YAML::Value << document.mResolution.y;
-        emitter << YAML::Key << "Interactive" << YAML::Value << document.mInteractive;
-        emitter << YAML::EndMap;
+    static auto SerializeComponent( const UiDocumentComponent &document, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "Path" << yaml::kValue << document.mPath.c_str();
+        emitter << yaml::kKey << "Order" << yaml::kValue << document.mOrder;
+        emitter << yaml::kKey << "Visible" << yaml::kValue << document.mVisible;
+        emitter << yaml::kKey << "Space" << yaml::kValue << static_cast<core::u32>( document.mSpace );
+        emitter << yaml::kKey << "WorldWidth" << yaml::kValue << document.mWorldSize.x;
+        emitter << yaml::kKey << "WorldHeight" << yaml::kValue << document.mWorldSize.y;
+        emitter << yaml::kKey << "ResolutionX" << yaml::kValue << document.mResolution.x;
+        emitter << yaml::kKey << "ResolutionY" << yaml::kValue << document.mResolution.y;
+        emitter << yaml::kKey << "Interactive" << yaml::kValue << document.mInteractive;
+        emitter << yaml::kEndMap;
     }
 
-    static auto DeserializeUiDocument( const YAML::Node &node ) -> UiDocumentComponent {
+    static auto DeserializeUiDocument( const yaml::Node &node ) -> UiDocumentComponent {
         UiDocumentComponent document{};
         document.mPath = node["Path"].as<std::string>( "" ).c_str();
         document.mOrder = node["Order"].as<core::i32>( 0 );

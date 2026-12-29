@@ -131,27 +131,27 @@ namespace mikoto::material {
         return p;
     }
 
-    static auto WriteColor( YAML::Node node, const float3 &value ) -> void {
-        node.SetStyle( YAML::EmitterStyle::Flow );
+    static auto WriteColor( yaml::Node node, const float3 &value ) -> void {
+        node.SetStyle( yaml::NodeStyle::eFlow );
 
         for ( u32 channel{}; channel < 3; ++channel ) {
             node.push_back( value[channel] );
         }
     }
 
-    static auto Read( const YAML::Node &group, const char *key, f32 &value ) -> void {
+    static auto Read( const yaml::Node &group, const char *key, f32 &value ) -> void {
         if ( group && group[key] ) {
             value = group[key].as<f32>();
         }
     }
 
-    static auto Read( const YAML::Node &group, const char *key, bool &value ) -> void {
+    static auto Read( const yaml::Node &group, const char *key, bool &value ) -> void {
         if ( group && group[key] ) {
             value = group[key].as<bool>();
         }
     }
 
-    static auto Read( const YAML::Node &group, const char *key, float3 &value ) -> void {
+    static auto Read( const yaml::Node &group, const char *key, float3 &value ) -> void {
         if ( !group || !group[key] ) {
             return;
         }
@@ -169,8 +169,8 @@ namespace mikoto::material {
         }
     }
 
-    auto SerializeOpenPbr( const OpenPbrParameters &p ) -> YAML::Node {
-        YAML::Node node{};
+    auto SerializeOpenPbr( const OpenPbrParameters &p ) -> yaml::Node {
+        yaml::Node node{};
 
         node["Base"]["Weight"] = p.mBase.mWeight;
         WriteColor( node["Base"]["Color"], p.mBase.mColor );
@@ -223,7 +223,7 @@ namespace mikoto::material {
         return node;
     }
 
-    auto DeserializeOpenPbr( const YAML::Node &node ) -> OpenPbrParameters {
+    auto DeserializeOpenPbr( const yaml::Node &node ) -> OpenPbrParameters {
         OpenPbrParameters p{};
 
         if ( !node ) {

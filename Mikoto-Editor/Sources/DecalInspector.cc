@@ -148,7 +148,7 @@ namespace mikoto::editor {
     static auto DrawFrames( scene::DecalFrames &frames ) -> bool {
         bool changed{};
 
-        if ( !ImGui::TreeNode( MKT_LOC( "decal_frames" ).c_str() ) ) {
+        if ( !imgui::widget::Header( "decal_frames", MKT_LOC( "decal_frames" ).c_str() ) ) {
             return false;
         }
 
@@ -207,8 +207,6 @@ namespace mikoto::editor {
                 changed |= DrawSwitchProperty( MKT_LOC( "decal_frame_loop" ), frames.mLoop );
             }
         }
-
-        ImGui::TreePop();
         return changed;
     }
 

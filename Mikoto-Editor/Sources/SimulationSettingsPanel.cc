@@ -160,15 +160,13 @@ namespace mikoto::editor {
 
         ImGui::Text( MKT_LOC( "simulation_settings_engine_in_use" ).c_str(), physics->GetEngine().GetName().data() );
 
-        if ( ImGui::TreeNode( MKT_LOC( "simulation_settings_capabilities" ).c_str() ) ) {
+        if ( imgui::widget::Section( "simulation_settings_capabilities" ) ) {
             const auto capabilities{ physics->GetCapabilities() };
 
             for ( const auto &entry: kPhysicsCapabilityNames ) {
                 const bool enabled{ HasCapabilities( capabilities, entry.mCapability ) };
                 ImGui::TextColored( enabled ? imgui::GetColor( imgui::ThemeColor::eSuccess ) : ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ), "%s %s", enabled ? "+" : "-", entry.mName );
             }
-
-            ImGui::TreePop();
         }
     }
 }// namespace mikoto::editor

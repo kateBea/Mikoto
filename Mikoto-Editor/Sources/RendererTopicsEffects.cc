@@ -236,7 +236,7 @@ namespace mikoto::editor {
                 } );
             }
 
-            form.Note( MKT_LOC( "renderer_view_the_default_output_to_compare_operators_saved_with_the" ) );
+            form.Note( MKT_LOC( "renderer_tone_mapper_note" ) );
             form.Note( MKT_LOC( "renderer_exposure_and_gamma_follow_the_active_camera" ) );
         } else {
             form.Note( MKT_LOC( "renderer_open_a_scene_to_configure_tone_mapping" ) );

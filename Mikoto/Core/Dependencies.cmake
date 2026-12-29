@@ -18,6 +18,7 @@ if(MIKOTO_USE_VCPKG)
     find_package(cpptrace CONFIG REQUIRED)
     find_package(unordered_dense CONFIG REQUIRED)
     find_package(nlohmann_json CONFIG REQUIRED)
+    find_package(ryml CONFIG REQUIRED)
 
     # The editor uses TOML_EXCEPTIONS=0; the packaged binary uses the other ABI.
     # Consume the installed headers in header-only mode, like FetchContent does.
@@ -74,6 +75,16 @@ else()
     )
     FetchContent_MakeAvailable(nlohmann_json)
 
+    # rapidyaml
+    set(RYML_INSTALL OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(ryml
+        GIT_REPOSITORY https://github.com/biojppm/rapidyaml.git
+        GIT_TAG v0.16.0
+        GIT_SHALLOW TRUE
+        SYSTEM
+        EXCLUDE_FROM_ALL)
+    FetchContent_MakeAvailable(ryml)
+
     # tomlplusplus
     fetchcontent_declare(tomlplusplus
         GIT_REPOSITORY https://github.com/marzer/tomlplusplus.git
@@ -125,6 +136,8 @@ endif()
 target_link_libraries(Mikoto PUBLIC
     fmt::fmt argparse::argparse cpptrace::cpptrace unordered_dense::unordered_dense
     nlohmann_json::nlohmann_json EASTL magic_enum::magic_enum)
+# Only YamlParser.cc knows of it.
+target_link_libraries(Mikoto PRIVATE ryml::ryml)
 target_compile_definitions(Mikoto PUBLIC TOML_HEADER_ONLY=1 TOML_EXCEPTIONS=0)
 
 if(WIN32)

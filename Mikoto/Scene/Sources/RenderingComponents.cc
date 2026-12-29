@@ -506,6 +506,21 @@ namespace mikoto::scene {
         return mType;
     }
 
+    auto LightComponent::GetActiveLight() -> renderer::LightObject * {
+        switch ( mType ) {
+            case renderer::LightType::eDirectional:
+                return &mDirectionalLight;
+            case renderer::LightType::ePoint:
+                return &mPointLight;
+            case renderer::LightType::eSpot:
+                return &mSpotLight;
+            case renderer::LightType::eAreaLight:
+                return &mAreaLight;
+            default:
+                return nullptr;
+        }
+    }
+
     auto LightComponent::SetActiveType( const renderer::LightType type ) -> void {
         MKT_BEGIN_PROFILER();
         mType = type;

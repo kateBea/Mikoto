@@ -24,6 +24,10 @@
 
 namespace mikoto::editor {
 
+    // Where the Window menu lists a panel. Any other group is the localization key of a submenu, and none leaves it out.
+    inline constexpr core::cstr kPanelGroupFirst{ "first" };
+    inline constexpr core::cstr kPanelGroupLast{ "last" };
+
     /** A viewport's rectangle in the window. */
     struct ViewportInfo {
         core::f32 mX{};
@@ -71,13 +75,13 @@ namespace mikoto::editor {
         auto SetVisible( const bool value ) -> void;
 
         /**
-         * Sets the group used to organize this panel in the Window > Panels menu.
-         * @param group Name of the panel group, such as Rendering or Settings.
+         * Sets where the Window menu lists this panel.
+         * @param group kPanelGroupFirst, kPanelGroupLast, or the localization key of a submenu; empty leaves it out.
          * */
         auto SetGroup( eastl::string_view group ) -> void;
 
         /**
-         * Sets whether this panel appears in the Window > Panels menu.
+         * Sets whether this panel appears in the Window menu.
          * @param toggleable True to offer a visibility toggle, false to hide the menu entry.
          * */
         auto SetToggleable( bool toggleable ) -> void;
@@ -89,7 +93,7 @@ namespace mikoto::editor {
         MKT_NODISCARD auto GetGroup() const -> const eastl::string&;
 
         /**
-         * Tells whether this panel can be toggled from the Window > Panels menu.
+         * Tells whether this panel can be toggled from the Window menu.
          * @returns True if the menu offers a visibility toggle for this panel, false otherwise.
          * */
         MKT_NODISCARD auto IsToggleable() const -> bool;

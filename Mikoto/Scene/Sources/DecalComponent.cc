@@ -19,8 +19,6 @@
 #include <string>
 #include <system_error>
 
-#include <yaml-cpp/yaml.h>
-
 #include <EASTL/algorithm.h>
 #include <EASTL/string.h>
 
@@ -29,6 +27,8 @@
 
 #include <ankerl/unordered_dense.h>
 
+
+#include <Core/YamlParser.hh>
 
 #include <Filesystem/SavedPath.hh>
 
@@ -48,7 +48,7 @@ namespace mikoto::scene {
     // The smallest box edge, so a decal never maps through a singular matrix.
     static constexpr core::f32 kMinDecalSize{ 1e-3f };
 
-    static auto ReadFloat2( const YAML::Node &node, core::float2 fallback ) -> core::float2 {
+    static auto ReadFloat2( const yaml::Node &node, core::float2 fallback ) -> core::float2 {
         if ( !node || !node.IsSequence() || node.size() != 2 ) {
             return fallback;
         }
@@ -56,7 +56,7 @@ namespace mikoto::scene {
         return { node[0].as<core::f32>(), node[1].as<core::f32>() };
     }
 
-    static auto ReadPath( const std::filesystem::path &folder, const YAML::Node &node ) -> filesystem::Path {
+    static auto ReadPath( const std::filesystem::path &folder, const yaml::Node &node ) -> filesystem::Path {
         return filesystem::Path{ filesystem::ResolveSavedPath( node.as<std::string>( "" ), folder ) };
     }
 
@@ -104,7 +104,7 @@ namespace mikoto::scene {
         }
 
         try {
-            const auto document{ YAML::LoadFile( file.string() ) };
+            const auto document{ core::YamlParser::ParseFile( file.string() ) };
             if ( document["Decal"].as<core::i32>( 0 ) != kDecalAssetVersion ) {
                 MKT_CORE_LOGGER_WARN( "Decal asset '{}' has an unknown version.", path.GetC_Str() );
                 return nullptr;
@@ -141,7 +141,7 @@ namespace mikoto::scene {
 
             cache[key] = asset;
             return asset;
-        } catch ( const YAML::Exception &exception ) {
+        } catch ( const yaml::Exception &exception ) {
             MKT_CORE_LOGGER_WARN( "Decal asset '{}' cannot be read: {}", path.GetC_Str(), exception.what() );
             return nullptr;
         }
@@ -151,30 +151,30 @@ namespace mikoto::scene {
         const auto file{ path.GetPathTyped<std::filesystem::path>() };
         const auto folder{ std::filesystem::absolute( file ).parent_path() };
 
-        YAML::Emitter out{};
-        out << YAML::BeginMap;
-        out << YAML::Key << "Decal" << YAML::Value << kDecalAssetVersion;
+        yaml::Emitter out{};
+        out << yaml::kBeginMap;
+        out << yaml::kKey << "Decal" << yaml::kValue << kDecalAssetVersion;
 
         for ( core::usize slot{}; slot < kDecalTextureCount; ++slot ) {
-            out << YAML::Key << kTextureKeys[slot] << YAML::Value << WritePath( folder, settings.mTextures[slot] );
+            out << yaml::kKey << kTextureKeys[slot] << yaml::kValue << WritePath( folder, settings.mTextures[slot] );
         }
 
-        out << YAML::Key << "AlbedoMix" << YAML::Value << settings.mAlbedoMix;
-        out << YAML::Key << "NormalStrength" << YAML::Value << settings.mNormalStrength;
-        out << YAML::Key << "EmissionStrength" << YAML::Value << settings.mEmissionStrength;
-        out << YAML::Key << "Roughness" << YAML::Value << settings.mRoughness;
-        out << YAML::Key << "Metallic" << YAML::Value << settings.mMetallic;
-        out << YAML::Key << "Channels" << YAML::Value << settings.mChannels;
-        out << YAML::Key << "AngleFadeStart" << YAML::Value << settings.mAngleFadeStart;
-        out << YAML::Key << "AngleFadeEnd" << YAML::Value << settings.mAngleFadeEnd;
-        out << YAML::Key << "DepthFade" << YAML::Value << settings.mDepthFade;
-        out << YAML::Key << "Tiling" << YAML::Value << YAML::Flow << YAML::BeginSeq << settings.mTiling.x << settings.mTiling.y << YAML::EndSeq;
-        out << YAML::Key << "Offset" << YAML::Value << YAML::Flow << YAML::BeginSeq << settings.mOffset.x << settings.mOffset.y << YAML::EndSeq;
-        out << YAML::Key << "AffectsTransparent" << YAML::Value << settings.mAffectsTransparent;
-        out << YAML::Key << "Material" << YAML::Value << WritePath( folder, settings.mMaterial );
-        out << YAML::Key << "Frames" << YAML::Value;
+        out << yaml::kKey << "AlbedoMix" << yaml::kValue << settings.mAlbedoMix;
+        out << yaml::kKey << "NormalStrength" << yaml::kValue << settings.mNormalStrength;
+        out << yaml::kKey << "EmissionStrength" << yaml::kValue << settings.mEmissionStrength;
+        out << yaml::kKey << "Roughness" << yaml::kValue << settings.mRoughness;
+        out << yaml::kKey << "Metallic" << yaml::kValue << settings.mMetallic;
+        out << yaml::kKey << "Channels" << yaml::kValue << settings.mChannels;
+        out << yaml::kKey << "AngleFadeStart" << yaml::kValue << settings.mAngleFadeStart;
+        out << yaml::kKey << "AngleFadeEnd" << yaml::kValue << settings.mAngleFadeEnd;
+        out << yaml::kKey << "DepthFade" << yaml::kValue << settings.mDepthFade;
+        out << yaml::kKey << "Tiling" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << settings.mTiling.x << settings.mTiling.y << yaml::kEndSequence;
+        out << yaml::kKey << "Offset" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << settings.mOffset.x << settings.mOffset.y << yaml::kEndSequence;
+        out << yaml::kKey << "AffectsTransparent" << yaml::kValue << settings.mAffectsTransparent;
+        out << yaml::kKey << "Material" << yaml::kValue << WritePath( folder, settings.mMaterial );
+        out << yaml::kKey << "Frames" << yaml::kValue;
         WriteDecalFrames( out, settings.mFrames, WritePath( folder, settings.mFrames.mSheet ) );
-        out << YAML::EndMap;
+        out << yaml::kEndMap;
 
         std::ofstream stream{ file, std::ios::binary | std::ios::trunc };
         stream << out.c_str();
@@ -253,21 +253,21 @@ namespace mikoto::scene {
 
     static constexpr eastl::array<const char *, 3> kFrameSourceNames{ "None", "Grid", "Sheet" };
 
-    auto WriteDecalFrames( YAML::Emitter &out, const DecalFrames &frames, const std::string &sheetPath ) -> void {
-        out << YAML::BeginMap;
-        out << YAML::Key << "Source" << YAML::Value << kFrameSourceNames[static_cast<core::usize>( frames.mSource )];
-        out << YAML::Key << "Columns" << YAML::Value << frames.mColumns;
-        out << YAML::Key << "Rows" << YAML::Value << frames.mRows;
-        out << YAML::Key << "SheetPath" << YAML::Value << sheetPath;
-        out << YAML::Key << "FrameName" << YAML::Value << frames.mFrameName.c_str();
-        out << YAML::Key << "FirstFrame" << YAML::Value << frames.mFirstFrame;
-        out << YAML::Key << "FrameCount" << YAML::Value << frames.mFrameCount;
-        out << YAML::Key << "FramesPerSecond" << YAML::Value << frames.mFramesPerSecond;
-        out << YAML::Key << "Loop" << YAML::Value << frames.mLoop;
-        out << YAML::EndMap;
+    auto WriteDecalFrames( yaml::Emitter &out, const DecalFrames &frames, const std::string &sheetPath ) -> void {
+        out << yaml::kBeginMap;
+        out << yaml::kKey << "Source" << yaml::kValue << kFrameSourceNames[static_cast<core::usize>( frames.mSource )];
+        out << yaml::kKey << "Columns" << yaml::kValue << frames.mColumns;
+        out << yaml::kKey << "Rows" << yaml::kValue << frames.mRows;
+        out << yaml::kKey << "SheetPath" << yaml::kValue << sheetPath;
+        out << yaml::kKey << "FrameName" << yaml::kValue << frames.mFrameName.c_str();
+        out << yaml::kKey << "FirstFrame" << yaml::kValue << frames.mFirstFrame;
+        out << yaml::kKey << "FrameCount" << yaml::kValue << frames.mFrameCount;
+        out << yaml::kKey << "FramesPerSecond" << yaml::kValue << frames.mFramesPerSecond;
+        out << yaml::kKey << "Loop" << yaml::kValue << frames.mLoop;
+        out << yaml::kEndMap;
     }
 
-    auto ReadDecalFrames( const YAML::Node &node ) -> DecalFrames {
+    auto ReadDecalFrames( const yaml::Node &node ) -> DecalFrames {
         DecalFrames frames{};
 
         if ( !node || !node.IsMap() ) {

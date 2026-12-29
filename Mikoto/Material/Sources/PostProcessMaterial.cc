@@ -63,8 +63,8 @@ namespace mikoto::material {
     using namespace mikoto::renderer::rhi;
 
 
-    static auto WriteColor( const core::float4& color ) -> YAML::Node {
-        YAML::Node node;
+    static auto WriteColor( const core::float4& color ) -> yaml::Node {
+        yaml::Node node;
 
         for ( core::i32 component{}; component < 4; ++component ) {
             node.push_back( color[component] );
@@ -73,7 +73,7 @@ namespace mikoto::material {
         return node;
     }
 
-    static auto ReadColor( const YAML::Node& node ) -> core::float4 {
+    static auto ReadColor( const yaml::Node& node ) -> core::float4 {
         if ( !node.IsSequence() || node.size() != 4 ) {
             MKT_THROW_RUNTIME_ERROR( "Material color needs four components." );
         }
@@ -121,7 +121,7 @@ namespace mikoto::material {
     auto PostProcessMaterial::Serialize( const filesystem::Path& filename ) const -> void {
         MKT_BEGIN_PROFILER();
 
-        YAML::Node root{};
+        yaml::Node root{};
         root["Version"] = kMaterialFileVersion;
         root["Type"] = "PostProcessMaterial";
         root["Name"] = GetName().c_str();
@@ -136,7 +136,7 @@ namespace mikoto::material {
         }
 
         // Publish the complete document before updating the material's source path.
-        YAML::Emitter emitter{};
+        yaml::Emitter emitter{};
         emitter << root;
 
         if ( !emitter.good() ) {
@@ -169,7 +169,7 @@ namespace mikoto::material {
         MKT_BEGIN_PROFILER();
 
         // Validate the file envelope before restoring any material state.
-        auto root{ YAML::Load( file->GetContentsString().c_str() ) };
+        auto root{ core::YamlParser::Parse( file->GetContentsString() ) };
 
         if ( !root.IsMap() ) {
             MKT_THROW_RUNTIME_ERROR( "Material asset must be a map." );
@@ -371,10 +371,10 @@ namespace mikoto::material {
         mName = newName;
     }
 
-    auto PostProcessMaterial::SerializeProperties( bool includeGraph ) const -> YAML::Node {
+    auto PostProcessMaterial::SerializeProperties( bool includeGraph ) const -> yaml::Node {
         MKT_BEGIN_PROFILER();
 
-        YAML::Node data{ YAML::NodeType::Map };
+        yaml::Node data{ yaml::NodeType::eMap };
         data["Contrast"] = GetContrast();
         data["Saturation"] = GetSaturation();
         data["TintColor"] = WriteColor( GetTintColor() );
@@ -386,7 +386,7 @@ namespace mikoto::material {
         data["LensDistortion"] = SerializeLensDistortion( mLensDistortion );
         data["FilmGrain"]["Enabled"] = IsFilmGrainEnabled();
 
-        YAML::Node bloom{ YAML::NodeType::Map };
+        yaml::Node bloom{ yaml::NodeType::eMap };
         bloom["Enabled"] = mBloom.mEnabled;
         bloom["Method"] = static_cast<core::u32>( mBloom.mMethod );
         bloom["Spread"] = mBloom.mSpread;
@@ -409,7 +409,7 @@ namespace mikoto::material {
         return data;
     }
 
-    auto PostProcessMaterial::RestoreProperties( const YAML::Node& node ) -> void {
+    auto PostProcessMaterial::RestoreProperties( const yaml::Node& node ) -> void {
         SetLensDistortionSettings( DeserializeLensDistortion( node["LensDistortion"] ) );
         SetFilmGrainSettings( DeserializeFilmGrain( node["FilmGrain"] ) );
         SetColorGradingSettings( DeserializeColorGrading( node["ColorGrading"] ) );

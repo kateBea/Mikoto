@@ -37,7 +37,7 @@ namespace mikoto::renderer {
 
         const auto stage{ FGPipelineStage::eComputeShader };
         const auto &info{ graph.GetData<AmbientLightInfo>() };
-        auto task{ FGTask::Compute( "AmbientLight_Trace" ) };
+        auto task{ FGTask::Compute( "AmbientLight_Trace", AmbientLightModule::kPassGroup ) };
         DeclareSceneReads( task, stage, graph, atmosphere, false );
         DeclareRadianceCacheBuffers( task, stage, false );
         task.Reads( info.mFrame );

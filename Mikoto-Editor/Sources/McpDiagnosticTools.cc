@@ -15,12 +15,15 @@
 
 #include <algorithm>
 
+#include <EASTL/algorithm.h>
+#include <EASTL/optional.h>
 #include <EASTL/sort.h>
 
 #include <fmt/format.h>
 
 #include <Engine/RuntimeConsole.hh>
 
+#include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/GpuProfileSummary.hh>
 #include <Renderer/Core/RenderContext.hh>
 #include <Renderer/Core/RenderSystem.hh>
@@ -32,6 +35,8 @@
 #include <Application/GpuProfileFile.hh>
 #include <Application/RendererTools.hh>
 
+#include <Diagnostics/FrameGraphReport.hh>
+
 #include <Layers/EditorContext.hh>
 
 #include <Mcp/McpTools.hh>
@@ -41,6 +46,7 @@ namespace mikoto::editor::mcp {
     static constexpr core::i64 kDefaultLogLines{ 100 };
     static constexpr core::i64 kMaxLogLines{ 1000 };
     static constexpr core::i64 kDefaultProfileFrames{ 64 };
+    static constexpr core::cstr kDefaultView{ "Scene view" };
 
     // Severity, most severe first; read_console keeps a level and everything above it.
     static auto GetSeverity( const engine::ConsoleLogLevel level ) -> core::i32 {
@@ -75,7 +81,86 @@ namespace mikoto::editor::mcp {
         return GetSeverity( engine::ConsoleLogLevel::eDebug );
     }
 
+    /** The graph of a view that was drawn, and the names of all that have one. */
+    struct ViewGraph {
+        eastl::optional<renderer::FrameGraphSnapshot> mGraph{};
+        std::string mNames{};
+    };
+
+    static auto FindViewGraph( const std::string_view view ) -> ViewGraph {
+        ViewGraph found{};
+        auto* system{ renderer::RenderSystem::GetPtr() };
+
+        if ( !system ) {
+            return found;
+        }
+
+        const auto& profiler{ system->GetContext()->GetGpuProfiler() };
+
+        system->GetFrameGraphs().ForEach( [&]( const renderer::FrameGraph& graph ) {
+            const auto name{ graph.GetGpuProfiler() ? profiler.GetViewName( graph.GetGpuView() ) : eastl::string_view{} };
+            const std::string_view text{ name.data(), name.size() };
+
+            // Every thumbnail has a graph of its own, all with one name.
+            if ( text.empty() || found.mNames.find( text ) != std::string::npos ) {
+                return;
+            }
+
+            found.mNames += found.mNames.empty() ? "" : ", ";
+            found.mNames += text;
+
+            if ( text == view ) {
+                found.mGraph = graph.MakeSnapshot();
+            }
+        } );
+
+        return found;
+    }
+
+    static auto RegisterFrameGraphTool( Catalog& catalog ) -> void {
+        catalog.Register( Tool{
+            .mName = "get_frame_graph",
+            .mTitle = "Frame graph",
+            .mDescription = "How a frame is drawn. Without \"pass\": the steps with the names of their passes, the memory and the largest images. "
+                            "With it: what that pass reads and writes, at which shader stages, which passes this comes from and goes to, and the line of code that declares it. "
+                            "Follow \"from\" to find out where an image comes from. get_gpu_profile has the times, by the same names.",
+            .mGroup = "Diagnostics",
+            .mInputSchema = SchemaBuilder{}
+                                .String( "view", "The view to look at ( default \"Scene view\" )." )
+                                .String( "pass", "Only this pass, by its name in the overview." )
+                                .Build(),
+            .mHandler = []( ToolCall& call ) {
+                const auto view{ call.Get<std::string>( "view", kDefaultView ) };
+                const auto [graph, names]{ FindViewGraph( view ) };
+
+                if ( !graph ) {
+                    call.Finish( ToolResult::Error( fmt::format( "No view has the name \"{}\". There are: {}.", view, names.empty() ? "none" : names ) ) );
+                    return;
+                }
+
+                const auto name{ call.Get<std::string>( "pass", {} ) };
+
+                if ( name.empty() ) {
+                    call.Finish( ToolResult::Json( SummarizeFrameGraph( *graph ) ) );
+                    return;
+                }
+
+                const auto& passes{ graph->mPasses };
+                const auto pass{ eastl::find_if( passes.begin(), passes.end(), [&]( const renderer::FGSnapshotPass& candidate ) { return candidate.mName == name.c_str(); } ) };
+
+                if ( pass == passes.end() ) {
+                    call.Finish( ToolResult::Error( fmt::format( "This view has no pass of the name \"{}\".", name ) ) );
+                    return;
+                }
+
+                call.Finish( ToolResult::Json( DescribeFrameGraphPass( *graph, static_cast<core::u32>( pass - passes.begin() ) ) ) );
+            },
+        } );
+    }
+
     auto RegisterDiagnosticTools( Catalog& catalog, EditorContext& context ) -> void {
+        RegisterFrameGraphTool( catalog );
+
         catalog.Register( Tool{
             .mName = "read_console",
             .mTitle = "Read the console",

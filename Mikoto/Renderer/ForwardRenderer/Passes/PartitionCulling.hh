@@ -54,7 +54,7 @@ namespace mikoto::renderer {
      */
     class PartitionCulling final {
     public:
-        auto Create( FrameGraph &graph, eastl::string_view name ) -> void;
+        auto Create( FrameGraph &graph, eastl::string_view name, eastl::string_view group ) -> void;
 
         /** Declares what Prepare needs. */
         auto UsePrepare( FGTask &task ) const -> void;
@@ -70,6 +70,7 @@ namespace mikoto::renderer {
 
     private:
         eastl::string mName{};
+        eastl::string mPassGroup{};
         PartitionCullingDescription mDescription{};
         FGBufferHandle mList{};
         FGBufferHandle mPartitions{};

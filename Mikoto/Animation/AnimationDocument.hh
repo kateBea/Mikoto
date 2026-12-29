@@ -28,32 +28,31 @@
 
 #include <ankerl/unordered_dense.h>
 
-#include <yaml-cpp/node/node.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 #include <Filesystem/Path.hh>
 
 namespace mikoto::animation {
 
     /** Reads the file at @p path; an undefined node, reported, when that fails. */
-    MKT_NODISCARD auto ReadDocument( const filesystem::Path &path, core::cstr key, core::i32 version ) -> YAML::Node;
-    MKT_NODISCARD auto WriteDocument( const filesystem::Path &path, const YAML::Node &document ) -> bool;
+    MKT_NODISCARD auto ReadDocument( const filesystem::Path &path, core::cstr key, core::i32 version ) -> yaml::Node;
+    MKT_NODISCARD auto WriteDocument( const filesystem::Path &path, const yaml::Node &document ) -> bool;
 
     /** Paths inside a document are relative to its folder. */
     MKT_NODISCARD auto ToDocumentPath( const filesystem::Path &document, const filesystem::Path &path ) -> std::string;
     MKT_NODISCARD auto FromDocumentPath( const filesystem::Path &document, const std::string &path ) -> filesystem::Path;
 
-    MKT_NODISCARD auto ToNode( const core::float2 &value ) -> YAML::Node;
-    MKT_NODISCARD auto ToNode( const core::float3 &value ) -> YAML::Node;
-    MKT_NODISCARD auto ToFloat2( const YAML::Node &node, const core::float2 &fallback = {} ) -> core::float2;
-    MKT_NODISCARD auto ToFloat3( const YAML::Node &node, const core::float3 &fallback = {} ) -> core::float3;
-    MKT_NODISCARD auto ToText( const YAML::Node &node ) -> eastl::string;
+    MKT_NODISCARD auto ToNode( const core::float2 &value ) -> yaml::Node;
+    MKT_NODISCARD auto ToNode( const core::float3 &value ) -> yaml::Node;
+    MKT_NODISCARD auto ToFloat2( const yaml::Node &node, const core::float2 &fallback = {} ) -> core::float2;
+    MKT_NODISCARD auto ToFloat3( const yaml::Node &node, const core::float3 &fallback = {} ) -> core::float3;
+    MKT_NODISCARD auto ToText( const yaml::Node &node ) -> eastl::string;
 
     /** The place of a name in @p names; 0 for a name it doesn't have. */
     template<typename Enum>
-    MKT_NODISCARD auto ToEnum( const YAML::Node &node, const eastl::span<const core::cstr> names ) -> Enum {
+    MKT_NODISCARD auto ToEnum( const yaml::Node &node, const eastl::span<const core::cstr> names ) -> Enum {
         const auto text{ ToText( node ) };
 
         for ( core::usize index{}; index < names.size(); ++index ) {

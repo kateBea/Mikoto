@@ -27,117 +27,117 @@
 
 namespace mikoto::scene {
 
-    static auto SerializeFocus( const CameraFocus &focus, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::Key << "Focus" << YAML::Value << YAML::BeginMap;
-        emitter << YAML::Key << "Mode" << YAML::Value << core::as<core::u32>( focus.mMode );
-        emitter << YAML::Key << "Actor" << YAML::Value << focus.mActor;
-        emitter << YAML::Key << "Joint" << YAML::Value << focus.mJoint.c_str();
-        emitter << YAML::Key << "Offset" << YAML::Value << focus.mOffset;
-        emitter << YAML::Key << "ScreenPoint" << YAML::Value << YAML::Flow << YAML::BeginSeq
-                << focus.mScreenPoint.x << focus.mScreenPoint.y << YAML::EndSeq;
-        emitter << YAML::Key << "ScreenRadius" << YAML::Value << focus.mScreenRadius;
-        emitter << YAML::Key << "Smoothing" << YAML::Value << focus.mSmoothing;
-        emitter << YAML::Key << "Delay" << YAML::Value << focus.mDelay;
-        emitter << YAML::EndMap;
+    static auto SerializeFocus( const CameraFocus &focus, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kKey << "Focus" << yaml::kValue << yaml::kBeginMap;
+        emitter << yaml::kKey << "Mode" << yaml::kValue << core::as<core::u32>( focus.mMode );
+        emitter << yaml::kKey << "Actor" << yaml::kValue << focus.mActor;
+        emitter << yaml::kKey << "Joint" << yaml::kValue << focus.mJoint.c_str();
+        emitter << yaml::kKey << "Offset" << yaml::kValue << focus.mOffset;
+        emitter << yaml::kKey << "ScreenPoint" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence
+                << focus.mScreenPoint.x << focus.mScreenPoint.y << yaml::kEndSequence;
+        emitter << yaml::kKey << "ScreenRadius" << yaml::kValue << focus.mScreenRadius;
+        emitter << yaml::kKey << "Smoothing" << yaml::kValue << focus.mSmoothing;
+        emitter << yaml::kKey << "Delay" << yaml::kValue << focus.mDelay;
+        emitter << yaml::kEndMap;
     }
 
-    static auto SerializeComponent( const CameraComponent &cameraComponent, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const CameraComponent &cameraComponent, yaml::Emitter &emitter ) -> void {
         MKT_BEGIN_PROFILER();
-        emitter << YAML::BeginMap;
+        emitter << yaml::kBeginMap;
 
         if ( cameraComponent.HasCamera() ) {
             const auto &camera{ cameraComponent.GetCamera() };
-            emitter << YAML::Key << "Projection" << YAML::Value << static_cast<core::i32>( camera.GetProjectionType() );
-            emitter << YAML::Key << "Fov" << YAML::Value << camera.GetFOV();
-            emitter << YAML::Key << "Near" << YAML::Value << camera.GetNearPlane();
-            emitter << YAML::Key << "Far" << YAML::Value << camera.GetFarPlane();
-            emitter << YAML::Key << "OrthographicHeight" << YAML::Value << camera.GetOrthographicHeight();
-            emitter << YAML::Key << "Main" << YAML::Value << cameraComponent.IsMainCamera();
+            emitter << yaml::kKey << "Projection" << yaml::kValue << static_cast<core::i32>( camera.GetProjectionType() );
+            emitter << yaml::kKey << "Fov" << yaml::kValue << camera.GetFOV();
+            emitter << yaml::kKey << "Near" << yaml::kValue << camera.GetNearPlane();
+            emitter << yaml::kKey << "Far" << yaml::kValue << camera.GetFarPlane();
+            emitter << yaml::kKey << "OrthographicHeight" << yaml::kValue << camera.GetOrthographicHeight();
+            emitter << yaml::kKey << "Main" << yaml::kValue << cameraComponent.IsMainCamera();
 
             // Files without them stay as they were.
             if ( cameraComponent.GetPriority() != 0 ) {
-                emitter << YAML::Key << "Priority" << YAML::Value << cameraComponent.GetPriority();
+                emitter << yaml::kKey << "Priority" << yaml::kValue << cameraComponent.GetPriority();
             }
 
             if ( cameraComponent.GetBlendTime() > 0.0f ) {
-                emitter << YAML::Key << "BlendTime" << YAML::Value << cameraComponent.GetBlendTime();
+                emitter << yaml::kKey << "BlendTime" << yaml::kValue << cameraComponent.GetBlendTime();
             }
 
-            emitter << YAML::Key << "FixedAspect" << YAML::Value << cameraComponent.IsAspectRatioFixed();
-            emitter << YAML::Key << "Viewport" << YAML::Value << mikoto::core::float3{ camera.GetViewPort().first, camera.GetViewPort().second, 0 };
-            emitter << YAML::Key << "ClearFlags" << YAML::Value << static_cast<core::i32>( cameraComponent.GetClearFlags() );
-            emitter << YAML::Key << "ClearColor" << YAML::Value << mikoto::core::float4{ cameraComponent.GetClearColor() };
-            emitter << YAML::Key << "SkyboxBlur" << YAML::Value << cameraComponent.GetSkyboxBlur();
+            emitter << yaml::kKey << "FixedAspect" << yaml::kValue << cameraComponent.IsAspectRatioFixed();
+            emitter << yaml::kKey << "Viewport" << yaml::kValue << mikoto::core::float3{ camera.GetViewPort().first, camera.GetViewPort().second, 0 };
+            emitter << yaml::kKey << "ClearFlags" << yaml::kValue << static_cast<core::i32>( cameraComponent.GetClearFlags() );
+            emitter << yaml::kKey << "ClearColor" << yaml::kValue << mikoto::core::float4{ cameraComponent.GetClearColor() };
+            emitter << yaml::kKey << "SkyboxBlur" << yaml::kValue << cameraComponent.GetSkyboxBlur();
 
             const auto &settings{ camera.GetDepthOfFieldSettings() };
-            emitter << YAML::Key << "DepthOfField" << YAML::Value << YAML::BeginMap;
-            emitter << YAML::Key << "Enabled" << YAML::Value << settings.mEnabled;
-            emitter << YAML::Key << "Aperture" << YAML::Value << settings.mAperture;
-            emitter << YAML::Key << "FocalLength" << YAML::Value << settings.mFocalLength;
-            emitter << YAML::Key << "FocusDistance" << YAML::Value << settings.mFocusDistance;
-            emitter << YAML::Key << "MaxBlurPercent" << YAML::Value << settings.mMaxBlurPercent;
-            emitter << YAML::Key << "MaxAperture" << YAML::Value << settings.mMaxAperture;
-            emitter << YAML::Key << "SensorWidth" << YAML::Value << settings.mSensorWidth;
-            emitter << YAML::Key << "UsePhysicalLens" << YAML::Value << settings.mUsePhysicalLens;
-            emitter << YAML::Key << "BladeCount" << YAML::Value << settings.mBladeCount;
-            emitter << YAML::Key << "BladeCurvature" << YAML::Value << settings.mBladeCurvature;
-            emitter << YAML::Key << "BladeRotation" << YAML::Value << settings.mBladeRotation;
+            emitter << yaml::kKey << "DepthOfField" << yaml::kValue << yaml::kBeginMap;
+            emitter << yaml::kKey << "Enabled" << yaml::kValue << settings.mEnabled;
+            emitter << yaml::kKey << "Aperture" << yaml::kValue << settings.mAperture;
+            emitter << yaml::kKey << "FocalLength" << yaml::kValue << settings.mFocalLength;
+            emitter << yaml::kKey << "FocusDistance" << yaml::kValue << settings.mFocusDistance;
+            emitter << yaml::kKey << "MaxBlurPercent" << yaml::kValue << settings.mMaxBlurPercent;
+            emitter << yaml::kKey << "MaxAperture" << yaml::kValue << settings.mMaxAperture;
+            emitter << yaml::kKey << "SensorWidth" << yaml::kValue << settings.mSensorWidth;
+            emitter << yaml::kKey << "UsePhysicalLens" << yaml::kValue << settings.mUsePhysicalLens;
+            emitter << yaml::kKey << "BladeCount" << yaml::kValue << settings.mBladeCount;
+            emitter << yaml::kKey << "BladeCurvature" << yaml::kValue << settings.mBladeCurvature;
+            emitter << yaml::kKey << "BladeRotation" << yaml::kValue << settings.mBladeRotation;
             SerializeFocus( settings.mFocus, emitter );
-            emitter << YAML::EndMap;
+            emitter << yaml::kEndMap;
 
             const auto &vignette{ camera.GetVignetteSettings() };
-            emitter << YAML::Key << "Vignette" << YAML::Value << YAML::BeginMap;
-            emitter << YAML::Key << "Enabled" << YAML::Value << vignette.mEnabled;
-            emitter << YAML::Key << "Shape" << YAML::Value << core::as<core::u32>( vignette.mShape );
-            emitter << YAML::Key << "Center" << YAML::Value << YAML::Flow << YAML::BeginSeq
-                    << vignette.mCenter.x << vignette.mCenter.y << YAML::EndSeq;
-            emitter << YAML::Key << "HalfSize" << YAML::Value << YAML::Flow << YAML::BeginSeq
-                    << vignette.mHalfSize.x << vignette.mHalfSize.y << YAML::EndSeq;
-            emitter << YAML::Key << "Feather" << YAML::Value << vignette.mFeather;
-            emitter << YAML::Key << "Strength" << YAML::Value << vignette.mStrength;
-            emitter << YAML::Key << "Color" << YAML::Value << vignette.mColor;
-            emitter << YAML::Key << "AspectCorrect" << YAML::Value << vignette.mAspectCorrect;
-            emitter << YAML::EndMap;
+            emitter << yaml::kKey << "Vignette" << yaml::kValue << yaml::kBeginMap;
+            emitter << yaml::kKey << "Enabled" << yaml::kValue << vignette.mEnabled;
+            emitter << yaml::kKey << "Shape" << yaml::kValue << core::as<core::u32>( vignette.mShape );
+            emitter << yaml::kKey << "Center" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence
+                    << vignette.mCenter.x << vignette.mCenter.y << yaml::kEndSequence;
+            emitter << yaml::kKey << "HalfSize" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence
+                    << vignette.mHalfSize.x << vignette.mHalfSize.y << yaml::kEndSequence;
+            emitter << yaml::kKey << "Feather" << yaml::kValue << vignette.mFeather;
+            emitter << yaml::kKey << "Strength" << yaml::kValue << vignette.mStrength;
+            emitter << yaml::kKey << "Color" << yaml::kValue << vignette.mColor;
+            emitter << yaml::kKey << "AspectCorrect" << yaml::kValue << vignette.mAspectCorrect;
+            emitter << yaml::kEndMap;
 
-            emitter << YAML::Key << "FilmGrain" << YAML::Value << material::SerializeFilmGrain( camera.GetFilmGrainSettings() );
-            emitter << YAML::Key << "Exposure" << YAML::Value << SerializeExposure( camera.GetExposureSettings() );
+            emitter << yaml::kKey << "FilmGrain" << yaml::kValue << material::SerializeFilmGrain( camera.GetFilmGrainSettings() );
+            emitter << yaml::kKey << "Exposure" << yaml::kValue << SerializeExposure( camera.GetExposureSettings() );
         }
 
-        emitter << YAML::EndMap;
+        emitter << yaml::kEndMap;
     }
 
-    static auto SerializeComponent( const SpringArmComponent &arm, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "Target" << YAML::Value << arm.mTarget;
-        emitter << YAML::Key << "PivotHeight" << YAML::Value << arm.mPivotHeight;
-        emitter << YAML::Key << "ArmLength" << YAML::Value << arm.mArmLength;
-        emitter << YAML::Key << "MinArmLength" << YAML::Value << arm.mMinArmLength;
-        emitter << YAML::Key << "MaxArmLength" << YAML::Value << arm.mMaxArmLength;
-        emitter << YAML::Key << "Yaw" << YAML::Value << arm.mYaw;
-        emitter << YAML::Key << "Pitch" << YAML::Value << arm.mPitch;
-        emitter << YAML::Key << "MinPitch" << YAML::Value << arm.mMinPitch;
-        emitter << YAML::Key << "MaxPitch" << YAML::Value << arm.mMaxPitch;
-        emitter << YAML::Key << "Roll" << YAML::Value << arm.mRoll;
-        emitter << YAML::Key << "RotationSpeed" << YAML::Value << arm.mRotationSpeed;
-        emitter << YAML::Key << "ZoomSensitivity" << YAML::Value << arm.mZoomSensitivity;
-        emitter << YAML::Key << "ShoulderOffset" << YAML::Value << arm.mShoulderOffset;
-        emitter << YAML::Key << "HeightNear" << YAML::Value << arm.mHeightNear;
-        emitter << YAML::Key << "HeightFar" << YAML::Value << arm.mHeightFar;
-        emitter << YAML::Key << "RightShoulder" << YAML::Value << arm.mRightShoulder;
-        emitter << YAML::Key << "AutoSwapShoulder" << YAML::Value << arm.mAutoSwapShoulder;
-        emitter << YAML::Key << "ShoulderSwapTime" << YAML::Value << arm.mShoulderSwapTime;
-        emitter << YAML::Key << "Collision" << YAML::Value << arm.mCollision;
-        emitter << YAML::Key << "ProbeRadius" << YAML::Value << arm.mProbeRadius;
-        emitter << YAML::Key << "FollowSpeed" << YAML::Value << arm.mFollowSpeed;
-        emitter << YAML::Key << "AimArmLength" << YAML::Value << arm.mAimArmLength;
-        emitter << YAML::Key << "AimShoulderOffset" << YAML::Value << arm.mAimShoulderOffset;
-        emitter << YAML::Key << "AimFieldOfView" << YAML::Value << arm.mAimFieldOfView;
-        emitter << YAML::Key << "AimBlendTime" << YAML::Value << arm.mAimBlendTime;
-        emitter << YAML::Key << "FieldOfView" << YAML::Value << arm.mFieldOfView;
-        emitter << YAML::EndMap;
+    static auto SerializeComponent( const SpringArmComponent &arm, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "Target" << yaml::kValue << arm.mTarget;
+        emitter << yaml::kKey << "PivotHeight" << yaml::kValue << arm.mPivotHeight;
+        emitter << yaml::kKey << "ArmLength" << yaml::kValue << arm.mArmLength;
+        emitter << yaml::kKey << "MinArmLength" << yaml::kValue << arm.mMinArmLength;
+        emitter << yaml::kKey << "MaxArmLength" << yaml::kValue << arm.mMaxArmLength;
+        emitter << yaml::kKey << "Yaw" << yaml::kValue << arm.mYaw;
+        emitter << yaml::kKey << "Pitch" << yaml::kValue << arm.mPitch;
+        emitter << yaml::kKey << "MinPitch" << yaml::kValue << arm.mMinPitch;
+        emitter << yaml::kKey << "MaxPitch" << yaml::kValue << arm.mMaxPitch;
+        emitter << yaml::kKey << "Roll" << yaml::kValue << arm.mRoll;
+        emitter << yaml::kKey << "RotationSpeed" << yaml::kValue << arm.mRotationSpeed;
+        emitter << yaml::kKey << "ZoomSensitivity" << yaml::kValue << arm.mZoomSensitivity;
+        emitter << yaml::kKey << "ShoulderOffset" << yaml::kValue << arm.mShoulderOffset;
+        emitter << yaml::kKey << "HeightNear" << yaml::kValue << arm.mHeightNear;
+        emitter << yaml::kKey << "HeightFar" << yaml::kValue << arm.mHeightFar;
+        emitter << yaml::kKey << "RightShoulder" << yaml::kValue << arm.mRightShoulder;
+        emitter << yaml::kKey << "AutoSwapShoulder" << yaml::kValue << arm.mAutoSwapShoulder;
+        emitter << yaml::kKey << "ShoulderSwapTime" << yaml::kValue << arm.mShoulderSwapTime;
+        emitter << yaml::kKey << "Collision" << yaml::kValue << arm.mCollision;
+        emitter << yaml::kKey << "ProbeRadius" << yaml::kValue << arm.mProbeRadius;
+        emitter << yaml::kKey << "FollowSpeed" << yaml::kValue << arm.mFollowSpeed;
+        emitter << yaml::kKey << "AimArmLength" << yaml::kValue << arm.mAimArmLength;
+        emitter << yaml::kKey << "AimShoulderOffset" << yaml::kValue << arm.mAimShoulderOffset;
+        emitter << yaml::kKey << "AimFieldOfView" << yaml::kValue << arm.mAimFieldOfView;
+        emitter << yaml::kKey << "AimBlendTime" << yaml::kValue << arm.mAimBlendTime;
+        emitter << yaml::kKey << "FieldOfView" << yaml::kValue << arm.mFieldOfView;
+        emitter << yaml::kEndMap;
     }
 
-    static auto DeserializeSpringArm( const YAML::Node &node ) -> SpringArmComponent {
+    static auto DeserializeSpringArm( const yaml::Node &node ) -> SpringArmComponent {
         SpringArmComponent arm{};
         arm.mTarget = node["Target"].as<core::u64>( 0 );
         arm.mPivotHeight = node["PivotHeight"].as<core::f32>( arm.mPivotHeight );
@@ -170,53 +170,53 @@ namespace mikoto::scene {
     }
 
     // A shake's layers as their channels' amplitudes and frequencies by axis, and their keys.
-    static auto SerializeCameraShake( const CameraShake &shake, YAML::Emitter &emitter ) -> void {
+    static auto SerializeCameraShake( const CameraShake &shake, yaml::Emitter &emitter ) -> void {
         const auto axes{ []( const eastl::array<CameraShakeChannel, kCameraShakeAxes> &channels, bool amplitude ) {
             return core::float3{ amplitude ? channels[0].mAmplitude : channels[0].mFrequency, amplitude ? channels[1].mAmplitude : channels[1].mFrequency,
                 amplitude ? channels[2].mAmplitude : channels[2].mFrequency };
         } };
 
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "Duration" << YAML::Value << shake.mDuration;
-        emitter << YAML::Key << "BlendIn" << YAML::Value << shake.mBlendIn;
-        emitter << YAML::Key << "BlendOut" << YAML::Value << shake.mBlendOut;
-        emitter << YAML::Key << "Layers" << YAML::Value << YAML::BeginSeq;
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "Duration" << yaml::kValue << shake.mDuration;
+        emitter << yaml::kKey << "BlendIn" << yaml::kValue << shake.mBlendIn;
+        emitter << yaml::kKey << "BlendOut" << yaml::kValue << shake.mBlendOut;
+        emitter << yaml::kKey << "Layers" << yaml::kValue << yaml::kBeginSequence;
 
         for ( const auto &layer: shake.mLayers ) {
-            emitter << YAML::BeginMap;
-            emitter << YAML::Key << "Pattern" << YAML::Value << static_cast<core::u32>( layer.mPattern );
-            emitter << YAML::Key << "LocationAmplitude" << YAML::Value << axes( layer.mLocation, true );
-            emitter << YAML::Key << "LocationFrequency" << YAML::Value << axes( layer.mLocation, false );
-            emitter << YAML::Key << "RotationAmplitude" << YAML::Value << axes( layer.mRotation, true );
-            emitter << YAML::Key << "RotationFrequency" << YAML::Value << axes( layer.mRotation, false );
-            emitter << YAML::Key << "FieldOfViewAmplitude" << YAML::Value << layer.mFieldOfView.mAmplitude;
-            emitter << YAML::Key << "FieldOfViewFrequency" << YAML::Value << layer.mFieldOfView.mFrequency;
-            emitter << YAML::Key << "Keys" << YAML::Value << YAML::BeginSeq;
+            emitter << yaml::kBeginMap;
+            emitter << yaml::kKey << "Pattern" << yaml::kValue << static_cast<core::u32>( layer.mPattern );
+            emitter << yaml::kKey << "LocationAmplitude" << yaml::kValue << axes( layer.mLocation, true );
+            emitter << yaml::kKey << "LocationFrequency" << yaml::kValue << axes( layer.mLocation, false );
+            emitter << yaml::kKey << "RotationAmplitude" << yaml::kValue << axes( layer.mRotation, true );
+            emitter << yaml::kKey << "RotationFrequency" << yaml::kValue << axes( layer.mRotation, false );
+            emitter << yaml::kKey << "FieldOfViewAmplitude" << yaml::kValue << layer.mFieldOfView.mAmplitude;
+            emitter << yaml::kKey << "FieldOfViewFrequency" << yaml::kValue << layer.mFieldOfView.mFrequency;
+            emitter << yaml::kKey << "Keys" << yaml::kValue << yaml::kBeginSequence;
 
             for ( const auto &key: layer.mKeys ) {
-                emitter << YAML::BeginMap;
-                emitter << YAML::Key << "Time" << YAML::Value << key.mTime;
-                emitter << YAML::Key << "Location" << YAML::Value << key.mLocation;
-                emitter << YAML::Key << "Rotation" << YAML::Value << key.mRotation;
-                emitter << YAML::Key << "FieldOfView" << YAML::Value << key.mFieldOfView;
-                emitter << YAML::EndMap;
+                emitter << yaml::kBeginMap;
+                emitter << yaml::kKey << "Time" << yaml::kValue << key.mTime;
+                emitter << yaml::kKey << "Location" << yaml::kValue << key.mLocation;
+                emitter << yaml::kKey << "Rotation" << yaml::kValue << key.mRotation;
+                emitter << yaml::kKey << "FieldOfView" << yaml::kValue << key.mFieldOfView;
+                emitter << yaml::kEndMap;
             }
 
-            emitter << YAML::EndSeq;
-            emitter << YAML::EndMap;
+            emitter << yaml::kEndSequence;
+            emitter << yaml::kEndMap;
         }
 
-        emitter << YAML::EndSeq;
-        emitter << YAML::EndMap;
+        emitter << yaml::kEndSequence;
+        emitter << yaml::kEndMap;
     }
 
-    static auto DeserializeCameraShake( const YAML::Node &node ) -> CameraShake {
+    static auto DeserializeCameraShake( const yaml::Node &node ) -> CameraShake {
         CameraShake shake{};
         shake.mDuration = node["Duration"].as<core::f32>( shake.mDuration );
         shake.mBlendIn = node["BlendIn"].as<core::f32>( shake.mBlendIn );
         shake.mBlendOut = node["BlendOut"].as<core::f32>( shake.mBlendOut );
 
-        const auto read{ []( const YAML::Node &value ) { return value ? value.as<core::float3>() : core::float3{}; } };
+        const auto read{ []( const yaml::Node &value ) { return value ? value.as<core::float3>() : core::float3{}; } };
 
         if ( const auto layers{ node["Layers"] }; layers && layers.IsSequence() ) {
             for ( const auto &entry: layers ) {
@@ -250,19 +250,19 @@ namespace mikoto::scene {
         return shake;
     }
 
-    static auto SerializeComponent( const CameraShakeSourceComponent &source, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "Scale" << YAML::Value << source.mScale;
-        emitter << YAML::Key << "InnerRadius" << YAML::Value << source.mInnerRadius;
-        emitter << YAML::Key << "OuterRadius" << YAML::Value << source.mOuterRadius;
-        emitter << YAML::Key << "Falloff" << YAML::Value << source.mFalloff;
-        emitter << YAML::Key << "PlayOnStart" << YAML::Value << source.mPlayOnStart;
-        emitter << YAML::Key << "Shake" << YAML::Value;
+    static auto SerializeComponent( const CameraShakeSourceComponent &source, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap;
+        emitter << yaml::kKey << "Scale" << yaml::kValue << source.mScale;
+        emitter << yaml::kKey << "InnerRadius" << yaml::kValue << source.mInnerRadius;
+        emitter << yaml::kKey << "OuterRadius" << yaml::kValue << source.mOuterRadius;
+        emitter << yaml::kKey << "Falloff" << yaml::kValue << source.mFalloff;
+        emitter << yaml::kKey << "PlayOnStart" << yaml::kValue << source.mPlayOnStart;
+        emitter << yaml::kKey << "Shake" << yaml::kValue;
         SerializeCameraShake( source.mShake, emitter );
-        emitter << YAML::EndMap;
+        emitter << yaml::kEndMap;
     }
 
-    static auto DeserializeCameraShakeSource( const YAML::Node &node ) -> CameraShakeSourceComponent {
+    static auto DeserializeCameraShakeSource( const yaml::Node &node ) -> CameraShakeSourceComponent {
         CameraShakeSourceComponent source{};
         source.mScale = node["Scale"].as<core::f32>( source.mScale );
         source.mInnerRadius = node["InnerRadius"].as<core::f32>( source.mInnerRadius );
@@ -278,7 +278,7 @@ namespace mikoto::scene {
         return source;
     }
 
-    static auto DeserializeFocus( const YAML::Node &node ) -> CameraFocus {
+    static auto DeserializeFocus( const yaml::Node &node ) -> CameraFocus {
         CameraFocus focus{};
 
         if ( !node ) {
@@ -301,7 +301,7 @@ namespace mikoto::scene {
         return focus;
     }
 
-    static auto DeserializeDepthOfField( const YAML::Node &depthOfField ) -> DepthOfFieldSettings {
+    static auto DeserializeDepthOfField( const yaml::Node &depthOfField ) -> DepthOfFieldSettings {
         DepthOfFieldSettings settings{};
 
         if ( !depthOfField ) {
@@ -325,7 +325,7 @@ namespace mikoto::scene {
         return settings;
     }
 
-    static auto DeserializeVignette( const YAML::Node &vignette ) -> VignetteSettings {
+    static auto DeserializeVignette( const yaml::Node &vignette ) -> VignetteSettings {
         VignetteSettings vignetteSettings{};
 
         if ( !vignette ) {
@@ -334,7 +334,7 @@ namespace mikoto::scene {
 
         vignetteSettings.mEnabled = vignette["Enabled"].as<bool>( vignetteSettings.mEnabled );
         vignetteSettings.mShape = core::as<VignetteShape>( vignette["Shape"].as<core::u32>( 0 ) );
-        const auto readPair{ []( const YAML::Node &node, core::float2 fallback ) -> core::float2 {
+        const auto readPair{ []( const yaml::Node &node, core::float2 fallback ) -> core::float2 {
             if ( !node ) {
                 return fallback;
             }

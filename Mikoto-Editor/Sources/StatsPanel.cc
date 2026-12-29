@@ -19,6 +19,7 @@
 #include <EASTL/array.h>
 #include <EASTL/fixed_vector.h>
 
+#include <imgui_internal.h>
 #include <implot.h>
 
 #include <Assets/AssetRegistryService.hh>
@@ -39,6 +40,7 @@
 #include <Text/LocalizationService.hh>
 
 #include <Application/EditorState.hh>
+#include <Application/PartColors.hh>
 #include <Application/PropertyWidgets.hh>
 #include <Application/RendererRows.hh>
 #include <Application/RendererTools.hh>
@@ -70,14 +72,32 @@ namespace mikoto::editor {
     static constexpr f64 kGpuSampleTimeoutSeconds{ 2.0 };
 
     // In font sizes.
-    static constexpr f32 kPlotHeight{ 11.0f };
+    static constexpr f32 kPlotHeight{ 8.0f };
     static constexpr f32 kBudgetWidth{ 6.0f };
     static constexpr f32 kRefreshWidth{ 10.0f };
-    static constexpr f32 kTileValueScale{ 1.4f };
-    static constexpr f32 kTileBarHeight{ 0.3f };
-    static constexpr f32 kTileGap{ 1.6f };
+    static constexpr f32 kUseBarHeight{ 0.3f };
+    static constexpr f32 kUseMinimumBar{ 1.5f };
+    static constexpr f32 kPlotPadding{ 0.6f };
+    static constexpr f32 kPlotMargin{ 0.5f }; /**< above and below it, for half a number of the scale */
     static constexpr f32 kPagePadding{ 0.7f };
     static constexpr f32 kBudgetBarHeight{ 0.9f };
+
+    // From this share on, a bar warns.
+    static constexpr f32 kNearlyFull{ 0.9f };
+
+    // The height of the history of frames, in budgets, and the usual frames above and below which it changes. They lie far
+    // apart, so that it doesn't go back and forth.
+    static constexpr f64 kPlotHeadroom{ 1.25 };
+    static constexpr f64 kPlotGrowth{ 1.1 };
+    static constexpr f64 kPlotShrinkage{ 0.4 };
+
+    // In pixels.
+    static constexpr f32 kFrameLineWidth{ 1.5f };
+    static constexpr f32 kBudgetDot{ 2.0f };
+    static constexpr f32 kBudgetDotDistance{ 6.0f };
+
+    static constexpr auto kCpuColor{ part_color::kBlue };
+    static constexpr auto kGpuColor{ part_color::kGreen };
 
     enum class FrameLimit : u8 {
         eUnknown,
@@ -96,13 +116,34 @@ namespace mikoto::editor {
     }
 
     // A bar that is filled up to a share, in the theme's colors.
-    static auto DrawBar( const f32 share, const f32 height, const ImU32 color ) -> void {
-        const auto minimum{ ImGui::GetCursorScreenPos() };
-        const auto width{ ImGui::GetContentRegionAvail().x };
+    static auto DrawBarAt( const ImVec2 &minimum, const ImVec2 &size, const f32 share, const ImU32 color ) -> void {
+        const auto rounding{ size.y * 0.25f };
         auto *draw{ ImGui::GetWindowDrawList() };
-        draw->AddRectFilled( minimum, { minimum.x + width, minimum.y + height }, ImGui::GetColorU32( ImGuiCol_FrameBg ), height * 0.25f );
-        draw->AddRectFilled( minimum, { minimum.x + width * glm::clamp( share, 0.0f, 1.0f ), minimum.y + height }, color, height * 0.25f );
-        ImGui::Dummy( { width, height } );
+        draw->AddRectFilled( minimum, { minimum.x + size.x, minimum.y + size.y }, ImGui::GetColorU32( ImGuiCol_FrameBg ), rounding );
+        draw->AddRectFilled( minimum, { minimum.x + size.x * glm::clamp( share, 0.0f, 1.0f ), minimum.y + size.y }, color, rounding );
+    }
+
+    static auto DrawBar( const f32 share, const f32 height, const ImU32 color ) -> void {
+        const ImVec2 size{ ImGui::GetContentRegionAvail().x, height };
+        DrawBarAt( ImGui::GetCursorScreenPos(), size, share, color );
+        ImGui::Dummy( size );
+    }
+
+    // "6.27 of 31.17 GB". The unit of the first number only shows when it is another one.
+    MKT_NODISCARD static auto FormatUsedMemory( const u64 used, const u64 total ) -> eastl::string {
+        auto first{ FormatMemory( used ) };
+
+        if ( total == 0 ) {
+            return first;
+        }
+
+        const auto second{ FormatMemory( total ) };
+
+        if ( const auto unit{ first.rfind( ' ' ) }; first.substr( unit ) == second.substr( second.rfind( ' ' ) ) ) {
+            first.resize( unit );
+        }
+
+        return string::Format( fmt::runtime( MKT_LOC( "stats_used_of" ).c_str() ), first, second );
     }
 
     // "Limits the frame" and the like: a localized text with values in it.
@@ -348,7 +389,7 @@ namespace mikoto::editor {
 
         ImGui::SetNextWindowSize( { 600, 900 }, ImGuiCond_FirstUseEver );
 
-        // The tiles and the tabs reach the window's edges.
+        // The overview and the tabs reach the window's edges.
         ImGui::PushStyleVar( ImGuiStyleVar_WindowPadding, ImVec2{} );
         const bool isOpen{ imgui::BeginWindow( GetHeaderName().data(), &mPanelIsVisible ) };
         ImGui::PopStyleVar();
@@ -358,7 +399,7 @@ namespace mikoto::editor {
             mPanelIsHovered = ImGui::IsWindowHovered();
 
             if ( mIsCaptured ) {
-                DrawTiles();
+                DrawOverview();
                 DrawTabs();
             } else {
                 ImGui::TextDisabled( "%s", MKT_LOC( "stats_waiting_for_a_valid_frame_sample" ).c_str() );
@@ -368,92 +409,110 @@ namespace mikoto::editor {
         ImGui::End();
     }
 
-    auto StatsPanel::DrawTiles() -> void {
-        const ImVec2 gap{ ImGui::GetFontSize() * kTileGap * 0.5f, ImGui::GetStyle().CellPadding.y };
-        ImGui::PushStyleColor( ImGuiCol_ChildBg, ImGui::GetStyleColorVec4( ImGuiCol_Tab ) );
-        ImGui::PushStyleVar( ImGuiStyleVar_CellPadding, gap );
-        ImGui::PushStyleVar( ImGuiStyleVar_WindowPadding, ImVec2{ ImGui::GetFontSize() * kPagePadding, ImGui::GetFontSize() * kPagePadding } );
+    auto StatsPanel::DrawOverview() -> void {
+        const auto fontSize{ ImGui::GetFontSize() };
 
-        if ( ImGui::BeginChild( "Tiles", {}, ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_AutoResizeY ) &&
-             ImGui::BeginTable( "Tiles", 4, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoSavedSettings ) ) {
-            DrawTileRow();
-            ImGui::EndTable();
+        if ( imgui::widget::BeginStrip( "Overview", {}, { fontSize * kPagePadding, fontSize * kPagePadding }, ImGuiChildFlags_AutoResizeY ) ) {
+            const auto uses{ GetUses() };
+            f32 nameWidth{};
+            f32 valueWidth{};
+
+            for ( const auto &use: uses ) {
+                nameWidth = glm::max( nameWidth, ImGui::CalcTextSize( MKT_LOC( use.mNameKey ).c_str() ).x );
+                valueWidth = glm::max( valueWidth, ImGui::CalcTextSize( use.mValue.c_str() ).x );
+            }
+
+            ImGui::PushStyleVar( ImGuiStyleVar_ItemSpacing, ImVec2{ fontSize * kPagePadding, 0.0f } );
+
+            for ( const auto &use: uses ) {
+                DrawUse( use, nameWidth, valueWidth );
+            }
+
+            ImGui::PopStyleVar();
         }
 
         ImGui::EndChild();
-        ImGui::PopStyleVar( 2 );
-        ImGui::PopStyleColor();
 
         // The tabs follow without a gap.
         ImGui::SetCursorScreenPos( { ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y } );
     }
 
-    auto StatsPanel::DrawTileRow() -> void {
+    auto StatsPanel::GetUses() const -> eastl::array<Use, 4> {
         const auto budget{ kMillisecondsPerSecond / as<f32>( kFrameRates[mBudget] ) };
         const auto limit{ GetFrameLimit( mCpuFrames, mGpuFrames ) };
-        const auto getMemoryTile{ [&]( const cstr id, const cstr nameKey, const MemoryPool pool ) {
+        const auto getMemory{ [this]( const cstr nameKey, const MemoryPool pool ) {
             const auto used{ mOwners.GetUsedBytes( pool ) };
             const auto total{ mOwners.GetTotalBytes( pool ) };
-            return Tile{
-                .mId = id,
+            return Use{
                 .mNameKey = nameKey,
-                .mValue = FormatMemory( used ),
-                .mNote = total ? FormatText( "stats_of", FormatMemory( total ) ) : eastl::string{},
+                .mValue = FormatUsedMemory( used, total ),
                 .mShare = total ? static_cast<f32>( static_cast<f64>( used ) / static_cast<f64>( total ) ) : 0.0f,
+                .mTab = Tab::eMemory,
+                .mPool = pool,
             };
         } };
 
-        ImGui::TableNextRow();
-        DrawTile( {
-            .mId = "FrameTile",
-            .mNameKey = "stats_tile_frame",
-            .mValue = string::Format( "{:.0f} FPS", mFrames.mFps ),
-            .mNote = FormatText( "stats_milliseconds_of", mFrames.mAverageMs, budget ),
-            .mShare = as<f32>( mFrames.mAverageMs ) / budget,
-        }, Tab::eFrame );
-        DrawTile( {
-            .mId = "GpuTile",
-            .mNameKey = "stats_tile_gpu",
-            .mValue = mGpuFrames.mCount ? string::Format( "{:.1f} ms", mGpuFrames.mAverageMs ) : eastl::string{ "-" },
-            .mNote = MKT_LOC( limit == FrameLimit::eGpu ? "stats_limits_frame" : limit == FrameLimit::eCpu ? "stats_waits_for_cpu" : "stats_one_view" ),
-            .mShare = as<f32>( mGpuFrames.mAverageMs ) / budget,
-        }, Tab::eFrame );
-        DrawTile( getMemoryTile( "MainMemoryTile", "memory_pool_main", MemoryPool::eMain ), Tab::eMemory, MemoryPool::eMain );
-        DrawTile( getMemoryTile( "GraphicsMemoryTile", "memory_pool_graphics", MemoryPool::eGraphics ), Tab::eMemory, MemoryPool::eGraphics );
+        return {
+            Use{
+                .mNameKey = "stats_tile_frame",
+                .mValue = FormatText( "stats_milliseconds_of", mFrames.mAverageMs, budget ),
+                .mShare = as<f32>( mFrames.mAverageMs ) / budget,
+                .mTab = Tab::eFrame,
+            },
+            Use{
+                .mNameKey = "stats_tile_gpu",
+                .mValue = mGpuFrames.mCount ? FormatText( "stats_milliseconds_of", mGpuFrames.mAverageMs, budget ) : eastl::string{ "-" },
+                .mHelp = MKT_LOC( limit == FrameLimit::eGpu ? "stats_limits_frame" : limit == FrameLimit::eCpu ? "stats_waits_for_cpu" : "stats_one_view" ),
+                .mShare = as<f32>( mGpuFrames.mAverageMs ) / budget,
+                .mTab = Tab::eFrame,
+            },
+            getMemory( "memory_pool_main", MemoryPool::eMain ),
+            getMemory( "memory_pool_graphics", MemoryPool::eGraphics ),
+        };
     }
 
-    auto StatsPanel::DrawTile( const Tile &tile, const Tab tab, const eastl::optional<MemoryPool> pool ) -> void {
-        ImGui::TableNextColumn();
+    auto StatsPanel::DrawUse( const Use &use, const f32 nameWidth, const f32 valueWidth ) -> void {
         const auto minimum{ ImGui::GetCursorScreenPos() };
-        const auto width{ ImGui::GetContentRegionAvail().x };
+        const ImVec2 size{ ImGui::GetContentRegionAvail().x, ImGui::GetTextLineHeight() + ImGui::GetFontSize() * kUseBarHeight };
+        const auto gap{ ImGui::GetFontSize() * kPagePadding };
 
-        const auto drawQuietText{ []( const cstr text ) {
-            ImGui::PushStyleColor( ImGuiCol_Text, ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );
-            imgui::widget::FittedText( text );
-            ImGui::PopStyleColor();
-        } };
+        // The whole line opens its tab.
+        if ( ImGui::InvisibleButton( use.mNameKey, { glm::max( size.x, 1.0f ), size.y } ) ) {
+            mTab = use.mTab;
 
-        drawQuietText( MKT_LOC( tile.mNameKey ).c_str() );
-        ImGui::PushFont( nullptr, ImGui::GetStyle().FontSizeBase * kTileValueScale );
-        imgui::widget::StrongText( tile.mValue.c_str() );
-        ImGui::PopFont();
-        DrawBar( tile.mShare, ImGui::GetFontSize() * kTileBarHeight, ImGui::GetColorU32( ImGuiCol_TextDisabled ) );
-        drawQuietText( tile.mNote.c_str() );
+            if ( use.mPool && *use.mPool != mPool ) {
+                mPool = *use.mPool;
+                SelectOwner( {} );
+            }
+        }
 
-        // The whole tile opens its tab.
-        imgui::widget::PlacedButton( tile.mId, minimum, { minimum.x + width, ImGui::GetItemRectMax().y } );
+        const bool isHovered{ ImGui::IsItemHovered() };
 
-        if ( ImGui::IsItemHovered() ) {
+        if ( isHovered ) {
             ImGui::SetMouseCursor( ImGuiMouseCursor_Hand );
         }
 
-        if ( ImGui::IsItemDeactivated() && ImGui::IsItemHovered() ) {
-            mTab = tab;
+        if ( !use.mHelp.empty() ) {
+            imgui::widget::TooltipText( use.mHelp );
+        }
 
-            if ( pool && *pool != mPool ) {
-                mPool = *pool;
-                SelectOwner( {} );
-            }
+        // The number always has room; the bar goes first, then the end of the name.
+        const auto valueLeft{ minimum.x + size.x - ImGui::CalcTextSize( use.mValue.c_str() ).x };
+        const auto textTop{ minimum.y + ( size.y - ImGui::GetTextLineHeight() ) * 0.5f };
+        const auto quiet{ ImGui::GetColorU32( isHovered ? ImGuiCol_Text : ImGuiCol_TextDisabled ) };
+        const auto nameRight{ glm::max( valueLeft - gap, minimum.x ) };
+
+        auto *draw{ ImGui::GetWindowDrawList() };
+        ImGui::PushStyleColor( ImGuiCol_Text, quiet );
+        ImGui::RenderTextEllipsis( draw, { minimum.x, textTop }, { nameRight, minimum.y + size.y }, nameRight, MKT_LOC( use.mNameKey ).c_str(), nullptr, nullptr );
+        ImGui::PopStyleColor();
+        draw->AddText( { valueLeft, textTop }, ImGui::GetColorU32( ImGuiCol_Text ), use.mValue.c_str() );
+
+        const ImVec2 barSize{ size.x - nameWidth - valueWidth - gap * 2.0f, ImGui::GetFontSize() * kUseBarHeight };
+
+        if ( barSize.x >= ImGui::GetFontSize() * kUseMinimumBar ) {
+            const auto color{ use.mShare > 1.0f ? imgui::ThemeColor::eError : use.mShare > kNearlyFull ? imgui::ThemeColor::eWarning : imgui::ThemeColor::eAccent };
+            DrawBarAt( { minimum.x + nameWidth + gap, minimum.y + ( size.y - barSize.y ) * 0.5f }, barSize, use.mShare, imgui::GetColorU32( color ) );
         }
     }
 
@@ -610,38 +669,137 @@ namespace mikoto::editor {
         ImGui::EndCombo();
     }
 
+    // The processor and the graphics card, frame by frame. The newest one is at the right end.
     auto StatsPanel::DrawFrameHistory() -> void {
-        const auto budget{ kMillisecondsPerSecond / as<f32>( kFrameRates[mBudget] ) };
-        f32 highest{ budget * 2.0f };
+        const auto budget{ kMillisecondsPerSecond / as<f64>( kFrameRates[mBudget] ) };
+        const auto usual{ glm::max( mCpuFrames.mMedianMs, mGpuFrames.mMedianMs ) };
 
-        for ( usize index{}; index < mHistory.Count(); ++index ) {
-            highest = glm::max( highest, mHistory.At( index ) );
+        // It goes by the budget and stays there: a slow frame leaves the plot instead of changing its scale. Only when the
+        // usual frame has no room it gets twice as high, and lower again once there is plenty.
+        while ( usual > budget * mPlotScale * kPlotGrowth ) {
+            mPlotScale *= 2.0;
         }
 
+        while ( mPlotScale > 1.0 && usual < budget * mPlotScale * kPlotShrinkage ) {
+            mPlotScale *= 0.5;
+        }
+
+        const auto top{ budget * kPlotHeadroom * mPlotScale };
+        const auto fontSize{ ImGui::GetFontSize() };
+        const auto padding{ fontSize * kPlotPadding };
+        const auto start{ ImGui::GetCursorScreenPos() };
+        const ImVec2 plotSize{ ImGui::GetContentRegionAvail().x - padding * 2.0f, fontSize * kPlotHeight };
+        const ImVec2 end{ start.x + plotSize.x + padding * 2.0f, start.y + plotSize.y + ImGui::GetTextLineHeightWithSpacing() + padding * 2.0f };
+        f32 left{};
+
+        // One dark box around the plot, its scale and what its colors mean.
+        ImGui::GetWindowDrawList()->AddRectFilled( start, end, ImGui::GetColorU32( ImGuiCol_FrameBg ), ImGui::GetStyle().FrameRounding );
+        ImGui::SetCursorScreenPos( { start.x + padding, start.y + padding } );
+
+        ImPlot::PushStyleColor( ImPlotCol_FrameBg, ImVec4{} );
+        ImPlot::PushStyleColor( ImPlotCol_PlotBg, ImGui::GetStyleColorVec4( ImGuiCol_WindowBg ) );
+        ImPlot::PushStyleColor( ImPlotCol_PlotBorder, ImGui::GetStyleColorVec4( ImGuiCol_Border ) );
+        ImPlot::PushStyleColor( ImPlotCol_AxisText, ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );
+        ImPlot::PushStyleVar( ImPlotStyleVar_PlotBorderSize, 1.0f );
+        ImPlot::PushStyleVar( ImPlotStyleVar_PlotPadding, ImVec2{ 0.0f, fontSize * kPlotMargin } );
+
         // Still while the panel is paused, so that it can be moved and zoomed.
-        if ( !ImPlot::BeginPlot( "##FrameHistory", { -1.0f, ImGui::GetFontSize() * kPlotHeight }, ImPlotFlags_Crosshairs | ImPlotFlags_NoLegend ) ) {
+        if ( ImPlot::BeginPlot( "##FrameHistory", plotSize, ImPlotFlags_NoLegend | ImPlotFlags_NoMouseText ) ) {
+            ImPlot::SetupAxes( nullptr, nullptr, ImPlotAxisFlags_NoDecorations, ImPlotAxisFlags_NoTickMarks );
+            ImPlot::SetupAxesLimits( 0.0, as<f64>( FrameHistory::kCapacity - 1 ), 0.0, top, mIsPaused ? ImPlotCond_Once : ImPlotCond_Always );
+            ImPlot::SetupAxisFormat( ImAxis_Y1, "%g ms" );
+
+            const auto draw{ []( const cstr name, FrameHistory &history, const float3 &color ) {
+                const auto getPoint{ []( const int index, void *data ) {
+                    const auto &values{ *static_cast<const FrameHistory *>( data ) };
+                    return ImPlotPoint{ as<f64>( FrameHistory::kCapacity - values.Count() + as<usize>( index ) ), as<f64>( values.At( as<usize>( index ) ) ) };
+                } };
+                ImPlotSpec line{};
+                line.LineColor = { color.x, color.y, color.z, 1.0f };
+                line.LineWeight = kFrameLineWidth;
+                ImPlot::PlotLineG( name, getPoint, MKT_ADDRESSOF( history ), as<int>( history.Count() ), line );
+            } };
+            draw( "CPU", mCpuHistory, kCpuColor );
+            draw( "GPU", mGpuHistory, kGpuColor );
+            DrawFrameBudget( budget );
+            DrawPointedFrame();
+            left = ImPlot::GetPlotPos().x;
+            ImPlot::EndPlot();
+        }
+
+        ImPlot::PopStyleVar( 2 );
+        ImPlot::PopStyleColor( 4 );
+        DrawFrameLegend( left );
+        ImGui::SetCursorScreenPos( start );
+        ImGui::Dummy( { end.x - start.x, end.y - start.y } );
+        ImGui::Spacing();
+    }
+
+    // Dotted, so that it isn't mistaken for one of the times.
+    auto StatsPanel::DrawFrameBudget( const f64 budget ) -> void {
+        const auto limits{ ImPlot::GetPlotLimits() };
+
+        // Moved out of sight, while the panel is paused.
+        if ( budget < limits.Y.Min || budget > limits.Y.Max ) {
             return;
         }
 
-        const auto condition{ mIsPaused ? ImPlotCond_Once : ImPlotCond_Always };
-        ImPlot::SetupAxes( nullptr, "ms", ImPlotAxisFlags_NoTickLabels );
-        ImPlot::SetupAxesLimits( 0.0, glm::max( 1.0, as<f64>( mHistory.Count() ) - 1.0 ), 0.0, highest * 1.1f, condition );
-        ImPlot::SetupAxisFormat( ImAxis_Y1, "%.1f" );
+        const auto minimum{ ImPlot::GetPlotPos() };
+        const auto end{ minimum.x + ImPlot::GetPlotSize().x };
+        const auto y{ std::round( ImPlot::PlotToPixels( 0.0, budget ).y ) };
+        const auto color{ imgui::GetColorU32( imgui::ThemeColor::eWarning ) };
+        auto *draw{ ImPlot::GetPlotDrawList() };
+        ImPlot::PushPlotClipRect();
 
-        ImPlotSpec line{};
-        line.LineWeight = 1.5f;
-        line.FillAlpha = 0.15f;
-        line.Flags = ImPlotLineFlags_Shaded;
-        ImPlot::PlotLineG( MKT_LOC( "stats_frame_time" ).c_str(), []( const int index, void *data ) {
-            return ImPlotPoint{ as<f64>( index ), static_cast<FrameHistory *>( data )->At( as<usize>( index ) ) };
-        }, &mHistory, as<int>( mHistory.Count() ), line );
+        for ( auto x{ minimum.x + kBudgetDotDistance }; x < end; x += kBudgetDotDistance ) {
+            draw->AddRectFilled( { x, y - kBudgetDot * 0.5f }, { x + kBudgetDot, y + kBudgetDot * 0.5f }, color );
+        }
 
-        ImPlotSpec reference{};
-        reference.LineColor = ImGui::GetStyleColorVec4( ImGuiCol_PlotHistogram );
-        reference.Flags = ImPlotInfLinesFlags_Horizontal;
-        ImPlot::PlotInfLines( "##Budget", &budget, 1, reference );
-        ImPlot::Annotation( 0.0, budget, ImVec4{}, ImVec2{ 8.0f, -8.0f }, true, "%.2f ms", budget );
-        ImPlot::EndPlot();
+        draw->AddText( { minimum.x + ImGui::GetStyle().ItemInnerSpacing.x, y + kBudgetDot }, color, string::Format( "{:.1f} ms", budget ).c_str() );
+        ImPlot::PopPlotClipRect();
+    }
+
+    // The times of the frame under the mouse.
+    auto StatsPanel::DrawPointedFrame() -> void {
+        if ( !ImPlot::IsPlotHovered() ) {
+            return;
+        }
+
+        const auto place{ as<i64>( std::round( ImPlot::GetPlotMousePos().x ) ) };
+        const auto getTime{ [place]( const FrameHistory &history ) -> eastl::string {
+            const auto index{ place - as<i64>( FrameHistory::kCapacity - history.Count() ) };
+            return index >= 0 && index < as<i64>( history.Count() ) ? string::Format( "{:.2f} ms", history.At( as<usize>( index ) ) ) : eastl::string{ "-" };
+        } };
+
+        const auto minimum{ ImPlot::GetPlotPos() };
+        const auto x{ std::round( ImPlot::PlotToPixels( as<f64>( place ), 0.0 ).x ) };
+        ImPlot::GetPlotDrawList()->AddLine( { x, minimum.y }, { x, minimum.y + ImPlot::GetPlotSize().y }, ImGui::GetColorU32( ImGuiCol_TextDisabled ) );
+        ImGui::SetTooltip( "%s  %s\n%s  %s", MKT_LOC( "stats_cpu" ).c_str(), getTime( mCpuHistory ).c_str(), MKT_LOC( "stats_gpu" ).c_str(), getTime( mGpuHistory ).c_str() );
+    }
+
+    // Under the plot, where it covers no frame.
+    auto StatsPanel::DrawFrameLegend( const f32 left ) -> void {
+        static constexpr f32 kSquare{ 0.65f };// In font sizes.
+        static constexpr f32 kGap{ 1.2f };
+
+        const auto &style{ ImGui::GetStyle() };
+        const auto fontSize{ ImGui::GetFontSize() };
+        const auto entry{ [&]( const cstr nameKey, const FrameSummary &summary, const float3 &color ) {
+            const auto start{ ImGui::GetCursorScreenPos() };
+            const auto size{ fontSize * kSquare };
+            const auto top{ start.y + ( ImGui::GetTextLineHeight() - size ) * 0.5f };
+            ImGui::Dummy( { size, ImGui::GetTextLineHeight() } );
+            ImGui::GetWindowDrawList()->AddRectFilled( { start.x, top }, { start.x + size, top + size }, ImGui::GetColorU32( ImVec4{ color.x, color.y, color.z, 1.0f } ), kBudgetDot );
+            ImGui::SameLine( 0.0f, style.ItemInnerSpacing.x );
+            ImGui::TextUnformatted( MKT_LOC( nameKey ).c_str() );
+            ImGui::SameLine( 0.0f, style.ItemInnerSpacing.x );
+            ImGui::TextDisabled( "%s", summary.mCount ? string::Format( "{:.1f} ms", summary.mAverageMs ).c_str() : "-" );
+        } };
+
+        ImGui::SetCursorScreenPos( { glm::max( left, ImGui::GetCursorScreenPos().x ), ImGui::GetCursorScreenPos().y } );
+        entry( "stats_cpu", mCpuFrames, kCpuColor );
+        ImGui::SameLine( 0.0f, fontSize * kGap );
+        entry( "stats_gpu", mGpuFrames, kGpuColor );
     }
 
     auto StatsPanel::DrawFrameTimes() -> void {
@@ -863,7 +1021,7 @@ namespace mikoto::editor {
         if ( BeginNumberTable( "SceneNumbers", 3 ) ) {
             ImGui::TableSetupColumn( MKT_LOC( "stats_column_what" ).c_str(), ImGuiTableColumnFlags_WidthStretch, 2.5f );
             ImGui::TableSetupColumn( MKT_LOC( "stats_column_in_scene" ).c_str(), ImGuiTableColumnFlags_WidthStretch, 1.2f );
-            ImGui::TableSetupColumn( MKT_LOC( "stats_column_active" ).c_str(), ImGuiTableColumnFlags_WidthStretch, 2.0f );
+            ImGui::TableSetupColumn( MKT_LOC( "stats_column_details" ).c_str(), ImGuiTableColumnFlags_WidthStretch, 2.0f );
             DrawNumberTitles();
 
             const auto &grid{ mScene.mLightGrid };

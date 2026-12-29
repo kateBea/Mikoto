@@ -54,6 +54,9 @@ namespace mikoto::renderer {
      */
     class SunShadowModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Shadows" };
+
         explicit SunShadowModule( core::uint2 size );
 
         auto SetScene( const scene::World *scene ) -> void;

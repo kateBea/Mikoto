@@ -27,9 +27,15 @@ fonts = "Resources/Editor/Fonts"
 # The editor's window and title-bar icon: an RGBA PNG, read at startup.
 logo = "Resources/Editor/Branding/Mikoto_Branding02/Mikoto Icon 256.png"
 
-# The splash shown while the editor starts: a 1440 x 920 background ( logo, credits, art; the
-# art is Mikoto's render of the Sponza courtyard ) and the font for its version and progress.
+# The start screen's art while there are no recent projects, 1440 x 920.
 splash = "Resources/Editor/Branding/Mikoto_Branding02/Splash.png"
+
+# The splash shown while the editor starts: the panel with logo and credits, a folder of pictures
+# that take turns beside it ( PNG or JPEG, 860 x 920 ), the banner shown when there are none, and
+# the font for its version and progress.
+splash_panel = "Resources/Editor/Branding/Mikoto_Branding02/Splash_Panel.png"
+splash_pictures = "Resources/Editor/Branding/Mikoto_Branding02/Splash"
+splash_banner = "Resources/Editor/Branding/Mikoto_Branding02/Splash_Banner.png"
 splash_font = "Resources/Fonts/Inter/static/Inter-Regular.ttf"
 
 [renderer]

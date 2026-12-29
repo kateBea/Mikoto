@@ -84,6 +84,15 @@ namespace mikoto::editor {
         MKT_NODISCARD auto IsIn( RendererMode mode ) const -> bool;
     };
 
+    /**
+     * What the pages work on.
+     * @param settings A copy of the renderer's, for the pages to edit; ApplyRendererSettings puts it to work.
+     * @param crashTestsUnlocked Remembered by the panel.
+     */
+    MKT_NODISCARD auto MakeRendererTopicContext( EditorState &state, renderer::SceneRenderSettings &settings, bool &crashTestsUnlocked ) -> RendererTopicContext;
+
+    auto ApplyRendererSettings( EditorState &state, const renderer::SceneRenderSettings &settings ) -> void;
+
     /** All pages, in the order of the list. */
     MKT_NODISCARD auto GetRendererTopics() -> eastl::span<const RendererTopic>;
 

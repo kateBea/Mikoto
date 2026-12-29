@@ -415,6 +415,13 @@ namespace mikoto::imgui::widget {
         return selectionIndex;
     }
 
+    auto ReadOnlyField( const core::cstr id, const eastl::string_view text, const core::cstr hint, const float width ) -> void {
+        // ImGui asks for a text it may write to, though it never does here.
+        eastl::string shown{ text };
+        ImGui::SetNextItemWidth( width );
+        ImGui::InputTextWithHint( id, hint, shown.data(), shown.size() + 1, ImGuiInputTextFlags_ReadOnly | ImGuiInputTextFlags_AutoSelectAll );
+    }
+
     auto InputText( eastl::string_view viewData, bool readOnly ) -> bool {
         MKT_BEGIN_PROFILER();
         ImGuiTextFlags flags{ ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll };
@@ -621,10 +628,13 @@ namespace mikoto::imgui::widget {
         ImGui::RenderTextEllipsis( &draw, position, { position.x + width, position.y + textSize.y }, position.x + width, text, nullptr, &textSize );
     }
 
+    auto GetQuietTextColor() -> ImVec4 {
+        static constexpr float kStrength{ 0.6f }; /**< from disabled text to normal text */
+        return ImLerp( ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ), ImGui::GetStyleColorVec4( ImGuiCol_Text ), kStrength );
+    }
+
     // A button without a frame: only the picked choice has a fill, and only it and the hovered one have bright text.
     static auto ChoiceButton( const core::cstr name, const ImVec2 &nameSize, const ImVec2 &size, const bool isSelected, const ChoiceLook &look ) -> bool {
-        static constexpr float kQuietText{ 0.6f }; /**< from disabled text to normal text */
-
         const bool isPressed{ ImGui::InvisibleButton( "##Choice", size, ImGuiButtonFlags_EnableNav ) };
         const bool isHovered{ ImGui::IsItemHovered() };
         const auto minimum{ ImGui::GetItemRectMin() };
@@ -638,28 +648,40 @@ namespace mikoto::imgui::widget {
             ImGui::SetMouseCursor( ImGuiMouseCursor_Hand );
         }
 
-        const auto bright{ ImGui::GetStyleColorVec4( ImGuiCol_Text ) };
-        const auto quiet{ ImLerp( ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ), bright, kQuietText ) };
         const auto width{ ImMin( nameSize.x, size.x ) };
-        ImGui::PushStyleColor( ImGuiCol_Text, isSelected || isHovered ? bright : quiet );
+        ImGui::PushStyleColor( ImGuiCol_Text, isSelected || isHovered ? ImGui::GetStyleColorVec4( ImGuiCol_Text ) : GetQuietTextColor() );
         DrawFittedText( *ImGui::GetWindowDrawList(), name, nameSize, { ImFloor( ( minimum.x + maximum.x - width ) * 0.5f ), ImFloor( ( minimum.y + maximum.y - nameSize.y ) * 0.5f ) }, width );
         ImGui::PopStyleColor();
         return isPressed && !isSelected;
+    }
+
+    auto GetToolbarPadding() -> ImVec2 {
+        static constexpr float kHeight{ 0.4f }; /**< above and below a text, in font sizes */
+        return { ImGui::GetStyle().FramePadding.x, ImFloor( ImGui::GetFontSize() * kHeight ) };
     }
 
     auto SegmentedControl( const core::cstr id, const eastl::span<const Segment> segments, core::usize &selected ) -> bool {
         static constexpr float kInset{ 2.0f };
         static constexpr float kTrackShade{ 0.8f };
         static constexpr float kPadding{ 0.9f }; /**< beside each name, in font sizes */
+        static constexpr float kLeastPadding{ 0.25f };
 
-        const float padding{ ImGui::GetFontSize() * kPadding };
-        const float height{ ImGui::GetFrameHeight() };
+        const float height{ ImGui::GetFontSize() + GetToolbarPadding().y * 2.0f };
         const float rounding{ ImGui::GetStyle().FrameRounding };
-        float width{};
+        const auto sides{ static_cast<float>( segments.size() ) * 2.0f };
+        float names{};
 
         for ( const auto &segment: segments ) {
-            width += ImGui::CalcTextSize( segment.mName ).x + padding * 2.0f;
+            names += ImGui::CalcTextSize( segment.mName ).x;
         }
+
+        // Where it is narrow, the room beside the names goes first, then the names get shorter. A window that takes the
+        // size of its content has no width to go by.
+        const bool hasWidth{ ( ImGui::GetCurrentWindow()->Flags & ImGuiWindowFlags_AlwaysAutoResize ) == 0 };
+        const float available{ hasWidth ? ImMax( ImGui::GetContentRegionAvail().x, 1.0f ) : FLT_MAX };
+        const float padding{ ImClamp( ( available - names ) / sides, ImGui::GetFontSize() * kLeastPadding, ImGui::GetFontSize() * kPadding ) };
+        const float nameScale{ ImClamp( ( available - padding * sides ) / names, 0.0f, 1.0f ) };
+        const float width{ names * nameScale + padding * sides };
 
         // The track, darker than a field so that it shows on every background, with the picked one as a pill in it.
         const auto origin{ ImGui::GetCursorScreenPos() };
@@ -683,7 +705,7 @@ namespace mikoto::imgui::widget {
             ImGui::PushID( static_cast<int>( index ) );
             ImGui::BeginDisabled( !segment.mIsAvailable );
 
-            if ( ChoiceButton( segment.mName, nameSize, { nameSize.x + padding * 2.0f, height }, index == selected, look ) ) {
+            if ( ChoiceButton( segment.mName, nameSize, { nameSize.x * nameScale + padding * 2.0f, height }, index == selected, look ) ) {
                 selected = index;
                 hasChanged = true;
             }
@@ -691,8 +713,16 @@ namespace mikoto::imgui::widget {
             ImGui::EndDisabled();
             ImGui::PopID();
 
-            if ( segment.mHelp ) {
-                TooltipText( segment.mHelp );
+            if ( ( segment.mHelp || segment.mDrawHelp ) && BeginItemTooltip() ) {
+                if ( segment.mHelp ) {
+                    ImGui::TextUnformatted( segment.mHelp );
+                }
+
+                if ( segment.mDrawHelp ) {
+                    segment.mDrawHelp();
+                }
+
+                EndItemTooltip();
             }
         }
 
@@ -701,7 +731,7 @@ namespace mikoto::imgui::widget {
         return hasChanged;
     }
 
-    // Where a strip of tabs goes: the whole width of a panel, and up to its upper edge when nothing stands above.
+    // Where a strip of tabs goes: the whole width of a panel. Above it some of the panel stays, which its own tab goes over into.
     struct TabStripPlace {
         ImRect mStrip{};
         ImRect mTabs{};
@@ -723,7 +753,6 @@ namespace mikoto::imgui::widget {
         if ( !ImGui::GetCurrentTable() ) {
             strip.Min.x = ImMin( strip.Min.x, window->InnerRect.Min.x );
             strip.Max.x = ImMax( strip.Max.x, window->InnerRect.Max.x );
-            strip.Min.y -= cursor.y <= window->DC.CursorStartPos.y ? window->WindowPadding.y : 0.0f;
         }
 
         const float top{ strip.Min.y + margin };
@@ -746,7 +775,6 @@ namespace mikoto::imgui::widget {
         auto *draw{ ImGui::GetWindowDrawList() };
         draw->PushClipRect( clip.Min, clip.Max );
         draw->AddRectFilled( strip.Min, strip.Max, ImGui::GetColorU32( ImGuiCol_Tab ) );
-        draw->AddRectFilled( strip.Min, { strip.Max.x, strip.Min.y + 1.0f }, ImGui::GetColorU32( ImGuiCol_Border ) );
         draw->PopClipRect();
     }
 
@@ -887,18 +915,64 @@ namespace mikoto::imgui::widget {
     }
 
     auto BeginStrip( const core::cstr id, const ImVec2 &size, const ImVec2 &padding, const ImGuiChildFlags flags ) -> bool {
+        // Right below the tab of its panel a strip has the panel's color, so that the tab goes over into it.
+        const auto *window{ ImGui::GetCurrentWindow() };
+        const bool isPanel{ window->DockIsActive || !( window->Flags & ImGuiWindowFlags_ChildWindow ) };
+        const bool isHead{ isPanel && size.x == 0.0f && window->DC.CursorPos.y <= window->DC.CursorStartPos.y };
+
         const ImGuiScopedStyleVar inset{ ImGuiStyleVar_WindowPadding, padding };
-        ImGui::PushStyleColor( ImGuiCol_ChildBg, ImGui::GetStyleColorVec4( ImGuiCol_Tab ) );
+        ImGui::PushStyleColor( ImGuiCol_ChildBg, ImGui::GetStyleColorVec4( isHead ? ImGuiCol_WindowBg : ImGuiCol_Tab ) );
         const bool isVisible{ ImGui::BeginChild( id, size, flags | ImGuiChildFlags_AlwaysUseWindowPadding ) };
         ImGui::PopStyleColor();
         return isVisible;
     }
 
+    auto Header( const core::cstr id, const core::cstr name, const ImGuiTreeNodeFlags flags ) -> bool {
+        return ImGui::TreeNodeEx( id, ImGuiTreeNodeFlags_CollapsingHeader | flags, "%s", name );
+    }
+
     auto Section( const core::cstr nameKey, const bool isOpenAtFirst ) -> bool {
         ImGui::Spacing();
-        const ImGuiTreeNodeFlags flags{ ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_SpanAvailWidth |
-                                        ( isOpenAtFirst ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None ) };
-        return ImGui::TreeNodeEx( nameKey, flags, "%s", MKT_LOC( nameKey ).c_str() );
+        return Header( nameKey, MKT_LOC( nameKey ).c_str(), isOpenAtFirst ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None );
+    }
+
+    // Keeps a column free for the tick. ImGui draws its own tick at the other end, in the color of the text.
+    static constexpr core::cstr kTickSpace{ "     " };
+
+    auto BeginMenu( const core::cstr label, const bool isEnabled ) -> bool {
+        static constexpr float kLeastWidth{ 13.0f }; /**< in font sizes */
+
+        ImGui::SetNextWindowSizeConstraints( { ImGui::GetFontSize() * kLeastWidth, 0.0f }, { FLT_MAX, FLT_MAX } );
+        const bool isInBar{ ImGui::GetCurrentWindow()->DC.LayoutType == ImGuiLayoutType_Horizontal };
+        return ImGui::BeginMenuEx( label, isInBar ? nullptr : kTickSpace, isEnabled );
+    }
+
+    auto MenuItem( const core::cstr label, const core::cstr shortcut, const bool isTicked, const bool isEnabled ) -> bool {
+        // In font sizes, so that the tick stands in the middle of a line.
+        static constexpr float kTickSize{ 0.72f };
+
+        const auto start{ ImGui::GetCursorScreenPos() };
+        const bool isPressed{ ImGui::MenuItemEx( label, kTickSpace, shortcut, false, isEnabled ) };
+
+        if ( isTicked && ImGui::IsItemVisible() ) {
+            const float size{ ImGui::GetFontSize() * kTickSize };
+            const ImVec2 position{ start.x, start.y + ( ImGui::GetTextLineHeight() - size ) * 0.5f };
+            ImGui::RenderCheckMark( ImGui::GetWindowDrawList(), position, ImGui::GetColorU32( GetColor( ThemeColor::eAccent ) ), size );
+        }
+
+        return isPressed;
+    }
+
+    auto MenuItem( const core::cstr label, const core::cstr shortcut, bool *isTicked, const bool isEnabled ) -> bool {
+        if ( !MenuItem( label, shortcut, isTicked && *isTicked, isEnabled ) ) {
+            return false;
+        }
+
+        if ( isTicked ) {
+            *isTicked = !*isTicked;
+        }
+
+        return true;
     }
 
     auto BeginDropdown( const core::cstr id, const core::cstr shown, const ImGuiComboFlags flags ) -> bool {

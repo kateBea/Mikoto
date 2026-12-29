@@ -23,6 +23,9 @@ namespace mikoto::renderer {
     /** NVIDIA's Real-Time Denoisers: filters diffuse and specular light apart, over time. Works on every card and API. */
     class NrdDenoiser final : public IFrameDenoiser {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Denoising" };
+
         NrdDenoiser();
 
         auto Initialize( FrameGraph &graph, rhi::IGpuDevice &device, const DenoiserFrame &frame ) -> void override;

@@ -45,7 +45,7 @@ namespace mikoto::particles {
     }
 
     // The material path, relative to the effect file when the effect has one.
-    static auto WriteMaterialPath( YAML::Emitter &out, const particles::ParticleMaterialHandle &material, const std::filesystem::path &directory ) -> void {
+    static auto WriteMaterialPath( yaml::Emitter &out, const particles::ParticleMaterialHandle &material, const std::filesystem::path &directory ) -> void {
         const auto &source{ material->GetSourcePath() };
 
         if ( source.IsEmpty() ) {
@@ -53,10 +53,10 @@ namespace mikoto::particles {
         }
 
         const auto path{ filesystem::MakeSavedPath( source.GetPathTyped<std::filesystem::path>(), directory ) };
-        out << YAML::Key << "MaterialPath" << YAML::Value << path;
+        out << yaml::kKey << "MaterialPath" << yaml::kValue << path;
     }
 
-    static auto ReadMaterial( const YAML::Node &entry, const filesystem::Path &effectFile ) -> particles::ParticleMaterialHandle {
+    static auto ReadMaterial( const yaml::Node &entry, const filesystem::Path &effectFile ) -> particles::ParticleMaterialHandle {
         const auto materialPath{ entry["MaterialPath"] };
 
         if ( !materialPath ) {
@@ -81,40 +81,40 @@ namespace mikoto::particles {
         }
     }
 
-    auto ParticleEffect::Serialize( YAML::Emitter &out, const filesystem::Path &effectFile ) const -> void {
+    auto ParticleEffect::Serialize( yaml::Emitter &out, const filesystem::Path &effectFile ) const -> void {
         MKT_BEGIN_PROFILER();
 
         const auto directory{ GetEffectDirectory( effectFile ) };
 
-        out << YAML::BeginMap << YAML::Key << "Version" << YAML::Value << kFormatVersion;
+        out << yaml::kBeginMap << yaml::kKey << "Version" << yaml::kValue << kFormatVersion;
 
         if ( !mParameters.empty() ) {
-            out << YAML::Key << "Parameters" << YAML::Value << YAML::BeginSeq;
+            out << yaml::kKey << "Parameters" << yaml::kValue << yaml::kBeginSequence;
 
             for ( const auto &parameter: mParameters ) {
                 parameter.Serialize( out );
             }
 
-            out << YAML::EndSeq;
+            out << yaml::kEndSequence;
         }
 
-        out << YAML::Key << "Emitters" << YAML::Value << YAML::BeginSeq;
+        out << yaml::kKey << "Emitters" << yaml::kValue << yaml::kBeginSequence;
 
         for ( const auto &emitter: mEmitters ) {
-            out << YAML::BeginMap << YAML::Key << "Emitter" << YAML::Value;
+            out << yaml::kBeginMap << yaml::kKey << "Emitter" << yaml::kValue;
             emitter->GetDescription().Serialize( out );
 
             if ( const auto &material{ emitter->GetMaterial() } ) {
                 WriteMaterialPath( out, material, directory );
             }
 
-            out << YAML::EndMap;
+            out << yaml::kEndMap;
         }
 
-        out << YAML::EndSeq << YAML::EndMap;
+        out << yaml::kEndSequence << yaml::kEndMap;
     }
 
-    auto ParticleEffect::Deserialize( const YAML::Node &node, const filesystem::Path &effectFile ) -> ParticleEffectHandle {
+    auto ParticleEffect::Deserialize( const yaml::Node &node, const filesystem::Path &effectFile ) -> ParticleEffectHandle {
         if ( !node || !node.IsMap() || node["Version"].as<u32>( 0 ) != kFormatVersion || !node["Emitters"] || !node["Emitters"].IsSequence() ) {
             MKT_THROW_RUNTIME_ERROR( "Invalid particle effect version or emitter list." );
         }
@@ -215,10 +215,10 @@ namespace mikoto::particles {
     auto ParticleEffect::Save( const filesystem::Path &path ) const -> void {
         MKT_BEGIN_PROFILER();
 
-        YAML::Emitter out{};
-        out << YAML::BeginMap << YAML::Key << "ParticleEffect" << YAML::Value;
+        yaml::Emitter out{};
+        out << yaml::kBeginMap << yaml::kKey << "ParticleEffect" << yaml::kValue;
         Serialize( out, path );
-        out << YAML::EndMap;
+        out << yaml::kEndMap;
 
         if ( !out.good() ) {
             MKT_THROW_RUNTIME_ERROR( "Cannot serialize particle effect." );

@@ -23,6 +23,9 @@ namespace mikoto::renderer {
     /** DLSS Ray Reconstruction: denoises over time and scales the picture up. NVIDIA cards, Vulkan. */
     class DlssDenoiser final : public IFrameDenoiser {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Denoising" };
+
         DlssDenoiser();
 
         auto Initialize( FrameGraph &graph, rhi::IGpuDevice &device, const DenoiserFrame &frame ) -> void override;

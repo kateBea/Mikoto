@@ -53,6 +53,9 @@ namespace mikoto::renderer {
      */
     class ReferenceCaptureModule {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Capture" };
+
         /** Adds the copy of @p source, @p dimensions texels of @p format, to the graph, and of the
          *  AOVs ( RGBA32F, the same size ) that @p aovs names. */
         auto RegisterCapture( FrameGraph &graph, FGTextureHandle source, core::uint2 dimensions, ReferenceCaptureFormat format,

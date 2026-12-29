@@ -120,6 +120,9 @@ namespace mikoto::renderer {
     /** A world's sea on the graphics card, simulated once a frame before any view draws it. */
     class WaterWorld final : public core::INonCopyable, public core::INonMoveable {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Water" };
+
         static constexpr core::u32 kInvalidPatch{ ~0u };
 
         explicit WaterWorld( const scene::World *world );

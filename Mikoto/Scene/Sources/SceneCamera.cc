@@ -245,15 +245,15 @@ namespace mikoto::scene {
 
     auto SceneCamera::ResetSettings() -> void {
         SetFilmGrainSettings( {} );
-        SetMovementSpeed( 70.0f );
-        SetRotationSpeed( 15.0f );
-        SetSmoothTime( 2.0f / 27.0f );
+        SetMovementSpeed( kStandardMovementSpeed );
+        SetRotationSpeed( kStandardRotationSpeed );
+        SetSmoothTime( kStandardSmoothTime );
         WantRotation( true, true );
         SetNavigationMode( CameraNavigationMode::eFly );
         SetProjectionType( ProjectionType::ePerspective );
-        SetClipPlanes( 0.1f, 5000.0f );
-        SetFieldOfView( 45.0f );
-        SetOrthographicHeight( 20.0f );
+        SetClipPlanes( kStandardNearPlane, kStandardFarPlane );
+        SetFieldOfView( kStandardFieldOfView );
+        SetOrthographicHeight( kStandardOrthographicHeight );
     }
 
     auto SceneCamera::ResetView() -> void {

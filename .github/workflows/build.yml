@@ -43,7 +43,7 @@ jobs:
       CXX: ${{ inputs.cxx }}
       BUILD_TYPE: ${{ inputs.build-type }}
       MIKOTO_CI_VULKAN_VERSION: 1.4.363.0
-      MIKOTO_CI_SLANG_VERSION: 2026.17.1
+      MIKOTO_CI_SLANG_VERSION: 2026.24.2
       VCPKG_ROOT: ${{ github.workspace }}/build/ci-vcpkg
       VCPKG_MAX_CONCURRENCY: 2
       CMAKE_BUILD_PARALLEL_LEVEL: 2

@@ -507,7 +507,7 @@ namespace mikoto::editor {
 
         ImGui::EndTable();
 
-        if ( settings.mMode == scene::ExposureMode::eAutomatic && ImGui::TreeNodeEx( MKT_LOC( "fx_metering" ).c_str(), ImGuiTreeNodeFlags_SpanAvailWidth ) ) {
+        if ( settings.mMode == scene::ExposureMode::eAutomatic && imgui::widget::Header( "fx_metering", MKT_LOC( "fx_metering" ).c_str() ) ) {
             if ( ImGui::BeginTable( "##Metering", 2, ImGuiTableFlags_SizingStretchSame ) ) {
                 EffectPropertyRow( MKT_LOC( "fx_center_weighted" ).c_str() );
                 changed |= imgui::widget::ToggleSwitch( "##center_weighted", settings.mCenterWeighted );
@@ -531,8 +531,6 @@ namespace mikoto::editor {
 
                 ImGui::EndTable();
             }
-
-            ImGui::TreePop();
         }
 
         return changed;
@@ -871,7 +869,7 @@ namespace mikoto::editor {
                 }
             }
             if ( !importPath.IsEmpty() ) {
-                ImGui::TextWrapped( "%s", importPath.GetC_Str() );
+                imgui::widget::ReadOnlyField( "##ImportPath", importPath.GetC_Str() );
                 DrawCloudImportOptions( importSettings, gridNames, importPath.IsExtension( ".tga" ) );
                 if ( ImGui::Button( "Import selected volume" ) ) {
                     importTarget = core::Ref<VolumeMaterial>{ &material };

@@ -17,6 +17,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
+#include <Core/WorkStatus.hh>
 
 #include <Logging/Logger.hh>
 
@@ -60,7 +61,9 @@ namespace mikoto::threading {
                 mExecutor->corun( flow );
             }
             else {
-                mExecutor->run( flow ).get();
+                auto running{ mExecutor->run( flow ) };
+                core::WorkStatus::Wait( running );
+                running.get();
             }
         }
         else {

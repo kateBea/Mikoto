@@ -96,7 +96,7 @@ namespace mikoto::renderer {
         mOutlinePipeline = CreateCompatibilityFullscreenPipeline( graph, "Compatibility.OutlinePipeline",
             "../compatibility/slang/CompatibilityOutline_Frag.slang", kCompatibilityOutputFormat, true );
 
-        auto ids{ FGTask::Raster( kSelectionPass ) };
+        auto ids{ FGTask::Raster( kSelectionPass, kPassGroup ) };
         CompatibilityEnvironmentModule::DeclareReads( ids, targets );
         geometry.DeclareMeshReads( ids );
 
@@ -109,7 +109,7 @@ namespace mikoto::renderer {
                 context.EndRender();
             } ) );
 
-        graph.AddTask( FGTask::Raster( kOutlinePass )
+        graph.AddTask( FGTask::Raster( kOutlinePass, kPassGroup )
             .Samples( display )
             .Samples( targets.mSelection )
             .ColorAttachment( targets.mOutline )

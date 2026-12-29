@@ -20,11 +20,10 @@
 
 #include <ankerl/unordered_dense.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Exception.hh>
 #include <Core/Profiler.hh>
 #include <Core/String.hh>
+#include <Core/YamlParser.hh>
 
 #include <Filesystem/File.hh>
 
@@ -129,18 +128,18 @@ namespace mikoto::scene {
 
     auto FarGroves::Save( const filesystem::Path &directory ) const -> void {
         const filesystem::Path file{ GetGrovesFile( directory ) };
-        YAML::Node document{};
+        yaml::Node document{};
         document["Version"] = kGrovesVersion;
         document["RelativeAssetPaths"] = true;
 
         for ( const auto &model: mModels ) {
-            YAML::Node entry{};
+            yaml::Node entry{};
             entry["ModelPath"] = model.GetC_Str();
             document["Models"].push_back( entry );
         }
 
         for ( const auto &grove: mGroves ) {
-            YAML::Node entry{};
+            yaml::Node entry{};
             entry["Cell"] = grove.mCell;
             entry["X"] = grove.mX;
             entry["Z"] = grove.mZ;
@@ -149,13 +148,13 @@ namespace mikoto::scene {
                 entry["Origin"].push_back( grove.mOrigin[axis] );
             }
 
-            entry["Meshes"] = YAML::Binary{ reinterpret_cast<const unsigned char *>( grove.mMeshes.data() ), grove.mMeshes.size() * sizeof( FarMesh ) };
+            entry["Meshes"] = yaml::Binary{ reinterpret_cast<const unsigned char *>( grove.mMeshes.data() ), grove.mMeshes.size() * sizeof( FarMesh ) };
             document["Groves"].push_back( entry );
         }
 
         World::ConvertSceneAssetPaths( document, file, true );
 
-        YAML::Emitter emitter{};
+        yaml::Emitter emitter{};
         emitter << document;
         filesystem::FileHandle::New( file, true )->Write( eastl::string_view{ emitter.c_str(), emitter.size() } );
     }
@@ -172,7 +171,7 @@ namespace mikoto::scene {
 
         try {
             const filesystem::Path file{ path };
-            auto document{ YAML::Load( filesystem::FileHandle::New( file )->GetDecodedContents( kMaximumGrovesBytes ).c_str() ) };
+            auto document{ core::YamlParser::Parse( filesystem::FileHandle::New( file )->GetDecodedContents( kMaximumGrovesBytes ) ) };
 
             if ( document["Version"].as<i32>( 0 ) != kGrovesVersion ) {
                 return {};
@@ -198,7 +197,7 @@ namespace mikoto::scene {
                     grove.mOrigin[axis] = entry["Origin"][axis].as<f64>();
                 }
 
-                const auto bytes{ entry["Meshes"].as<YAML::Binary>() };
+                const auto bytes{ entry["Meshes"].as<yaml::Binary>() };
                 grove.mMeshes.resize( bytes.size() / sizeof( FarMesh ) );
                 std::memcpy( grove.mMeshes.data(), bytes.data(), grove.mMeshes.size() * sizeof( FarMesh ) );
 

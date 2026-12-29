@@ -572,7 +572,7 @@ types:
         type: TemporalQuality
         doc: How much temporal anti-aliasing spends, while GameSettings.AntiAliasing is Temporal.
       - property: MotionBlur
-        type: f32
+        type: f32
         doc: "How long the shutter stays open, in degrees of a frame: 0 for no motion blur, 180 like films, 360 for the whole frame."
       - property: View
         type: RenderView

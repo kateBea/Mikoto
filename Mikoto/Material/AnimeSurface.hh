@@ -19,10 +19,9 @@
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 namespace mikoto::material {
 
@@ -109,8 +108,8 @@ namespace mikoto::material {
     /** The same settings with every number in its range. */
     MKT_NODISCARD auto SanitizeAnimeSettings( const AnimeSettings &settings ) -> AnimeSettings;
 
-    MKT_NODISCARD auto SerializeAnimeSettings( const AnimeSettings &settings ) -> YAML::Node;
-    MKT_NODISCARD auto DeserializeAnimeSettings( const YAML::Node &node ) -> AnimeSettings;
+    MKT_NODISCARD auto SerializeAnimeSettings( const AnimeSettings &settings ) -> yaml::Node;
+    MKT_NODISCARD auto DeserializeAnimeSettings( const yaml::Node &node ) -> AnimeSettings;
 }// namespace mikoto::material
 
 #endif// MIKOTO_MATERIAL_ANIME_SURFACE_HH

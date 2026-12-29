@@ -16,7 +16,9 @@
 #define MIKOTO_AUDIO_AUDIO_BACKEND_HH
 
 #include <atomic>
+#include <chrono>
 #include <mutex>
+#include <utility>
 
 #include <EASTL/array.h>
 #include <EASTL/atomic.h>
@@ -31,6 +33,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <Audio/AudioMeters.hh>
 #include <Audio/AudioMixer.hh>
 #include <Audio/AudioDevice.hh>
 #include <Audio/AudioSource.hh>
@@ -42,6 +45,38 @@ namespace mikoto::audio {
     // https://miniaud.io/docs/examples/engine_advanced.html
 
     inline constexpr ma_uint32 kAudioBlockFrames{ 256 };
+
+    /** Splits the time of a mix among its parts, which run one after the other on the audio thread. */
+    class MixClock final {
+    public:
+        using Clock = std::chrono::steady_clock;
+
+        auto Begin() -> void { mStart = mLast = Clock::now(); }
+
+        /** Seconds since the previous part ended. */
+        MKT_NODISCARD auto EndPart() -> core::f64 {
+            const auto now{ Clock::now() };
+            return std::chrono::duration<core::f64>{ now - std::exchange( mLast, now ) }.count();
+        }
+
+        MKT_NODISCARD auto GetSeconds() const -> core::f64 { return std::chrono::duration<core::f64>{ Clock::now() - mStart }.count(); }
+
+    private:
+        Clock::time_point mStart{};
+        Clock::time_point mLast{};
+    };
+
+    /** Lets a group's sound through and measures it. */
+    struct MeterNode {
+        ma_node_base mNode{};
+        ma_engine* mEngine{};
+        LevelMeter mLevels{};
+
+        /** Goes between two nodes. */
+        MKT_NODISCARD auto Initialize( ma_engine& engine, ma_node* input, ma_node* output ) -> bool;
+
+        auto Shutdown() -> void;
+    };
 
     /**
      * Private graph adapter. Each voice owns its convolution
@@ -77,13 +112,22 @@ namespace mikoto::audio {
         eastl::atomic<uint32_t> mResetRevision{};
         ma_uint32 mAppliedReset{};
 
+        // What the audio thread measures.
+        MixClock* mClock{};
+        LevelMeter mLevels{};
+        LoadMeter mLoad{};
+
+        /** Set while something else is soloed. The audio thread fades to it, so nothing clicks. */
+        std::atomic<bool> mIsSilenced{};
+        float mFade{ 1.0f };
+
         // Processing and lifecycle state.
         bool mWasSpatialized{};
         bool mInitialized{};
 
         /** Lifecycle. */
         MKT_NODISCARD auto Initialize(
-            ma_engine& engine, ma_sound& sound,
+            ma_engine& engine, ma_sound& sound, MixClock& clock,
             IPLContext context, IPLHRTF hrtf ) -> bool;
 
         auto Shutdown() -> void;
@@ -112,6 +156,11 @@ namespace mikoto::audio {
         eastl::vector<Audio*> mLiveClips{};
         eastl::vector<AudioMixer*> mLiveMixers{};
 
+        // What the audio thread measures.
+        MixClock mClock{};
+        LevelMeter mLevels{};
+        LoadMeter mLoad{};
+
         /** What was played while a capture runs. The audio thread holds the lock only to append. */
         std::mutex mCaptureMutex{};
         eastl::vector<float> mCaptured{};
@@ -126,10 +175,12 @@ namespace mikoto::audio {
     struct AudioMixer::Impl {
         struct Group {
             ma_sound_group mNode{};
+            MeterNode mMeter{};
             core::u64 mOutput{};
             bool mUsed{};
         };
         ma_sound_group mMaster{};
+        MeterNode mMeter{};
         ankerl::unordered_dense::map<core::u64, eastl::unique_ptr<Group>> mGroups{};
     };
 

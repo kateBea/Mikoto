@@ -14,10 +14,9 @@
 
 #include <filesystem>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Exception.hh>
 #include <Core/Profiler.hh>
+#include <Core/YamlParser.hh>
 #include <Filesystem/FileService.hh>
 #include <Filesystem/FileSystem.hh>
 #include <Material/Graph/MaterialPaths.hh>
@@ -74,7 +73,7 @@ namespace mikoto::material {
     auto TerrainMaterial::Serialize( const filesystem::Path& filename ) const -> void {
         MKT_BEGIN_PROFILER();
 
-        YAML::Node root{};
+        yaml::Node root{};
         root["Version"] = kMaterialFileVersion;
         root["Type"] = "TerrainMaterial";
         root["Name"] = GetName().c_str();
@@ -84,7 +83,7 @@ namespace mikoto::material {
         graph::RelativizeMaterialPaths( root["Material"], filename.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path() );
 
         // Publish the complete document before updating the material's source path.
-        YAML::Emitter emitter{};
+        yaml::Emitter emitter{};
         emitter << root;
 
         if ( !emitter.good() ) {
@@ -117,7 +116,7 @@ namespace mikoto::material {
         MKT_BEGIN_PROFILER();
 
         // Validate the file envelope before restoring any material state.
-        auto root{ YAML::Load( file->GetContentsString().c_str() ) };
+        auto root{ core::YamlParser::Parse( file->GetContentsString() ) };
 
         if ( !root.IsMap() ) {
             MKT_THROW_RUNTIME_ERROR( "Material asset must be a map." );

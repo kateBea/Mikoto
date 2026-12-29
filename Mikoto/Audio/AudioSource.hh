@@ -284,6 +284,24 @@ namespace mikoto::audio {
          */
         MKT_NODISCARD auto IsSpatialized() const -> bool;
 
+        /** Leaves it unheard while something else is soloed. It goes on, and its settings stay. */
+        auto SetSilenced( bool isSilenced ) -> void;
+
+        /** How loud it leaves for its output, left and right: 1 is the loudest that plays without distortion. */
+        MKT_NODISCARD auto GetLevels() const -> core::float2;
+
+        /** Its share of the time the audio thread has: decoding, pitch and the way to the ears. */
+        MKT_NODISCARD auto GetLoad() const -> core::f32;
+
+        /** In meters, to the listener that hears it. */
+        MKT_NODISCARD auto GetListenerDistance() const -> core::f32;
+
+        /** Bytes of its clip in memory. Sources of the same file share them. */
+        MKT_NODISCARD auto GetClipMemory() const -> core::u64;
+
+        /** Empty for a source that plays what a program makes. */
+        MKT_NODISCARD auto GetPath() const -> const filesystem::Path&;
+
         /**
          * Queries the clip duration.
          *

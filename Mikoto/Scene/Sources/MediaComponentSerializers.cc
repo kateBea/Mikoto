@@ -33,9 +33,9 @@ namespace mikoto::scene {
 
     using namespace mikoto::renderer;
 
-    static auto SerializeAudioSettings( const audio::SourceSettings &value ) -> YAML::Node {
+    static auto SerializeAudioSettings( const audio::SourceSettings &value ) -> yaml::Node {
         MKT_BEGIN_PROFILER();
-        YAML::Node node;
+        yaml::Node node;
         node["Volume"] = value.mVolume;
         node["Pan"] = value.mPan;
         constexpr std::array<core::cstr, 5> names{ "Volume", "SpatialBlend", "Spread", "LowPass", "Reverb" };
@@ -47,7 +47,7 @@ namespace mikoto::scene {
             target["Interpolation"] = curve.mInterpolation == audio::CurveInterpolation::eLinear ? "Linear" : "Smooth";
 
             for ( core::u32 p{}; p < curve.mCount; ++p ) {
-                YAML::Node point;
+                yaml::Node point;
                 point.push_back( curve.mPoints[p].x );
                 point.push_back( curve.mPoints[p].y );
                 target["Points"].push_back( point );
@@ -66,7 +66,7 @@ namespace mikoto::scene {
         return node;
     }
 
-    static auto DeserializeAudioSettings( const YAML::Node &node ) -> audio::SourceSettings {
+    static auto DeserializeAudioSettings( const yaml::Node &node ) -> audio::SourceSettings {
         MKT_BEGIN_PROFILER();
         audio::SourceSettings value;
         const auto read = [&]( const char *key, float &target ) {
@@ -134,17 +134,23 @@ namespace mikoto::scene {
         return audio::SanitizeAudio( value );
     }
 
-    static auto SerializeComponent( const AudioSourceComponent &audioComponent, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const AudioSourceComponent &audioComponent, yaml::Emitter &emitter ) -> void {
         MKT_BEGIN_PROFILER();
         auto node = SerializeAudioSettings( audioComponent.GetSettings() );
         node["Output"] = audioComponent.mOutputID;
         const auto clip = audioComponent.GetClip();
         node["ClipPath"] = clip && clip->GetFile() ? clip->GetFile()->GetPath().GetC_Str() : "";
+
+        // Scenes that don't use it stay as they are.
+        if ( audioComponent.mPlaysOnStart ) {
+            node["PlayOnStart"] = true;
+        }
+
         emitter << node;
     }
 
-    static auto SerializeComponent( const VideoComponent &component, YAML::Emitter &emitter ) -> void {
-        YAML::Node node{};
+    static auto SerializeComponent( const VideoComponent &component, yaml::Emitter &emitter ) -> void {
+        yaml::Node node{};
         const auto &playback{ component.GetPlaybackSettings() };
         node["ClipPath"] = component.GetClip().GetPath().GetC_Str();
         node["PlayOnStart"] = playback.mPlayOnStart;
@@ -158,8 +164,8 @@ namespace mikoto::scene {
         emitter << node;
     }
 
-    static auto SerializeComponent( const TextureRenderComponent &component, YAML::Emitter &emitter, const World &scene ) -> void {
-        YAML::Node node{};
+    static auto SerializeComponent( const TextureRenderComponent &component, yaml::Emitter &emitter, const World &scene ) -> void {
+        yaml::Node node{};
         node["Resolution"] = core::as<core::u32>( component.GetResolution() );
         node["FrameRate"] = component.GetFrameRate();
         node["RenderPath"] = core::as<core::u32>( component.GetRenderPath() );
@@ -176,39 +182,40 @@ namespace mikoto::scene {
         emitter << node;
     }
 
-    static auto SerializeComponent( const AudioListenerComponent &listener, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const AudioListenerComponent &listener, yaml::Emitter &emitter ) -> void {
         MKT_BEGIN_PROFILER();
         const auto &pose{ listener.GetPose() };
-        emitter << YAML::BeginMap << YAML::Key << "Enabled" << YAML::Value << listener.IsEnabled()
-                << YAML::Key << "FollowTransform" << YAML::Value << listener.FollowsTransform();
+        emitter << yaml::kBeginMap << yaml::kKey << "Enabled" << yaml::kValue << listener.IsEnabled()
+                << yaml::kKey << "FollowTransform" << yaml::kValue << listener.FollowsTransform();
 
         // Left out for the renderer's, so the listener keeps following that setting.
         if ( !listener.UsesRendererCoordinates() ) {
-            emitter << YAML::Key << "CoordinateSystem" << YAML::Value << core::as<core::u32>( listener.GetCoordinateSystem() );
+            emitter << yaml::kKey << "CoordinateSystem" << yaml::kValue << core::as<core::u32>( listener.GetCoordinateSystem() );
         }
 
-        emitter << YAML::Key << "Position" << YAML::Value << pose.mPosition
-                << YAML::Key << "Forward" << YAML::Value << pose.mForward
-                << YAML::Key << "Up" << YAML::Value << pose.mUp
-                << YAML::Key << "Velocity" << YAML::Value << pose.mVelocity << YAML::EndMap;
+        emitter << yaml::kKey << "Position" << yaml::kValue << pose.mPosition
+                << yaml::kKey << "Forward" << yaml::kValue << pose.mForward
+                << yaml::kKey << "Up" << yaml::kValue << pose.mUp
+                << yaml::kKey << "Velocity" << yaml::kValue << pose.mVelocity << yaml::kEndMap;
     }
 
-    static auto SerializeComponent( const AudioMixerComponent &mixer, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap << YAML::Key << "Volume" << YAML::Value << mixer.GetVolume()
-                << YAML::Key << "Muted" << YAML::Value << mixer.IsMuted() << YAML::EndMap;
+    static auto SerializeComponent( const AudioMixerComponent &mixer, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap << yaml::kKey << "Volume" << yaml::kValue << mixer.GetVolume()
+                << yaml::kKey << "Muted" << yaml::kValue << mixer.IsMuted() << yaml::kEndMap;
     }
 
-    static auto SerializeComponent( const AudioMixerGroupComponent &group, YAML::Emitter &emitter ) -> void {
-        emitter << YAML::BeginMap << YAML::Key << "Mixer" << YAML::Value << group.mMixerID
-                << YAML::Key << "Output" << YAML::Value << group.mOutputID
-                << YAML::Key << "Volume" << YAML::Value << group.mVolume
-                << YAML::Key << "Muted" << YAML::Value << group.mMuted << YAML::EndMap;
+    static auto SerializeComponent( const AudioMixerGroupComponent &group, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap << yaml::kKey << "Mixer" << yaml::kValue << group.mMixerID
+                << yaml::kKey << "Output" << yaml::kValue << group.mOutputID
+                << yaml::kKey << "Volume" << yaml::kValue << group.mVolume
+                << yaml::kKey << "Muted" << yaml::kValue << group.mMuted << yaml::kEndMap;
     }
 
     static auto ReadAudioSource( const ComponentReader &reader ) -> ComponentInstaller {
         AudioSourceComponent audio{ filesystem::Path{ reader.mNode["ClipPath"].as<std::string>( "" ).c_str() } };
         audio.SetSettings( DeserializeAudioSettings( reader.mNode ) );
         audio.mOutputID = reader.mNode["Output"].as<core::u64>( 0 );
+        audio.mPlaysOnStart = reader.mNode["PlayOnStart"].as<bool>( false );
         return InstallComponent( eastl::move( audio ) );
     }
 

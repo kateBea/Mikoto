@@ -45,6 +45,9 @@ namespace mikoto::renderer {
     /** Prepares rendering with wavelengths. */
     class SpectrumModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Lookup tables" };
+
         /**
          * Builds the table once per graph on the GPU ( RgbToSpectrumTable_Comp, PBRT 4.6.6 ); it
          * depends on nothing the scene or the settings change.

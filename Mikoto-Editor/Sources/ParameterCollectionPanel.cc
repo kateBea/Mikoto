@@ -88,7 +88,7 @@ namespace mikoto::editor {
 
         mUndoGesture.End( mState->mUndo, capture, [this]( UndoState before, UndoState after ) {
             const UndoDocument document{ .mKind = UndoDocumentKind::eAsset, .mName = after.mPath.IsEmpty() ? eastl::string{ "Parameter collection" } : eastl::string{ after.mPath.GetPath() } };
-            const auto memory{ YAML::Dump( before.mCollection.Write() ).size() + YAML::Dump( after.mCollection.Write() ).size() };
+            const auto memory{ core::YamlParser::Write( before.mCollection.Write() ).size() + core::YamlParser::Write( after.mCollection.Write() ).size() };
 
             mState->mUndo.Push( *mState, MKT_LOC( "undo_edit_parameters" ),
                 eastl::make_unique<UndoSnapshotCommand<UndoState>>( document, eastl::move( before ), eastl::move( after ),

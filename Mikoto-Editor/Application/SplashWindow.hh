@@ -33,8 +33,12 @@ namespace mikoto::editor {
 
     /** What the splash window shows. */
     struct SplashDescription {
-        /** The background at twice the window's size: panel, logo, credits and art. */
-        filesystem::Path mImage{};
+        /** The left side at twice its size: logo and credits. */
+        filesystem::Path mPanel{};
+        /** A folder of pictures ( PNG or JPEG, 860 x 920 ), shown one after another beside the panel. */
+        filesystem::Path mPictures{};
+        /** The whole splash at twice its size, for when there are no pictures. */
+        filesystem::Path mBanner{};
         /** A TrueType font for the version, the step and a failure. */
         filesystem::Path mFont{};
         eastl::string mVersion{};
@@ -44,18 +48,20 @@ namespace mikoto::editor {
      * The window shown while the editor starts, before the main window.
      *
      * It is drawn with SDL's own renderer, since the engine's renderer is one of the services
-     * still starting, and its text is rasterized with stb_truetype. The static parts ( logo,
-     * credits, art ) are one image; the version, the current step and a progress bar are drawn
-     * over it. Calls belong to the main thread.
+     * still starting, and its text is rasterized with stb_truetype. Logo and credits are one image;
+     * the version, the current step and a progress bar are drawn over it. Beside it pictures take
+     * turns, beginning with another one at each start. Calls belong to the main thread.
      */
     class SplashWindow final : public core::INonCopyable, public core::INonMoveable {
     public:
         /**
-         * Shows how far startup has come and keeps the window responsive.
+         * Shows how far startup has come.
          * @param fraction Progress from 0 to 1.
-         * @param step What is starting now.
          */
-        auto SetProgress( core::f32 fraction, eastl::string_view step ) -> void;
+        auto SetProgress( core::f32 fraction ) -> void;
+
+        /** Shows what is being worked on ( core::WorkStatus ) and keeps the window responsive. */
+        auto Update() -> void;
 
         /**
          * Shows why startup failed and waits until the user closes the splash
@@ -84,16 +90,29 @@ namespace mikoto::editor {
         SplashWindow() = default;
 
         auto Draw() -> void;
+        auto DrawPictures() -> void;
+        auto FindPictures( const filesystem::Path &folder ) -> void;
+
+        /** Moves on to the next picture that can be read; the current one fades out under it. */
+        auto ShowNextPicture() -> void;
+
+        MKT_NODISCARD auto LoadTexture( const filesystem::Path &path ) -> SDL_Texture *;
         auto DestroyText( Text &text ) -> void;
-        auto DrawText( const Text &text, core::f32 x, core::f32 y ) -> void;
+        auto DrawLabel( const Text &text, core::f32 x, core::f32 y ) -> void;
 
         MKT_NODISCARD auto MakeText( eastl::string_view text, core::u32 color ) -> Text;
 
     private:
         SDL_Window *mWindow{};
         SDL_Renderer *mRenderer{};
-        SDL_Texture *mBackground{};
+        SDL_Texture *mPanel{};// Or the banner, without pictures.
+        SDL_Texture *mPicture{};
+        SDL_Texture *mPreviousPicture{};
+        eastl::vector<filesystem::Path> mPictures{};
+        core::usize mNextPicture{};
+        core::u64 mPictureTime{};// When the current one came, in SDL's milliseconds.
         core::f32 mDensity{ 1.0f };
+        core::f32 mBarWidth{};// Text wraps at it too.
 
         // stb_truetype reads the font's bytes in place: they live as long as the font.
         eastl::vector<core::u8> mFontData{};

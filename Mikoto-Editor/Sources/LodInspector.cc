@@ -377,7 +377,7 @@ namespace mikoto::editor {
         const auto &mesh{ *node->GetRenderData() };
         Select( state, path );
 
-        if ( !ImGui::TreeNodeEx( MKT_LOC( "lod_title" ).c_str(), ImGuiTreeNodeFlags_SpanAvailWidth ) ) {
+        if ( !imgui::widget::Header( "lod_title", MKT_LOC( "lod_title" ).c_str() ) ) {
             return;
         }
 
@@ -410,6 +410,5 @@ namespace mikoto::editor {
         }
 
         ImGui::PopID();
-        ImGui::TreePop();
     }
 }

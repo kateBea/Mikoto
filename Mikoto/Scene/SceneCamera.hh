@@ -162,6 +162,16 @@ namespace mikoto::scene {
      */
     class SceneCamera final : public Camera, public core::ReferenceCounted<SceneCamera> {
     public:
+        // What ResetSettings brings back.
+        static constexpr core::f32 kStandardMovementSpeed{ 70.0f };
+        static constexpr core::f32 kStandardRotationSpeed{ 15.0f };
+        static constexpr core::f32 kStandardSmoothTime{ 2.0f / 27.0f };
+        static constexpr core::f32 kStandardNearPlane{ 0.1f };
+        static constexpr core::f32 kStandardFarPlane{ 5000.0f };
+        static constexpr core::f32 kStandardFieldOfView{ 45.0f };
+        static constexpr core::f32 kStandardOrthographicHeight{ 20.0f };
+
+    public:
         /**
          * Creates a camera with the default lens, viewpoint, and fly navigation.
          *

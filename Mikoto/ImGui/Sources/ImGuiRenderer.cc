@@ -315,7 +315,6 @@ namespace mikoto::imgui {
         mGraph = FrameGraph::Create( mDevice, RenderSystem::Get()->GetShaderLibrary() );
         auto &graph{ *mGraph };
         graph.SetGpuProfiler( RenderSystem::Get()->GetContext()->GetGpuProfiler(), mGpuView );
-        graph.SetPassGroup( "Interface" );
         const bool isBindless{ graph.IsBindless() };
 
         const auto describe{ []( const char *name, usize count, usize size, rhi::BufferUsageFlags usage ) {
@@ -344,8 +343,8 @@ namespace mikoto::imgui {
 
         mPipeline = graph.Create( DescribePipeline() );
 
-        auto upload{ FGTask::Transfer( kUploadPass ) };
-        auto draw{ FGTask::Raster( kDrawPass ) };
+        auto upload{ FGTask::Transfer( kUploadPass, kPassGroup ) };
+        auto draw{ FGTask::Raster( kDrawPass, kPassGroup ) };
 
         upload.CopyDestination( mVertexBuffer ).CopyDestination( mIndexBuffer );
         draw.IndexBuffer( mIndexBuffer );
@@ -382,7 +381,7 @@ namespace mikoto::imgui {
         } );
 
         // Leaves them ready to be presented, or shown in a panel.
-        graph.AddTask( FGTask::General( kFinishPass )
+        graph.AddTask( FGTask::General( kFinishPass, kPassGroup )
             .KeepAlive()
             .Executes( []( GeneralContext & ) {
             } ) );

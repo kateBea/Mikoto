@@ -238,7 +238,7 @@ namespace mikoto::renderer {
         }
 
         // The frame record: grid addresses, layout and depth range.
-        auto task{ FGTask::Transfer( "Transparency_FrameUpload" ) };
+        auto task{ FGTask::Transfer( "Transparency_FrameUpload", kPassGroup ) };
         task.CopyDestination( info.mFrame );
 
         if ( mLayout.mOrderIndependent ) {
@@ -279,7 +279,7 @@ namespace mikoto::renderer {
         const auto &info{ graph.GetData<TransparencyModuleInfo>() };
         const auto [width, height]{ rhi::InferDimensions( mResolution ) };
 
-        graph.AddTask( FGTask::Raster( "Transparency_ClearTargets" )
+        graph.AddTask( FGTask::Raster( "Transparency_ClearTargets", kPassGroup )
             .ColorAttachment( info.mAccumulation )
             .ColorAttachment( info.mExtinctionTarget )
             .Executes( [width, height]( RasterContext &ctx, Blackboard &b ) {
@@ -298,7 +298,7 @@ namespace mikoto::renderer {
         const auto cells{ GetCellCount() };
         const u32 count{ as<u32>( eastl::max( { u64{ kOccupancyWords }, GetVoxelCount() * GetChannelCount(), u64{ cells.x } * cells.y } ) ) };
 
-        graph.AddTask( FGTask::Compute( "Transparency_ClearGrid" )
+        graph.AddTask( FGTask::Compute( "Transparency_ClearGrid", kPassGroup )
             .Reads( info.mFrame )
             .Writes( info.mOccupancy )
             .Writes( info.mExtinction )
@@ -315,7 +315,7 @@ namespace mikoto::renderer {
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
         const bool occupancy{ stage == kTransparencyStageOccupancy };
 
-        auto task{ FGTask::Raster( occupancy ? "Transparency_MeshOccupancy" : "Transparency_MeshSplat" ) };
+        auto task{ FGTask::Raster( occupancy ? "Transparency_MeshOccupancy" : "Transparency_MeshSplat", kPassGroup ) };
         UseGeometryDraws( task, scene, graph.GetData<GeometryViewInfo>(), GeometryStream::eFinal );
 
         task.Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData )
@@ -363,7 +363,7 @@ namespace mikoto::renderer {
     auto TransparencyModule::RegisterWarp( FrameGraph &graph ) -> void {
         const auto &info{ graph.GetData<TransparencyModuleInfo>() };
 
-        graph.AddTask( FGTask::Compute( "Transparency_Warp" )
+        graph.AddTask( FGTask::Compute( "Transparency_Warp", kPassGroup )
             .Reads( info.mFrame )
             .Reads( info.mOccupancy )
             .Writes( info.mWarp )
@@ -378,7 +378,7 @@ namespace mikoto::renderer {
         const auto &info{ graph.GetData<TransparencyModuleInfo>() };
         const auto cells{ GetCellCount() };
 
-        graph.AddTask( FGTask::Compute( "Transparency_Integrate" )
+        graph.AddTask( FGTask::Compute( "Transparency_Integrate", kPassGroup )
             .Reads( info.mFrame )
             .Reads( info.mExtinction )
             .Writes( info.mTransmittance )
@@ -399,7 +399,7 @@ namespace mikoto::renderer {
         const auto color{ graph.GetData<GeomShadingModuleInfo>().mColorImage };
         const auto [width, height]{ rhi::InferDimensions( mResolution ) };
 
-        graph.AddTask( FGTask::Raster( "Transparency_Resolve" )
+        graph.AddTask( FGTask::Raster( "Transparency_Resolve", kPassGroup )
             .Reads( info.mAccumulation )
             .Reads( info.mExtinctionTarget )
             .ColorAttachment( color )
@@ -434,7 +434,7 @@ namespace mikoto::renderer {
         const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
         const auto depth{ graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget };
 
-        graph.AddTask( FGTask::Raster( "Transparency_Debug" )
+        graph.AddTask( FGTask::Raster( "Transparency_Debug", kPassGroup )
             .Reads( camera )
             .Reads( info.mFrame )
             .Reads( info.mWarp )

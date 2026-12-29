@@ -204,7 +204,7 @@ namespace mikoto::material {
     auto SkyboxMaterial::Serialize( const filesystem::Path& filename ) const -> void {
         MKT_BEGIN_PROFILER();
 
-        YAML::Node root{};
+        yaml::Node root{};
         root["Version"] = kMaterialFileVersion;
         root["Type"] = "SkyboxMaterial";
         root["Name"] = GetName().c_str();
@@ -214,7 +214,7 @@ namespace mikoto::material {
         graph::RelativizeMaterialPaths( root["Material"], filename.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path() );
 
         // Publish the complete document before updating the material's source path.
-        YAML::Emitter emitter{};
+        yaml::Emitter emitter{};
         emitter << root;
 
         if ( !emitter.good() ) {
@@ -247,7 +247,7 @@ namespace mikoto::material {
         MKT_BEGIN_PROFILER();
 
         // Validate the file envelope before restoring any material state.
-        auto root{ YAML::Load( file->GetContentsString().c_str() ) };
+        auto root{ core::YamlParser::Parse( file->GetContentsString() ) };
 
         if ( !root.IsMap() ) {
             MKT_THROW_RUNTIME_ERROR( "Material asset must be a map." );
@@ -287,15 +287,15 @@ namespace mikoto::material {
         mName = newName;
     }
 
-    auto SkyboxMaterial::SerializeProperties( bool includeGraph ) const -> YAML::Node {
+    auto SkyboxMaterial::SerializeProperties( bool includeGraph ) const -> yaml::Node {
         MKT_BEGIN_PROFILER();
 
-        YAML::Node data{ YAML::NodeType::Map };
+        yaml::Node data{ yaml::NodeType::eMap };
         data["SkyboxType"] = static_cast<core::i32>( GetType() );
         data["AmbientScale"] = GetAmbientScale();
         const auto append{ [&]( const asset::AssetHandle<asset::Texture>& texture, core::i32 face ) {
             if ( texture || !includeGraph ) {
-                YAML::Node image;
+                yaml::Node image;
                 image["Face"] = face;
                 if ( !includeGraph ) {
                     image["Present"] = static_cast<bool>( texture );
@@ -320,7 +320,7 @@ namespace mikoto::material {
         return data;
     }
 
-    auto SkyboxMaterial::RestoreProperties( const YAML::Node& node ) -> void {
+    auto SkyboxMaterial::RestoreProperties( const yaml::Node& node ) -> void {
         if ( node["Graph"] ) {
             mGraph.Deserialize( node["Graph"] );
         }

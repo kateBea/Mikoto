@@ -112,6 +112,9 @@ namespace mikoto::renderer {
     /** Draws the sky, and the air in front of distant things. */
     class AtmosphereModule {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Atmosphere" };
+
         explicit AtmosphereModule( rhi::RenderResolution resolution );
 
         auto RegisterTransmittance( FrameGraph& graph ) -> void;

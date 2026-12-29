@@ -51,7 +51,7 @@
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 
 #if MIKOTO_MODULE_AUDIO
-#include <miniaudio.h>
+#include <Audio/Waveform.hh>
 #endif
 
 namespace mikoto::renderer {
@@ -490,109 +490,16 @@ namespace mikoto::renderer {
         }
 
 #if MIKOTO_MODULE_AUDIO
-        // Each worker owns its decoder; thumbnail generation needs no playback device.
-        ma_decoder decoder{};
-        const ma_decoder_config config{ ma_decoder_config_init( ma_format_f32, 0, 0 ) };
-        const auto native{ path.GetPathTyped<std::filesystem::path>() };
-#if defined( MIKOTO_PLATFORM_WINDOWS )
-        const ma_result initialized{ ma_decoder_init_file_w( native.c_str(), &config, &decoder ) };
-#else
-        const ma_result initialized{ ma_decoder_init_file( native.c_str(), &config, &decoder ) };
-#endif
-        if ( initialized != MA_SUCCESS ) {
-            MKT_THROW_RUNTIME_ERROR( string::Format( "Cannot decode audio thumbnail '{}': {}", path.GetC_Str(), ma_result_description( initialized ) ) );
-        }
-
-        const eastl::unique_ptr<ma_decoder, decltype( &ma_decoder_uninit )> decoderOwner{ &decoder, ma_decoder_uninit };
-
-        ma_uint32 channels{};
-
-        if ( ma_decoder_get_data_format( &decoder, nullptr, &channels, nullptr, nullptr, 0 ) != MA_SUCCESS ||
-             !channels || channels > MA_MAX_CHANNELS ) {
-            MKT_THROW_RUNTIME_ERROR( "Invalid audio thumbnail channel count." );
-        }
-
-        constexpr ma_uint64 framesPerBlock{ 4096 };
-        eastl::vector<core::f32> samples( core::usize{ framesPerBlock } * channels );
-        const auto readBlock{ [&]( ma_uint64 &frames ) {
-            frames = 0;
-            const ma_result result{ ma_decoder_read_pcm_frames( &decoder, samples.data(), framesPerBlock, &frames ) };
-
-            if ( result != MA_SUCCESS && result != MA_AT_END ) {
-                MKT_THROW_RUNTIME_ERROR( string::Format( "Cannot read audio thumbnail '{}': {}", path.GetC_Str(), ma_result_description( result ) ) );
-            }
-
-            return frames != 0;
-        } };
-
-        const auto rewind{ [&]() {
-            if ( ma_decoder_seek_to_pcm_frame( &decoder, 0 ) != MA_SUCCESS ) {
-                MKT_THROW_RUNTIME_ERROR( "Cannot rewind the audio thumbnail decoder." );
-            }
-        } };
-
-        ma_uint64 frameCount{};
-        const ma_result lengthResult{ ma_decoder_get_length_in_pcm_frames( &decoder, &frameCount ) };
-        rewind();
-
-        if ( lengthResult != MA_SUCCESS || !frameCount ) {
-            // Some decoding backends cannot report a length. Count their frames
-            // first so the preview still covers the complete recording.
-            frameCount = 0;
-            ma_uint64 frames{};
-
-            while ( readBlock( frames ) ) {
-                frameCount += frames;
-            }
-
-            rewind();
-        }
-
-        if ( !frameCount ) {
-            MKT_THROW_RUNTIME_ERROR( "Audio thumbnail source contains no PCM frames." );
-        }
-
         const core::u32 horizontalPadding{ width / 16 };
         const core::u32 verticalPadding{ height / 8 };
         const core::u32 plotWidth{ width - horizontalPadding * 2 };
         // Separate vertical bars keep the waveform readable at browser icon sizes.
         const core::u32 barWidth{ eastl::max( 1u, width / 256 ) };
         const core::u32 barCount{ eastl::max( 1u, plotWidth / ( barWidth * 2 ) ) };
-        const core::u32 bins{ static_cast<core::u32>( eastl::min( frameCount, ma_uint64{ barCount } ) ) };
-        eastl::vector<core::float2> peaks( bins, core::float2{} );
-        const auto binEnd{ [&]( core::u32 bin ) {
-            // Quotient/remainder arithmetic avoids overflowing frameCount * bins.
-            return ( frameCount / bins ) * ( bin + 1 ) + ( frameCount % bins ) * ( bin + 1 ) / bins;
-        } };
-
-        core::u32 bin{};
-        ma_uint64 cursor{};
-        ma_uint64 frames{};
-
-        while ( readBlock( frames ) ) {
-            for ( ma_uint64 frame{}; frame < frames; ++frame, ++cursor ) {
-                while ( bin + 1 < bins && cursor >= binEnd( bin ) ) {
-                    ++bin;
-                }
-
-                for ( ma_uint32 channel{}; channel < channels; ++channel ) {
-                    const core::f32 value{ samples[core::usize{ frame } * channels + channel] };
-                    const core::f32 sample{ eastl::clamp( value, -1.0f, 1.0f ) };
-                    peaks[bin].x = eastl::min( peaks[bin].x, sample );
-                    peaks[bin].y = eastl::max( peaks[bin].y, sample );
-                }
-            }
-        }
-
-        if ( !cursor ) {
-            MKT_THROW_RUNTIME_ERROR( "Audio thumbnail decoder returned no PCM frames." );
-        }
-
-        core::f32 peak{};
-
-        for ( const auto &range: peaks ) {
-            peak = eastl::max( peak, eastl::max( -range.x, range.y ) );
-        }
+        const auto waveform{ audio::ReadWaveform( path, barCount ) };
+        const auto &peaks{ waveform.mRanges };
+        const auto bins{ static_cast<core::u32>( peaks.size() ) };
+        const auto peak{ waveform.mPeak };
 
         const core::u32 center{ height / 2 };
         const core::f32 amplitude{ core::f32( eastl::min( center - verticalPadding, height - 1 - verticalPadding - center ) ) };

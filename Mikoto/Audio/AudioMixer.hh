@@ -47,6 +47,12 @@ namespace mikoto::audio {
         /** Starts a round of UpdateGroup calls, one for each group that still exists. */
         auto BeginUpdate() -> void;
 
+        /** How loud all of it is, left and right: 1 is the loudest that plays without distortion. */
+        MKT_NODISCARD auto GetLevels() const -> core::float2;
+
+        /** The same for one group; silence for one that isn't here. */
+        MKT_NODISCARD auto GetGroupLevels( core::u64 id ) const -> core::float2;
+
         /** Makes the group if needed and sets its volume. */
         MKT_NODISCARD auto UpdateGroup( core::u64 id, core::f32 volume, bool muted ) -> bool;
 

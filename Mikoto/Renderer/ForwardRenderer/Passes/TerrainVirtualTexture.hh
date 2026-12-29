@@ -82,6 +82,9 @@ namespace mikoto::renderer {
      */
     class TerrainVirtualTexture {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Terrain" };
+
         // Page size, and the cache's.
         static constexpr core::u32 kPageTexels{ 128 };
         static constexpr core::u32 kBorderTexels{ 4 };

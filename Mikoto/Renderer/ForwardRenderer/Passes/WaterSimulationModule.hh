@@ -78,6 +78,9 @@ namespace mikoto::renderer {
     /** Draws seas, lakes and rivers with their wakes, foam and spray. */
     class WaterSimulationModule final : public IActorDrawer {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Water" };
+
         /** One simulated water plane; its index is its record in WaterSimulationModuleInfo::mSurfaces. */
         struct Plane {
             entt::entity mEntity{ entt::null };

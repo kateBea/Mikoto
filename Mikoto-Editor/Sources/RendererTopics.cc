@@ -17,7 +17,9 @@
 
 #include <Text/LocalizationService.hh>
 
+#include <Application/EditorState.hh>
 #include <Application/ProjectCreationDialog.hh>
+#include <Application/RendererTools.hh>
 #include <Application/RendererTopics.hh>
 
 #include <Renderer/Core/RenderSystem.hh>
@@ -299,6 +301,43 @@ namespace mikoto::editor {
             "renderer_disable_to_check_whether_camera_frustum_tests_are_hiding_geometry" );
         form.Switch( "renderer_hiz_occlusion_culling", settings.mOcclusionCullingEnabled, standard.mOcclusionCullingEnabled, "renderer_hiz_occlusion_culling_help" );
         form.Switch( "renderer_freeze_lods", settings.mView.mFreezeLods, standard.mView.mFreezeLods, "renderer_freeze_lods_help" );
+    }
+
+    // =================================================
+    // What the pages work on
+
+    MKT_NODISCARD static auto GetMode( const ISceneRenderer &renderer, const SceneRenderSettings &settings ) -> RendererMode {
+        return renderer.GetType() == SceneRendererType::eCompatibility ? RendererMode::eCompatibility :
+               settings.mRayTracing.mPathTracingEnabled ? RendererMode::ePathTraced : RendererMode::eRaster;
+    }
+
+    auto MakeRendererTopicContext( EditorState &state, SceneRenderSettings &settings, bool &crashTestsUnlocked ) -> RendererTopicContext {
+        static const SceneRenderSettings standard{};
+        const auto *device{ RenderSystem::Get()->GetGpuDevice() };
+        const bool hasRayPipelines{
+            device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
+            device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
+        };
+        const bool isModern{ device->IsGraphicsApi( rhi::GraphicsAPI::eVulkan ) || device->IsGraphicsApi( rhi::GraphicsAPI::eD3D12 ) };
+        auto &renderer{ *state.mEditorRenderer };
+
+        return {
+            .mState = state,
+            .mRenderer = renderer,
+            .mSettings = settings,
+            .mStandard = standard,
+            .mMode = GetMode( renderer, settings ),
+            .mHasRayPipelines = hasRayPipelines,
+            .mHasRays = hasRayPipelines && isModern,
+            .mCrashTestsUnlocked = crashTestsUnlocked,
+        };
+    }
+
+    auto ApplyRendererSettings( EditorState &state, const SceneRenderSettings &settings ) -> void {
+        // A pick under way would read a picture of the old size.
+        GetPicking( *state.mEditorRenderer ).CancelPick();
+        state.mEditorRenderer->ApplySettings( settings );
+        state.mResolution = settings.mResolution;
     }
 
 }// namespace mikoto::editor

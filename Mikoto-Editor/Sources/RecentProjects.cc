@@ -21,14 +21,13 @@
 
 #include <SDL3/SDL_time.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <EASTL/hash_set.h>
 
 #include <Application/EditorFolders.hh>
 #include <Application/RecentProjects.hh>
 #include <Application/SceneViewer.hh>
 #include <Core/String.hh>
+#include <Core/YamlParser.hh>
 #include <Filesystem/CacheDirectories.hh>
 
 namespace mikoto::editor {
@@ -91,7 +90,7 @@ namespace mikoto::editor {
         }
 
         try {
-            const auto document{ YAML::LoadFile( path.string() ) };
+            const auto document{ core::YamlParser::ParseFile( path.string() ) };
 
             if ( document["Version"].as<core::i32>( 0 ) != kListVersion || !document["Projects"].IsSequence() ) {
                 return list;
@@ -109,7 +108,7 @@ namespace mikoto::editor {
                     list.mProjects.push_back( eastl::move( project ) );
                 }
             }
-        } catch ( const YAML::Exception & ) {
+        } catch ( const yaml::Exception & ) {
             // A damaged file only loses the list.
             return RecentProjects{};
         }
@@ -201,22 +200,22 @@ namespace mikoto::editor {
             return;
         }
 
-        YAML::Emitter out{};
-        out << YAML::BeginMap;
-        out << YAML::Key << "Version" << YAML::Value << kListVersion;
-        out << YAML::Key << "Projects" << YAML::Value << YAML::BeginSeq;
+        yaml::Emitter out{};
+        out << yaml::kBeginMap;
+        out << yaml::kKey << "Version" << yaml::kValue << kListVersion;
+        out << yaml::kKey << "Projects" << yaml::kValue << yaml::kBeginSequence;
 
         for ( const auto &project: mProjects ) {
-            out << YAML::BeginMap;
-            out << YAML::Key << "Path" << YAML::Value << project.mPath.GetC_Str();
-            out << YAML::Key << "Name" << YAML::Value << project.mName.c_str();
-            out << YAML::Key << "OpenedAt" << YAML::Value << project.mOpenedAt;
-            out << YAML::Key << "SavedAt" << YAML::Value << project.mSavedAt;
-            out << YAML::EndMap;
+            out << yaml::kBeginMap;
+            out << yaml::kKey << "Path" << yaml::kValue << project.mPath.GetC_Str();
+            out << yaml::kKey << "Name" << yaml::kValue << project.mName.c_str();
+            out << yaml::kKey << "OpenedAt" << yaml::kValue << project.mOpenedAt;
+            out << yaml::kKey << "SavedAt" << yaml::kValue << project.mSavedAt;
+            out << yaml::kEndMap;
         }
 
-        out << YAML::EndSeq;
-        out << YAML::EndMap;
+        out << yaml::kEndSequence;
+        out << yaml::kEndMap;
 
         std::ofstream stream{ path, std::ios::binary | std::ios::trunc };
         stream << out.c_str();

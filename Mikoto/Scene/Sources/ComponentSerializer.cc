@@ -133,25 +133,25 @@ namespace mikoto::scene {
 
     auto OpenActorRecord( ComponentWriter &writer ) -> void {
         auto &output{ writer.mOutput };
-        output << YAML::BeginMap;
-        output << YAML::Key << "Type" << YAML::Value << static_cast<int>( writer.mActor.GetType() );
+        output << yaml::kBeginMap;
+        output << yaml::kKey << "Type" << yaml::kValue << static_cast<int>( writer.mActor.GetType() );
 
         // Document references are remapped to fresh runtime GUIDs on load.
-        output << YAML::Key << "ID" << YAML::Value << writer.mActor.GetComponent<TagComponent>().GetGuid();
+        output << yaml::kKey << "ID" << yaml::kValue << writer.mActor.GetComponent<TagComponent>().GetGuid();
 
         for ( const auto &serializer: ComponentSerializers::Get().GetFileOrder() ) {
             if ( serializer.mHas && serializer.mHas( writer.mWorld, writer.mActor ) ) {
-                output << YAML::Key << serializer.mKey.data() << YAML::Value;
+                output << yaml::kKey << serializer.mKey.data() << yaml::kValue;
                 serializer.mWrite( writer );
             }
         }
 
         // The hierarchy is stored by nesting, not as a component.
-        output << YAML::Key << "Children" << YAML::Value << YAML::BeginSeq;
+        output << yaml::kKey << "Children" << yaml::kValue << yaml::kBeginSequence;
     }
 
-    auto CloseActorRecord( YAML::Emitter &emitter ) -> void {
-        emitter << YAML::EndSeq;
-        emitter << YAML::EndMap;
+    auto CloseActorRecord( yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kEndSequence;
+        emitter << yaml::kEndMap;
     }
 }// namespace mikoto::scene

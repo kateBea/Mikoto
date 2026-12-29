@@ -1,0 +1,27 @@
+//META: generated=true
+//META: model=claude-opus-5[1m]
+//META: generated_at=2026-08-04T00:00:00+00:00
+//META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
+//META: doc_ref=docs/generated/design/target-pipelines/wgsl.md#legalizeirforwgsl
+//META: doc_section_digest=86620dc839535002087154141c15a7d452a7ce8a626c5c081b7136a0ff4ed6d6
+//META: purpose=SV_GroupThreadID becomes @builtin(local_invocation_id) on the WGSL entry-point parameter
+//META: intent=functional
+//META: pipeline_stage=ir-pass
+//META: warning=Auto-generated. May drift from source. Do not edit by hand.
+
+// legalizeEntryPointVaryingParamsForWGSL maps SV_GroupThreadID to
+// the local_invocation_id WGSL builtin.
+
+//TEST:SIMPLE(filecheck=CHECK):-target wgsl -entry main -stage compute
+
+RWStructuredBuffer<uint> outBuf;
+
+[shader("compute")]
+[numthreads(8,1,1)]
+void main(uint3 ltid : SV_GroupThreadID, uint3 tid : SV_DispatchThreadID)
+{
+    outBuf[tid.x] = ltid.x;
+}
+
+// CHECK: @builtin(local_invocation_id)
+// CHECK-SAME: vec3<u32>

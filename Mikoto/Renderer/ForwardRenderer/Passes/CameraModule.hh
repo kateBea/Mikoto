@@ -105,6 +105,9 @@ namespace mikoto::renderer {
     /** Uploads the camera, so later passes can read it. */
     class CameraModule {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Camera" };
+
         explicit CameraModule( rhi::RenderResolution resolution );
 
         auto RegisterCameraSetupPass( FrameGraph &graph ) -> void;

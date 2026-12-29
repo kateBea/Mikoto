@@ -183,7 +183,7 @@ namespace mikoto::renderer {
             .SetFormat( Format::eR32_FLOAT )
             .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess ) );
 
-        graph.AddTask( FGTask::Transfer( "Weather_Upload" )
+        graph.AddTask( FGTask::Transfer( "Weather_Upload", kPassGroup )
             .CopyDestination( info.mFrame )
             .CopyDestination( info.mShelterRecords )
             .CopyDestination( info.mPresses )
@@ -327,7 +327,7 @@ namespace mikoto::renderer {
         const auto runs{ [this] { return IsVisible(); } };
 
         mCasters.SetCondition( runs );
-        mCasters.Register( graph, "Weather_Casters", kShelterCascades, GeometryDrawSet::eLight, info.mShelterRecords );
+        mCasters.Register( graph, "Weather_Casters", kPassGroup, kShelterCascades, GeometryDrawSet::eLight, info.mShelterRecords );
         mCasters.SetViewSource( [this]( eastl::vector<GeometryCullView> &views ) {
             for ( const auto &view: mShelterViews ) {
                 views.push_back( MakeGeometryCullView( view ) );
@@ -336,7 +336,7 @@ namespace mikoto::renderer {
 
         const auto pipelines{ CreateShadowCasterPipelines( graph, "Weather_Shelter" ) };
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
-        auto task{ FGTask::Raster( "Weather_Shelter" ) };
+        auto task{ FGTask::Raster( "Weather_Shelter", kPassGroup ) };
 
         for ( const auto map: info.mShelter ) {
             task.DepthAttachment( map );
@@ -378,7 +378,7 @@ namespace mikoto::renderer {
             .PushShader( "weather/WeatherTracks_Comp.slang", FGStageType::eCompute ) ) };
         const auto &info{ graph.GetData<WeatherInfo>() };
 
-        graph.AddTask( FGTask::Compute( "Weather_Tracks" )
+        graph.AddTask( FGTask::Compute( "Weather_Tracks", kPassGroup )
             .Reads( info.mPresses )
             .Writes( info.mTracks )
             .RunsWhen( [this] { return HasSnow(); } )
@@ -441,7 +441,7 @@ namespace mikoto::renderer {
         const auto color{ graph.GetData<GeomShadingModuleInfo>().mColorImage };
         const auto runs{ [this] { return HasFalling(); } };
 
-        auto task{ FGTask::Compute( "Weather_Drops" ) };
+        auto task{ FGTask::Compute( "Weather_Drops", kPassGroup ) };
         task.Reads( camera )
             .Reads( depth )
             .Reads( graph.GetData<GeomShadingModuleInfo>().mIrradianceCubeRT )
@@ -507,7 +507,7 @@ namespace mikoto::renderer {
                 }
             } ) );
 
-        graph.AddTask( FGTask::Raster( "Weather_Render" )
+        graph.AddTask( FGTask::Raster( "Weather_Render", kPassGroup )
             .IndirectArguments( info.mDropArguments )
             .Reads( FGPipelineStage::eVertexShader, info.mDrops )
             .Reads( FGPipelineStage::eVertexShader, camera )
@@ -556,7 +556,7 @@ namespace mikoto::renderer {
             .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::CopyDest ) ) };
         const auto runs{ [this] { return IsVisible() && mLensRain > kLeastLensRain; } };
 
-        graph.AddTask( FGTask::Transfer( "Weather_LensCopy" )
+        graph.AddTask( FGTask::Transfer( "Weather_LensCopy", kPassGroup )
             .CopySource( color )
             .CopyDestination( copy )
             .RunsWhen( runs )
@@ -566,7 +566,7 @@ namespace mikoto::renderer {
                 context.CopyTexture( color, slice, copy, slice );
             } ) );
 
-        graph.AddTask( FGTask::Raster( "Weather_Lens" )
+        graph.AddTask( FGTask::Raster( "Weather_Lens", kPassGroup )
             .Reads( copy )
             .ColorAttachment( color )
             .RunsWhen( runs )

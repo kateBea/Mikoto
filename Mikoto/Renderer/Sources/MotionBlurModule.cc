@@ -65,7 +65,7 @@ namespace mikoto::renderer {
 
         const auto tilePipeline{ CreateComputePipeline( graph, "MotionBlur_TilePipeline", "MotionBlurTiles_Comp.slang" ) };
 
-        graph.AddTask( FGTask::Compute( "MotionBlur_Tiles" )
+        graph.AddTask( FGTask::Compute( "MotionBlur_Tiles", kPassGroup )
             .Reads( motion )
             .Writes( mTiles )
             .Executes( [this, motion, tilePipeline]( ComputeContext &context, Blackboard & ) {
@@ -99,7 +99,7 @@ namespace mikoto::renderer {
                        rhi::TextureUsageFlagsBits::CopySource ) ) };
         const auto pipeline{ CreateComputePipeline( graph, "MotionBlur_Pipeline", "MotionBlur_Comp.slang" ) };
 
-        graph.AddTask( FGTask::Compute( "MotionBlur" )
+        graph.AddTask( FGTask::Compute( "MotionBlur", kPassGroup )
             .Reads( source )
             .Reads( motion )
             .Reads( mTiles )

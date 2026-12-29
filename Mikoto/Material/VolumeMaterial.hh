@@ -138,9 +138,9 @@ namespace mikoto::material {
 
     private:
         // [Internal usage]
-        auto RestoreProperties( const YAML::Node& node ) -> void;
+        auto RestoreProperties( const yaml::Node& node ) -> void;
 
-        MKT_NODISCARD auto SerializeProperties() const -> YAML::Node;
+        MKT_NODISCARD auto SerializeProperties() const -> yaml::Node;
 
     private:
         graph::MaterialGraphState mGraph{ graph::MaterialDomain::eVolume };

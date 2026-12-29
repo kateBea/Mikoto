@@ -147,7 +147,7 @@ namespace mikoto::renderer {
         info.mOpaqueColor = graph.CreateTransient( GetImageDescription( "Temporal_OpaqueColor", mSize, graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::CopyDest ) );
 
-        graph.AddTask( FGTask::Transfer( "Temporal_OpaqueCopy" )
+        graph.AddTask( FGTask::Transfer( "Temporal_OpaqueCopy", kPassGroup )
             .CopySource( graph.GetData<GeomShadingModuleInfo>().mColorImage )
             .CopyDestination( info.mOpaqueColor )
             .Executes( [this]( TransferContext &context, Blackboard &blackboard ) {
@@ -186,7 +186,7 @@ namespace mikoto::renderer {
 
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
 
-        graph.AddTask( FGTask::Transfer( "Temporal_Upload" )
+        graph.AddTask( FGTask::Transfer( "Temporal_Upload", kPassGroup )
             .CopyDestination( info.mFrame )
             .CopySource( scene.mSceneBuffer )
             .CopySource( scene.mPreviousTransformBuffer )
@@ -231,7 +231,7 @@ namespace mikoto::renderer {
         const auto &prepass{ graph.GetData<PrepassModuleInfo>() };
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
 
-        auto task{ FGTask::Compute( "Temporal_Motion" ) };
+        auto task{ FGTask::Compute( "Temporal_Motion", kPassGroup ) };
         task.Reads( info.mFrame )
             .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
             .Reads( prepass.mPrepassDepthTarget )
@@ -288,7 +288,7 @@ namespace mikoto::renderer {
         const auto pipeline{ CreateComputePipeline( graph, "Temporal_ResolvePipeline", "TemporalResolve_Comp.slang" ) };
         const auto sampler{ CreateLinearSampler( graph ) };
 
-        graph.AddTask( FGTask::Compute( "Temporal_Resolve" )
+        graph.AddTask( FGTask::Compute( "Temporal_Resolve", kPassGroup )
             .Reads( info.mFrame )
             .Reads( graph.GetData<GeomShadingModuleInfo>().mColorImage )
             .Reads( info.mOpaqueColor )
@@ -337,7 +337,7 @@ namespace mikoto::renderer {
         const auto &info{ graph.GetData<TemporalModuleInfo>() };
         const auto pipeline{ CreateComputePipeline( graph, "Temporal_OutputPipeline", "TemporalOutput_Comp.slang" ) };
 
-        graph.AddTask( FGTask::Compute( "Temporal_Output" )
+        graph.AddTask( FGTask::Compute( "Temporal_Output", kPassGroup )
             .Reads( info.mFrame )
             .Reads( info.mResolved )
             .Writes( graph.GetData<GeomShadingModuleInfo>().mColorImage )
@@ -373,7 +373,7 @@ namespace mikoto::renderer {
         const auto pipeline{ CreateComputePipeline( graph, "Dlaa_InputPipeline", "DlaaInputs_Comp.slang" ) };
         const auto depth{ graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget };
 
-        graph.AddTask( FGTask::Compute( "Dlaa_Inputs" )
+        graph.AddTask( FGTask::Compute( "Dlaa_Inputs", kPassGroup )
             .Reads( info.mFrame )
             .Reads( info.mMotion )
             .Reads( depth )
@@ -419,7 +419,7 @@ namespace mikoto::renderer {
             .SetOutputSize( mSize ) );
 
         // Starting writes the network's weights, every evaluation its history: the graph orders them.
-        graph.AddTask( FGTask::Compute( "Dlaa_Initialize" )
+        graph.AddTask( FGTask::Compute( "Dlaa_Initialize", kPassGroup )
             .Uses( FGPipelineStage::eCopy, mNetwork, FGResourceAccess::eWrite )
             .Uses( FGPipelineStage::eComputeShader, mNetwork, FGResourceAccess::eWrite )
             .Executes( [this]( ComputeContext &context, Blackboard & ) {
@@ -431,7 +431,7 @@ namespace mikoto::renderer {
 
         const auto color{ graph.GetData<GeomShadingModuleInfo>().mColorImage };
 
-        graph.AddTask( FGTask::Compute( "Dlaa_Evaluate" )
+        graph.AddTask( FGTask::Compute( "Dlaa_Evaluate", kPassGroup )
             .Uses( FGPipelineStage::eComputeShader, mNetwork, FGResourceAccess::eWrite )
             .ReadsStorage( color )
             .ReadsStorage( info.mNetworkDepth )
@@ -479,7 +479,7 @@ namespace mikoto::renderer {
         const auto source{ graph.GetData<TemporalModuleInfo>().mNetworkColor };
         const auto target{ graph.GetData<GeomShadingModuleInfo>().mColorImage };
 
-        graph.AddTask( FGTask::Transfer( "Dlaa_Output" )
+        graph.AddTask( FGTask::Transfer( "Dlaa_Output", kPassGroup )
             .CopySource( source )
             .CopyDestination( target )
             .RunsWhen( [this] { return mCamera != nullptr; } )

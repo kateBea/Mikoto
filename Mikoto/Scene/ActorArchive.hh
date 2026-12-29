@@ -16,9 +16,9 @@
 #define MIKOTO_SCENE_ACTOR_ARCHIVE_HH
 
 #include <EASTL/vector.h>
-#include <yaml-cpp/yaml.h>
 
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 #include <Filesystem/Path.hh>
 #include <Material/Material.hh>
 
@@ -26,7 +26,7 @@ namespace mikoto::scene {
 
     /** Serialized actors and shared assets, without a live world or simulation systems. */
     struct ActorArchive {
-        YAML::Node mDocument{};
+        yaml::Node mDocument{};
 
         /** Updated after a successful save so subsequent instances link to that asset. */
         mutable filesystem::Path mSourcePath{};
@@ -48,7 +48,7 @@ namespace mikoto::scene {
          * @param filename Destination anchoring relative asset paths and material sidecars.
          * @return Independent YAML document ready for raw or compressed storage.
          */
-        MKT_NODISCARD auto GetStorageDocument( const filesystem::Path &filename ) const -> YAML::Node;
+        MKT_NODISCARD auto GetStorageDocument( const filesystem::Path &filename ) const -> yaml::Node;
     };
 
 }// namespace mikoto::scene

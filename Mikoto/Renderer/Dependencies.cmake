@@ -53,7 +53,7 @@ if(MIKOTO_USE_VCPKG)
     find_package(unofficial-spirv-reflect CONFIG REQUIRED)
     find_package(VulkanHeaders CONFIG REQUIRED)
     find_package(VulkanMemoryAllocator CONFIG REQUIRED)
-    if(NOT MIKOTO_USE_PRECOMPILED_SLANG)
+    if(MKT_BUILD_SLANG)
         find_package(slang CONFIG REQUIRED)
         find_package(mikoto-slang-glslang CONFIG REQUIRED)
 
@@ -231,12 +231,14 @@ else()
             set(SLANG_ENABLE_PCH OFF CACHE BOOL "Keep MSVC compiler probes independent of generated Slang headers" FORCE)
         endif()
         foreach(option IN ITEMS DXIL GFX SLANGD SLANGC SLANGI SLANGRT SLANG_GLSLANG
-                TESTS EXAMPLES RELEASE_LTO SLANG_RHI REPLAYER SLANG_PROXY
+                TESTS EXAMPLES SLANG_RHI REPLAYER SLANG_PROXY
                 CUDA OPTIX NVAPI AFTERMATH)
             set(SLANG_ENABLE_${option} OFF CACHE BOOL "Minimal Mikoto Slang compiler build" FORCE)
         endforeach()
-        set(SLANG_LIB_TYPE STATIC CACHE STRING "Slang compiler library type" FORCE)
-        set(SLANG_ENABLE_MIMALLOC OFF CACHE BOOL "Use Slang static-build allocator defaults" FORCE)
+        # A shared library ends link-time optimization with its own link, and keeps mimalloc's new and delete to itself.
+        set(SLANG_LIB_TYPE SHARED CACHE STRING "Slang compiler library type" FORCE)
+        set(SLANG_ENABLE_RELEASE_LTO ON CACHE BOOL "Optimize Slang across its files" FORCE)
+        set(SLANG_ENABLE_MIMALLOC ${WIN32} CACHE BOOL "Use mimalloc inside Slang" FORCE)
         set(SLANG_USE_SYSTEM_VULKAN_HEADERS OFF CACHE BOOL "Use Slang's Vulkan headers" FORCE)
         # Core already provides this header-only target; don't define it twice.
         set(SLANG_USE_SYSTEM_UNORDERED_DENSE ON CACHE BOOL "Reuse Mikoto unordered_dense" FORCE)
@@ -245,7 +247,7 @@ else()
         set(CMAKE_SKIP_INSTALL_RULES TRUE)
         FetchContent_Declare(slang
             GIT_REPOSITORY https://github.com/shader-slang/slang.git
-            GIT_TAG v2026.17.1
+            GIT_TAG v${MIKOTO_SLANG_VERSION}
             GIT_SHALLOW TRUE
             GIT_SUBMODULES_RECURSE TRUE
         )
@@ -258,7 +260,7 @@ else()
         # it does not stop the compiler from looking for slang-glslang at runtime.
         add_library(mikoto-slang-glslang MODULE
             "${slang_SOURCE_DIR}/source/slang-glslang/slang-glslang.cpp")
-        target_include_directories(mikoto-slang-glslang PRIVATE "${slang_SOURCE_DIR}/include")
+        target_include_directories(mikoto-slang-glslang PRIVATE "${slang_SOURCE_DIR}/include" "${slang_SOURCE_DIR}/source")
         target_link_libraries(mikoto-slang-glslang PRIVATE
             glslang SPIRV SPIRV-Tools-opt SPIRV-Tools-link)
         set_target_properties(mikoto-slang-glslang PROPERTIES
@@ -272,7 +274,7 @@ else()
                 OUTPUT_NAME "slang-glslang-${SLANG_VERSION_NUMERIC}")
         endif()
     endfunction()
-    if(NOT MIKOTO_USE_PRECOMPILED_SLANG)
+    if(MKT_BUILD_SLANG)
         mikoto_fetch_slang()
     endif()
 
@@ -290,8 +292,8 @@ else()
     endif()
 endif()
 
-if(MIKOTO_USE_PRECOMPILED_SLANG)
-    mikoto_import_precompiled_slang()
+if(NOT MKT_BUILD_SLANG)
+    mikoto_import_shipped_slang()
 endif()
 target_link_libraries(Mikoto PUBLIC slang)
 

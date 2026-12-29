@@ -166,7 +166,7 @@ namespace mikoto::renderer {
 
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
 
-        auto task{ FGTask::Raster( "Overdraw_Count" ) };
+        auto task{ FGTask::Raster( "Overdraw_Count", kPassGroup ) };
 
         task.Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData )
             .Reads( scene.mMaterialBuffer );
@@ -216,7 +216,7 @@ namespace mikoto::renderer {
             ctx.EndRender();
         } ) );
 
-        graph.AddTask( FGTask::Raster( "Overdraw_Resolve" )
+        graph.AddTask( FGTask::Raster( "Overdraw_Resolve", kPassGroup )
             .Reads( info.mCountImage )
             .ColorAttachment( info.mColorImage )
             .Executes( [this]( RasterContext &ctx, core::Blackboard &b ) {
@@ -299,7 +299,7 @@ namespace mikoto::renderer {
 
         const auto &camera{ graph.GetData<CameraModuleInfo>().mCameraData };
 
-        auto task{ FGTask::Raster( "Meshlets_Debug" ) };
+        auto task{ FGTask::Raster( "Meshlets_Debug", kPassGroup ) };
         UseGeometryDraws( task, scene, graph.GetData<GeometryViewInfo>(), GeometryStream::eFinal );
 
         task.Reads( FGPipelineStage::eVertexShader, camera )
@@ -588,7 +588,7 @@ namespace mikoto::renderer {
             .PushShader( "Armature_Vert.slang", FGStageType::eVertex )
             .PushShader( "Armature_Frag.slang", FGStageType::ePixel ) ) };
 
-        graph.AddTask( FGTask::Transfer( "Armature_Upload" )
+        graph.AddTask( FGTask::Transfer( "Armature_Upload", kPassGroup )
             .CopyDestination( vertices )
             .CopyDestination( bones )
             .RunsWhen( [this] { return mArmatureMode != ArmatureDebugMode::eDisabled; } )
@@ -602,7 +602,7 @@ namespace mikoto::renderer {
                 }
             } ) );
 
-        graph.AddTask( FGTask::Raster( "Armature_Render" )
+        graph.AddTask( FGTask::Raster( "Armature_Render", kPassGroup )
             .Reads( FGPipelineStage::eVertexShader, vertices )
             .Reads( FGPipelineStage::eVertexShader, bones )
             .Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData )
@@ -674,7 +674,7 @@ namespace mikoto::renderer {
             .PushShader( "HelloTriangleFG_Frag.slang", FGStageType::ePixel ) };
         passData.mPipeline = graph.Create( pipelineBuilder );
 
-        graph.AddTask( FGTask::Raster( "SimpleTriangle" )
+        graph.AddTask( FGTask::Raster( "SimpleTriangle", kTestPassGroup )
             .ColorAttachment( passData.mColorTarget )
             .DepthAttachment( passData.mDepthTarget )
             .Executes( []( RasterContext &ctx, core::Blackboard &b ) -> void {
@@ -752,7 +752,7 @@ namespace mikoto::renderer {
             .SetHeapType( renderer::rhi::HeapType::eReadback ) };
         info.mReadBackBuffer = graph.Create( bufferDesc );
 
-        graph.AddTask( FGTask::Raster( "SimpleTexture" )
+        graph.AddTask( FGTask::Raster( "SimpleTexture", kTestPassGroup )
             .ColorAttachment( info.mColorTarget )
             .DepthAttachment( info.mDepthTarget )
             .Reads( FGPipelineStage::ePixelShader, info.mImportedTexture )
@@ -785,7 +785,7 @@ namespace mikoto::renderer {
 
         // Maybe change this to compute
 
-        graph.AddTask( FGTask::Transfer( "SimpleTexture_Readback" )
+        graph.AddTask( FGTask::Transfer( "SimpleTexture_Readback", kTestPassGroup )
             .CopyDestination( info.mReadBackBuffer )
             .CopySource( info.mColorTarget )
             .Executes( []( TransferContext &ctx, core::Blackboard &b ) {
@@ -864,7 +864,7 @@ namespace mikoto::renderer {
             .PushShader( "BasicCompute_Comp.slang", FGStageType::eCompute ) };
         simpleCompute.mPipeline = graph.Create( pipelineBuilder );
 
-        graph.AddTask( FGTask::Compute( "SimpleCompute" )
+        graph.AddTask( FGTask::Compute( "SimpleCompute", kTestPassGroup )
             .Writes( simpleCompute.mComputeBuffer )
             .Executes( []( ComputeContext &ctx, core::Blackboard &blackboard ) {
                 const auto &data{ blackboard.Get<SimpleCompute>() };
@@ -882,7 +882,7 @@ namespace mikoto::renderer {
                 ctx.Dispatch( data.mGroupCount, 1, 1 );
             } ) );
 
-        graph.AddTask( FGTask::Transfer( "SimpleCompute_Readback" )
+        graph.AddTask( FGTask::Transfer( "SimpleCompute_Readback", kTestPassGroup )
             .CopyDestination( simpleCompute.mReadbackBuffer )
             .CopySource( simpleCompute.mComputeBuffer )
             .Executes( []( TransferContext &ctx, core::Blackboard &blackboard ) {

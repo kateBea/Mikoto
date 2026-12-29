@@ -160,7 +160,7 @@ namespace mikoto::renderer {
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "OpenPbrTables_Comp.slang", FGStageType::eCompute ) );
 
-        auto task{ FGTask::Compute( "Tonemap_UnpackLuts" ) };
+        auto task{ FGTask::Compute( "Tonemap_UnpackLuts", kPassGroup ) };
         task.Reads( mLutSource );
         for ( const auto lut: mLuts ) {
             task.Writes( lut );
@@ -241,7 +241,7 @@ namespace mikoto::renderer {
         const auto &geometryData{ graph.GetData<GeomShadingModuleInfo>() };
         const auto &postProcessData{ graph.GetData<PostProcessModuleInfo>() };
 
-        auto task{ FGTask::Raster( "Tonemap" ) };
+        auto task{ FGTask::Raster( "Tonemap", kPassGroup ) };
 
         if ( postProcessData.mExposureHistory.mHandle ) {
             task.Reads( postProcessData.mExposureHistory );
@@ -384,7 +384,7 @@ namespace mikoto::renderer {
 
         const auto &geometryData{ graph.GetData<GeomShadingModuleInfo>() };
 
-        graph.AddTask( FGTask::Raster( "ColorGradient" )
+        graph.AddTask( FGTask::Raster( "ColorGradient", kPassGroup )
             .Reads( geometryData.mColorImage )
             .ColorAttachment( geometryData.mColorGradientRenderTarget )
             .Executes( [this]( RasterContext& ctx, core::Blackboard& blackboard ) {

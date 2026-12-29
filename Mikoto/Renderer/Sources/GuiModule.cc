@@ -77,7 +77,7 @@ namespace mikoto::renderer {
         mStream.CreateBuffers( graph, "Canvas" );
 
         // One ordered stream, built before either canvas pipeline draws from it.
-        auto upload{ FGTask::Transfer( "Canvas_Upload" ) };
+        auto upload{ FGTask::Transfer( "Canvas_Upload", kPassGroup ) };
         mStream.DeclareUpload( upload );
         graph.AddTask( upload.Executes( [this]( TransferContext& ctx, core::Blackboard& ) {
             Upload( ctx );
@@ -102,7 +102,7 @@ namespace mikoto::renderer {
                                mScene->HasAny<scene::TilemapComponent>() );
         } };
 
-        auto render{ FGTask::Raster( "Canvas_Render" ) };
+        auto render{ FGTask::Raster( "Canvas_Render", kPassGroup ) };
         mStream.DeclareReads( render );
         graph.AddTask( render
             .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )

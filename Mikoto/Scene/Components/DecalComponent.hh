@@ -36,10 +36,10 @@
 
 #include <Renderer/Rhi/Texture.hh>
 
-namespace YAML {
+namespace mikoto::yaml {
     class Emitter;
     class Node;
-}
+}// namespace mikoto::yaml
 
 namespace mikoto::scene {
 
@@ -110,10 +110,10 @@ namespace mikoto::scene {
 
     /** The frames as the YAML map that decal assets and scenes store under "Frames". The sheet's path
      * is written as @p sheetPath ( an asset passes it relative to itself ). */
-    auto WriteDecalFrames( YAML::Emitter &out, const DecalFrames &frames, const std::string &sheetPath ) -> void;
+    auto WriteDecalFrames( yaml::Emitter &out, const DecalFrames &frames, const std::string &sheetPath ) -> void;
 
     /** Frames read from that map; the sheet's path as stored, for the caller to resolve. */
-    MKT_NODISCARD auto ReadDecalFrames( const YAML::Node &node ) -> DecalFrames;
+    MKT_NODISCARD auto ReadDecalFrames( const yaml::Node &node ) -> DecalFrames;
 
     /**
      * What a decal looks like. A decal asset holds one; a decal without an asset carries its own.

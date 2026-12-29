@@ -25,6 +25,9 @@ namespace mikoto::renderer {
     /** Draws canvases, sprites and text that games put in the world. */
     class GuiModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Interface" };
+
         explicit GuiModule( rhi::RenderResolution resolution );
 
         auto SetScene( const scene::World* scene ) -> void;

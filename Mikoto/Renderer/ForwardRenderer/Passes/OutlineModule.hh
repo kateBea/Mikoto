@@ -51,6 +51,9 @@ namespace mikoto::renderer {
      */
     class OutlineModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Selection" };
+
         /** @param name prefixes the passes and resources, so both instances share a graph. */
         OutlineModule( eastl::string_view name, rhi::RenderResolution resolution );
 

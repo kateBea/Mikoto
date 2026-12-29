@@ -30,6 +30,9 @@ namespace mikoto::renderer {
     /** Small passes that others share. */
     class HelperModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Output" };
+
         auto RegisterImageBlitPass( FrameGraph& graph ) -> void;
     };
 }

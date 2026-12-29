@@ -15,7 +15,13 @@
 #ifndef MIKOTO_MEDIAPLAYER_VIDEO_VIDEO_PREVIEW_HH
 #define MIKOTO_MEDIAPLAYER_VIDEO_VIDEO_PREVIEW_HH
 
+#include <EASTL/functional.h>
+
+#include <Assets/AssetVideo.hh>
 #include <Assets/Image.hh>
+
+#include <Audio/Waveform.hh>
+
 #include <Filesystem/Path.hh>
 
 namespace mikoto::mediaplayer {
@@ -29,6 +35,21 @@ namespace mikoto::mediaplayer {
      * lifetime, so it does not depend on the Video service, scene, graphics API or render thread.
      */
     MKT_NODISCARD auto DecodeVideoPreview( const filesystem::Path& path ) -> asset::ImageHandle;
+
+    /**
+     * Pictures from all over a clip, side by side in one image from its start to its end. The same rules as above.
+     * @param count How many pictures; all of them are as wide.
+     * @param height Of the image, in pixels.
+     */
+    MKT_NODISCARD auto DecodeVideoStrip( const asset::VideoClip &clip, core::u32 count, core::u32 height ) -> asset::ImageHandle;
+
+    /**
+     * What one of a clip's sound tracks looks like. It decodes the whole track, so it belongs on a worker.
+     * @param pieces At most as many ranges.
+     * @param isWanted Asked from time to time; once it says no, what was read so far comes back.
+     * @throws core::RuntimeException If the clip has no such track or its sound can't be decoded.
+     */
+    MKT_NODISCARD auto ReadVideoWaveform( const asset::VideoClip &clip, core::u32 track, core::u32 pieces, const eastl::function<bool()> &isWanted ) -> audio::Waveform;
 
 }// namespace mikoto::mediaplayer
 

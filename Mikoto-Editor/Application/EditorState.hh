@@ -29,6 +29,7 @@
 #include <Application/AnimationAssignment.hh>
 #include <Application/CameraPilot.hh>
 #include <Application/GrovePictures.hh>
+#include <Application/LensPicture.hh>
 #include <Application/PictureGuides.hh>
 #include <Application/PlayGuest.hh>
 #include <Application/SequenceKeys.hh>
@@ -158,6 +159,9 @@ namespace mikoto::editor {
         EditorRequest<filesystem::Path> mAnimation{};
         EditorRequest<filesystem::Path> mVideo{};
 
+        /** The actor whose channel the Audio Mixer shows. */
+        EditorRequest<core::u64> mAudioMixer{};
+
         /** The actor that the Fracture panel cuts. */
         EditorRequest<core::u64> mFracture{};
 
@@ -182,10 +186,10 @@ namespace mikoto::editor {
         eastl::function<void( const particles::ParticleEffectHandle & )> mEditParticleEffect{};
         eastl::function<void( const filesystem::Path & )> mOpenScene{};
         eastl::function<void( const filesystem::Path & )> mOpenProject{};
-        eastl::function<void( eastl::string_view )> mShowPass{}; /**< In the Pass Visualizer, by the pass's name. */
+        eastl::function<void( eastl::string_view )> mShowPass{}; /**< In the Frame Graph panel, by the pass's name. */
 
-        /** Closes the editor and starts it again with a debugger watching. Asks to save first. */
-        eastl::function<void( renderer::FrameDebuggerType )> mRestartWithDebugger{};
+        /** Closes the editor and starts it again, with a debugger watching if one is given. Asks to save first. */
+        eastl::function<void( renderer::FrameDebuggerType )> mRestart{};
 
         // Viewport and texture settings.
         eastl::function<void( scene::ProjectionType )> mRequestEditorProjection{};
@@ -276,6 +280,9 @@ namespace mikoto::editor {
             core::f32 mLineWidth{ 1.0f };
             /** Ctrl's steps for the gizmo and G, R, S. */
             TransformSnap mSnap{};
+
+            /** In the Editor Camera panel. */
+            LensPicture mLensPicture{ LensPicture::eFocalLengths };
         } mViewSettings{};
 
         /** Which buttons the toolbar has. */
@@ -473,6 +480,9 @@ namespace mikoto::editor {
         auto RefreshSelection() -> void;
         auto SelectEntity( scene::Actor *entity ) -> void;
         auto SelectEntities( const eastl::vector<core::u64> &ids, bool append = false ) -> void;
+
+        /** Selects every actor of the scene. */
+        auto SelectAll() -> void;
 
         /** Chooses the terrain that the Landscape tools edit. Selecting a terrain does so too. */
         auto SetCurrentTerrain( const scene::Actor &terrain ) -> void;

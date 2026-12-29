@@ -391,18 +391,18 @@ namespace mikoto::editor {
             for ( core::usize index{}; index < mShowLevels.size(); ++index ) {
                 const auto appearance{ GetLogAppearance( static_cast<engine::ConsoleLogLevel>( index ) ) };
                 ImGui::PushID( static_cast<int>( index ) );
-                changed |= ImGui::MenuItem( MKT_LOC( appearance.mLevelKey ).c_str(), nullptr, &mShowLevels[index] );
+                changed |= imgui::widget::MenuItem( MKT_LOC( appearance.mLevelKey ).c_str(), nullptr, &mShowLevels[index] );
                 ImGui::PopID();
             }
             ImGui::SeparatorText( MKT_LOC( "runtime_console_sources" ).c_str() );
-            if ( ImGui::MenuItem( MKT_LOC( "runtime_console_all_sources" ).c_str() ) ) {
+            if ( imgui::widget::MenuItem( MKT_LOC( "runtime_console_all_sources" ).c_str() ) ) {
                 mNewSourcesEnabled = true;
                 for ( auto& [name, source]: mSources ) {
                     source.mEnabled = true;
                 }
                 changed = true;
             }
-            if ( ImGui::MenuItem( MKT_LOC( "runtime_console_no_sources" ).c_str() ) ) {
+            if ( imgui::widget::MenuItem( MKT_LOC( "runtime_console_no_sources" ).c_str() ) ) {
                 mNewSourcesEnabled = false;
                 for ( auto& [name, source]: mSources ) {
                     source.mEnabled = false;
@@ -412,11 +412,11 @@ namespace mikoto::editor {
             for ( auto& [name, source]: mSources ) {
                 const auto label{ string::Format( "{} ({})", name, source.mCount ) };
                 ImGui::PushID( name.c_str() );
-                changed |= ImGui::MenuItem( label.c_str(), nullptr, &source.mEnabled );
+                changed |= imgui::widget::MenuItem( label.c_str(), nullptr, &source.mEnabled );
                 ImGui::PopID();
             }
             ImGui::Separator();
-            if ( ImGui::MenuItem( MKT_LOC( "runtime_console_reset_filters" ).c_str() ) ) {
+            if ( imgui::widget::MenuItem( MKT_LOC( "runtime_console_reset_filters" ).c_str() ) ) {
                 ResetFilters();
             }
             ImGui::EndPopup();
@@ -450,17 +450,17 @@ namespace mikoto::editor {
             ImGui::OpenPopup( "ConsoleOptions" );
         }
         if ( ImGui::BeginPopup( "ConsoleOptions" ) ) {
-            ImGui::MenuItem( MKT_LOC( "runtime_console_wrap" ).c_str(), nullptr, &mWrapText );
-            ImGui::MenuItem( MKT_LOC( "runtime_console_timestamps" ).c_str(), nullptr, &mShowTimestamps );
-            ImGui::MenuItem( MKT_LOC( "runtime_console_show_sources" ).c_str(), nullptr, &mShowSources );
-            ImGui::MenuItem( MKT_LOC( "runtime_console_thread_ids" ).c_str(), nullptr, &mShowThreadIDs );
+            imgui::widget::MenuItem( MKT_LOC( "runtime_console_wrap" ).c_str(), nullptr, &mWrapText );
+            imgui::widget::MenuItem( MKT_LOC( "runtime_console_timestamps" ).c_str(), nullptr, &mShowTimestamps );
+            imgui::widget::MenuItem( MKT_LOC( "runtime_console_show_sources" ).c_str(), nullptr, &mShowSources );
+            imgui::widget::MenuItem( MKT_LOC( "runtime_console_thread_ids" ).c_str(), nullptr, &mShowThreadIDs );
             ImGui::Separator();
-            mCopyVisibleRequested |= ImGui::MenuItem( MKT_LOC( "runtime_console_copy_visible" ).c_str(), nullptr, false, mVisibleMessageCount != 0 );
-            mExportRequested |= ImGui::MenuItem( MKT_LOC( "runtime_console_export_visible" ).c_str(), nullptr, false, mVisibleMessageCount != 0 );
-            if ( ImGui::MenuItem( MKT_LOC( "runtime_console_copy_selected" ).c_str(), "Ctrl+C", false, mSelectedEntry.mID != 0 ) ) {
+            mCopyVisibleRequested |= imgui::widget::MenuItem( MKT_LOC( "runtime_console_copy_visible" ).c_str(), nullptr, false, mVisibleMessageCount != 0 );
+            mExportRequested |= imgui::widget::MenuItem( MKT_LOC( "runtime_console_export_visible" ).c_str(), nullptr, false, mVisibleMessageCount != 0 );
+            if ( imgui::widget::MenuItem( MKT_LOC( "runtime_console_copy_selected" ).c_str(), "Ctrl+C", false, mSelectedEntry.mID != 0 ) ) {
                 ImGui::SetClipboardText( mSelectedText.c_str() );
             }
-            if ( ImGui::MenuItem( MKT_LOC( "runtime_console_details" ).c_str(), nullptr, false, mSelectedEntry.mID != 0 ) ) {
+            if ( imgui::widget::MenuItem( MKT_LOC( "runtime_console_details" ).c_str(), nullptr, false, mSelectedEntry.mID != 0 ) ) {
                 mOpenMessageDetails = true;
             }
             ImGui::EndPopup();
@@ -516,16 +516,16 @@ namespace mikoto::editor {
             mOpenMessageDetails |= clicked && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left );
         }
         if ( ImGui::BeginPopupContextItem( "ConsoleRowActions" ) ) {
-            if ( ImGui::MenuItem( MKT_LOC( "runtime_console_copy_full_message" ).c_str() ) ) {
+            if ( imgui::widget::MenuItem( MKT_LOC( "runtime_console_copy_full_message" ).c_str() ) ) {
                 ImGui::SetClipboardText( log.mCopyText.c_str() );
             }
-            if ( ImGui::MenuItem( MKT_LOC( "runtime_console_copy_message_id" ).c_str() ) ) {
+            if ( imgui::widget::MenuItem( MKT_LOC( "runtime_console_copy_message_id" ).c_str() ) ) {
                 ImGui::SetClipboardText( string::Format( "#{:06}", entry.mID ).c_str() );
             }
-            if ( ImGui::MenuItem( MKT_LOC( "runtime_console_details" ).c_str() ) ) {
+            if ( imgui::widget::MenuItem( MKT_LOC( "runtime_console_details" ).c_str() ) ) {
                 mOpenMessageDetails = true;
             }
-            if ( ImGui::MenuItem( MKT_LOC( "runtime_console_only_source" ).c_str() ) ) {
+            if ( imgui::widget::MenuItem( MKT_LOC( "runtime_console_only_source" ).c_str() ) ) {
                 mNewSourcesEnabled = false;
                 for ( auto& [name, source]: mSources ) {
                     source.mEnabled = name == entry.mCategory;

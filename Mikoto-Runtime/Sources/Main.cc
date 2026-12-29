@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <fstream>
 #include <algorithm>
 #include <charconv>
 #include <iostream>
@@ -22,11 +21,10 @@
 #include <EASTL/unique_ptr.h>
 #include <EASTL/string_view.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Core/Exception.hh>
+#include <Core/YamlParser.hh>
 
 #include <Platform/WindowsService.hh>
 #include <Platform/Windows/Windows.hh>
@@ -184,13 +182,13 @@ MKT_NODISCARD static auto ParseOptions( mikoto::core::i32 argc, char** argv, con
 
 // What a packaged game does without any options; nothing where no game.yaml lies beside the program.
 MKT_NODISCARD static auto ReadManifest( const fs::path& executable ) -> StartupOptions {
-    std::ifstream input{ executable.parent_path() / "game.yaml" };
+    const auto file{ executable.parent_path() / "game.yaml" };
 
-    if ( !input ) {
+    if ( !fs::is_regular_file( file ) ) {
         return {};
     }
 
-    const auto document{ YAML::Load( input ) };
+    const auto document{ core::YamlParser::ParseFile( file ) };
 
     if ( !document.IsMap() ) {
         MKT_THROW_RUNTIME_ERROR( "game.yaml must contain a Project path." );

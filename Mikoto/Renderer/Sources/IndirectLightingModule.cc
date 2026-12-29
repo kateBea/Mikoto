@@ -184,7 +184,7 @@ namespace mikoto::renderer {
         const auto sampler{ graph.Create( FGSamplerDescription{}.SetName( "SSR_LinearClamp" )
             .SetFilter( rhi::SamplerFilter::eLinear ).SetWrap( rhi::SamplerWrapMode::eClampToEdge ) ) };
 
-        graph.AddTask( FGTask::Transfer( "SSR_Upload" )
+        graph.AddTask( FGTask::Transfer( "SSR_Upload", kPassGroup )
             .CopyDestination( frameBuffer )
             .RunsWhen( [this] { return mCanRenderReflections; } )
             .Executes( [=, this]( TransferContext& ctx, core::Blackboard& ) {
@@ -206,7 +206,7 @@ namespace mikoto::renderer {
 
         if ( samples != rhi::Multisampling::eMsaaX1 ) {
             {
-                auto task{ FGTask::Transfer( "SSR_ResolveSurface" ) };
+                auto task{ FGTask::Transfer( "SSR_ResolveSurface", kPassGroup ) };
 
                 for ( auto input: { surface.mRasterSurfaceResponse, surface.mRasterEnvironmentSpecular } ) {
                     task.Reads( FGPipelineStage::eResolve, input );
@@ -232,7 +232,7 @@ namespace mikoto::renderer {
         const auto colorPipeline{ pipeline( "SSR_ColorPyramid", "SSR_Color_Comp.slang" ) };
         const auto reduce{ [&, this]( core::cstr name, FGTextureHandle input, FGTextureHandle output,
             core::u32 x, core::u32 y, core::u32 mode, FGPipelineHandle shader ) {
-            graph.AddTask( FGTask::Compute( name )
+            graph.AddTask( FGTask::Compute( name, kPassGroup )
                 .Reads( input )
                 .Writes( output )
                 .Reads( frameBuffer )
@@ -297,7 +297,7 @@ namespace mikoto::renderer {
         const auto compositePipeline{ pipeline( "SSR_Composite", "SSR_Composite_Comp.slang" ) };
 
         {
-            auto task{ FGTask::Compute( "SSR_Trace" ) };
+            auto task{ FGTask::Compute( "SSR_Trace", kPassGroup ) };
 
             task.Reads( frameBuffer )
                 .Reads( camera );
@@ -345,7 +345,7 @@ namespace mikoto::renderer {
         }
 
         {
-            auto task{ FGTask::Compute( "SSR_SpatialResolve" ) };
+            auto task{ FGTask::Compute( "SSR_SpatialResolve", kPassGroup ) };
 
             task.Reads( frameBuffer )
                 .Reads( camera );
@@ -399,7 +399,7 @@ namespace mikoto::renderer {
         }
 
         {
-            auto task{ FGTask::Compute( "SSR_Temporal" ) };
+            auto task{ FGTask::Compute( "SSR_Temporal", kPassGroup ) };
 
             task.Reads( frameBuffer )
                 .Reads( camera );
@@ -446,7 +446,7 @@ namespace mikoto::renderer {
         }
 
         {
-            auto task{ FGTask::Compute( "SSR_Composite" ) };
+            auto task{ FGTask::Compute( "SSR_Composite", kPassGroup ) };
 
             task.Reads( frameBuffer );
 
@@ -480,7 +480,7 @@ namespace mikoto::renderer {
         graph.SwapTexturesAfterPass( "SSR_Temporal", filtered, history );
         graph.SwapTexturesAfterPass( "SSR_Temporal", metadata, historyMetadata );
 
-        graph.AddTask( FGTask::Transfer( "SSR_Store" )
+        graph.AddTask( FGTask::Transfer( "SSR_Store", kPassGroup )
             .CopySource( composite )
             .CopyDestination( sceneColor )
             .RunsWhen( [this] { return mCanRenderReflections; } )

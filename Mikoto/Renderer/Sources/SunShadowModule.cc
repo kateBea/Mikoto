@@ -191,7 +191,7 @@ namespace mikoto::renderer {
             .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest )
             .SetHeapType( rhi::HeapType::eDeviceLocal ) );
 
-        graph.AddTask( FGTask::Transfer( "SunShadow_Upload" )
+        graph.AddTask( FGTask::Transfer( "SunShadow_Upload", kPassGroup )
             // Orders it after the suns are known.
             .CopySource( graph.GetData<ShadowMapInfo>().mRecordsBuffer )
             .CopyDestination( info.mRayFrame )
@@ -226,7 +226,7 @@ namespace mikoto::renderer {
     // From the maps. With rays only while there is nothing to trace yet.
     auto SunShadowModule::RegisterEvaluation( FrameGraph &graph, const u32 sun ) -> void {
         const auto &images{ graph.GetData<SunShadowInfo>().mSuns[sun] };
-        auto task{ FGTask::Compute( string::Format( "SunShadow_Evaluate_{}", sun ) ) };
+        auto task{ FGTask::Compute( string::Format( "SunShadow_Evaluate_{}", sun ), kPassGroup ) };
         task.Reads( graph.GetData<CameraModuleInfo>().mCameraData )
             .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
             .Reads( graph.GetData<PrepassModuleInfo>().mGBufferDistanceTarget )
@@ -272,7 +272,7 @@ namespace mikoto::renderer {
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
         const auto frame{ graph.GetData<TemporalModuleInfo>().mFrame };
 
-        auto task{ FGTask::Compute( string::Format( "SunShadow_Accumulate_{}", sun ) ) };
+        auto task{ FGTask::Compute( string::Format( "SunShadow_Accumulate_{}", sun ), kPassGroup ) };
         task.Reads( frame )
             .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
             .Reads( prepass.mPrepassDepthTarget )
@@ -325,7 +325,7 @@ namespace mikoto::renderer {
                 mHasHistory[sun] = true;
             } ) );
 
-        graph.AddTask( FGTask::Transfer( string::Format( "SunShadow_Keep_{}", sun ) )
+        graph.AddTask( FGTask::Transfer( string::Format( "SunShadow_Keep_{}", sun ), kPassGroup )
             .CopySource( images.mAccumulated )
             .CopyDestination( images.mHistory )
             .KeepAlive()
@@ -347,7 +347,7 @@ namespace mikoto::renderer {
         const auto source{ mRays ? images.mAccumulated : images.mVisibility };
         const bool hasGrass{ shadows.mGrassLayers[sun].mHandle != 0 };
 
-        auto task{ FGTask::Compute( string::Format( "SunShadow_Finish_{}", sun ) ) };
+        auto task{ FGTask::Compute( string::Format( "SunShadow_Finish_{}", sun ), kPassGroup ) };
         task.Reads( graph.GetData<CameraModuleInfo>().mCameraData )
             .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
             .Reads( source )

@@ -50,12 +50,12 @@ namespace mikoto::particles {
 
     // Enumerations are written by key, so reordering them never breaks files.
     template<typename Enum, usize Count>
-    static auto WriteKey( YAML::Emitter &out, core::cstr name, Enum value, const core::cstr ( &keys )[Count] ) -> void {
-        out << YAML::Key << name << YAML::Value << keys[eastl::min( static_cast<usize>( value ), Count - 1 )];
+    static auto WriteKey( yaml::Emitter &out, core::cstr name, Enum value, const core::cstr ( &keys )[Count] ) -> void {
+        out << yaml::kKey << name << yaml::kValue << keys[eastl::min( static_cast<usize>( value ), Count - 1 )];
     }
 
     template<typename Enum, usize Count>
-    static auto ReadKey( const YAML::Node &node, core::cstr name, Enum &value, const core::cstr ( &keys )[Count] ) -> void {
+    static auto ReadKey( const yaml::Node &node, core::cstr name, Enum &value, const core::cstr ( &keys )[Count] ) -> void {
         const auto field{ node[name] };
 
         if ( !field ) {
@@ -94,29 +94,29 @@ namespace mikoto::particles {
         mFlipbookCycles = eastl::clamp( mFlipbookCycles, kMinFlipbookCycles, kMaxFlipbookCycles );
     }
 
-    auto ParticleSpriteSettings::Serialize( YAML::Emitter &out ) const -> void {
-        out << YAML::BeginMap;
+    auto ParticleSpriteSettings::Serialize( yaml::Emitter &out ) const -> void {
+        out << yaml::kBeginMap;
         WriteKey( out, "Facing", mFacing, kFacingKeys );
         WriteKey( out, "Blend", mBlend, kBlendKeys );
-        out << YAML::Key << "AfterDepthOfField" << YAML::Value << mAfterDepthOfField;
-        out << YAML::Key << "SixWayLight" << YAML::Value << mSixWayLight;
-        out << YAML::Key << "Fire" << YAML::Value << mFire;
-        out << YAML::Key << "Axis" << YAML::Value << YAML::Flow << YAML::BeginSeq << mAxis.x << mAxis.y << mAxis.z << YAML::EndSeq;
-        out << YAML::Key << "Pivot" << YAML::Value << YAML::Flow << YAML::BeginSeq << mPivot.x << mPivot.y << YAML::EndSeq;
-        out << YAML::Key << "Aspect" << YAML::Value << mAspect;
-        out << YAML::Key << "Softness" << YAML::Value << mSoftness;
+        out << yaml::kKey << "AfterDepthOfField" << yaml::kValue << mAfterDepthOfField;
+        out << yaml::kKey << "SixWayLight" << yaml::kValue << mSixWayLight;
+        out << yaml::kKey << "Fire" << yaml::kValue << mFire;
+        out << yaml::kKey << "Axis" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << mAxis.x << mAxis.y << mAxis.z << yaml::kEndSequence;
+        out << yaml::kKey << "Pivot" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence << mPivot.x << mPivot.y << yaml::kEndSequence;
+        out << yaml::kKey << "Aspect" << yaml::kValue << mAspect;
+        out << yaml::kKey << "Softness" << yaml::kValue << mSoftness;
 
-        out << YAML::Key << "Flipbook" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "Columns" << YAML::Value << mFlipbookColumns;
-        out << YAML::Key << "Rows" << YAML::Value << mFlipbookRows;
+        out << yaml::kKey << "Flipbook" << yaml::kValue << yaml::kBeginMap;
+        out << yaml::kKey << "Columns" << yaml::kValue << mFlipbookColumns;
+        out << yaml::kKey << "Rows" << yaml::kValue << mFlipbookRows;
         WriteKey( out, "Mode", mFlipbookMode, kFlipbookModeKeys );
-        out << YAML::Key << "Cycles" << YAML::Value << mFlipbookCycles;
-        out << YAML::EndMap;
+        out << yaml::kKey << "Cycles" << yaml::kValue << mFlipbookCycles;
+        out << yaml::kEndMap;
 
-        out << YAML::EndMap;
+        out << yaml::kEndMap;
     }
 
-    auto ParticleSpriteSettings::Deserialize( const YAML::Node &node ) -> void {
+    auto ParticleSpriteSettings::Deserialize( const yaml::Node &node ) -> void {
         if ( !node.IsMap() ) {
             MKT_THROW_RUNTIME_ERROR( "Particle sprite settings must be a map." );
         }
@@ -228,45 +228,45 @@ namespace mikoto::particles {
         } );
     }
 
-    auto ParticleEmitterDescription::Serialize( YAML::Emitter &out ) const -> void {
+    auto ParticleEmitterDescription::Serialize( yaml::Emitter &out ) const -> void {
         auto copy{ *this };
         copy.Sanitize();
 
-        out << YAML::BeginMap;
-        out << YAML::Key << "Version" << YAML::Value << kFormatVersion;
-        out << YAML::Key << "Capacity" << YAML::Value << copy.mCapacity;
-        out << YAML::Key << "Seed" << YAML::Value << copy.mSeed;
-        out << YAML::Key << "Duration" << YAML::Value << copy.mDuration;
-        out << YAML::Key << "Looping" << YAML::Value << copy.mLooping;
+        out << yaml::kBeginMap;
+        out << yaml::kKey << "Version" << yaml::kValue << kFormatVersion;
+        out << yaml::kKey << "Capacity" << yaml::kValue << copy.mCapacity;
+        out << yaml::kKey << "Seed" << yaml::kValue << copy.mSeed;
+        out << yaml::kKey << "Duration" << yaml::kValue << copy.mDuration;
+        out << yaml::kKey << "Looping" << yaml::kValue << copy.mLooping;
 
-        out << YAML::Key << "Sprite" << YAML::Value;
+        out << yaml::kKey << "Sprite" << yaml::kValue;
         copy.mSprite.Serialize( out );
 
-        out << YAML::Key << "Stacks" << YAML::Value << YAML::BeginMap;
+        out << yaml::kKey << "Stacks" << yaml::kValue << yaml::kBeginMap;
 
         for ( u32 index{}; index < kParticleStageCount; ++index ) {
-            out << YAML::Key << GetParticleStageKey( static_cast<ParticleStage>( index ) ) << YAML::Value << YAML::BeginSeq;
+            out << yaml::kKey << GetParticleStageKey( static_cast<ParticleStage>( index ) ) << yaml::kValue << yaml::kBeginSequence;
 
             for ( const auto &module: copy.mStacks[index] ) {
                 module.Serialize( out );
             }
 
-            out << YAML::EndSeq;
+            out << yaml::kEndSequence;
         }
 
-        out << YAML::EndMap;
+        out << yaml::kEndMap;
 
-        out << YAML::Key << "Graph" << YAML::Value << YAML::BeginSeq;
+        out << yaml::kKey << "Graph" << yaml::kValue << yaml::kBeginSequence;
 
         for ( const auto &position: copy.mGraph ) {
             position.Serialize( out );
         }
 
-        out << YAML::EndSeq;
-        out << YAML::EndMap;
+        out << yaml::kEndSequence;
+        out << yaml::kEndMap;
     }
 
-    auto ParticleEmitterDescription::Deserialize( const YAML::Node &node ) -> ParticleEmitterDescription {
+    auto ParticleEmitterDescription::Deserialize( const yaml::Node &node ) -> ParticleEmitterDescription {
         if ( !node.IsMap() || node["Version"].as<u32>( 0 ) != kFormatVersion ) {
             MKT_THROW_RUNTIME_ERROR( "Unsupported particle emitter version." );
         }

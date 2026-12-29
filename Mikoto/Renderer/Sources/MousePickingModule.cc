@@ -186,7 +186,7 @@ namespace mikoto::renderer {
             .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
             .PushShader( "DropHover_Frag.slang", FGStageType::ePixel ) ) };
 
-        graph.AddTask( FGTask::Raster( "DropHover_Render" )
+        graph.AddTask( FGTask::Raster( "DropHover_Render", kPassGroup )
             .Reads( graph.GetData<MousePickingModuleInfo>().mColorImage )
             .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
             .RunsWhen( [this] { return mDropHover != 0; } )
@@ -341,7 +341,7 @@ namespace mikoto::renderer {
         const auto &cameraData{ graph.GetData<CameraModuleInfo>() };
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
 
-        auto task{ FGTask::Raster( "ObjectSelection_Render" ) };
+        auto task{ FGTask::Raster( "ObjectSelection_Render", kPassGroup ) };
 
         task.Reads( FGPipelineStage::eVertexShader, cameraData.mCameraData )
             .Reads( scene.mMaterialBuffer );
@@ -405,7 +405,7 @@ namespace mikoto::renderer {
         } );
         mMaskPass.RegisterDraw( graph, { .mTarget = info.mColorImage, .mDepth = info.mDepthImage, .mClearTarget = false, .mClearDepth = false } );
 
-        graph.AddTask( FGTask::Transfer( "ObjectSelection_Readback" )
+        graph.AddTask( FGTask::Transfer( "ObjectSelection_Readback", kPassGroup )
             .CopyDestination( info.mReadBackBuffer )
             .CopySource( info.mColorImage )
             .RunsWhen( [this] { return mQueuedPick && !mIsReadbackInFlight; } )

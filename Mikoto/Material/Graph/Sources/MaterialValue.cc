@@ -171,8 +171,8 @@ namespace mikoto::material::graph {
         return result;
     }
 
-    auto WriteValue( const Value &value ) -> YAML::Node {
-        YAML::Node node{};
+    auto WriteValue( const Value &value ) -> yaml::Node {
+        yaml::Node node{};
 
         switch ( value.mType ) {
             case ValueType::eBool:
@@ -190,14 +190,14 @@ namespace mikoto::material::graph {
                     node.push_back( value.mNumber[i] );
                 }
 
-                node.SetStyle( YAML::EmitterStyle::Flow );
+                node.SetStyle( yaml::NodeStyle::eFlow );
                 break;
         }
 
         return node;
     }
 
-    auto ReadValue( const YAML::Node &node, ValueType type ) -> eastl::optional<Value> {
+    auto ReadValue( const yaml::Node &node, ValueType type ) -> eastl::optional<Value> {
         try {
             switch ( type ) {
                 case ValueType::eBool:
@@ -223,7 +223,7 @@ namespace mikoto::material::graph {
                     return value;
                 }
             }
-        } catch ( const YAML::Exception & ) {
+        } catch ( const yaml::Exception & ) {
             return eastl::nullopt;
         }
     }

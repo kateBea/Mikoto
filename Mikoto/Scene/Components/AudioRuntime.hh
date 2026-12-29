@@ -46,6 +46,9 @@ namespace mikoto::scene {
         /** Follows the component's clip and settings, and gives the voice: empty without a clip. */
         auto Follow( const AudioSourceComponent &component ) -> audio::AudioSourceHandle;
 
+        /** For a source that plays by itself: turning it on plays its sound, turning it off stops it. */
+        auto SetRunning( bool isRunning ) -> void;
+
         /** The voice as last followed. */
         MKT_NODISCARD auto GetSource() const -> audio::AudioSourceHandle;
 
@@ -55,6 +58,7 @@ namespace mikoto::scene {
         audio::AudioHandle mClip{};
         audio::AudioSourceHandle mSource{};
         core::u64 mRevision{};// of the component's settings
+        bool mIsRunning{};
     };
 
     /** The native buses of an AudioMixerComponent. */

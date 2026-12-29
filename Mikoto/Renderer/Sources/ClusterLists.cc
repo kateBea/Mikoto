@@ -57,8 +57,9 @@ namespace mikoto::renderer {
         return { tiles, slices, tiles.x * tiles.y * slices };
     }
 
-    auto ClusterLists::CreateResources( FrameGraph &graph, const eastl::string_view name ) -> void {
+    auto ClusterLists::CreateResources( FrameGraph &graph, const eastl::string_view name, eastl::string_view group ) -> void {
         mName.assign( name.data(), name.size() );
+        mPassGroup.assign( group.data(), group.size() );
         mCapacity = eastl::max( mCapacity, kInitialCapacity );
 
         const auto create{ [&]( const char *suffix, const usize bytes, const rhi::BufferUsageFlags usage, const rhi::HeapType heap ) {
@@ -103,7 +104,7 @@ namespace mikoto::renderer {
             RegisterStage( graph, Stage::eSort, description );
         }
 
-        auto copy{ FGTask::Transfer( string::Format( "{}_ClusterStatistics", mName ) )
+        auto copy{ FGTask::Transfer( string::Format( "{}_ClusterStatistics", mName ), mPassGroup )
             .CopySource( mStatisticsBuffer )
             .CopyDestination( mReadback )
             .KeepAlive() };
@@ -142,7 +143,7 @@ namespace mikoto::renderer {
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( isBinning ? description.mShader : kShaders[index], FGStageType::eCompute ) ) };
 
-        auto task{ FGTask::Compute( name ) };
+        auto task{ FGTask::Compute( name, mPassGroup ) };
         const auto &prepass{ graph.GetData<PrepassModuleInfo>() };
 
         if ( stage == Stage::eSort ) {

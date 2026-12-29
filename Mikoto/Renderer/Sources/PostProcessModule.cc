@@ -379,7 +379,7 @@ namespace mikoto::renderer {
         const auto& finalCompData{ graph.GetData<GeomShadingModuleInfo>() };
         const auto& prePassData{ graph.GetData<PrepassModuleInfo>() };
 
-        graph.AddTask( FGTask::Raster( "InfiniteGrid" )
+        graph.AddTask( FGTask::Raster( "InfiniteGrid", kDebugPassGroup )
             .Reads( cameraData.mCameraData )
             .DepthAttachment( prePassData.mPrepassDepthTarget, FGResourceAccess::eRead )
             .ColorAttachment( finalCompData.mTonemapColor )
@@ -566,7 +566,7 @@ namespace mikoto::renderer {
             .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest )
             .SetHeapType( rhi::HeapType::eDeviceLocal ) );
 
-        graph.AddTask( FGTask::Transfer( "Cortao_UploadTables" )
+        graph.AddTask( FGTask::Transfer( "Cortao_UploadTables", kOcclusionPassGroup )
             .CopyDestination( info.mCortaoOccluderTable )
             .CopyDestination( info.mCortaoBentNormalTable )
             .RunsWhen( [this] { return !mCortaoTablesUploaded; } )
@@ -598,7 +598,7 @@ namespace mikoto::renderer {
         const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
 
         {
-            auto task{ FGTask::Compute( "Cortao_Prepass" ) };
+            auto task{ FGTask::Compute( "Cortao_Prepass", kOcclusionPassGroup ) };
             task.Reads( prepass.mGBufferDistanceTarget )
                 .Reads( prepass.mGBufferNormalTarget )
                 .Reads( camera );
@@ -639,7 +639,7 @@ namespace mikoto::renderer {
         }
 
         {
-            auto task{ FGTask::Compute( "Cortao_Main" ) };
+            auto task{ FGTask::Compute( "Cortao_Main", kOcclusionPassGroup ) };
             task.Reads( prepass.mGBufferNormalTarget )
                 .Reads( camera )
                 .Reads( info.mCortaoOccluderTable )
@@ -686,7 +686,7 @@ namespace mikoto::renderer {
         }
 
         // The filter writes 2 x 2 pixels per thread.
-        graph.AddTask( FGTask::Compute( "Cortao_Filter" )
+        graph.AddTask( FGTask::Compute( "Cortao_Filter", kOcclusionPassGroup )
             .Reads( packed[0] )
             .Reads( occlusion )
             .Reads( camera )
@@ -755,7 +755,7 @@ namespace mikoto::renderer {
         const auto &prepass{ graph.GetData<PrepassModuleInfo>() };
         const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
 
-        graph.AddTask( FGTask::Compute( "Ssao_Occlusion" )
+        graph.AddTask( FGTask::Compute( "Ssao_Occlusion", kOcclusionPassGroup )
             .Reads( prepass.mGBufferDistanceTarget )
             .Reads( prepass.mGBufferNormalTarget )
             .Reads( camera )
@@ -790,7 +790,7 @@ namespace mikoto::renderer {
                 ctx.Dispatch( groups.x, groups.y, 1 );
             } ) );
 
-        graph.AddTask( FGTask::Compute( "Ssao_Blur" )
+        graph.AddTask( FGTask::Compute( "Ssao_Blur", kOcclusionPassGroup )
             .Reads( prepass.mGBufferDistanceTarget )
             .Reads( occlusion )
             .Writes( output )
@@ -855,7 +855,7 @@ namespace mikoto::renderer {
             info.mGtaoDepthLevels[level] = target;
             const auto source{ level == 0 ? graph.GetOrCreate<PrepassModuleInfo>().mGBufferDistanceTarget : info.mGtaoDepthLevels[level - 1] };
 
-            graph.AddTask( FGTask::Compute( string::Format( "GTAO_Depth{}", level ) )
+            graph.AddTask( FGTask::Compute( string::Format( "GTAO_Depth{}", level ), kOcclusionPassGroup )
                 .Reads( source )
                 .Writes( target )
                 .Executes( [this, depthPipeline, source, target, sourceSize, targetSize, level]( ComputeContext &context, core::Blackboard & ) {
@@ -894,7 +894,7 @@ namespace mikoto::renderer {
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "GTAO_Comp.slang", FGStageType::eCompute ) ) };
 
-        auto task{ FGTask::Compute( "GTAO_Main" ) };
+        auto task{ FGTask::Compute( "GTAO_Main", kOcclusionPassGroup ) };
 
         task.Reads( graph.GetData<CameraModuleInfo>().mCameraData )
             .Reads( graph.GetData<PrepassModuleInfo>().mGBufferNormalTarget );
@@ -966,7 +966,7 @@ namespace mikoto::renderer {
             const bool last{ pass + 1 == mGtaoSettings.mDenoisePasses };
             const auto target{ createTexture( string::Format( "GTAO_Denoised{}", pass ), size, last ) };
             const auto edges{ info.mGtaoEdges };
-            graph.AddTask( FGTask::Compute( string::Format( "GTAO_Denoise{}", pass ) )
+            graph.AddTask( FGTask::Compute( string::Format( "GTAO_Denoise{}", pass ), kOcclusionPassGroup )
                 .Reads( source )
                 .Reads( edges )
                 .Writes( target )
@@ -1080,7 +1080,7 @@ namespace mikoto::renderer {
         info.mBloomResult = info.mBloomChainImages.front().mReconstructed;
 
         for ( core::u32 mip{}; mip < kMaxBloomChainImages; ++mip ) {
-            auto downSample{ FGTask::Raster( string::Format( "BloomDownSample Mip {}", mip ) )
+            auto downSample{ FGTask::Raster( string::Format( "BloomDownSample Mip {}", mip ), kPassGroup )
                 .Reads( mip == 0 ? picture : info.mBloomChainImages[mip - 1].mImage )
                 .ColorAttachment( info.mBloomChainImages[mip].mImage ) };
 
@@ -1135,7 +1135,7 @@ namespace mikoto::renderer {
         } );
 
         for ( core::i32 mip{ core::as<core::i32>( kMaxBloomChainImages ) - 2 }; mip >= 0; --mip ) {
-            graph.AddTask( FGTask::Raster( string::Format( "BloomUpSample Mip {} to {}", mip + 1, mip ) )
+            graph.AddTask( FGTask::Raster( string::Format( "BloomUpSample Mip {} to {}", mip + 1, mip ), kPassGroup )
                 .Reads( info.mBloomChainImages[mip + 1].mReconstructed )
                 .Reads( info.mBloomChainImages[mip].mImage )
                 .ColorAttachment( info.mBloomChainImages[mip].mReconstructed )
@@ -1233,7 +1233,7 @@ namespace mikoto::renderer {
 
         // Select active component owners, filter their materials by stage,
         // and upload their packed records. The graph transitions the buffer.
-        graph.AddTask( FGTask::Transfer( string::Format( "{}_Filter", prefix ) )
+        graph.AddTask( FGTask::Transfer( string::Format( "{}_Filter", prefix ), kPassGroup )
             .CopyDestination( GetMaterialStage( graph.GetData<PostProcessModuleInfo>(), stage ).mMaterials )
             .Executes( [this, stage]( TransferContext& ctx, core::Blackboard& b ) {
                 SetupPostProcessMaterials( ctx, b, stage );
@@ -1241,7 +1241,7 @@ namespace mikoto::renderer {
 
         // Compose materials in order so each application consumes the previous color.
         // Copy the source even with no materials to keep removal and stage changes immediate.
-        auto task{ FGTask::Raster( string::Format( "{}_Graphics", prefix ) ) };
+        auto task{ FGTask::Raster( string::Format( "{}_Graphics", prefix ), kPassGroup ) };
 
         task.Reads( source );
         // Image-only material previews intentionally have no scene camera/depth.
@@ -1441,7 +1441,7 @@ namespace mikoto::renderer {
                 .SetPipelineType( rhi::PipelineType::eCompute )
                 .PushShader( shaders[stage], FGStageType::eCompute ) ) };
 
-            auto task{ FGTask::Compute( names[stage] ) };
+            auto task{ FGTask::Compute( names[stage], kPassGroup ) };
 
             task.Uses( FGPipelineStage::eComputeShader, info.mExposureHistogram, stage == 2 ? FGResourceAccess::eRead : FGResourceAccess::eWrite );
 
@@ -1520,7 +1520,7 @@ namespace mikoto::renderer {
         }
 
         // The measured brightness for the editor, a few frames late. Nothing in the graph reads the copy.
-        graph.AddTask( FGTask::Transfer( "Exposure_Copy" )
+        graph.AddTask( FGTask::Transfer( "Exposure_Copy", kPassGroup )
             .CopySource( info.mExposureHistory )
             .CopyDestination( info.mExposureReadback )
             .KeepAlive()

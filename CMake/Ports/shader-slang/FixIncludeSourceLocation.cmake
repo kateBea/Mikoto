@@ -12,15 +12,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Slang 2026.17.1 expands the parent's next macro while recording the source
+# Slang expands the parent's next macro while recording the source
 # location following an #include. The expanded token can belong to another
 # SourceView, violating addAbsoluteSegment's range assertion. Record the raw
 # token's location instead; normal preprocessing still expands it afterwards.
 function(mikoto_fix_slang_include_source_location source_dir)
-    set(preprocessor "${source_dir}/source/slang/slang-preprocessor.cpp")
+    set(preprocessor "${source_dir}/source/slang/preprocessor/slang-preprocessor.cpp")
     file(READ "${preprocessor}" contents)
     set(original "parentFile->getExpansionStream()->peekLoc(),")
-    set(corrected "parentFile->getExpansionStream()->peekRawToken().loc,")
+    set(corrected "parentFile->getExpansionStream()->peekRawToken().getLoc(),")
     string(FIND "${contents}" "${original}" original_position)
     if(NOT original_position EQUAL -1)
         string(REPLACE "${original}" "${corrected}" contents "${contents}")

@@ -36,6 +36,7 @@
 #include <Core/Profiler.hh>
 #include <Core/Exception.hh>
 #include <Core/SystemStats.hh>
+#include <Core/WorkStatus.hh>
 
 #include <Logging/Logger.hh>
 
@@ -178,6 +179,7 @@ namespace mikoto::asset {
         MKT_BEGIN_PROFILER();
 
         auto loadInfo{ description };
+        const core::WorkScope work{ "Reading", loadInfo.mFile->GetPath().GetFilename() };
         const Path settingsPath{ string::Format( "{}.mktimport", loadInfo.mFile->GetPath().GetC_Str() ) };
 
         if ( settingsPath.Exists() ) {

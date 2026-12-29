@@ -30,7 +30,7 @@ namespace mikoto::editor {
         const auto line{ ImLerp( ImGui::GetStyleColorVec4( ImGuiCol_WindowBg ), ImGui::GetStyleColorVec4( ImGuiCol_Text ), kLineStrength ) };
         ImGui::PushStyleVar( ImGuiStyleVar_CellPadding, ImVec2{ ImGui::GetStyle().CellPadding.x, ImGui::GetFontSize() * kRowPadding } );
         ImGui::PushStyleColor( ImGuiCol_TableBorderLight, line );
-        const bool isOpen{ ImGui::BeginTable( id, columns, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_NoSavedSettings ) };
+        const bool isOpen{ ImGui::BeginTable( id, columns, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_NoSavedSettings ) };
         ImGui::PopStyleColor();
 
         // Rows read the padding as they begin, so it stays until the end.

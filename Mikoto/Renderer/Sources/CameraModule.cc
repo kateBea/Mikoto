@@ -73,7 +73,7 @@ namespace mikoto::renderer {
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) };
         info.mCameraData = graph.Create( bufferDesc );
 
-        auto task{ FGTask::Transfer( "CameraInfoPass" ) };
+        auto task{ FGTask::Transfer( "CameraInfoPass", kPassGroup ) };
 
         task.CopyDestination( graph.GetData<CameraModuleInfo>().mCameraData );
 
@@ -177,7 +177,7 @@ namespace mikoto::renderer {
     }
 
     auto CameraModule::RegisterSteadyCamera( FrameGraph &graph ) -> void {
-        graph.AddTask( FGTask::Transfer( "CameraInfo_Steady" )
+        graph.AddTask( FGTask::Transfer( "CameraInfo_Steady", kPassGroup )
             .CopyDestination( graph.GetData<CameraModuleInfo>().mCameraData )
             .RunsWhen( [this] { return mCamera != nullptr; } )
             .Executes( [this]( TransferContext &context, core::Blackboard &blackboard ) {

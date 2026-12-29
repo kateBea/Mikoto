@@ -30,10 +30,9 @@
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 
-#include <yaml-cpp/yaml.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/YamlParser.hh>
 
 #include <Particles/ParticleTypes.hh>
 
@@ -255,10 +254,10 @@ namespace mikoto::particles {
     };
 
     /** Numbers, vectors, colours and booleans in files, for module and user parameters alike. */
-    auto WriteParticleValue( YAML::Emitter &out, ParticleParameterKind kind, const core::float4 &value ) -> void;
+    auto WriteParticleValue( yaml::Emitter &out, ParticleParameterKind kind, const core::float4 &value ) -> void;
 
     /** Throws, naming @p key, when the node does not hold a value of this kind. */
-    MKT_NODISCARD auto ReadParticleValue( const YAML::Node &node, ParticleParameterKind kind, core::cstr key ) -> core::float4;
+    MKT_NODISCARD auto ReadParticleValue( const yaml::Node &node, ParticleParameterKind kind, core::cstr key ) -> core::float4;
 
     /** A parameter value: curves use mCurve, every other kind mValue. */
     struct ParticleParameter {
@@ -280,9 +279,9 @@ namespace mikoto::particles {
         bool mPlaced{};
 
         // [ x, y ], or null when unplaced.
-        auto Serialize( YAML::Emitter &out ) const -> void;
+        auto Serialize( yaml::Emitter &out ) const -> void;
 
-        MKT_NODISCARD static auto Deserialize( const YAML::Node &node ) -> ParticleGraphPosition;
+        MKT_NODISCARD static auto Deserialize( const yaml::Node &node ) -> ParticleGraphPosition;
 
         auto operator==( const ParticleGraphPosition &other ) const -> bool = default;
     };
@@ -302,7 +301,7 @@ namespace mikoto::particles {
         auto Sanitize() -> void;
 
         /** A linked parameter is written as `{ Parameter: <name> }`. */
-        auto Serialize( YAML::Emitter &out ) const -> void;
+        auto Serialize( yaml::Emitter &out ) const -> void;
 
         auto SetValue( core::u32 index, const core::float4 &value ) -> ParticleModule &;
         auto SetCurve( core::u32 index, const ParticleCurve &curve ) -> ParticleModule &;
@@ -321,7 +320,7 @@ namespace mikoto::particles {
         MKT_NODISCARD static auto Create( ParticleModuleType type ) -> ParticleModule;
 
         /** Throws on an unknown module type or a malformed parameter. Missing parameters keep their defaults. */
-        MKT_NODISCARD static auto Deserialize( const YAML::Node &node ) -> ParticleModule;
+        MKT_NODISCARD static auto Deserialize( const yaml::Node &node ) -> ParticleModule;
 
         auto operator==( const ParticleModule &other ) const -> bool = default;
     };

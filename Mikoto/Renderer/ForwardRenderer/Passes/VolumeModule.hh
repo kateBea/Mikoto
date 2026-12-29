@@ -74,6 +74,9 @@ namespace mikoto::renderer {
     /** The scene's participating media on the graphics card, for raster and path tracing alike. */
     class VolumeModule final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Fog" };
+
         VolumeModule();
 
         /** Moves the world's smoke on; the first view of a frame does it for all. */

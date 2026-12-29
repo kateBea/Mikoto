@@ -26,13 +26,13 @@ if(MIKOTO_USE_VCPKG)
     set(MIKOTO_PHYSICS_JOLT_TARGET Jolt::Jolt)
 else()
     # JoltPhysics
-    # Mikoto and yaml-cpp use exceptions. Jolt otherwise exports
+    # Mikoto uses exceptions. Jolt otherwise exports
     # _HAS_EXCEPTIONS=0 to its consumers on MSVC, changing std::exception's
     # implementation across library boundaries and corrupting error handling.
     # FORCE also repairs existing build directories configured with Jolt's default.
     set(JPH_DEBUG_RENDERER ON CACHE BOOL "Debug renderer is always enabled" FORCE)
     set(CPP_RTTI_ENABLED ON CACHE BOOL "Build Jolt with RTTI" FORCE)
-    set(CPP_EXCEPTIONS_ENABLED ON CACHE BOOL "Enable exceptions consistently with Mikoto and yaml-cpp" FORCE)
+    set(CPP_EXCEPTIONS_ENABLED ON CACHE BOOL "Enable exceptions consistently with Mikoto" FORCE)
     # Large worlds: positions in double, as in the vcpkg overlay port.
     set(DOUBLE_PRECISION ON CACHE BOOL "Build Jolt with double-precision positions" FORCE)
     # No Jolt compute in Mikoto, so no shader compiler needed ( as in the vcpkg overlay port ).

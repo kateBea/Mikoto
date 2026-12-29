@@ -58,6 +58,9 @@ namespace mikoto::renderer {
      */
     class ShadowPages final {
     public:
+        /** What the frame graph calls its passes. */
+        static constexpr core::cstr kPassGroup{ "Shadows" };
+
         auto SetScene( const scene::World *scene ) -> void;
 
         /** Before registering. */

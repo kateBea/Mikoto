@@ -458,7 +458,7 @@ namespace mikoto::renderer {
 
         const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
 
-        auto task{ FGTask::Transfer( "WaterSimulation_Prepare" ) };
+        auto task{ FGTask::Transfer( "WaterSimulation_Prepare", kPassGroup ) };
 
         // Preparation captures device addresses after terrain growth has
         // finished; the graph must order these CPU recording callbacks too.
@@ -510,7 +510,7 @@ namespace mikoto::renderer {
                 }
             } );
 
-        graph.AddTask( FGTask::Transfer( "WaterSimulation_Filter" )
+        graph.AddTask( FGTask::Transfer( "WaterSimulation_Filter", kPassGroup )
             .CopyDestination( info.mVertices )
             .CopyDestination( info.mIndices )
             .CopyDestination( info.mWaves )
@@ -591,7 +591,7 @@ namespace mikoto::renderer {
             .SetFilter( rhi::SamplerFilter::eLinear )
             .SetWrap( rhi::SamplerWrapMode::eClampToEdge ) );
 
-        graph.AddTask( FGTask::Transfer( "WaterSimulation_Snapshot" )
+        graph.AddTask( FGTask::Transfer( "WaterSimulation_Snapshot", kPassGroup )
             .CopySource( colorTarget )
             .CopySource( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
             .CopyDestination( info.mSceneColor )
@@ -629,7 +629,7 @@ namespace mikoto::renderer {
             .PushShader( "WaterPlane_Vert.slang", FGStageType::eVertex )
             .PushShader( "WaterPlane_Frag.slang", FGStageType::ePixel ) );
 
-        auto task{ FGTask::Raster( "WaterSimulation_Render" ) };
+        auto task{ FGTask::Raster( "WaterSimulation_Render", kPassGroup ) };
 
         const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
 
@@ -724,7 +724,7 @@ namespace mikoto::renderer {
     auto WaterSimulationModule::RegisterCoastHistory( FrameGraph &graph ) -> void {
         const auto &info{ graph.GetData<WaterSimulationModuleInfo>() };
 
-        graph.AddTask( FGTask::Transfer( "Pass_WaterCoastHistory" )
+        graph.AddTask( FGTask::Transfer( "Pass_WaterCoastHistory", kPassGroup )
             .CopySource( info.mCoast )
             .CopyDestination( info.mCoastHistory )
             .RunsWhen( [this] { return HasWater(); } )
@@ -817,7 +817,7 @@ namespace mikoto::renderer {
             .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
             .PushShader( "WaterMedium_Frag.slang", FGStageType::ePixel ) ) };
 
-        graph.AddTask( FGTask::Transfer( "Pass_WaterMediumSnapshot" )
+        graph.AddTask( FGTask::Transfer( "Pass_WaterMediumSnapshot", kPassGroup )
             .CopySource( graph.GetData<GeomShadingModuleInfo>().mColorImage )
             .CopyDestination( graph.GetData<WaterSimulationModuleInfo>().mSceneColor )
             .RunsWhen( [this] { return HasWater(); } )
@@ -835,7 +835,7 @@ namespace mikoto::renderer {
         const auto &shadows{ graph.GetData<ShadowMapInfo>() };
         const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
 
-        auto task{ FGTask::Raster( "Pass_WaterMediumScattering" ) };
+        auto task{ FGTask::Raster( "Pass_WaterMediumScattering", kPassGroup ) };
 
         // The surface where each pixel leaves the lens, and what light its waves gather below.
         task.Reads( info.mSurfaces )
@@ -911,7 +911,7 @@ namespace mikoto::renderer {
         // Odd substep counts always finish in mCoast; scratch never becomes history.
         for ( core::u32 step{}; step < kWaterCoastMaximumSteps; ++step ) {
             const auto name{ string::Format( "WaterSimulation_Coast_{}", step ) };
-            graph.AddTask( FGTask::Compute( name )
+            graph.AddTask( FGTask::Compute( name, kPassGroup )
                 .RunsWhen( [this] { return HasWater(); } )
                 .Executes( [this, pipeline, step]( ComputeContext &ctx, core::Blackboard &b ) {
                     if ( mPlanes.empty() ) {
@@ -1028,7 +1028,7 @@ namespace mikoto::renderer {
 
         const auto &info{ graph.GetData<WaterSimulationModuleInfo>() };
 
-        graph.AddTask( FGTask::Compute( "WaterSimulation_Wake" )
+        graph.AddTask( FGTask::Compute( "WaterSimulation_Wake", kPassGroup )
             .Reads( info.mSurfaces )
             .Reads( info.mWakeSources )
             .Writes( info.mWake )

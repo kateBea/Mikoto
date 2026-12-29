@@ -66,7 +66,7 @@ namespace mikoto::renderer {
         static constexpr cstr kStages[]{ "LightMeter_Point", "LightMeter_Histogram" };
 
         for ( u32 stage{}; stage < std::size( kStages ); ++stage ) {
-            auto task{ FGTask::Compute( kStages[stage] ) };
+            auto task{ FGTask::Compute( kStages[stage], kPassGroup ) };
             task.Reads( picture ).Writes( info.mCounts );
 
             if ( baseColor.mHandle ) {
@@ -108,7 +108,7 @@ namespace mikoto::renderer {
                 } ) );
         }
 
-        graph.AddTask( FGTask::Transfer( "LightMeter_Copy" )
+        graph.AddTask( FGTask::Transfer( "LightMeter_Copy", kPassGroup )
             .CopySource( info.mCounts )
             .CopyDestination( info.mReadback )
             .KeepAlive()

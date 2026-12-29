@@ -82,7 +82,7 @@
 #include <Panels/LayoutsPanel.hh>
 #include <Panels/PreferencesPanel.hh>
 #include <Panels/RendererPanel.hh>
-#include <Panels/SettingsPanel.hh>
+#include <Panels/EditorCameraPanel.hh>
 #include <Panels/StatsPanel.hh>
 #include <Panels/ViewportPanel.hh>
 
@@ -882,7 +882,7 @@ namespace mikoto::editor {
         place( mContext.mPanelRegistry.Get<GamePreviewPanel>(), center );
         place( mContext.mPanelRegistry.Get<InspectorPanel>(), right );
         place( mContext.mPanelRegistry.Get<RendererPanel>(), right );
-        place( mContext.mPanelRegistry.Get<SettingsPanel>(), right );
+        place( mContext.mPanelRegistry.Get<EditorCameraPanel>(), right );
         place( mContext.mPanelRegistry.Get<LayoutsPanel>(), right );
         place( mContext.mPanelRegistry.Get<ContentBrowserPanel>(), bottom );
         place( mContext.mPanelRegistry.Get<MaterialsBrowserPanel>(), bottom );
@@ -1058,10 +1058,8 @@ namespace mikoto::editor {
 
             draw->AddLine( position, { position.x + size.x, position.y }, ImGui::GetColorU32( ImGuiCol_Border ) );
 
-            if ( !mContext.mEditorState->HasWorkspace() ) {
-                draw->AddLine( { position.x, position.y + size.y - 1.0f },
-                    { position.x + size.x, position.y + size.y - 1.0f }, ImGui::GetColorU32( ImGuiCol_Border ) );
-            }
+            draw->AddLine( { position.x, position.y + size.y - 1.0f },
+                { position.x + size.x, position.y + size.y - 1.0f }, ImGui::GetColorU32( ImGuiCol_Border ) );
 
             const auto button{ [compact]( const char *icon, const char *id, const char *labelKey, const char *tooltip ) {
                 const char *label{ MKT_LOC( labelKey ).c_str() };

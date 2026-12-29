@@ -31,6 +31,7 @@ namespace mikoto::editor {
     static constexpr f32 kBarWidth{ 0.4f };
     static constexpr f32 kBarHeight{ 11.0f };
     static constexpr f32 kPadding{ 0.6f };
+    static constexpr f32 kMargin{ 2.0f };
     static constexpr f32 kRounding{ 0.4f };
 
     static auto FormatNumber( const f32 value ) -> eastl::string {
@@ -74,8 +75,8 @@ namespace mikoto::editor {
         const auto line{ ImGui::GetTextLineHeightWithSpacing() };
 
         const ImVec2 size{ kWidth * unit, kBarHeight * unit + 2.0f * line + 3.0f * padding };
-        const ImVec2 corner{ minimum.x + padding, ( minimum.y + maximum.y - size.y ) * 0.5f };
-        const ImVec2 end{ corner.x + size.x, corner.y + size.y };
+        const ImVec2 end{ maximum.x - kMargin * unit, maximum.y - kMargin * unit };
+        const ImVec2 corner{ end.x - size.x, end.y - size.y };
         const auto center{ ( corner.x + end.x ) * 0.5f };
 
         const auto outline{ imgui::GetColorU32( imgui::ThemeColor::eOverlayOutline, opacity ) };

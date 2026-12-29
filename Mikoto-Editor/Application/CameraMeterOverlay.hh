@@ -45,7 +45,7 @@ namespace mikoto::editor {
     MKT_NODISCARD auto GetDistanceMeter( const scene::SceneCamera &camera ) -> CameraMeter;
 
     /**
-     * Draws a meter at the left edge of a view: a bar with the icon and the number below it.
+     * Draws a meter in the bottom right corner of a view: a bar with the icon and the number below it.
      * @param minimum The view's top left corner on the screen.
      * @param maximum Its bottom right corner.
      */

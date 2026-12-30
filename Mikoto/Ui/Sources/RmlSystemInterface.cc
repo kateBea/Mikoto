@@ -54,7 +54,24 @@ namespace mikoto::ui {
         return 1;
     }
 
+    // A broken document can say the same thing in every frame.
+    static constexpr usize kMostMessages{ 64 };
+
+    auto RmlSystemInterface::Record( eastl::vector<eastl::string> *messages ) -> void {
+        mMessages = messages;
+    }
+
     auto RmlSystemInterface::LogMessage( const Rml::Log::Type type, const Rml::String &message ) -> bool {
+        const bool isProblem{ type == Rml::Log::LT_ERROR || type == Rml::Log::LT_ASSERT || type == Rml::Log::LT_WARNING };
+
+        if ( isProblem && mMessages && mMessages->size() < kMostMessages ) {
+            eastl::string text{ message.data(), message.size() };
+
+            if ( eastl::find( mMessages->begin(), mMessages->end(), text ) == mMessages->end() ) {
+                mMessages->push_back( eastl::move( text ) );
+            }
+        }
+
         switch ( type ) {
             case Rml::Log::LT_ERROR:
             case Rml::Log::LT_ASSERT:

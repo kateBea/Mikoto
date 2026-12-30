@@ -39,6 +39,28 @@ namespace mikoto::renderer {
     /** Images the filters work in: a blurred shadow under its element needs three. */
     inline constexpr core::u32 kGameUiScratchImages{ 3 };
 
+    /** What one step of the filter shader reads; mirrored by base/GameUiFilter_Helpers.slang. */
+    struct GameUiFilterParameters {
+        core::float4 mRectangle{}; /**< of the target: min x, min y, max x, max y in pixels */
+        core::float4 mBounds{};    /**< of the source, which may be read */
+        core::float2 mScale{ 1.0f }; /**< a source pixel is a target pixel by the scale, plus the offset */
+        core::float2 mOffset{};
+        core::float2 mTargetSize{};
+        core::float2 mDirection{};
+        SPointer mFilters{};
+        core::u32 mFilter{ ui::kUiInvalidIndex };
+        core::u32 mMode{}; /**< 0 copies */
+        core::u32 mSource{};
+        core::u32 mSecond{};
+        core::u32 mSampler{};
+        core::u32 mClipLevel{};
+        core::f32 mSigma{};
+        core::u32 mPadding{};
+    };
+
+    /** Corners of the rectangle that such a step draws. */
+    inline constexpr core::u32 kGameUiFilterVertices{ 6 };
+
     /** A list to draw this frame, where its pixels go and where its data was uploaded. */
     struct GameUiSource {
         const ui::UiDrawList *mList{};

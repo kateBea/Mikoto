@@ -60,8 +60,9 @@ namespace mikoto::ui {
         auto Shutdown() -> void override;
         auto Initialize() -> void override;
 
-        /** The image a target is drawn into: its size in pixels, dp scaled to its height. */
-        auto SetTargetSize( UiTargetId target, core::uint2 size ) -> void;
+        /** The image a target is drawn into: its size in pixels, dp scaled to its height.
+         * @param heightInDp How many of them it is high. */
+        auto SetTargetSize( UiTargetId target, core::uint2 size, core::f32 heightInDp = kUiReferenceHeight ) -> void;
 
         /** The world a target shows: documents of other worlds hide ( the edit world's during Play ). */
         auto SetTargetWorld( UiTargetId target, const scene::World *world ) -> void;
@@ -95,6 +96,9 @@ namespace mikoto::ui {
 
         /** Opens the document's file again, keeping its data ( hot reload ). */
         auto ReloadDocument( UiDocumentId id ) -> void;
+
+        /** The next documents read their style sheets and templates from disk again; open ones stay as they are. */
+        static auto ForgetStyleSheets() -> void;
 
         /** Reloads every document opened from this path. */
         auto ReloadDocuments( eastl::string_view path ) -> void;
@@ -135,6 +139,7 @@ namespace mikoto::ui {
             Rml::Context *mContext{};
             UiDrawList mDrawList{};
             core::uint2 mSize{};
+            core::f32 mHeightInDp{};
             const scene::World *mWorld{};
             bool mButtonsDown[kUiMouseButtons]{};
             bool mPointerInside{};
@@ -146,6 +151,9 @@ namespace mikoto::ui {
         auto ReloadChangedDocuments() -> void;
         auto LoadDocument( UiDocument &document ) -> void;
         auto FeedKeyboard( Rml::Context &context ) -> void;
+
+        /** Of a whole target: the documents on it share them, as RmlUi doesn't tell which one it was. */
+        auto AddProblems( UiTargetId target, const eastl::vector<eastl::string> &problems ) -> void;
         auto UnloadDocument( UiDocument &document ) -> void;
 
         MKT_NODISCARD auto GetTarget( UiTargetId target ) -> Target &;

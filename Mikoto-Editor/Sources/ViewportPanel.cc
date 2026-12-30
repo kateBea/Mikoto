@@ -123,7 +123,7 @@ namespace mikoto::editor {
 
     // Overlay strokes: the camera frustum and the selected decals' boxes.
     // Opacities of theme colours drawn over the scene.
-    static constexpr core::f32 kBoxFillOpacity{ 0.18f };
+    static constexpr core::f32 kBoxFillOpacity{ 0.08f };
     static constexpr core::f32 kHiddenRingOpacity{ 0.55f };
 
     // The terrain brush's drawing on the ground: lines in short pieces, and its mask in cells.
@@ -528,7 +528,7 @@ namespace mikoto::editor {
             DrawPerformanceOverlay( false );
         }
 
-        if ( mEditorState->mIsFlatWorkspace && mCursorTool != CursorTool::eSelect && mCursorTool != CursorTool::eTiles ) {
+        if ( mEditorState->mIsFlatWorkspace && ( mCursorTool == CursorTool::eLandscape || mCursorTool == CursorTool::eGrabSoftBody ) ) {
             SetCursorTool( CursorTool::eSelect );
         }
 
@@ -568,8 +568,11 @@ namespace mikoto::editor {
         OnEntityRightClickMenu();
         BlankSpacePopupMenu();
 
-        // Placing a decal or dragging a handle takes the click before selection does.
-        if ( !UpdateDecalPlacement() && !UpdateFocusPick() && !UpdateBoxHandles() && !UpdatePath() && !UpdateWaterArrows() ) {
+        // Placing a decal or dragging a handle takes the click before selection does. The hand holds no handles.
+        const bool isPlacing{ UpdateDecalPlacement() || UpdateFocusPick() };
+        const bool holdsHandle{ !isPlacing && mCursorTool != CursorTool::ePan && ( UpdateBoxHandles() || UpdatePath() || UpdateWaterArrows() ) };
+
+        if ( !isPlacing && !holdsHandle ) {
             UpdateCursorTool();
         }
 
@@ -698,6 +701,7 @@ namespace mikoto::editor {
         ReleaseTerrainStroke();
         ReleaseSoftBodyGrab();
 
+        mPanDepth.reset();
         mPanelIsHovered = false;
         mPanelIsFocused = false;
         mSceneImageHovered = false;
@@ -2385,6 +2389,11 @@ namespace mikoto::editor {
         ReleaseSoftBodyGrab();
         CancelPicking();
 
+        mPanDepth.reset();
+        mBoxHandleHovered = -1;
+        mPathHandleHovered = {};
+        mWaterArrowHovered = -1;
+
         mBoxOpacity = 0.0f;
         if ( mCursorTool == CursorTool::eLandscape ) {
             ReleaseTerrainStroke();
@@ -2407,6 +2416,9 @@ namespace mikoto::editor {
         switch ( mCursorTool ) {
             case CursorTool::eSelect:
                 UpdatePicking();
+                break;
+            case CursorTool::ePan:
+                UpdatePan();
                 break;
             case CursorTool::eGrabSoftBody:
                 UpdateSoftBodyTool();
@@ -3147,11 +3159,12 @@ namespace mikoto::editor {
         mBoxOpacity += ( goal - mBoxOpacity ) * ( 1.0f - std::exp( -18.0f * ImGui::GetIO().DeltaTime ) );
         if ( mBoxOpacity > 0.005f ) {
             auto *draw{ ImGui::GetWindowDrawList() };
-            const ImVec2 minimum{ glm::min( mBoxStart.x, mBoxEnd.x ), glm::min( mBoxStart.y, mBoxEnd.y ) };
-            const ImVec2 maximum{ glm::max( mBoxStart.x, mBoxEnd.x ), glm::max( mBoxStart.y, mBoxEnd.y ) };
+            // On whole pixels, so that the line is sharp.
+            const ImVec2 minimum{ glm::floor( glm::min( mBoxStart.x, mBoxEnd.x ) ), glm::floor( glm::min( mBoxStart.y, mBoxEnd.y ) ) };
+            const ImVec2 maximum{ glm::floor( glm::max( mBoxStart.x, mBoxEnd.x ) ), glm::floor( glm::max( mBoxStart.y, mBoxEnd.y ) ) };
             draw->PushClipRect( { mViewport.mX, mViewport.mY }, { mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight }, true );
-            draw->AddRectFilled( minimum, maximum, imgui::GetColorU32( imgui::ThemeColor::eAccent, kBoxFillOpacity * mBoxOpacity ), 4.0f );
-            draw->AddRect( minimum, maximum, imgui::GetColorU32( imgui::ThemeColor::eShadow, mBoxOpacity ), 4.0f, 1.5f );
+            draw->AddRectFilled( minimum, maximum, imgui::GetColorU32( imgui::ThemeColor::eAccent, kBoxFillOpacity * mBoxOpacity ) );
+            draw->AddRect( minimum, maximum, imgui::GetColorU32( imgui::ThemeColor::eAccent, mBoxOpacity ) );
             draw->PopClipRect();
         }
     }
@@ -3563,6 +3576,47 @@ namespace mikoto::editor {
         }
     }
 
+    // Nearer or farther than this, a small move of the mouse would hardly move the view, or throw it away.
+    static constexpr core::f32 kNearestPan{ 0.1f };
+    static constexpr core::f32 kFarthestPan{ 500.0f };
+
+    auto ViewportPanel::FindPanDepth() const -> core::f32 {
+        const auto &camera{ *mEditorState->mEditorCamera };
+        const auto mouse{ ImGui::GetMousePos() };
+        const core::float3 place{ FindPlaceAt( { mouse.x, mouse.y } ) - mEditorState->mActiveScene->GetOrigin() };
+
+        return glm::clamp( glm::dot( place - camera.GetPosition(), camera.GetTargetForward() ), kNearestPan, kFarthestPan );
+    }
+
+    auto ViewportPanel::UpdatePan() -> void {
+        const bool available{ mSceneImageHovered && !mPickingBlockedByOverlay && ImGui::IsWindowHovered() && !IsViewportWidgetActive() &&
+                              !ImGui::GetDragDropPayload() && mEditorState->mActiveScene && !IsCameraNavigating() };
+
+        if ( available && ImGui::IsMouseClicked( ImGuiMouseButton_Left ) ) {
+            mPanDepth = FindPanDepth();
+        }
+
+        if ( !ImGui::IsMouseDown( ImGuiMouseButton_Left ) || ImGui::GetIO().AppFocusLost ) {
+            mPanDepth.reset();
+        }
+
+        if ( available || mPanDepth ) {
+            ImGui::SetMouseCursor( ImGuiMouseCursor_ResizeAll );
+        }
+
+        if ( !mPanDepth || mViewport.mHeight <= 0.0f ) {
+            return;
+        }
+
+        // The projection's second row scales heights to -1..1: at the depth itself, or in perspective at a depth of one.
+        auto &camera{ *mEditorState->mEditorCamera };
+        const auto depth{ camera.IsOrthographic() ? 1.0f : *mPanDepth };
+        const auto unitsPerPixel{ 2.0f * depth / ( glm::abs( camera.GetProjection()[1][1] ) * mViewport.mHeight ) };
+        const auto &moved{ ImGui::GetIO().MouseDelta };
+
+        camera.TranslateView( ( camera.GetScreenUp() * moved.y - camera.GetScreenRight() * moved.x ) * unitsPerPixel );
+    }
+
     auto ViewportPanel::UpdateCameraWheel() -> void {
         constexpr f32 kSpeedPerStep{ 1.15f };
         constexpr f32 kShownSeconds{ 1.5f };
@@ -3830,6 +3884,24 @@ namespace mikoto::editor {
                                           : "viewport_pivot_manipulate_around_the_entity_origin_click_for_center";
     }
 
+    auto ViewportPanel::AddPointerTools( Toolbar &toolbar ) -> void {
+        toolbar.Add( {
+            .mId = "SceneSelect",
+            .mIcon = ICON_MD_HIGHLIGHT_ALT,
+            .mTooltip = MKT_LOC( "viewport_tool_select" ),
+            .mClick = [this] { SetCursorTool( CursorTool::eSelect ); },
+            .mIsActive = mCursorTool == CursorTool::eSelect,
+        } );
+
+        toolbar.Add( {
+            .mId = "ScenePan",
+            .mIcon = ICON_MD_PAN_TOOL,
+            .mTooltip = MKT_LOC( "viewport_tool_pan" ),
+            .mClick = [this] { SetCursorTool( CursorTool::ePan ); },
+            .mIsActive = mCursorTool == CursorTool::ePan,
+        } );
+    }
+
     auto ViewportPanel::AddSpatialTools( Toolbar &toolbar ) -> void {
         toolbar.Add( {
             .mId = "SceneLandscape",
@@ -3860,6 +3932,9 @@ namespace mikoto::editor {
 
     auto ViewportPanel::AddTransformTools( Toolbar &toolbar ) -> void {
         auto &view{ mEditorState->mViewSettings };
+
+        AddPointerTools( toolbar );
+        toolbar.AddDivider();
 
         const auto addGizmo{ [this, &toolbar]( const core::cstr id, const eastl::string &icon, const imgui::GizmoType type, const core::cstr tooltipKey ) {
             toolbar.Add( {

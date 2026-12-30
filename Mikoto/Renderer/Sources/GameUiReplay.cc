@@ -28,8 +28,6 @@ namespace mikoto::renderer {
     static constexpr f32 kMinBlurSigma{ 0.1f };
     static constexpr u32 kMaxBlurHalvings{ 6 };
 
-    static constexpr u32 kFilterVertices{ 6 };
-
     // The clip mask's eight bits, as kGameUiClipSteps in base/GameUi_Clip.slang.
     static constexpr f32 kClipSteps{ 255.0f };
 
@@ -311,28 +309,9 @@ namespace mikoto::renderer {
     }
 
     auto GameUiReplay::ApplyFilter( const FilterStep &step ) -> void {
-        // Mirrored by GameUiFilterParameters in base/GameUiFilter_Helpers.slang.
-        struct Parameters {
-            float4 mRectangle{};
-            float4 mBounds{};
-            float2 mScale{};
-            float2 mOffset{};
-            float2 mTargetSize{};
-            float2 mDirection{};
-            SPointer mFilters{};
-            u32 mFilter{};
-            u32 mMode{};
-            u32 mSource{};
-            u32 mSecond{};
-            u32 mSampler{};
-            u32 mClipLevel{};
-            f32 mSigma{};
-            u32 mPadding{};
-        };
-
         CloseTarget();
 
-        Parameters parameters{
+        const GameUiFilterParameters parameters{
             .mRectangle = step.mRectangle,
             .mBounds = step.mBounds,
             .mScale = step.mScale,
@@ -352,7 +331,7 @@ namespace mikoto::renderer {
         OpenTarget( step.mTarget, false, rhi::LoadOp::eLoad );
         mContext.Bind( step.mBlend ? mResources.mCompositePipeline : mResources.mFilterPipeline );
         mContext.SetParameters( parameters );
-        mContext.Draw( kFilterVertices );
+        mContext.Draw( kGameUiFilterVertices );
     }
 
     auto GameUiReplay::OpenTarget( const FGTextureHandle target, const bool depth, const rhi::LoadOp load, const rhi::Color &clear ) -> void {

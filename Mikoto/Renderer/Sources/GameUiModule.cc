@@ -29,8 +29,6 @@
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/ForwardRenderer/Passes/GameUiModule.hh>
-#include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
-#include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
 #include <Renderer/Rhi/Utility.hh>
 
 #include <Ui/RmlUiService.hh>
@@ -43,8 +41,17 @@ namespace mikoto::renderer {
     // The view's final image, and the layers composited onto it.
     static constexpr rhi::Format kImageFormat{ rhi::Format::eBGRA8_UNORM };
 
+    static auto GetSize( const rhi::RenderResolution resolution ) -> uint2 {
+        const auto [width, height]{ rhi::InferDimensions( resolution ) };
+        return { as<u32>( width ), as<u32>( height ) };
+    }
+
+    GameUiModule::GameUiModule( const uint2 size )
+        : mSize{ size } {
+    }
+
     GameUiModule::GameUiModule( const rhi::RenderResolution resolution )
-        : mResolution{ resolution } {
+        : GameUiModule{ GetSize( resolution ) } {
     }
 
     auto GameUiModule::SetView( const ui::UiTargetId target, const scene::World *world, const scene::Camera *camera ) -> void {
@@ -61,13 +68,17 @@ namespace mikoto::renderer {
         }
 
         if ( target != ui::kNoUiTarget ) {
-            const auto [width, height]{ rhi::InferDimensions( mResolution ) };
-            service->SetTargetSize( target, uint2{ as<u32>( width ), as<u32>( height ) } );
+            service->SetTargetSize( target, mSize );
             service->SetTargetWorld( target, world );
         }
 
         // Layers lay the UI out after their world update; a view nobody did that for still draws.
         service->UpdateInterfaces();
+    }
+
+    auto GameUiModule::SetTarget( const ui::UiTargetId target, const ui::UiDrawList *background ) -> void {
+        mTarget = target;
+        mBackground = background;
     }
 
     // Views without documents keep no layers; closing the last one doesn't take them away again,
@@ -79,8 +90,6 @@ namespace mikoto::renderer {
 
     // A list, after those that fill textures it shows and nothing drew yet.
     auto GameUiModule::AddSource( GameUiSource source ) -> void {
-        const auto [width, height]{ rhi::InferDimensions( mResolution ) };
-
         for ( const auto &texture: source.mList->mTextures ) {
             const auto &saved{ texture.mSavedLayer };
 
@@ -90,7 +99,7 @@ namespace mikoto::renderer {
             if ( pending ) {
                 mSources.push_back( GameUiSource{
                     .mList = &saved->mList,
-                    .mProjection = text::ScreenTextProjection( as<f32>( width ), as<f32>( height ) ),
+                    .mProjection = text::ScreenTextProjection( as<f32>( mSize.x ), as<f32>( mSize.y ) ),
                     .mSavedLayer = saved,
                 } );
             }
@@ -104,7 +113,16 @@ namespace mikoto::renderer {
         mSources.push_back( eastl::move( source ) );
     }
 
-    // The world's visible panels, then the screen: the lists to draw and their projections.
+    // A list over the whole image.
+    auto GameUiModule::AddScreen( const ui::UiDrawList &list ) -> void {
+        AddSource( GameUiSource{
+            .mList = &list,
+            .mProjection = text::ScreenTextProjection( as<f32>( list.mSize.x ), as<f32>( list.mSize.y ) ),
+            .mPixelScale = float2{ mSize } / float2{ list.mSize },
+        } );
+    }
+
+    // What is under everything, the world's visible panels, then the screen: the lists to draw and their projections.
     auto GameUiModule::GatherSources() -> void {
         mSources.clear();
 
@@ -112,6 +130,10 @@ namespace mikoto::renderer {
 
         if ( !service ) {
             return;
+        }
+
+        if ( mBackground ) {
+            AddScreen( *mBackground );
         }
 
         if ( mWorld && mCamera ) {
@@ -138,13 +160,7 @@ namespace mikoto::renderer {
         }
 
         if ( const auto *list{ service->GetDrawList( mTarget ) } ) {
-            const auto [width, height]{ rhi::InferDimensions( mResolution ) };
-
-            AddSource( GameUiSource{
-                .mList = list,
-                .mProjection = text::ScreenTextProjection( as<f32>( list->mSize.x ), as<f32>( list->mSize.y ) ),
-                .mPixelScale = float2{ width, height } / float2{ list->mSize },
-            } );
+            AddScreen( *list );
         }
     }
 
@@ -275,20 +291,16 @@ namespace mikoto::renderer {
     }
 
     auto GameUiModule::CreateTargets( FrameGraph &graph, const bool layers ) -> void {
-        const auto [width, height]{ rhi::InferDimensions( mResolution ) };
-
         // The task's declarations add the usages ( FGTask::SwitchableTarget ).
-        const auto target{ [&graph, width, height]( const eastl::string_view name, const rhi::Format format ) {
+        const auto target{ [this, &graph]( const eastl::string_view name, const rhi::Format format ) {
             return graph.CreateTransient( FGTextureDescription{}
                 .SetName( name )
-                .SetWidth( width )
-                .SetHeight( height )
+                .SetWidth( mSize.x )
+                .SetHeight( mSize.y )
                 .SetFormat( format )
                 .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource ) );
         } };
 
-        mResources.mImage = graph.GetData<PresentationPassData>().mColorImage;
-        mResources.mDepth = graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget;
         mResources.mClipMask = target( "GameUi_ClipMask", rhi::Format::eR8_UNORM );
         mResources.mHasLayers = layers;
 
@@ -366,7 +378,9 @@ namespace mikoto::renderer {
             .SetWrap( rhi::SamplerWrapMode::eClampToEdge ) );
     }
 
-    auto GameUiModule::RegisterRenderPass( FrameGraph &graph, const bool layers ) -> void {
+    auto GameUiModule::RegisterRenderPass( FrameGraph &graph, const FGTextureHandle image, const FGTextureHandle depth, const bool layers ) -> void {
+        mResources.mImage = image;
+        mResources.mDepth = depth;
         CreateTargets( graph, layers );
         CreatePipelines( graph );
 
@@ -392,14 +406,13 @@ namespace mikoto::renderer {
             }
         }
 
-        graph.AddTask( task.RunsWhen( [this] { return mTarget != ui::kNoUiTarget || ( mWorld && mWorld->HasAny<scene::UiDocumentComponent>() ); } )
+        graph.AddTask( task.RunsWhen( [this] { return mTarget != ui::kNoUiTarget || mBackground || ( mWorld && mWorld->HasAny<scene::UiDocumentComponent>() ); } )
             .Executes( [this]( RasterContext &ctx, core::Blackboard & ) {
             if ( mRecords.empty() ) {
                 return;
             }
 
-            const auto [width, height]{ rhi::InferDimensions( mResolution ) };
-            GameUiReplay replay{ ctx, mResources, uint2{ as<u32>( width ), as<u32>( height ) } };
+            GameUiReplay replay{ ctx, mResources, mSize };
 
             for ( const auto &source: mSources ) {
                 replay.Run( source );

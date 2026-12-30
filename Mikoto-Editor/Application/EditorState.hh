@@ -159,6 +159,9 @@ namespace mikoto::editor {
         /** The model that the Mesh Preview panel shows. */
         EditorRequest<filesystem::Path> mModel{};
 
+        /** The page or style sheet that the Interface Preview panel shows. */
+        EditorRequest<filesystem::Path> mInterface{};
+
         // What the media panels open.
         EditorRequest<asset::AssetRef<asset::AudioClip>> mAudio{};
         EditorRequest<filesystem::Path> mAnimation{};

@@ -146,6 +146,7 @@
 #include <Panels/AnimationGraphPanel.hh>
 #include <Panels/ClipSettingsPanel.hh>
 #include <Panels/MeshPreviewPanel.hh>
+#include <Panels/UiPreviewPanel.hh>
 #include <Panels/TilePalettePanel.hh>
 #include <Panels/RigPanel.hh>
 #include <Panels/AudioProfilerPanel.hh>
@@ -1101,6 +1102,11 @@ namespace mikoto::editor {
             .mIsToggleable = true } );
 
         mContext.mPanelRegistry.Register<MeshPreviewPanel>( MeshPreviewPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_assets",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<UiPreviewPanel>( UiPreviewPanelCreateInfo{
             .mState = mContext.mEditorState.get(),
             .mGroup = "panel_group_assets",
             .mIsToggleable = true } );

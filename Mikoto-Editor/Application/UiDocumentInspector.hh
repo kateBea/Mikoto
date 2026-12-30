@@ -28,6 +28,7 @@ namespace mikoto::editor {
     /** Content Browser rows of RML files drag this payload: the file's path. */
     inline constexpr const char *kUiDocumentDragPayload{ "CONTENT_BROWSER_UI_DOCUMENT" };
     inline constexpr const char *kUiDocumentExtension{ ".rml" };
+    inline constexpr const char *kUiStyleSheetExtension{ ".rcss" };
 
     /** The Inspector section of a UI document: its file, how it shows, and tools to reload it and
      * inspect its elements. */

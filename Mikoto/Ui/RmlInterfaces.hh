@@ -179,8 +179,12 @@ namespace mikoto::ui {
         auto GetClipboardText( Rml::String &text ) -> void override;
         auto SetClipboardText( const Rml::String &text ) -> void override;
 
+        /** Also adds every error and warning to @p messages, each once, until the next call; null ends it. */
+        auto Record( eastl::vector<eastl::string> *messages ) -> void;
+
     private:
         std::chrono::steady_clock::time_point mStart{ std::chrono::steady_clock::now() };
+        eastl::vector<eastl::string> *mMessages{};
     };
 
     /** Files for RmlUi: engine resources by their relative path ( Resources/... ), anything else

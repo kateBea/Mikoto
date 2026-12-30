@@ -227,6 +227,11 @@ namespace mikoto::ui {
         return HasEvent( id, EventKind::eClick );
     }
 
+    auto UiDocument::FindClicked() const -> eastl::string_view {
+        const auto found{ eastl::find_if( mEvents.begin(), mEvents.end(), []( const RecordedEvent &event ) { return event.mKind == EventKind::eClick; } ) };
+        return found != mEvents.end() ? eastl::string_view{ found->mElement } : eastl::string_view{};
+    }
+
     auto UiDocument::WasChanged( const eastl::string_view id ) const -> bool {
         return HasEvent( id, EventKind::eChange );
     }

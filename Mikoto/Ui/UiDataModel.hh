@@ -82,6 +82,10 @@ namespace mikoto::ui {
 
         MKT_NODISCARD auto GetName() const -> const eastl::string & { return mName; }
 
+        /** The variables in the order they were declared or first set. */
+        MKT_NODISCARD auto GetValues() const -> const ankerl::unordered_dense::map<eastl::string, Rml::Variant> & { return mValues; }
+        MKT_NODISCARD auto GetLists() const -> const ankerl::unordered_dense::map<eastl::string, eastl::unique_ptr<UiDataList>> & { return mLists; }
+
         MKT_NODISCARD auto GetValue( eastl::string_view name ) const -> const Rml::Variant *;
 
         MKT_NODISCARD auto GetListCount( eastl::string_view list ) const -> core::u32;

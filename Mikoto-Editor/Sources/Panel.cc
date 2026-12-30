@@ -138,6 +138,7 @@ namespace mikoto::editor {
             { "Prefabs Browser", "prefabs_browser_title" },
             { "Preferences", "preferences_title" },
             { "Mesh Preview", "mesh_preview_title" },
+            { "Interface Preview", "ui_preview_title" },
             { "Tile Palette", "tiles_title" },
             { "Canvas Editor", "canvas_editor_title" },
             { "Canvas Elements", "canvas_elements_title" },

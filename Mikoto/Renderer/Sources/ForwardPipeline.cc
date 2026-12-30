@@ -833,7 +833,8 @@ namespace mikoto::renderer {
         context.mState.mGuiModule.RegisterRenderPass( context.mGraph );
         context.mState.mTextRendering.RegisterScreenText( context.mGraph );
         context.mState.mGameUiModule.RegisterUploadPass( context.mGraph );
-        context.mState.mGameUiModule.RegisterRenderPass( context.mGraph, context.mKey.mGameUiLayers );
+        context.mState.mGameUiModule.RegisterRenderPass( context.mGraph, context.mGraph.GetData<PresentationPassData>().mColorImage,
+            context.mGraph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, context.mKey.mGameUiLayers );
     }
 
     static auto RegisterVideoMaterials( PipelineContext &context ) -> void {

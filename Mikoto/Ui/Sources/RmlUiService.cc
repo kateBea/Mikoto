@@ -30,6 +30,7 @@
 
 #include <Core/Exception.hh>
 #include <Core/Profiler.hh>
+#include <Core/String.hh>
 
 #include <Logging/Logger.hh>
 
@@ -459,22 +460,22 @@ namespace mikoto::ui {
         return found != mTargets.end() ? &found->second : nullptr;
     }
 
-    auto RmlUiService::SetTargetSize( const UiTargetId id, const uint2 size ) -> void {
+    auto RmlUiService::SetTargetSize( const UiTargetId id, const uint2 size, const f32 heightInDp ) -> void {
         auto &target{ GetTarget( id ) };
 
-        if ( target.mSize == size || !target.mContext ) {
-            target.mSize = size;
+        if ( target.mSize == size && target.mHeightInDp == heightInDp ) {
             return;
         }
 
         target.mSize = size;
+        target.mHeightInDp = heightInDp;
 
-        if ( size.x == 0 || size.y == 0 ) {
+        if ( !target.mContext || size.x == 0 || size.y == 0 ) {
             return;
         }
 
         target.mContext->SetDimensions( Rml::Vector2i{ static_cast<int>( size.x ), static_cast<int>( size.y ) } );
-        target.mContext->SetDensityIndependentPixelRatio( static_cast<f32>( size.y ) / kUiReferenceHeight );
+        target.mContext->SetDensityIndependentPixelRatio( static_cast<f32>( size.y ) / heightInDp );
     }
 
     auto RmlUiService::IsShownOn( const UiDocument &document, const Target &target ) const -> bool {
@@ -767,16 +768,23 @@ namespace mikoto::ui {
                 continue;
             }
 
+            // Styles and pictures are read when they are needed first.
+            eastl::vector<eastl::string> problems{};
+            mSystemInterface->Record( &problems );
             target.mContext->Update();
 
             if ( target.mSize.x == 0 || target.mSize.y == 0 ) {
                 target.mDrawList.Clear();
+                mSystemInterface->Record( nullptr );
+                AddProblems( id, problems );
                 continue;
             }
 
             mRenderInterface->BeginTarget( target.mDrawList, target.mSize );
             target.mContext->Render();
             mRenderInterface->EndTarget();
+            mSystemInterface->Record( nullptr );
+            AddProblems( id, problems );
         }
 
         // Closed documents are gone after their context's update: their models can go too.
@@ -826,6 +834,24 @@ namespace mikoto::ui {
         }
     }
 
+    auto RmlUiService::AddProblems( const UiTargetId id, const eastl::vector<eastl::string> &problems ) -> void {
+        if ( problems.empty() ) {
+            return;
+        }
+
+        for ( auto &[documentId, document]: mDocuments ) {
+            if ( document->GetDescription().mTarget != id ) {
+                continue;
+            }
+
+            for ( const auto &problem: problems ) {
+                if ( eastl::find( document->mProblems.begin(), document->mProblems.end(), problem ) == document->mProblems.end() ) {
+                    document->mProblems.push_back( problem );
+                }
+            }
+        }
+    }
+
     auto RmlUiService::GetDrawList( const UiTargetId id ) const -> const UiDrawList * {
         const auto *target{ FindTarget( id ) };
         return target && !target->mDrawList.mCommands.empty() ? &target->mDrawList : nullptr;
@@ -839,6 +865,8 @@ namespace mikoto::ui {
         if ( !target.mContext ) {
             return;
         }
+
+        document.mProblems.clear();
 
         const auto &description{ document.mDescription };
         // Relative links resolve from the document's file; a document built by a script has
@@ -854,6 +882,7 @@ namespace mikoto::ui {
             rml = eastl::move( *text );
         }
         else {
+            document.mProblems.push_back( string::Format( "Could not read '{}'.", sourceUrl ) );
             MKT_CORE_LOGGER_ERROR( "UI: could not read the document '{}' ( {} ).", description.mPath.c_str(), sourceUrl );
             return;
         }
@@ -883,7 +912,9 @@ namespace mikoto::ui {
             document.mWriteTime = LatestWriteTime( ToRml( description.mPath ) );
         }
 
+        mSystemInterface->Record( &document.mProblems );
         auto *loaded{ target.mContext->LoadDocumentFromMemory( prepared.mRml, ToDocumentUrl( sourceUrl ) ) };
+        mSystemInterface->Record( nullptr );
 
         if ( !loaded ) {
             MKT_CORE_LOGGER_ERROR( "UI: the document '{}' has errors; see the RmlUi messages.", description.mPath.c_str() );
@@ -948,10 +979,14 @@ namespace mikoto::ui {
         }
     }
 
+    auto RmlUiService::ForgetStyleSheets() -> void {
+        Rml::Factory::ClearStyleSheetCache();
+        Rml::Factory::ClearTemplateCache();
+    }
+
     auto RmlUiService::ReloadDocument( const UiDocumentId id ) -> void {
         if ( auto *document{ GetDocument( id ) } ) {
-            Rml::Factory::ClearStyleSheetCache();
-            Rml::Factory::ClearTemplateCache();
+            ForgetStyleSheets();
 
             UnloadDocument( *document );
             LoadDocument( *document );
@@ -959,8 +994,7 @@ namespace mikoto::ui {
     }
 
     auto RmlUiService::ReloadDocuments( const eastl::string_view path ) -> void {
-        Rml::Factory::ClearStyleSheetCache();
-        Rml::Factory::ClearTemplateCache();
+        ForgetStyleSheets();
 
         for ( auto &[id, document]: mDocuments ) {
             if ( eastl::string_view{ document->GetDescription().mPath } == path && document->GetDescription().mSource.empty() ) {

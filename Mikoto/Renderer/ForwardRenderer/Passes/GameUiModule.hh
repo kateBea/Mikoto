@@ -44,6 +44,7 @@ namespace mikoto::renderer {
         /** What the frame graph calls its passes. */
         static constexpr core::cstr kPassGroup{ "Interface" };
 
+        explicit GameUiModule( core::uint2 size );
         explicit GameUiModule( rhi::RenderResolution resolution );
 
         /** The view's screen documents ( ui::kNoUiTarget: none ), world and camera. Sizes the
@@ -51,10 +52,18 @@ namespace mikoto::renderer {
          * before Render. */
         auto SetView( ui::UiTargetId target, const scene::World *world, const scene::Camera *camera ) -> void;
 
+        /** The same for a picture without a scene. The caller sizes the target and has it laid out.
+         * @param background Drawn under the documents, such as a picture; null for none. It has to last until the graph ran. */
+        auto SetTarget( ui::UiTargetId target, const ui::UiDrawList *background ) -> void;
+
         auto RegisterUploadPass( FrameGraph &graph ) -> void;
 
-        /** @param layers Whether the view has the images layers and filters draw in ( RequiresLayers ). */
-        auto RegisterRenderPass( FrameGraph &graph, bool layers ) -> void;
+        /**
+         * @param image What it draws into, of the module's size.
+         * @param depth The scene's, which hides panels.
+         * @param layers Whether the view has the images layers and filters draw in ( RequiresLayers ).
+         */
+        auto RegisterRenderPass( FrameGraph &graph, FGTextureHandle image, FGTextureHandle depth, bool layers ) -> void;
 
         /** Whether a view with these screen documents needs layers: once any document is open. */
         MKT_NODISCARD static auto RequiresLayers( ui::UiTargetId target ) -> bool;
@@ -98,6 +107,7 @@ namespace mikoto::renderer {
         // [Internal usage]
         auto GatherSources() -> void;
         auto AddSource( GameUiSource source ) -> void;
+        auto AddScreen( const ui::UiDrawList &list ) -> void;
         auto CreateTargets( FrameGraph &graph, bool layers ) -> void;
         auto CreatePipelines( FrameGraph &graph ) -> void;
         auto Upload( TransferContext &ctx ) -> void;
@@ -108,6 +118,7 @@ namespace mikoto::renderer {
         ui::UiTargetId mTarget{ ui::kNoUiTarget };
         const scene::World *mWorld{};
         const scene::Camera *mCamera{};
+        const ui::UiDrawList *mBackground{};
 
         // This frame's sources, set by the upload: textures to fill, the world's panels, the screen.
         eastl::vector<GameUiSource> mSources{};
@@ -115,7 +126,7 @@ namespace mikoto::renderer {
         bool mReportedCapacity{};
         bool mReportedDepth{};
 
-        rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
+        core::uint2 mSize{};
     };
 
 }// namespace mikoto::renderer

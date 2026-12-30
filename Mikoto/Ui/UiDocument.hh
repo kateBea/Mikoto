@@ -106,8 +106,16 @@ namespace mikoto::ui {
 
         /** Whether it happened since the last frame. */
         MKT_NODISCARD auto WasClicked( eastl::string_view id ) const -> bool;
+        /** The innermost element with an id that was clicked since the last frame; empty for none. */
+        MKT_NODISCARD auto FindClicked() const -> eastl::string_view;
         MKT_NODISCARD auto WasChanged( eastl::string_view id ) const -> bool;
         MKT_NODISCARD auto WasSubmitted( eastl::string_view id ) const -> bool;
+
+        /** The document in RmlUi; null while it isn't loaded. */
+        MKT_NODISCARD auto GetRoot() const -> Rml::ElementDocument * { return mDocument; }
+
+        /** What RmlUi had to say about its files since it was opened, as errors and warnings. */
+        MKT_NODISCARD auto GetProblems() const -> const eastl::vector<eastl::string> & { return mProblems; }
 
         /** The document's current RML, its body only ( a script-built UI baked to a file ). */
         MKT_NODISCARD auto GetDocumentRml() const -> eastl::string;
@@ -153,6 +161,7 @@ namespace mikoto::ui {
         std::filesystem::file_time_type mWriteTime{};// the file's when it was read ( hot reload )
 
         eastl::vector<RecordedEvent> mEvents{};
+        eastl::vector<eastl::string> mProblems{};
         bool mWorldShown{ true };
     };
 

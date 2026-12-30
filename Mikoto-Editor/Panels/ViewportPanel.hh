@@ -114,6 +114,7 @@ namespace mikoto::editor {
         // [Internal types]
         enum class CursorTool : core::u8 {
             eSelect,
+            ePan,
             eGrabSoftBody,
             eLandscape,
             eTiles
@@ -240,6 +241,11 @@ namespace mikoto::editor {
         auto PlaceDecal( scene::Actor &actor, const SurfaceHit &hit ) -> void;
 
         auto UpdatePicking() -> void;
+
+        /** Moves the view with the left button: what was under the mouse when it went down stays there. */
+        auto UpdatePan() -> void;
+        /** How far in front of the camera the surface under the mouse is. */
+        MKT_NODISCARD auto FindPanDepth() const -> core::f32;
         auto UpdateCursorTool() -> void;
         auto UpdateTerrainTool() -> void;
         auto UpdateTileTool() -> void;
@@ -286,6 +292,9 @@ namespace mikoto::editor {
         auto DrawClassicTools( const ImVec2 &defaultPosition ) -> void;
         auto DrawClassicViewSettings( core::f32 top ) -> void;
         auto DrawToolbar( core::cstr dragId, const Toolbar &toolbar, bool compact, const ImVec2 &defaultPosition, ImVec2 &offset ) -> void;
+
+        /** Whether the left button selects or moves the view. */
+        auto AddPointerTools( Toolbar &toolbar ) -> void;
 
         auto ToggleProjection() -> void;
         auto ToggleCursorTool( CursorTool tool ) -> void;
@@ -445,6 +454,7 @@ namespace mikoto::editor {
         ImVec2 mTerrainToolbarOffset{};
         TerrainPathWatch mTerrainPathWatch{};
         CursorTool mCursorTool{ CursorTool::eSelect };
+        eastl::optional<core::f32> mPanDepth{}; /**< Of what the mouse holds; none while the view isn't dragged. */
         SoftBodyDrag mSoftBodyDrag{};
 
         imgui::GizmoType mGizmoType{ imgui::GizmoType::eTranslation };

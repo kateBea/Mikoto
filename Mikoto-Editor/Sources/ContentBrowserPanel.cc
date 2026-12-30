@@ -167,6 +167,11 @@ namespace mikoto::editor {
         return eastl::find( kScriptSourceExtensions.begin(), kScriptSourceExtensions.end(), eastl::string_view{ extension.data(), extension.size() } ) !=
                kScriptSourceExtensions.end();
     }
+
+    MKT_NODISCARD static auto IsInterfaceFile( const filesystem::Path &path ) -> bool {
+        return path.IsExtension( kUiDocumentExtension ) || path.IsExtension( kUiStyleSheetExtension );
+    }
+
     static auto IsMaterialFile( const filesystem::Path &path ) -> bool {
         return path.GetNormalizedExtension() == "mktmtl";
     }
@@ -1321,6 +1326,9 @@ namespace mikoto::editor {
             else if ( entry.mType == filesystem::FileType::eMarkdown && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 mMarkdownViewer.Open( entry.mPath );
             }
+            else if ( IsInterfaceFile( entry.mPath ) && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+                mEditorState->mOpen.mInterface.Request( entry.mPath );
+            }
             // Scripts open in the editor chosen in Preferences ( VS Code by default ); it logs a failure.
             else if ( IsScriptSource( entry.mPath ) && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 ( void )filesystem::OpenInTextEditor( entry.mPath, mEditorState->mExternalEditor );
@@ -1838,6 +1846,16 @@ namespace mikoto::editor {
                 if ( mSelectedItem.IsFile() && IsShaderFile( mSelectedItem ) ) {
                     if ( ImGui::MenuItem( MKT_LOC( "shader_open" ).c_str() ) ) {
                         mEditorState->mOpen.mShader.Request( mSelectedItem );
+                    }
+
+                    if ( ImGui::MenuItem( MKT_LOC( "content_browser_open_in_script_editor" ).c_str() ) ) {
+                        ( void )filesystem::OpenInTextEditor( mSelectedItem, mEditorState->mExternalEditor );
+                    }
+                }
+
+                if ( mSelectedItem.IsFile() && IsInterfaceFile( mSelectedItem ) ) {
+                    if ( ImGui::MenuItem( MKT_LOC( "ui_preview_open" ).c_str() ) ) {
+                        mEditorState->mOpen.mInterface.Request( mSelectedItem );
                     }
 
                     if ( ImGui::MenuItem( MKT_LOC( "content_browser_open_in_script_editor" ).c_str() ) ) {

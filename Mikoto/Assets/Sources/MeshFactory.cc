@@ -59,8 +59,8 @@
 #include <Assets/AssimpImporter.hh>
 #include <Assets/ImageProcessing.hh>
 #include <Assets/TextureCook.hh>
-#include <Assets/ModelUploadBatch.hh>
 #include <Assets/AssetRegistryService.hh>
+#include <Assets/TextureUploader.hh>
 
 #include <Animation/Utility.hh>
 #include <Animation/SkinningPalette.hh>
@@ -429,7 +429,7 @@ namespace mikoto::asset {
 
         // The upload owner records all commands.
         // CPU jobs only fill private image slots.
-        ModelUploadBatch uploads{ *mDevice };
+        TextureUploader uploads{ *mDevice };
 
         // Logical paths must survive without a resident image, including save
         // and later reload from a different scene or preview consumer.
@@ -499,7 +499,7 @@ namespace mikoto::asset {
                         .SetFormat( GetTextureFormat( image->mFormat, texture.mKind ) ) };
 
                     texture.mTexture = mDevice->CreateTexture( desc );
-                    uploads.Write( texture.mTexture, image->mBufferSpan->GetData(), image->mBufferSpan->GetSize() );
+                    uploads.Write( texture.mTexture, *image );
 
                     // I no longer needs this image
                     texture.mImage.Reset();

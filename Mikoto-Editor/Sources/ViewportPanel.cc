@@ -5338,6 +5338,8 @@ namespace mikoto::editor {
                     DrawActorIcon( *actor, project( position ) );
                 }
             }
+
+            mIcons.SubmitUploads();
         }
 
         // The selected actor and all below it.

@@ -18,14 +18,16 @@
 
 #include <EASTL/algorithm.h>
 
+#include <Assets/TextureUploader.hh>
+
 #include <Core/Core.hh>
 #include <Core/Exception.hh>
 #include <Core/Profiler.hh>
 #include <Core/String.hh>
 
-#include <Memory/BufferSpan.hh>
-
 #include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/Rhi/CommandList.hh>
+#include <Renderer/Rhi/CommandQueue.hh>
 #include <Renderer/Rhi/DescriptorHeap.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/Utility.hh>
@@ -52,7 +54,6 @@ namespace mikoto::renderer {
         storage->mDescription = rhi::BufferCreateDescription{}
             .SetName( name )
             .SetByteSize( bytes )
-            .SetInitialData( memory::BufferSpanHandle::New( data.data(), data.size() ) )
             .SetBufferUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::IndirectDraw | rhi::BufferUsageFlagsBits::CopySource | rhi::BufferUsageFlagsBits::CopyDest )
             .SetHeapType( rhi::HeapType::eDeviceLocal );
         storage->mBuffer = GetDevice().CreateBuffer( storage->mDescription );
@@ -60,6 +61,20 @@ namespace mikoto::renderer {
         if ( !storage->mBuffer ) {
             MKT_THROW_RUNTIME_ERROR( string::Format( "The graphics card has no {} bytes for a buffer.", bytes ) );
         }
+
+        // Nobody waits here: the graphs that use it order themselves after the copy.
+        auto commands{ GetDevice().CreateCommandList( rhi::QueueType::eGraphics ) };
+        commands->Open( { .mScopeName = "Script buffer" } );
+        commands->Write( storage->mBuffer.GetPtr(), data.data(), data.size() );
+        commands->Close();
+        GetDevice().GetQueue( rhi::QueueType::eGraphics )->ExecuteCommandLists( rhi::SubmitInfo{}
+            .AddCommandList( commands ) );
+
+        storage->mBarrierHistory = {
+            .mStages = rhi::PipelineStageFlagsBits::Copy,
+            .mAccess = rhi::BarrierAccessFlagsBits::TransferWrite,
+            .mIsValid = true,
+        };
 
         return eastl::make_shared<UserBuffer>( UserBuffer{
             .mName = eastl::string{ name },
@@ -81,15 +96,23 @@ namespace mikoto::renderer {
             .SetHeight( size.y )
             .SetFormat( format )
             .SetDimensions( rhi::TextureDimension::eTexture2D )
-            .SetInitialData( rhi::TextureData{
-                .mBytes = memory::BufferSpanHandle::New( data.data(), data.size() ),
-                .mFormat = format,
-            } )
-            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess | rhi::TextureUsageFlagsBits::RenderTarget ) );
+            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess | rhi::TextureUsageFlagsBits::RenderTarget |
+                rhi::TextureUsageFlagsBits::CopyDest ) );
 
         if ( !storage->mTexture ) {
             MKT_THROW_RUNTIME_ERROR( string::Format( "The graphics card has no room for a texture of {} x {}.", size.x, size.y ) );
         }
+
+        asset::TextureUploader uploads{ GetDevice() };
+        uploads.Write( storage->mTexture, data.data(), data.size() );
+        uploads.Submit();
+
+        storage->mBarrierHistory = {
+            .mStages = asset::kUploadedUsage.mStages,
+            .mAccess = asset::kUploadedUsage.mAccess,
+            .mLayout = asset::kUploadedUsage.mLayout,
+            .mIsValid = true,
+        };
 
         return eastl::make_shared<UserTexture>( UserTexture{
             .mName = eastl::string{ name },

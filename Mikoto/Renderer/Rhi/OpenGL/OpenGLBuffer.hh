@@ -27,7 +27,6 @@ namespace mikoto::renderer::opengl {
         auto GetSizeBytes() const -> core::usize override;
         auto GetUsage() const -> rhi::BufferUsageFlags override;
         auto GetDataType() const -> rhi::BufferDataType override;
-        auto GetData() const -> memory::BufferSpanHandle override;
 
         auto GetCount() const -> core::usize override;
         auto GetFormat() const -> rhi::Format override;
@@ -50,7 +49,6 @@ namespace mikoto::renderer::opengl {
         auto Initialize() -> void override;
 
     private:
-        memory::BufferSpanHandle mUploadContents{};
 
         // These 2 attributes specify that the buffer is typed
         // meaning it will hold mElementCount elements of mElementSize size in bytes
@@ -72,7 +70,6 @@ namespace mikoto::renderer::opengl {
         eastl::shared_ptr<DeviceState> mState{};
         GLuint mName{};
         bool mMapped{};
-        bool mKeepInitializers{};
     };
 }// namespace mikoto::renderer::opengl
 

@@ -15,7 +15,9 @@
 #ifndef MIKOTO_RENDERER_FORWARD_RENDERER_PREPASS_MODULE_HH
 #define MIKOTO_RENDERER_FORWARD_RENDERER_PREPASS_MODULE_HH
 
+#include <EASTL/array.h>
 #include <EASTL/optional.h>
+#include <EASTL/shared_ptr.h>
 #include <EASTL/vector.h>
 
 #include <Core/Core.hh>
@@ -23,6 +25,7 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/IesProfile.hh>
 #include <Renderer/ForwardRenderer/Passes/ClusterLists.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/Rhi/Types.hh>
@@ -33,6 +36,9 @@
 namespace mikoto::renderer {
 
     inline constexpr core::u32 kMaxActiveLights{ 16'384 };
+
+    /** Different IES profiles that lights can have at once: the slices of PrepassModuleInfo::mLightProfiles. */
+    inline constexpr core::u32 kMaxLightProfiles{ 64 };
 
     /**
      * The view's light grid as shaders find it, through CameraData::mLights ( base/SceneLights.slang ).
@@ -77,7 +83,8 @@ namespace mikoto::renderer {
         /** Area basis vectors; w stores half width/length and half height, respectively. */
         core::float4 mAreaAxisX{};
         core::float4 mAreaAxisY{};
-        // Bindless texture/sampler, manual sRGB decode, source mip count.
+        // Bindless texture/sampler, manual sRGB decode, source mip count. With an IES profile the last two
+        // are kLightProfileIes and its slice.
         glm::uvec4 mAreaEmission{ 0xffffffffu, 0xffffffffu, 0, 0 };
         core::float4 mAreaEmissionUv{ 1, 1, 0, 0 };
     };
@@ -124,9 +131,10 @@ namespace mikoto::renderer {
     struct WorldLightData {
         eastl::vector<WorldLightSourceRevision> mSources{};
 
-        // Lights, the textures they show and their actors.
+        // Lights, the textures they show, the profiles that shape them and their actors.
         eastl::vector<LightParameters> mLights{};
         eastl::vector<rhi::TextureHandle> mEmissionTextures{};
+        eastl::vector<eastl::shared_ptr<const IesProfile>> mProfiles{};
         eastl::vector<core::u32> mActorIDs{};
         eastl::vector<core::u32> mBodyIDs{}; /**< the actor that looks like the light, which casts no shadow in it */
 
@@ -203,13 +211,14 @@ namespace mikoto::renderer {
         FGBufferHandle mLightLists{};
         FGBufferHandle mLightIndices{};
         FGBufferHandle mLightGrid{}; /**< LightGridFrame; CameraData::mLights points at it */
+        FGTextureHandle mLightProfiles{}; /**< the IES profiles of the world's lights, a slice each */
 
         FGPipelineHandle mAabbGenPipeline{};
 
         core::u32 mActiveLightCount{};
     };
 
-    /** Declares what a pass needs to light surfaces: the light list, its grid and their record. */
+    /** Declares what a pass needs to light surfaces: the light list, its grid, their record and the lights' profiles. */
     auto ReadLights( FGTask &task, const FrameGraph &graph ) -> void;
 
     /** Draws depth and identifiers before shading, and sorts the lights into a grid. */
@@ -222,7 +231,8 @@ namespace mikoto::renderer {
 
         explicit PrepassModule( renderer::rhi::RenderResolution resolution );
 
-        auto PrepareWorld() -> void;
+        /** Gathers the world's lights, if they changed, before the frame is planned. */
+        auto PrepareLights() -> void;
         auto SetScene( const scene::World *scene ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
 
@@ -274,7 +284,15 @@ namespace mikoto::renderer {
         // The clusters that VirtualCulling sorts out as small.
         auto RegisterSmallClusters( FrameGraph &graph, VirtualPhase phase ) -> void;
 
-        auto SetupLightList( TransferContext &ctx, FGSamplerHandle emissionSampler, eastl::optional<core::u32> sunLight ) -> void;
+        auto SetupLightList( TransferContext &ctx, const PrepassModuleInfo &info, eastl::optional<core::u32> sunLight ) -> void;
+
+        /** The part all views of a world share. */
+        auto PrepareWorld() -> void;
+
+        /** Gives every profile of the world a slice, and keeps the slices of those that had one. */
+        auto AssignProfileSlices() -> void;
+        auto UploadProfiles( TransferContext &context, FGTextureHandle texture ) -> void;
+        MKT_NODISCARD auto FindProfileSlice( const eastl::shared_ptr<const IesProfile> &profile ) const -> eastl::optional<core::u32>;
         auto RankShadowLamps() -> void;
 
     private:
@@ -296,6 +314,11 @@ namespace mikoto::renderer {
         eastl::vector<LightReach> mLightReaches{};
         eastl::vector<LightDetails> mLightDetails{};
         ClusterLists mLightLists{};
+
+        // By slice; empty where no light of the world has one.
+        eastl::array<eastl::shared_ptr<const IesProfile>, kMaxLightProfiles> mProfileSlices{};
+        bool mAreProfilesChanged{};
+        bool mHasTooManyProfiles{};
 
         FractalBrownianMotionParameters mFractalBrownianMotionParameters{};
 

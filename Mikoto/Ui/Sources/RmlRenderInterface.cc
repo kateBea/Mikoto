@@ -67,6 +67,9 @@ namespace mikoto::ui {
 
     RmlRenderInterface::RmlRenderInterface( renderer::rhi::IGpuDevice *device )
         : mDevice{ device } {
+        if ( mDevice ) {
+            mUploads = eastl::make_unique<asset::TextureUploader>( *mDevice );
+        }
     }
 
     RmlRenderInterface::~RmlRenderInterface() {
@@ -103,10 +106,20 @@ namespace mikoto::ui {
 
     auto RmlRenderInterface::EndTarget() -> void {
         mList = nullptr;
+        SubmitUploads();
+    }
+
+    auto RmlRenderInterface::SubmitUploads() -> void {
+        if ( mUploads ) {
+            mUploads->Submit();
+        }
     }
 
     auto RmlRenderInterface::CollectReleased( const u64 frameIndex ) -> void {
         mFrame = frameIndex;
+
+        // Of documents that were updated but not drawn.
+        SubmitUploads();
 
         eastl::erase_if( mReleased, [frameIndex]( const ReleasedTexture &released ) {
             return released.mFrame + kTextureReleaseDelay <= frameIndex;
@@ -292,16 +305,14 @@ namespace mikoto::ui {
                 .SetHeight( static_cast<u32>( dimensions.y ) )
                 .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
                 .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
-                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-                .SetFormat( renderer::rhi::Format::eRGBA8_UNORM )
-                .SetInitialData( renderer::rhi::TextureData{
-                    .mBytes = memory::BufferSpanHandle::New( source.data(), source.size() ),
-                    .mFormat = renderer::rhi::Format::eRGBA8_UNORM,
-                } ) ) };
+                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource | renderer::rhi::TextureUsageFlagsBits::CopyDest )
+                .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) ) };
 
         if ( !texture ) {
             return {};
         }
+
+        mUploads->Write( texture, source.data(), source.size() );
 
         const auto slot{ Allocate( mTextures, mFreeTextures ) };
         mTextures[slot] = Texture{ .mTexture = eastl::move( texture ) };
@@ -563,16 +574,14 @@ namespace mikoto::ui {
                 .SetHeight( size.y )
                 .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
                 .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
-                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-                .SetFormat( renderer::rhi::Format::eBGRA8_UNORM )
-                .SetInitialData( renderer::rhi::TextureData{
-                    .mBytes = memory::BufferSpanHandle::New( transparent.data(), transparent.size() ),
-                    .mFormat = renderer::rhi::Format::eBGRA8_UNORM,
-                } ) ) };
+                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource | renderer::rhi::TextureUsageFlagsBits::CopyDest )
+                .SetFormat( renderer::rhi::Format::eBGRA8_UNORM ) ) };
 
         if ( !texture ) {
             return {};
         }
+
+        mUploads->Write( texture, transparent.data(), transparent.size() );
 
         PushCommand( UiCommandKind::eSaveTexture );
 

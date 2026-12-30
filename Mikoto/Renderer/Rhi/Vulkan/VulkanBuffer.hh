@@ -49,7 +49,6 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetSizeBytes() const -> core::usize override;
         MKT_NODISCARD auto GetUsage() const -> rhi::BufferUsageFlags override;
         MKT_NODISCARD auto GetDataType() const -> rhi::BufferDataType override;
-        MKT_NODISCARD auto GetData() const -> memory::BufferSpanHandle override;
 
         MKT_NODISCARD auto GetGpuDeviceAddress() -> rhi::DeviceAddress override;
         MKT_NODISCARD auto GetShaderDeviceAddress() -> rhi::DeviceAddress override;
@@ -69,7 +68,6 @@ namespace mikoto::renderer::vulkan {
         auto Initialize() -> void override;
 
     private:
-        memory::BufferSpanHandle mUploadContents{};
 
         // These 2 attributes specify that the buffer is typed
         // meaning it will hold mElementCount elements of mElementSize size in bytes
@@ -89,7 +87,6 @@ namespace mikoto::renderer::vulkan {
 
         BufferAllocation mAllocation{};
 
-        bool mKeepInitializerResources{ false };
     };
 }
 

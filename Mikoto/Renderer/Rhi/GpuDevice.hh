@@ -426,6 +426,13 @@ namespace mikoto::renderer::rhi {
         MKT_NODISCARD virtual auto Map( IBuffer* buffer ) -> void* = 0;
 
         /**
+         * Returns what the regions of a copy from a buffer to a texture have to keep to. A mip also starts at a
+         * multiple of the bytes of one texel or block.
+         * Zero where the driver keeps upload memory of its own ( D3D11, OpenGL ): ICommandList::Write is the way there.
+         */
+        MKT_NODISCARD virtual auto GetCopyAlignment() const -> CopyAlignment = 0;
+
+        /**
          * Synchronously reads a rectangle from mip zero of an uncompressed, single-sample 2D color texture.
          * Submit its producing commands first and call from the submission thread. The texture needs CopySource usage.
          *

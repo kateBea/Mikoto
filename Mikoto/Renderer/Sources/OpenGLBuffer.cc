@@ -23,16 +23,14 @@
 namespace mikoto::renderer::opengl {
 
     Buffer::Buffer( const renderer::rhi::BufferCreateDescription &desc, eastl::shared_ptr<DeviceState> state )
-        : mUploadContents{ desc.mSpanHandle },
-          mElementCount{ desc.mElementCount },
+        : mElementCount{ desc.mElementCount },
           mElementSize{ desc.mElementSize },
           mDataType{ desc.mDataType },
           mUsage{ desc.mUsageFlags },
           mIsVolatile{ desc.mIsVolatile },
           mMaxVersions{ desc.mMaxVersions },
           mFormat{ desc.mFormat },
-          mState{ eastl::move( state ) },
-          mKeepInitializers{ desc.mKeepInitializerResources } {
+          mState{ eastl::move( state ) } {
         mHeapType = desc.mHeapType;
         mResourceType = desc.mResourceType;
         mCpuAccess = desc.mCpuAccess;
@@ -50,10 +48,6 @@ namespace mikoto::renderer::opengl {
             MKT_THROW_INVALID_ARGUMENT( "Invalid OpenGL buffer size." );
         }
 
-        if ( mUploadContents && mUploadContents->GetSize() < size ) {
-            MKT_THROW_INVALID_ARGUMENT( "Buffer initializer is smaller than its allocation." );
-        }
-
         glCreateBuffers( 1, &mName );
         GLbitfield flags{ GL_DYNAMIC_STORAGE_BIT };
 
@@ -65,13 +59,9 @@ namespace mikoto::renderer::opengl {
             flags |= GL_MAP_READ_BIT;
         }
 
-        glNamedBufferStorage( mName, size, mUploadContents ? mUploadContents->GetData() : nullptr, flags );
+        glNamedBufferStorage( mName, size, nullptr, flags );
         CheckError( "buffer allocation" );
         mState->mAllocatedBytes += size;
-
-        if ( !mKeepInitializers ) {
-            mUploadContents.Reset();
-        }
 
         mIsAllocated = true;
     }
@@ -146,10 +136,6 @@ namespace mikoto::renderer::opengl {
 
     auto Buffer::GetDataType() const -> rhi::BufferDataType {
         return mDataType;
-    }
-
-    auto Buffer::GetData() const -> memory::BufferSpanHandle {
-        return mUploadContents;
     }
 
     auto Buffer::GetSizeBytes() const -> core::usize {

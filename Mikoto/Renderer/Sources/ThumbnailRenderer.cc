@@ -206,8 +206,7 @@ namespace mikoto::renderer {
         if ( image ) {
             // Upload caller-generated previews without lighting or post-processing.
             // Interactive edits must not invoke the project's import compressor.
-            mFlatPreview = mDevice->CreateTexture( asset::DescribeTexture( *image )
-                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
+            mFlatPreview = CreateTexture( *image, "Flat preview" );
 
             mCompletedImage = eastl::move( image );
             mCompleted = true;
@@ -275,7 +274,7 @@ namespace mikoto::renderer {
 
             // Use the scene's stage order, with the HDR image in place of scene geometry.
             auto& graph{ *preview->mGraph };
-            const auto input{ graph.ImportTexture( source ) };
+            const auto input{ graph.ImportTexture( source, asset::kUploadedUsage ) };
             preview->mEffects.RegisterPostProcess( graph, material::PostProcessStage::eBeforeToneMapping, input );
             preview->mEffects.RegisterBloom( graph, graph.GetData<PostProcessModuleInfo>().mBeforeToneMapping.mColorImage );
             preview->mTonemap.RegisterTonemapPass( graph );
@@ -477,9 +476,27 @@ namespace mikoto::renderer {
         }
 
         image = asset::PrepareImageForUpload( image, *mDevice );
-        return mDevice->CreateTexture( asset::DescribeTexture( *image )
-            .SetName( "Thumbnail preview" )
-            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource ) );
+        return CreateTexture( *image, "Thumbnail preview" );
+    }
+
+    auto ThumbnailRenderer::CreateTexture( const asset::Image &image, const eastl::string_view name ) -> rhi::TextureHandle {
+        auto texture{ mDevice->CreateTexture( asset::DescribeTexture( image )
+            .SetName( name )
+            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource ) ) };
+
+        if ( !texture ) {
+            return {};
+        }
+
+        if ( !mUploads ) {
+            mUploads = eastl::make_unique<asset::TextureUploader>( *mDevice );
+        }
+
+        // The frame that shows it is submitted later.
+        mUploads->Write( texture, image );
+        mUploads->Submit();
+
+        return texture;
     }
 
     auto ThumbnailRenderer::RenderAudioPreview( const filesystem::Path &path, core::u32 width, core::u32 height ) -> asset::ImageHandle {

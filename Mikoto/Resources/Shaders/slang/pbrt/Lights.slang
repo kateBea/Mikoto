@@ -375,11 +375,11 @@ LightSample SampleAnalyticalLight( Surface surface, uint index, float2 sample, S
 // The last connection's light before its shadow ray: the shadow catcher divides by it to find how much
 // of that light the scene blocked. A side channel rather than an output, so next-event estimation keeps
 // its one call site.
-static SampledSpectrum gUnshadowedLight;
+static SampledSpectrum gUnshadowedLight = SampledSpectrum( 0.0 );
 
 #if defined( MKT_SPLIT_SIGNALS )
 // How much of the last connection's light the surface scatters diffusely ( PathTracing_Signals ).
-static SampledSpectrum gDirectDiffuseShare;
+static SampledSpectrum gDirectDiffuseShare = SampledSpectrum( 0.0 );
 #endif
 
 SampledSpectrum ConnectLightSample( Surface surface, float3 view, LightSample light, uint lobes, bool areShadowsEnabled,

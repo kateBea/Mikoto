@@ -27,6 +27,7 @@
 #include <Assets/AssetRegistryService.hh>
 #include <Assets/ImageProcessing.hh>
 #include <Assets/Utility.hh>
+#include <Assets/TextureUploader.hh>
 
 #include <Core/Core.hh>
 #include <Text/LocalizationService.hh>
@@ -134,18 +135,19 @@ namespace mikoto::editor {
                 }
             }
 
-            mHeightmapPreview = renderer::RenderSystem::Get()->GetGpuDevice()->CreateTexture(
+            auto &device{ *renderer::RenderSystem::Get()->GetGpuDevice() };
+            mHeightmapPreview = device.CreateTexture(
                 renderer::rhi::TextureCreateDescription{}
                     .SetName( "Landscape_HeightmapPreview" )
                     .SetWidth( width )
                     .SetHeight( height )
                     .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-                    .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-                    .SetFormat( renderer::rhi::Format::eRGBA8_UNORM )
-                    .SetInitialData( renderer::rhi::TextureData{
-                        .mBytes = memory::BufferSpanHandle::New( pixels.data(), pixels.size() ),
-                        .mFormat = renderer::rhi::Format::eRGBA8_UNORM,
-                    } ) );
+                    .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource | renderer::rhi::TextureUsageFlagsBits::CopyDest )
+                    .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) );
+
+            asset::TextureUploader uploads{ device };
+            uploads.Write( mHeightmapPreview, pixels.data(), pixels.size() );
+            uploads.Submit();
         } catch ( const std::exception &error ) {
             mPreviewError = error.what();
         }

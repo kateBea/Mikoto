@@ -15,7 +15,6 @@
 #include <Logging/Logger.hh>
 
 #include <Renderer/Core/Light.hh>
-#include <Renderer/Core/RenderSystem.hh>
 
 namespace mikoto::renderer {
     auto LightObject::SetIesProfile( const filesystem::Path &path ) -> void {
@@ -25,11 +24,10 @@ namespace mikoto::renderer {
 
         mIesPath = path;
         mIesProfile.reset();
-        mIesTexture = rhi::TextureHandle{};
 
         if ( !path.IsEmpty() ) {
             try {
-                mIesProfile = eastl::make_shared<const IesProfile>( LoadIesProfile( path ) );
+                mIesProfile = LoadIesProfile( path );
             } catch ( const std::exception &error ) {
                 MKT_CORE_LOGGER_ERROR( "IES profile {}: {}", path.GetC_Str(), error.what() );
             }
@@ -42,17 +40,8 @@ namespace mikoto::renderer {
         return mIesPath;
     }
 
-    auto LightObject::GetIesProfile() const -> const IesProfile * {
-        return mIesProfile.get();
-    }
-
-    auto LightObject::GetIesTexture() const -> rhi::TextureHandle {
-        if ( !mIesTexture && mIesProfile ) {
-            if ( auto *rendering{ RenderSystem::GetPtr() }; rendering && rendering->GetGpuDevice() ) {
-                mIesTexture = CreateIesProfileTexture( *rendering->GetGpuDevice(), *mIesProfile );
-            }
-        }
-        return mIesTexture;
+    auto LightObject::GetIesProfile() const -> const eastl::shared_ptr<const IesProfile> & {
+        return mIesProfile;
     }
 
     auto LightObject::SetColor( const core::float3 &color ) -> void {

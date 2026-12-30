@@ -602,6 +602,10 @@ namespace mikoto::renderer::opengl {
         dynamic_cast<Buffer &>( *buffer ).UnMap();
     }
 
+    auto Device::GetCopyAlignment() const -> rhi::CopyAlignment {
+        return {};
+    }
+
     auto Device::ReadTextureRegion( const rhi::ITexture *texture, const rhi::Rect &region, eastl::span<core::u8> destination ) -> bool {
         MKT_BEGIN_PROFILER();
 
@@ -1969,16 +1973,16 @@ namespace mikoto::renderer::opengl {
         } );
     }
 
-    auto CommandList::Write( renderer::rhi::IBuffer *src, renderer::rhi::ITexture *dest ) -> void {
+    auto CommandList::Copy( renderer::rhi::IBuffer *src, renderer::rhi::ITexture *dest, const eastl::span<const renderer::rhi::BufferTextureRegion> regions ) -> void {
         auto buffer{ Retain<Buffer>( src ) };
         RetainResource( src );
         auto texture{ Retain<Texture>( dest ) };
         RetainResource( dest );
-        Record( [buffer, texture]() mutable {
+        Record( [buffer, texture, regions = eastl::vector<renderer::rhi::BufferTextureRegion>( regions.begin(), regions.end() )]() mutable {
             glBindBuffer( GL_PIXEL_UNPACK_BUFFER, buffer->Name() );
 
             try {
-                texture->Upload( nullptr, buffer->GetSizeBytes() );
+                texture->CopyFromUnpackBuffer( regions );
             } catch ( ... ) {
                 glBindBuffer( GL_PIXEL_UNPACK_BUFFER, 0 );
                 throw;
@@ -1989,21 +1993,22 @@ namespace mikoto::renderer::opengl {
     }
 
     auto CommandList::Copy( renderer::rhi::IBuffer *src, renderer::rhi::IBuffer *dest ) -> void {
-        Copy( src, dest, 0 );
+        Copy( src, 0, dest, 0, src->GetSizeBytes() );
     }
 
-    auto CommandList::Copy( renderer::rhi::IBuffer *src, renderer::rhi::IBuffer *dest, core::usize offset ) -> void {
+    auto CommandList::Copy( renderer::rhi::IBuffer *src, const core::usize srcOffset, renderer::rhi::IBuffer *dest, const core::usize destOffset, const core::usize byteSize ) -> void {
         auto source{ Retain<Buffer>( src ) };
         RetainResource( src );
         auto destination{ Retain<Buffer>( dest ) };
         RetainResource( dest );
 
-        if ( src == dest || offset > dest->GetSizeBytes() || src->GetSizeBytes() > dest->GetSizeBytes() - offset ) {
+        if ( src == dest || srcOffset > src->GetSizeBytes() || byteSize > src->GetSizeBytes() - srcOffset ||
+             destOffset > dest->GetSizeBytes() || byteSize > dest->GetSizeBytes() - destOffset ) {
             MKT_THROW_INVALID_ARGUMENT( "Invalid buffer copy range." );
         }
 
-        Record( [source, destination, offset] {
-            glCopyNamedBufferSubData( source->Name(), destination->Name(), 0, offset, source->GetSizeBytes() );
+        Record( [source, srcOffset, destination, destOffset, byteSize] {
+            glCopyNamedBufferSubData( source->Name(), destination->Name(), srcOffset, destOffset, byteSize );
         } );
     }
 

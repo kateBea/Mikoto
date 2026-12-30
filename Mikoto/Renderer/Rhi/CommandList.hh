@@ -50,6 +50,16 @@ namespace mikoto::renderer::rhi {
     class IQueue;
 
     /**
+     * Where the bytes of one mip are in a buffer, and where they go.
+     */
+    struct BufferTextureRegion {
+        core::usize mBufferOffset{};
+        core::usize mRowPitch{}; /**< Bytes from one row of texels or blocks to the next; zero for rows without gaps. */
+        core::u32 mMip{};
+        core::u32 mLayer{};
+    };
+
+    /**
      * A three-dimensional subregion of a texture mip level and array layer.
      */
     struct TextureSlice {
@@ -492,12 +502,14 @@ namespace mikoto::renderer::rhi {
         virtual auto SetClearColor( ITexture* renderTarget, Color color ) -> void = 0;
 
         /**
-         * Uploads a buffer's contents to a texture.
+         * Copies parts of a buffer to whole mips of a texture.
+         * The regions keep to IGpuDevice::GetCopyAlignment; D3D11 has no such copy and throws.
          *
          * @param src Source buffer.
-         * @param dest Destination texture.
+         * @param dest Destination texture, in the CopyDest layout.
+         * @param regions Where each mip is in the buffer.
          */
-        virtual auto Write( IBuffer* src, ITexture* dest ) -> void = 0;
+        virtual auto Copy( IBuffer* src, ITexture* dest, eastl::span<const BufferTextureRegion> regions ) -> void = 0;
 
         /**
          * Uploads raw data to a texture.
@@ -560,13 +572,15 @@ namespace mikoto::renderer::rhi {
         virtual auto Copy( IBuffer* src, IBuffer* dest ) -> void = 0;
 
         /**
-         * Copies a buffer to a destination offset.
+         * Copies a part of a buffer.
          *
          * @param src Source buffer.
+         * @param srcOffset Source byte offset.
          * @param dest Destination buffer.
          * @param destOffset Destination byte offset.
+         * @param byteSize Number of bytes.
          */
-        virtual auto Copy( IBuffer* src, IBuffer* dest, core::usize destOffset ) -> void = 0;
+        virtual auto Copy( IBuffer* src, core::usize srcOffset, IBuffer* dest, core::usize destOffset, core::usize byteSize ) -> void = 0;
 
         /**
          * Copies a texture into a buffer.

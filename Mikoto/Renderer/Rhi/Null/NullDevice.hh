@@ -72,6 +72,7 @@ namespace mikoto::renderer::null {
         MKT_NODISCARD auto CreateInputLayout( const InputLayoutCreateDescription& desc ) -> InputLayoutHandle override;
         MKT_NODISCARD auto CreateFence( core::u64 fenceInitialValue ) -> FenceHandle override;
         MKT_NODISCARD auto Map( IBuffer* buffer ) -> void* override;
+        MKT_NODISCARD auto GetCopyAlignment() const -> CopyAlignment override;
         MKT_NODISCARD auto ReadTextureRegion( const ITexture* texture, const Rect& region, eastl::span<core::u8> destination ) -> bool override;
         MKT_NODISCARD auto CreateBindingLayout( const BindingLayoutDescription& desc ) -> BindingLayoutHandle override;
         MKT_NODISCARD auto CreatePipelineLayout( const PipelineLayoutCreateDescription& desc ) -> PipelineLayoutHandle override;

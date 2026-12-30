@@ -73,7 +73,6 @@ namespace mikoto::renderer::null {
         MKT_NODISCARD auto GetShaderDeviceAddress() -> DeviceAddress override;
         MKT_NODISCARD auto GetUsage() const -> BufferUsageFlags override;
         MKT_NODISCARD auto GetDataType() const -> BufferDataType override;
-        MKT_NODISCARD auto GetData() const -> memory::BufferSpanHandle override;
         MKT_NODISCARD auto GetSizeBytes() const -> core::usize override;
         MKT_NODISCARD auto GetFormat() const -> Format override;
         MKT_NODISCARD auto GetCount() const -> core::usize override;
@@ -143,14 +142,14 @@ namespace mikoto::renderer::null {
         auto ReleaseCompletedResources() -> void override;
         auto SetBarrier( const BarrierDescription& description ) -> void override;
         auto SetClearColor( ITexture* renderTarget, Color color ) -> void override;
-        auto Write( IBuffer* src, ITexture* dest ) -> void override;
+        auto Copy( IBuffer* src, ITexture* dest, eastl::span<const BufferTextureRegion> regions ) -> void override;
         auto Write( ITexture* target, const void* data, core::usize byteSize ) -> void override;
         auto Copy( ITexture* src, const TextureSlice& srcSlice, ITexture* dest, const TextureSlice& destSlice ) -> void override;
         auto Resolve( ITexture* src, const TextureSlice& srcSlice, ITexture* dest, const TextureSlice& destSlice ) -> void override;
         auto Write( IBuffer* target, const void* data, core::usize byteSize ) -> void override;
         auto Write( IBuffer* target, core::usize destOffset, const void* data, core::usize byteSize ) -> void override;
         auto Copy( IBuffer* src, IBuffer* dest ) -> void override;
-        auto Copy( IBuffer* src, IBuffer* dest, core::usize destOffset ) -> void override;
+        auto Copy( IBuffer* src, core::usize srcOffset, IBuffer* dest, core::usize destOffset, core::usize byteSize ) -> void override;
         auto Copy( IBuffer* dest, ITexture* src ) -> void override;
         auto Copy( IBuffer* dest, ITexture* src, const TextureSlice& srcSlice ) -> void override;
         auto BeginRenderPass( RenderPassDescription& state ) -> void override;

@@ -65,14 +65,15 @@ struct RestirSurface {
 };
 
 // Set by the denoisers' frame for its first camera sample: that path's first surface vertex writes its
-// record and leaves direct light to ReSTIR ( TracePathWithHitDistance ).
-static bool gWritesRestirSurface;
+// record and leaves direct light to ReSTIR ( TracePathWithHitDistance ). It needs its start value, as every static here does:
+// variants without a denoiser never set it, and an undefined one sent them to a frame that isn't there.
+static bool gWritesRestirSurface = false;
 // Where records go: the pixel being traced, or the pixel of indirect light it stands for.
-static uint2 gRestirPixel;
+static uint2 gRestirPixel = uint2( 0 );
 #if defined( MKT_HYBRID_SIGNALS )
 // Set by hybrid ray generation: the solid-angle density of the bounce a path starts with, whose light ReSTIR GI
 // takes. Zero leaves it to the path.
-static float gFirstBouncePdf;
+static float gFirstBouncePdf = 0.0;
 #endif
 
 RestirFrame LoadRestirFrame() {

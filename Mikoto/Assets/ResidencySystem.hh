@@ -19,6 +19,7 @@
 #include <condition_variable>
 #include <mutex>
 
+#include <EASTL/unique_ptr.h>
 #include <EASTL/vector.h>
 
 #include <Core/Core.hh>
@@ -27,6 +28,7 @@
 
 #include <Assets/AssetTexture.hh>
 #include <Assets/AssetLoadRegistry.hh>
+#include <Assets/TextureUploader.hh>
 
 #include <Renderer/Core/MemoryShares.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
@@ -100,6 +102,7 @@ namespace mikoto::asset {
             core::Ref<Texture> mTexture{};
             renderer::rhi::TextureHandle mResource{};
             core::u32 mFirstLevel{};
+            eastl::unique_ptr<TextureUploader> mUploader{}; /**< until the GPU Device has the texels */
         };
 
         /** A texture that will start at another level. Its load keeps it alive. */
@@ -123,7 +126,7 @@ namespace mikoto::asset {
 
     private:
         // [Internal usage]
-        /** @return Whether something new came from the workers, so that there is room for the next one. */
+        /** Takes over what the workers have made and the GPU Device has got. @return Whether there was something, so that there is room for the next one. */
         auto TakeArrivals() -> bool;
 
         /** Many at once: every material that has a new texture is packed again, and path tracing starts over. */
@@ -131,6 +134,9 @@ namespace mikoto::asset {
         auto LimitSizes( const eastl::vector<core::Ref<Texture>> &textures ) -> void;
         auto Plan( const eastl::vector<core::Ref<Texture>> &textures ) -> void;
         auto Load( const Change &change ) -> void;
+
+        /** An idle one, or a new one. Workers. */
+        MKT_NODISCARD auto TakeUploader() -> eastl::unique_ptr<TextureUploader>;
 
         MKT_NODISCARD auto HasFailed( const Texture &texture ) const -> bool;
         MKT_NODISCARD auto IsLoading( const Texture &texture ) const -> bool;
@@ -162,6 +168,7 @@ namespace mikoto::asset {
         std::mutex mMutex{};
         std::condition_variable mIdle{};
         eastl::vector<Arrival> mArrivals{};
+        eastl::vector<eastl::unique_ptr<TextureUploader>> mIdleUploaders{};
         core::u32 mActive{};
     };
 }

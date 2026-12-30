@@ -15,6 +15,7 @@
 #ifndef MIKOTO_RENDERER_FRAME_GRAPH_COMPILER_HH
 #define MIKOTO_RENDERER_FRAME_GRAPH_COMPILER_HH
 
+#include <EASTL/span.h>
 #include <EASTL/utility.h>
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
@@ -26,6 +27,8 @@
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
 #include <Core/ReferenceCounted.hh>
+
+#include <Memory/BufferSpan.hh>
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
@@ -60,6 +63,15 @@ namespace mikoto::renderer {
         auto BuildNodeEdges() -> void;
         auto CullGraphNodes() -> void;
         auto BuildResources() -> void;
+
+        /** A new resource and the bytes it starts with. */
+        struct ResourceContents {
+            core::Ref<core::Resource> mResource{};
+            memory::BufferSpanHandle mBytes{};
+        };
+
+        /** Writes them on the graphics queue and waits for it: a pass on another queue may be the first to read. */
+        auto WriteContents( eastl::span<ResourceContents> contents ) -> void;
 
         // Builds the pass order; native recording contexts remain graph runtime state.
         auto BuildExecutionContext() -> void;

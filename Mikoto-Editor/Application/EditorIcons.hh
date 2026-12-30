@@ -24,6 +24,8 @@
 #include <ankerl/unordered_dense.h>
 #include <entt/entity/fwd.hpp>
 
+#include <Assets/TextureUploader.hh>
+
 #include <Core/Core.hh>
 
 #include <Filesystem/FileSystem.hh>
@@ -70,11 +72,15 @@ namespace mikoto::editor {
         /** The texture of "<name>.png". Empty when it can't be loaded, which is logged once. */
         MKT_NODISCARD auto GetTexture( eastl::string_view name ) -> renderer::rhi::TextureHandle;
 
+        /** Uploads the icons that were asked for the first time, all at once. After drawing with them, each frame. */
+        auto SubmitUploads() -> void;
+
     private:
-        MKT_NODISCARD auto LoadIcon( const filesystem::Path &path ) const -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto LoadIcon( const filesystem::Path &path ) -> renderer::rhi::TextureHandle;
 
     private:
         renderer::rhi::IGpuDevice *mDevice{};
+        asset::TextureUploader mUploads;
         std::filesystem::path mFolder{};
 
         // Textures, not ImGui's IDs of them: an ID that goes unused for some frames is given up.

@@ -182,7 +182,7 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto Texture::GetInitialLayout() const -> rhi::TextureLayoutFlags {
-        return mInitialLayout;
+        return rhi::TextureLayoutBits::Unknown;
     }
 
     Texture::Texture( const renderer::rhi::TextureCreateDescription &data )
@@ -190,10 +190,8 @@ namespace mikoto::renderer::vulkan {
           mHeight{ data.mHeight },
           mDepth{ data.mDimension == rhi::TextureDimension::eTexture3D ? data.mDepth : 1u },
           mMipCount{ data.mMipCount },
-          mInitialData{ data.mInitialData },
           mFormat{ data.mFormat },
           mDimension{ data.mDimension },
-          mInitialLayout{ data.mInitialLayout },
           mSubResources{ data.mSubresourceSet },
           mMultisampling{ data.mMultisampling },
           mTextureUsage{ data.mUsage } {
@@ -239,36 +237,6 @@ namespace mikoto::renderer::vulkan {
         }
 
         mIsAllocated = false;
-    }
-
-    auto Texture::CopyInitialData( const rhi::TextureData &data ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        rhi::ValidateTextureData( *this, data );
-
-        core::checked_cast<Device *>( mDevice )->GetUploads().Submit( rhi::QueueType::eGraphics, string::Format( "Texture upload: {}", mDebugName ), data.mBytes->GetSize(), [&]( rhi::ICommandList &commands ) {
-            // A newly allocated image has no contents to preserve. Upload first,
-            // then publish the initialized sampled layout to future graph imports.
-            commands.SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
-                .SetTexture( this )
-                .SetAfterStage( rhi::PipelineStageFlagsBits::Copy )
-                .SetAfterAccess( rhi::BarrierAccessFlagsBits::TransferWrite )
-                .SetAfterLayout( rhi::TextureLayoutBits::CopyDest ) ) );
-            commands.Write( this, data.mBytes->GetData(), data.mBytes->GetSize() );
-
-            if ( mInitialLayout == rhi::TextureLayoutBits::Unknown ) {
-                mInitialLayout = rhi::TextureLayoutBits::ShaderResource;
-            }
-
-            commands.SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
-                .SetTexture( this )
-                .SetBeforeStage( rhi::PipelineStageFlagsBits::Copy )
-                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::TransferWrite )
-                .SetBeforeLayout( rhi::TextureLayoutBits::CopyDest )
-                .SetAfterStage( rhi::PipelineStageFlagsBits::AllCommands )
-                .SetAfterAccess( rhi::BarrierAccessFlagsBits::MemoryRead )
-                .SetAfterLayout( mInitialLayout ) ) );
-        } );
     }
 
     auto Texture::SetDebugName( eastl::string_view name ) -> void {
@@ -420,22 +388,6 @@ namespace mikoto::renderer::vulkan {
             }
 
             allocator->SetAllocationName( mImageAllocation.mAllocation, mDebugName.c_str() );
-
-            if ( !mInitialData.IsEmpty() ) {
-                CopyInitialData( mInitialData );
-                mInitialData = {};
-            }
-            else if ( mInitialLayout != rhi::TextureLayoutBits::Unknown ) {
-                // Just transition state if needed, otherwise leave in undefined because that is
-                // the state in which resources are created
-                core::checked_cast<Device *>( mDevice )->GetUploads().Submit( rhi::QueueType::eGraphics, string::Format( "Texture layout: {}", mDebugName ), 0, [&]( rhi::ICommandList &commands ) {
-                    commands.SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
-                        .SetTexture( this )
-                        .SetAfterStage( rhi::PipelineStageFlagsBits::AllCommands )
-                        .SetAfterAccess( rhi::BarrierAccessFlagsBits::MemoryRead )
-                        .SetAfterLayout( mInitialLayout ) ) );
-                } );
-            }
 
             // Depth textures can be sampled or copied without depth-target usage.
             mAspectFlags = vulkan::GetAspectMask( mFormat );

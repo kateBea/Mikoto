@@ -36,15 +36,13 @@ namespace mikoto::renderer::vulkan {
     }
 
     Buffer::Buffer( const renderer::rhi::BufferCreateDescription& createInfo )
-        : mUploadContents{ createInfo.mSpanHandle },
-          mElementCount{ createInfo.mElementCount },
+        : mElementCount{ createInfo.mElementCount },
           mElementSize{ createInfo.mElementSize },
           mDataType{ createInfo.mDataType },
           mUsage{ createInfo.mUsageFlags },
           mIsVolatile{ createInfo.mIsVolatile },
           mMaxVersions{ createInfo.mMaxVersions },
-          mFormat{ createInfo.mFormat },
-          mKeepInitializerResources{ createInfo.mKeepInitializerResources } {
+          mFormat{ createInfo.mFormat } {
         mHeapType = createInfo.mHeapType;
         mResourceType = createInfo.mResourceType;
         mAllocation.mAllocationCreateInfo.priority = 1.0f;
@@ -259,16 +257,6 @@ namespace mikoto::renderer::vulkan {
             mMemoryRecord.Set( mDebugName, mAllocation.mAllocationInfo.size );
         }
 
-        if ( !mUploadContents.IsEmpty() ) {
-            core::checked_cast<Device*>( mDevice )->GetUploads().Submit( rhi::QueueType::eTransfer, string::Format( "Buffer upload: {}", mDebugName ), mUploadContents->GetSize(), [this]( rhi::ICommandList& commands ) {
-                commands.Write( this, mUploadContents->GetData(), mUploadContents->GetSize() );
-            } );
-        }
-
-        if ( !mKeepInitializerResources ) {
-            mUploadContents.Reset();
-        }
-
         mIsAllocated = true;
     }
 
@@ -371,10 +359,6 @@ namespace mikoto::renderer::vulkan {
 
     auto Buffer::GetDataType() const -> rhi::BufferDataType {
         return mDataType;
-    }
-
-    auto Buffer::GetData() const -> memory::BufferSpanHandle {
-        return mUploadContents;
     }
 
     auto Buffer::GetSizeBytes() const -> core::usize {

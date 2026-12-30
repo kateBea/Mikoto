@@ -61,8 +61,8 @@ float GetPunctualDistanceAttenuation( float distanceSquared, float radius ) {
 }
 
 // The falloff toward a point ( toLight = light position - point ), and the cone for spots.
-// LightInfo.mAreaEmission.z on a point or spot light with an IES profile ( PrepassModule ), whose
-// texture the emission slot carries.
+// LightInfo.mAreaEmission on a point or spot light with an IES profile ( PrepassModule ): the texture
+// with all profiles, its sampler, this number, and the profile's slice.
 static const uint kLightProfileIes = 2;
 static const uint kInvalidLightTexture = 0xffffffffu;
 static const float kIesPi = 3.14159265358979;
@@ -70,7 +70,7 @@ static const float kIesPi = 3.14159265358979;
 // The compatibility renderer binds no bindless texture arrays: its shaders define
 // MKT_LIGHTS_WITHOUT_IES, and the profile factor is one there.
 #if !defined( MKT_LIGHTS_WITHOUT_IES )
-MKT_DECLARE_TEXTURE_SRV( Texture2D ) iesProfiles;
+MKT_DECLARE_TEXTURE_SRV( Texture3D<float4> ) iesProfiles;
 MKT_DECLARE_SAMPLERS iesProfileSamplers;
 #endif
 
@@ -91,8 +91,13 @@ float GetIesProfileFactor( LightInfo light, float3 fromLight ) {
     float3 bitangent = cross( nadir, tangent );
     float theta = acos( clamp( dot( fromLight, nadir ), -1.0, 1.0 ) );
     float phi = atan2( dot( fromLight, bitangent ), dot( fromLight, tangent ) );
-    float2 uv = float2( frac( phi / ( 2.0 * kIesPi ) ), theta / kIesPi );
-    return iesProfiles[NonUniformResourceIndex( light.mAreaEmission.x )].SampleLevel( iesProfileSamplers[light.mAreaEmission.y], uv, 0 ).r;
+
+    // The middle of a slice, so that its neighbours don't show.
+    Texture3D<float4> profiles = iesProfiles[NonUniformResourceIndex( light.mAreaEmission.x )];
+    uint3 size;
+    profiles.GetDimensions( size.x, size.y, size.z );
+    float3 place = float3( frac( phi / ( 2.0 * kIesPi ) ), theta / kIesPi, ( float( light.mAreaEmission.w ) + 0.5 ) / float( size.z ) );
+    return profiles.SampleLevel( iesProfileSamplers[light.mAreaEmission.y], place, 0 ).r;
 #endif
 }
 

@@ -26,6 +26,8 @@
 
 #include <glm/glm.hpp>
 
+#include <Assets/TextureUploader.hh>
+
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
@@ -149,7 +151,8 @@ namespace mikoto::renderer {
         rhi::TextureHandle mIndex{};
     };
 
-    MKT_NODISCARD auto CreateProbeVolumeTextures( rhi::IGpuDevice &device, const BakedProbeVolume &volume ) -> ProbeVolumeTextures;
+    /** @param uploads Takes the texels; submitting them is the caller's. */
+    MKT_NODISCARD auto CreateProbeVolumeTextures( rhi::IGpuDevice &device, asset::TextureUploader &uploads, const BakedProbeVolume &volume ) -> ProbeVolumeTextures;
 }
 
 #endif// MIKOTO_RENDERER_PROBE_VOLUMES_PROBE_VOLUME_BAKE_HH

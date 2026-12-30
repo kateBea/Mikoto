@@ -21,8 +21,6 @@ namespace mikoto::renderer::null {
 
     Texture::Texture( const TextureCreateDescription &description )
         : mDescription{ description } {
-        // The pixels have nowhere to go.
-        mDescription.mInitialData = {};
         mResourceType = description.mResourceType;
         mHeapType = description.mHeapType;
     }
@@ -36,7 +34,7 @@ namespace mikoto::renderer::null {
     }
 
     auto Texture::GetInitialLayout() const -> TextureLayoutFlags {
-        return mDescription.mInitialLayout;
+        return TextureLayoutBits::Unknown;
     }
 
     auto Texture::GetFormat() const -> Format {
@@ -77,7 +75,6 @@ namespace mikoto::renderer::null {
 
     Buffer::Buffer( const BufferCreateDescription &description )
         : mDescription{ description } {
-        mDescription.mSpanHandle.Reset();
         mResourceType = description.mResourceType;
         mHeapType = description.mHeapType;
         mCpuAccess = description.mCpuAccess;
@@ -110,10 +107,6 @@ namespace mikoto::renderer::null {
 
     auto Buffer::GetDataType() const -> BufferDataType {
         return mDescription.mDataType;
-    }
-
-    auto Buffer::GetData() const -> memory::BufferSpanHandle {
-        return {};
     }
 
     auto Buffer::GetSizeBytes() const -> core::usize {
@@ -229,7 +222,7 @@ namespace mikoto::renderer::null {
     auto CommandList::SetClearColor( ITexture*, Color ) -> void {
     }
 
-    auto CommandList::Write( IBuffer*, ITexture* ) -> void {
+    auto CommandList::Copy( IBuffer*, ITexture*, eastl::span<const BufferTextureRegion> ) -> void {
     }
 
     auto CommandList::Write( ITexture*, const void*, core::usize ) -> void {
@@ -250,7 +243,7 @@ namespace mikoto::renderer::null {
     auto CommandList::Copy( IBuffer*, IBuffer* ) -> void {
     }
 
-    auto CommandList::Copy( IBuffer*, IBuffer*, core::usize ) -> void {
+    auto CommandList::Copy( IBuffer*, core::usize, IBuffer*, core::usize, core::usize ) -> void {
     }
 
     auto CommandList::Copy( IBuffer*, ITexture* ) -> void {

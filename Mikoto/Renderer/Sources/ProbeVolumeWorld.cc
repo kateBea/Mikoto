@@ -51,14 +51,21 @@ namespace mikoto::renderer {
     }
 
     auto ProbeVolumeWorld::Publish( const u64 volume, BakedProbeVolume baked ) -> void {
-        const auto textures{ CreateProbeVolumeTextures( *RenderSystem::Get().GetGpuDevice(), baked ) };
+        auto &device{ *RenderSystem::Get().GetGpuDevice() };
+        asset::TextureUploader uploads{ device };
+        const auto textures{ CreateProbeVolumeTextures( device, uploads, baked ) };
+        uploads.Submit();
 
         // The GPU Device has the texels now.
         baked.mIndex = {};
         baked.mColors = {};
         baked.mSky = {};
         baked.mValidity = {};
-        mVolumes[volume] = Volume{ .mBaked = eastl::move( baked ), .mTextures = textures };
+        mVolumes[volume] = Volume{
+            .mBaked = eastl::move( baked ),
+            .mTextures = textures,
+            .mUpload = uploads.GetLastSubmission(),
+        };
     }
 
     auto ProbeVolumeWorld::Bake( ProbeVolumeBakeRequest request ) -> void {
@@ -137,6 +144,6 @@ namespace mikoto::renderer {
 
     auto ProbeVolumeWorld::Find( const u64 volume ) const -> const Volume * {
         const auto found{ mVolumes.find( volume ) };
-        return found != mVolumes.end() ? &found->second : nullptr;
+        return found != mVolumes.end() && found->second.mUpload.IsReached() ? &found->second : nullptr;
     }
 }// namespace mikoto::renderer

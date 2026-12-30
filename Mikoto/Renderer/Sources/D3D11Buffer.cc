@@ -35,8 +35,7 @@ namespace mikoto::renderer::d3d11 {
     using namespace mikoto::renderer::rhi;
 
     Buffer::Buffer( const renderer::rhi::BufferCreateDescription &description )
-        : mUploadContents{ description.mSpanHandle },
-          mElementCount{ description.mElementCount },
+        : mElementCount{ description.mElementCount },
           mElementSize{ description.mElementSize },
           mDataType{ description.mDataType },
           mUsage{ description.mUsageFlags },
@@ -126,16 +125,7 @@ namespace mikoto::renderer::d3d11 {
             desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
         }
 
-        // Initial data
-        D3D11_SUBRESOURCE_DATA initData{};
-        D3D11_SUBRESOURCE_DATA *pInitData{ nullptr };
-
-        if ( !mUploadContents.IsEmpty() ) {
-            initData.pSysMem = mUploadContents->GetData();
-            pInitData = &initData;
-        }
-
-        HRESULT result{ core::checked_cast<Device *>( mDevice )->GetDevice()->CreateBuffer( &desc, pInitData, &mBuffer ) };
+        HRESULT result{ core::checked_cast<Device *>( mDevice )->GetDevice()->CreateBuffer( &desc, nullptr, &mBuffer ) };
 
         if ( SUCCEEDED( result ) ) {
             mIsAllocated = true;
@@ -143,9 +133,6 @@ namespace mikoto::renderer::d3d11 {
         else {
             MKT_CORE_LOGGER_ERROR( "Failed to allocate D3D11 buffer" );
         }
-
-        // Release initial data
-        mUploadContents.Reset();
     }
 
     auto Buffer::Destroy() -> void {
@@ -170,10 +157,6 @@ namespace mikoto::renderer::d3d11 {
 
     auto Buffer::GetDataType() const -> rhi::BufferDataType {
         return mDataType;
-    }
-
-    auto Buffer::GetData() const -> memory::BufferSpanHandle {
-        return mUploadContents;
     }
 
     auto Buffer::GetSizeBytes() const -> core::usize {

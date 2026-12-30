@@ -105,7 +105,7 @@ struct PathGuide {
     bool mActive;
 };
 
-static PathGuide gPathGuide;
+static PathGuide gPathGuide = {};
 
 // Whether the beauty output guides its paths ( PathTracing_Pixel ); other outputs never do.
 static bool gPathGuiding = false;

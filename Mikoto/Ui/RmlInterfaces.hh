@@ -18,6 +18,7 @@
 #include <chrono>
 
 #include <EASTL/shared_ptr.h>
+#include <EASTL/unique_ptr.h>
 #include <EASTL/vector.h>
 
 #include <RmlUi/Core/FileInterface.h>
@@ -28,6 +29,7 @@
 #include <Core/Types.hh>
 
 #include <Assets/AssetTexture.hh>
+#include <Assets/TextureUploader.hh>
 
 #include <Renderer/Rhi/GpuDevice.hh>
 
@@ -119,6 +121,7 @@ namespace mikoto::ui {
 
     private:
         // [Internal usage]
+        auto SubmitUploads() -> void;
         auto PushCommand( UiCommandKind kind ) -> UiDrawCommand &;
         auto SetGeometry( UiDrawCommand &command, const Geometry &geometry, Rml::Vector2f translation ) const -> void;
         auto PushDraw( const Geometry &geometry, Rml::Vector2f translation, core::u32 texture, core::u32 gradient ) -> void;
@@ -136,6 +139,7 @@ namespace mikoto::ui {
 
     private:
         renderer::rhi::IGpuDevice *mDevice{};
+        eastl::unique_ptr<asset::TextureUploader> mUploads{};
 
         // Handles are slot + 1, so 0 stays RmlUi's "none".
         eastl::vector<Geometry> mGeometries{};

@@ -78,6 +78,7 @@ namespace mikoto::renderer::rhi {
     private:
         // [Internal usage]
         auto CreateEmptyResources() -> void;
+        auto FillEmptyTexture() -> void;
 
         MKT_NODISCARD auto Find( ShaderResource &resource, DescriptorKind kind, core::u32 mip, const BindingTableItem &item ) -> core::u32;
 

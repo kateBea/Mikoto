@@ -49,10 +49,10 @@ struct DrawnLook {
 };
 
 // Set where the path is, as gPathGuide is: the scattering functions keep one place where they are called.
-static DrawnLook gLook;
-static float gDrawnReach;   // rays pass drawn characters this near to where they start
-static bool gIsSelfShaded;  // one that was passed keeps the light away
-static float gHairDistance; // above 0, rays pass drawn hair until a little behind this distance
+static DrawnLook gLook = {};
+static float gDrawnReach = 0.0;    // rays pass drawn characters this near to where they start
+static bool gIsSelfShaded = false; // one that was passed keeps the light away
+static float gHairDistance = 0.0;  // above 0, rays pass drawn hair until a little behind this distance
 
 // Nearer than this, a mesh only meets its own neighboring triangles.
 static const float kDrawnContact = 0.015;

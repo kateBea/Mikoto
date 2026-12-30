@@ -929,15 +929,8 @@ namespace mikoto::renderer::d3d11 {
         mCurrentClearColor = renderer::rhi::Color{};
     }
 
-    auto CommandList::Write( renderer::rhi::IBuffer *src, renderer::rhi::ITexture *dest ) -> void {
-        RetainResource( src );
-        RetainResource( dest );
-
-        MKT_BEGIN_PROFILER();
-        ID3D11Resource *srcBuffer{ *core::checked_cast<Buffer *>( src ) };
-        ID3D11Resource *texture{ *core::checked_cast<Texture *>( dest ) };
-
-        mDeviceContextDeferred->CopySubresourceRegion( texture, 0, 0, 0, 0, srcBuffer, 0, nullptr );
+    auto CommandList::Copy( rhi::IBuffer *, rhi::ITexture *, eastl::span<const rhi::BufferTextureRegion> ) -> void {
+        MKT_THROW_LOGIC_ERROR( "D3D11 cannot copy from a buffer to a texture; write the texture instead." );
     }
 
     auto CommandList::Write( renderer::rhi::ITexture *target, const void *data, core::usize byteSize ) -> void {
@@ -1030,9 +1023,25 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto CommandList::Copy( renderer::rhi::IBuffer *src, renderer::rhi::IBuffer *dest ) -> void {
+        Copy( src, 0, dest, 0, src->GetSizeBytes() );
     }
 
-    auto CommandList::Copy( renderer::rhi::IBuffer *src, renderer::rhi::IBuffer *dest, core::usize destOffset ) -> void {
+    auto CommandList::Copy( rhi::IBuffer *src, const core::usize srcOffset, rhi::IBuffer *dest, const core::usize destOffset, const core::usize byteSize ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( src == dest || srcOffset > src->GetSizeBytes() || byteSize > src->GetSizeBytes() - srcOffset ||
+             destOffset > dest->GetSizeBytes() || byteSize > dest->GetSizeBytes() - destOffset ) {
+            MKT_THROW_OUT_OF_RANGE( "Invalid D3D11 buffer copy range." );
+        }
+
+        RetainResource( src );
+        RetainResource( dest );
+
+        ID3D11Resource *source{ *core::checked_cast<Buffer *>( src ) };
+        ID3D11Resource *target{ *core::checked_cast<Buffer *>( dest ) };
+
+        const D3D11_BOX range{ core::as<UINT>( srcOffset ), 0, 0, core::as<UINT>( srcOffset + byteSize ), 1, 1 };
+        mDeviceContextDeferred->CopySubresourceRegion( target, 0, core::as<UINT>( destOffset ), 0, 0, source, 0, &range );
     }
 
     auto CommandList::Copy( renderer::rhi::IBuffer *dest, renderer::rhi::ITexture *src ) -> void {
@@ -1835,6 +1844,10 @@ namespace mikoto::renderer::d3d11 {
 
     auto Device::Map( renderer::rhi::IBuffer *buffer ) -> void * {
         return nullptr;
+    }
+
+    auto Device::GetCopyAlignment() const -> rhi::CopyAlignment {
+        return {};
     }
 
     auto Device::ReadTextureRegion( const rhi::ITexture* texture, const rhi::Rect& region, eastl::span<core::u8> destination ) -> bool {

@@ -22,8 +22,6 @@
 #include <Core/Types.hh>
 #include <Core/Resource.hh>
 
-#include <Memory/BufferSpan.hh>
-
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/Utility.hh>
 #include <Renderer/Rhi/ShaderResource.hh>
@@ -43,9 +41,6 @@ namespace mikoto::renderer::rhi {
      */
     struct BufferCreateDescription {
         eastl::string mName{};
-        bool mKeepInitializerResources{ false };
-
-        memory::BufferSpanHandle mSpanHandle{};
 
         /**
          * Hint to specify the count of elements
@@ -90,11 +85,6 @@ namespace mikoto::renderer::rhi {
 
         auto SetFormat( Format format ) -> BufferCreateDescription&;
 
-        /**
-         * Sets initial CPU data and enables copy-destination usage.
-         */
-        auto SetInitialData( memory::BufferSpanHandle data ) -> BufferCreateDescription&;
-
         auto SetBufferUsage( BufferUsageFlags usage ) -> BufferCreateDescription&;
 
         auto SetBufferDataType( BufferDataType type ) -> BufferCreateDescription&;
@@ -107,11 +97,6 @@ namespace mikoto::renderer::rhi {
         auto SetCpuAccessType( AccessType type ) -> BufferCreateDescription&;
 
         auto SetResourceType( ResourceType type ) -> BufferCreateDescription&;
-
-        /**
-         * Controls whether upload data is retained after resource creation.
-         */
-        auto SetKeepInitializerResources( bool value ) -> BufferCreateDescription&;
 
         auto SetIsVolatile( bool value ) -> BufferCreateDescription&;
 
@@ -151,11 +136,6 @@ namespace mikoto::renderer::rhi {
          * Returns the logical data classification of this buffer.
          */
         MKT_NODISCARD virtual auto GetDataType() const -> BufferDataType = 0;
-
-        /**
-         * Returns retained CPU upload contents, if initialization data was preserved.
-         */
-        MKT_NODISCARD virtual auto GetData() const -> memory::BufferSpanHandle = 0;
 
         /**
          * Returns the total logical size of the buffer in bytes.

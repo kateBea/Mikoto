@@ -241,10 +241,6 @@ namespace mikoto::renderer::vulkan {
         return mCrashReporter;
     }
 
-    auto Device::GetUploads() -> rhi::ResourceUploads & {
-        return mUploads;
-    }
-
     auto Device::GetLifetimes() -> rhi::ResourceLifetimes & {
         return mLifetimes;
     }
@@ -419,8 +415,6 @@ namespace mikoto::renderer::vulkan {
         }
 
         // The last command lists give their upload memory and descriptors back while those exist.
-        mUploads.Clear();
-
         for ( auto &queue: mQueues | std::ranges::views::values ) {
             queue->CollectGarbage();
         }
@@ -741,6 +735,14 @@ namespace mikoto::renderer::vulkan {
         // Callers must first wait for the GPU copy's fence. Noncoherent heaps also need invalidation.
         b->InvalidateHostReads();
         return b->GetMappedAddress();
+    }
+
+    auto Device::GetCopyAlignment() const -> rhi::CopyAlignment {
+        // https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdCopyBufferToImage.html
+        return {
+            .mOffset = 4,
+            .mRowPitch = 1,
+        };
     }
 
     auto Device::ReadTextureRegion( const rhi::ITexture *, const rhi::Rect &, eastl::span<core::u8> ) -> bool {
@@ -1182,8 +1184,6 @@ namespace mikoto::renderer::vulkan {
 
     auto Device::RunGarbageCollection() -> void {
         MKT_BEGIN_PROFILER();
-        mUploads.Collect();
-
         for ( auto &queue: mQueues | std::ranges::views::values ) {
             queue->CollectGarbage();
         }
@@ -1242,8 +1242,6 @@ namespace mikoto::renderer::vulkan {
         ReportDeviceFault( result, "vkDeviceWaitIdle" );
 
         MKT_VK_CHECK( result );
-
-        mUploads.Collect();
 
         for ( auto &queue: mQueues | std::ranges::views::values ) {
             queue->CollectGarbage();
@@ -2705,46 +2703,61 @@ namespace mikoto::renderer::vulkan {
         }
     }
 
-    auto CommandList::Write( renderer::rhi::IBuffer *src, renderer::rhi::ITexture *dest ) -> void {
+    auto CommandList::Copy( rhi::IBuffer *src, rhi::ITexture *dest, const eastl::span<const rhi::BufferTextureRegion> regions ) -> void {
         MKT_BEGIN_PROFILER();
 
         CheckUse( src );
         CheckUse( dest );
+        dest->MarkCopied();
 
-        // Describe the region to copy
-        VkBufferImageCopy copyRegion{};
-        copyRegion.bufferOffset = 0;
-        copyRegion.bufferRowLength = 0;  // Tightly packed
-        copyRegion.bufferImageHeight = 0;// Tightly packed
+        if ( regions.empty() ) {
+            return;
+        }
 
-        copyRegion.imageSubresource.aspectMask = GetAspectMask( dest->GetFormat() );
+        if ( mIsRenderScopeActive ) {
+            EndRenderPass();
+        }
 
-        copyRegion.imageSubresource.mipLevel = 0;
-        copyRegion.imageSubresource.baseArrayLayer = 0;
-        copyRegion.imageSubresource.layerCount = 1;
+        const auto &format{ rhi::GetFormatInfo( dest->GetFormat() ) };
+        eastl::vector<VkBufferImageCopy> copies{};
+        copies.reserve( regions.size() );
 
-        copyRegion.imageOffset = { 0, 0, 0 };
-        copyRegion.imageExtent = {
-            dest->GetWidth(),
-            dest->GetHeight(),
-            dest->GetDepth()
-        };
+        for ( const auto &region: regions ) {
+            copies.push_back( VkBufferImageCopy{
+                .bufferOffset = region.mBufferOffset,
 
-        // If called on the owner thread we use the primary
-        // otherwise we use a secondary
+                // Vulkan counts a row in texels, also where the format has blocks.
+                .bufferRowLength = core::as<core::u32>( region.mRowPitch / format.mBytesPerBlock * format.mBlockSize ),
+                .bufferImageHeight = 0,
+                .imageSubresource = {
+                    .aspectMask = GetAspectMask( dest->GetFormat() ),
+                    .mipLevel = region.mMip,
+                    .baseArrayLayer = region.mLayer,
+                    .layerCount = 1,
+                },
+                .imageOffset = {},
+                .imageExtent = {
+                    .width = eastl::max( 1u, dest->GetWidth() >> region.mMip ),
+                    .height = eastl::max( 1u, dest->GetHeight() >> region.mMip ),
+                    .depth = eastl::max( 1u, dest->GetDepth() >> region.mMip ),
+                },
+            } );
+        }
+
         vkCmdCopyBufferToImage(
             mCurrentCommandBuffer,
-            src->GetNativeHandle( renderer::rhi::ObjectType::Vk_Buffer ),
-            dest->GetNativeHandle( renderer::rhi::ObjectType::Vk_Image ),
+            src->GetNativeHandle( rhi::ObjectType::Vk_Buffer ),
+            dest->GetNativeHandle( rhi::ObjectType::Vk_Image ),
             GetImageLayout( rhi::TextureLayoutBits::CopyDest ),
-            1,
-            &copyRegion );
+            core::as<core::u32>( copies.size() ),
+            copies.data() );
     }
 
     auto CommandList::Write( renderer::rhi::ITexture *texture, const void *data, core::usize byteSize ) -> void {
         MKT_BEGIN_PROFILER();
 
         CheckUse( texture );
+        texture->MarkCopied();
 
         if ( mIsRenderScopeActive ) {
             EndRenderPass();
@@ -2965,7 +2978,7 @@ namespace mikoto::renderer::vulkan {
 
     auto CommandList::Copy( renderer::rhi::IBuffer *src, renderer::rhi::IBuffer *dest ) -> void {
         MKT_BEGIN_PROFILER();
-        Copy( src, dest, 0 );
+        Copy( src, 0, dest, 0, src->GetSizeBytes() );
     }
 
     auto CommandList::GetQueueType() const -> rhi::QueueType {
@@ -3196,33 +3209,32 @@ namespace mikoto::renderer::vulkan {
         copy->SetBuildRecorded( true );
     }
 
-    auto CommandList::Copy( renderer::rhi::IBuffer *src, renderer::rhi::IBuffer *dest, core::usize dstOffset ) -> void {
+    auto CommandList::Copy( rhi::IBuffer *src, const core::usize srcOffset, rhi::IBuffer *dest, const core::usize destOffset, const core::usize byteSize ) -> void {
         MKT_BEGIN_PROFILER();
-
-        CheckUse( src );
-        CheckUse( dest );
 
         MKT_ASSERT( src != nullptr, "Source buffer cannot be null" );
         MKT_ASSERT( dest != nullptr, "Destination buffer cannot be null" );
+
+        CheckUse( src );
+        CheckUse( dest );
 
         if ( mIsRenderScopeActive ) {
             EndRenderPass();
         }
 
-        const core::usize size{ src->GetSizeBytes() };
+        MKT_ASSERT( srcOffset <= src->GetSizeBytes() && byteSize <= src->GetSizeBytes() - srcOffset, "Source buffer is too small" );
+        MKT_ASSERT( destOffset <= dest->GetSizeBytes() && byteSize <= dest->GetSizeBytes() - destOffset, "Destination buffer is too small" );
 
-        // The data I’m copying fits inside the destination buffer, starting at dstOffset
-        MKT_ASSERT( size <= ( dest->GetSizeBytes() - dstOffset ), "Destination buffer is too small" );
-
-        VkBufferCopy region{};
-        region.srcOffset = 0;
-        region.dstOffset = dstOffset;
-        region.size = size;
+        const VkBufferCopy region{
+            .srcOffset = srcOffset,
+            .dstOffset = destOffset,
+            .size = byteSize,
+        };
 
         vkCmdCopyBuffer(
             mCurrentCommandBuffer,
-            src->GetNativeHandle( renderer::rhi::ObjectType::Vk_Buffer ),
-            dest->GetNativeHandle( renderer::rhi::ObjectType::Vk_Buffer ),
+            src->GetNativeHandle( rhi::ObjectType::Vk_Buffer ),
+            dest->GetNativeHandle( rhi::ObjectType::Vk_Buffer ),
             1,
             &region );
     }
@@ -3647,6 +3659,7 @@ namespace mikoto::renderer::vulkan {
 
         CheckUse( src );
         CheckUse( dest );
+        dest->MarkCopied();
 
         const auto srcTexture{ core::checked_cast<Texture *>( src ) };
         const auto dstTexture{ core::checked_cast<Texture *>( dest ) };
@@ -3752,6 +3765,7 @@ namespace mikoto::renderer::vulkan {
 
         CheckUse( src );
         CheckUse( dest );
+        dest->MarkCopied();
         // To resolve a multisample color image to a non-multisample color image.
         const auto srcTexture{ core::checked_cast<Texture *>( src ) };
         const auto dstTexture{ core::checked_cast<Texture *>( dest ) };
@@ -4300,7 +4314,7 @@ namespace mikoto::renderer::vulkan {
         // Wait timelines
         eastl::fixed_vector<VkSemaphoreSubmitInfo, 5> waitInfos{};
 
-        const auto addWait{ [&waitInfos]( const rhi::SignalInfo &wait ) {
+        for ( const auto &wait: submitInfo.mWaits ) {
             const Fence *fence{ core::checked_cast<const Fence *>( wait.mSignalFence.GetPtr() ) };
             waitInfos.emplace_back( VkSemaphoreSubmitInfo{
                 .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
@@ -4308,15 +4322,6 @@ namespace mikoto::renderer::vulkan {
                 .value = wait.mSignalValue,
                 .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT
             } );
-        } };
-
-        for ( const auto &wait: submitInfo.mWaits ) {
-            addWait( wait );
-        }
-
-        // Textures and buffers this work may be the first to use.
-        for ( const auto &wait: core::checked_cast<Device *>( mDevice )->GetUploads().TakeWaits( mType, submitInfo ) ) {
-            addWait( wait );
         }
 
         // The swap chain keeps the binary semaphores, and reuses one once this submission is done.

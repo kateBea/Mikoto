@@ -23,6 +23,7 @@
 
 #include <Assets/ImageProcessing.hh>
 #include <Assets/TextureCook.hh>
+#include <Assets/TextureUploader.hh>
 
 #include <Core/Profiler.hh>
 #include <Core/String.hh>
@@ -97,8 +98,6 @@ namespace mikoto::renderer {
 
         auto *device{ RenderSystem::Get().GetGpuDevice() };
         image = asset::PrepareImageForUpload( image, *device );
-        return device->CreateTexture( asset::DescribeTexture( *image )
-            .SetName( "ReflectionProbe_Atlas" )
-            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource ) );
+        return asset::CreateImageTexture( *device, *image, "ReflectionProbe_Atlas" );
     }
 }// namespace mikoto::renderer

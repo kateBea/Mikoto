@@ -81,11 +81,6 @@ namespace mikoto::renderer {
     auto FGTransientAllocator::Register( FGResourceHandle handle, const rhi::TextureCreateDescription& description ) -> void {
         MKT_BEGIN_PROFILER();
 
-        if ( !description.mInitialData.IsEmpty() ) {
-            MKT_THROW_INVALID_ARGUMENT( string::Format(
-                "Transient texture '{}' cannot have initial data; its contents are discarded every frame.", description.mName ) );
-        }
-
         mEntryIndices.emplace( handle, mEntries.size() );
         mEntries.push_back( Entry{
             .mHandle = handle,

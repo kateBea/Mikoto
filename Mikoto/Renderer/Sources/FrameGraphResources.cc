@@ -122,8 +122,9 @@ namespace mikoto::renderer {
             .SetCpuAccessType( desc.mHeapType == renderer::rhi::HeapType::eUpload ? renderer::rhi::AccessType::eWrite : renderer::rhi::AccessType::eRead )
             .SetByteSize( desc.mElementSizeBytes ) };
 
-        if ( !desc.mInitialContents.IsEmpty() ) {
-            bufferDesc.SetInitialData( desc.mInitialContents );
+        if ( desc.mInitialContents ) {
+            bufferDesc.SetBufferUsage( rhi::BufferUsageFlagsBits::CopyDest )
+                .SetByteSize( desc.mInitialContents->GetSize() );
         }
 
         mNodeControl->mResources[resource.mResourceID] = FGNodeResource{
@@ -133,7 +134,8 @@ namespace mikoto::renderer {
                 .mWriterPass{},  // No writers
                 .mReaderPasses{},// No readers
             } },
-            .mIsImported = false
+            .mIsImported = false,
+            .mContents = desc.mInitialContents,
         };
 
         return FGBufferHandle{ .mHandle = resource.mResourceID };
@@ -171,19 +173,20 @@ namespace mikoto::renderer {
 
         mNodeControl->mResources[resource.mResourceID] = FGNodeResource{
             .mName{ string::Format( "FG Loaded Texture {}", path.GetC_Str() ) },
-            .mDescription = textureDesc,// Retains the image until deferred GPU creation.
+            .mDescription = textureDesc,
             .mVersions{ ResourceVersion{
                 .mWriterPass{},  // No writers
                 .mReaderPasses{},// No readers
             } },
             .mIsImported = false,
+            .mContents = image->mBufferSpan,
             .mSourcePath = path
         };
 
         return FGTextureHandle{ .mHandle = resource.mResourceID };
     }
 
-    auto FrameGraph::ImportTexture( renderer::rhi::TextureHandle handle ) -> FGTextureHandle {
+    auto FrameGraph::ImportTexture( renderer::rhi::TextureHandle handle, const rhi::ResourceUsage &initialUsage ) -> FGTextureHandle {
         MKT_BEGIN_PROFILER();
 
         if ( handle.IsEmpty() ) {
@@ -201,6 +204,8 @@ namespace mikoto::renderer {
             } },
             .mIsImported = true
         } );
+
+        resource.SetFirstUsage( initialUsage );
 
         return FGTextureHandle{ .mHandle = resource.mResourceID };
     }
@@ -393,7 +398,7 @@ namespace mikoto::renderer {
         return FGSamplerHandle{ .mHandle = resource.mResourceID };
     }
 
-    auto FrameGraph::CreateResource( FGResourceType type, const FGNodeResource &node, rhi::PipelineHandle pipeline ) -> core::Ref<core::Resource> {
+    auto FrameGraph::CreateResource( FGResourceType type, FGNodeResource &node, rhi::PipelineHandle pipeline ) -> core::Ref<core::Resource> {
 
         MKT_BEGIN_PROFILER();
         const auto &description{ node.mDescription };
@@ -405,21 +410,19 @@ namespace mikoto::renderer {
                 break;
             }
             case FGResourceType::eBuffer: {
-                const auto &buffer{ eastl::any_cast<const rhi::BufferCreateDescription &>( description ) };
-
-                if ( node.mInitializersReleased && !buffer.mSpanHandle ) {
+                if ( node.mIsContentsReleased && !node.mContents ) {
                     MKT_THROW_RUNTIME_ERROR( string::Format(
                         "Supply fresh initializer data before rebuilding buffer '{}'.", node.mName ) );
                 }
 
-                resource = mDevice->CreateBuffer( buffer );
+                resource = mDevice->CreateBuffer( eastl::any_cast<const rhi::BufferCreateDescription &>( description ) );
                 break;
             }
 
             case FGResourceType::eTexture: {
-                auto texture{ eastl::any_cast<const rhi::TextureCreateDescription &>( description ) };
+                const auto &texture{ eastl::any_cast<const rhi::TextureCreateDescription &>( description ) };
 
-                if ( texture.mInitialData.IsEmpty() ) {
+                if ( !node.mContents ) {
                     const auto &source{ node.mSourcePath };
 
                     if ( !source.IsEmpty() ) {
@@ -432,9 +435,9 @@ namespace mikoto::renderer {
                                 source.GetPath() ) );
                         }
 
-                        texture.SetInitialData( asset::GetTextureData( *image ) );
+                        node.mContents = image->mBufferSpan;
                     }
-                    else if ( node.mInitializersReleased ) {
+                    else if ( node.mIsContentsReleased ) {
                         MKT_THROW_RUNTIME_ERROR( string::Format(
                             "Supply fresh initializer data before rebuilding texture '{}'.", node.mName ) );
                     }

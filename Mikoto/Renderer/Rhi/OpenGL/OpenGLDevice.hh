@@ -267,7 +267,7 @@ namespace mikoto::renderer::opengl {
 
         auto SetClearColor( renderer::rhi::ITexture *renderTarget, renderer::rhi::Color color ) -> void override;
 
-        auto Write( renderer::rhi::IBuffer *src, renderer::rhi::ITexture *dest ) -> void override;
+        auto Copy( renderer::rhi::IBuffer *src, renderer::rhi::ITexture *dest, eastl::span<const renderer::rhi::BufferTextureRegion> regions ) -> void override;
         auto Write( renderer::rhi::ITexture *target, const void *data, core::usize byteSize ) -> void override;
         auto Copy( renderer::rhi::ITexture *src, const renderer::rhi::TextureSlice &srcSlice, renderer::rhi::ITexture *dest, const renderer::rhi::TextureSlice &destSlice ) -> void override;
 
@@ -278,7 +278,7 @@ namespace mikoto::renderer::opengl {
 
         auto Copy( renderer::rhi::IBuffer *src, renderer::rhi::IBuffer *dest ) -> void override;
         auto Copy( renderer::rhi::IBuffer *dest, renderer::rhi::ITexture *src ) -> void override;
-        auto Copy( renderer::rhi::IBuffer *src, renderer::rhi::IBuffer *dest, core::usize destOffset ) -> void override;
+        auto Copy( renderer::rhi::IBuffer *src, core::usize srcOffset, renderer::rhi::IBuffer *dest, core::usize destOffset, core::usize byteSize ) -> void override;
         auto Copy( renderer::rhi::IBuffer *dest, renderer::rhi::ITexture *src, const renderer::rhi::TextureSlice &srcSlice ) -> void override;
 
         auto EndRenderPass() -> void override;
@@ -499,6 +499,7 @@ namespace mikoto::renderer::opengl {
         MKT_NODISCARD auto CreateFence( core::u64 fenceInitialValue ) -> renderer::rhi::FenceHandle override;
 
         MKT_NODISCARD auto Map( renderer::rhi::IBuffer *buffer ) -> void * override;
+        MKT_NODISCARD auto GetCopyAlignment() const -> rhi::CopyAlignment override;
         MKT_NODISCARD auto ReadTextureRegion(
             const rhi::ITexture* texture, const rhi::Rect& region,
             eastl::span<core::u8> destination ) -> bool override;

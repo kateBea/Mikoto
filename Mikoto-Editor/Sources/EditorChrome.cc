@@ -51,6 +51,7 @@
 #include <Assets/MeshFactory.hh>
 #include <Assets/TextureCook.hh>
 #include <Assets/Utility.hh>
+#include <Assets/TextureUploader.hh>
 
 #include <Core/Core.hh>
 #include <Core/CVar.hh>
@@ -276,9 +277,7 @@ namespace mikoto::editor {
                     return;
                 }
 
-                mContext.mTitleBarIcon = mContext.mDevice->CreateTexture( asset::DescribeTexture( *titleBarIconImage )
-                    .SetName( "Editor title bar icon" )
-                    .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
+                mContext.mTitleBarIcon = asset::CreateImageTexture( *mContext.mDevice, *titleBarIconImage, "Editor title bar icon" );
             }
         } catch ( const std::exception &error ) {
             MKT_CORE_LOGGER_WARN( "Cannot load the editor logo '{}': {}", logo.c_str(), error.what() );

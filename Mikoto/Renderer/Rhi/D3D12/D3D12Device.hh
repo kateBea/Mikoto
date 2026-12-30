@@ -37,7 +37,6 @@
 #include <Renderer/Rhi/Fence.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/SubmittedWork.hh>
-#include <Renderer/Rhi/ResourceUploads.hh>
 #include <Renderer/Rhi/CommandList.hh>
 #include <Renderer/Rhi/QueryPool.hh>
 #include <Renderer/Rhi/ShaderTable.hh>
@@ -549,7 +548,7 @@ namespace mikoto::renderer::d3d12 {
 
         auto SetClearColor( rhi::ITexture* renderTarget, rhi::Color color ) -> void override;
 
-        auto Write( rhi::IBuffer* src, rhi::ITexture* dest ) -> void override;
+        auto Copy( rhi::IBuffer* src, rhi::ITexture* dest, eastl::span<const rhi::BufferTextureRegion> regions ) -> void override;
         auto Write( rhi::ITexture* texture, const void* data, core::usize byteSize ) -> void override;
         auto Copy( rhi::ITexture* src, const rhi::TextureSlice& srcSlice, rhi::ITexture* dest, const rhi::TextureSlice& destSlice ) -> void override;
 
@@ -557,7 +556,7 @@ namespace mikoto::renderer::d3d12 {
 
         auto Copy( rhi::IBuffer* src, rhi::IBuffer* dest ) -> void override;
         auto Write( rhi::IBuffer* buffer, const void* data, core::usize byteSize ) -> void override;
-        auto Copy( rhi::IBuffer* src, rhi::IBuffer* dest, core::usize destOffset ) -> void override;
+        auto Copy( rhi::IBuffer* src, core::usize srcOffset, rhi::IBuffer* dest, core::usize destOffset, core::usize byteSize ) -> void override;
         auto Write( rhi::IBuffer* buffer, core::usize destOffset, const void* data, core::usize byteSize ) -> void override;
 
         auto Copy( rhi::IBuffer* dest, rhi::ITexture* src ) -> void override;
@@ -859,6 +858,7 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto CreateFence( core::u64 fenceInitialValue ) -> rhi::FenceHandle override;
 
         MKT_NODISCARD auto Map(rhi::IBuffer* buffer ) -> void* override;
+        MKT_NODISCARD auto GetCopyAlignment() const -> rhi::CopyAlignment override;
         MKT_NODISCARD auto ReadTextureRegion(
             const rhi::ITexture* texture, const rhi::Rect& region,
             eastl::span<core::u8> destination ) -> bool override;
@@ -897,7 +897,6 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto GetDriverVersion() const -> eastl::string_view override;
         MKT_NODISCARD auto GetClocks() const -> rhi::GpuClocks override;
         MKT_NODISCARD auto GetCrashDiagnostics() -> rhi::ICrashDiagnostics& override;
-        MKT_NODISCARD auto GetUploads() -> rhi::ResourceUploads&;
         MKT_NODISCARD auto GetLifetimes() -> rhi::ResourceLifetimes&;
         MKT_NODISCARD auto GetLifetimeStatistics() const -> rhi::LifetimeStatistics override;
         MKT_NODISCARD auto GetCrashReporter() -> rhi::CrashReporter&;
@@ -984,7 +983,6 @@ namespace mikoto::renderer::d3d12 {
         DeviceResources mResourceHeaps{};
         eastl::unique_ptr<rhi::IGpuAllocator> mGpuAllocator{};
         eastl::unique_ptr<GpuUploadManager> mUploadManager{};
-        rhi::ResourceUploads mUploads{ *this };
         rhi::ResourceLifetimes mLifetimes{};
         rhi::DescriptorHeap mDescriptorHeap{ *this };
         eastl::unique_ptr<ShaderCompiler> mShaderCompiler{};

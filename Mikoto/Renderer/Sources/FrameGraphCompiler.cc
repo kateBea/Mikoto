@@ -29,8 +29,26 @@
 
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/FrameGraphCompiler.hh>
+#include <Renderer/Rhi/CommandList.hh>
+#include <Renderer/Rhi/CommandQueue.hh>
+#include <Renderer/Rhi/Utility.hh>
 
 namespace mikoto::renderer {
+
+    static constexpr core::u64 kWaitMilliseconds{ 1000 };
+
+    // What a resource is left in once its contents are written.
+    static constexpr FGBarrierHistory kWrittenTexture{
+        .mStages = rhi::PipelineStageFlagsBits::AllCommands,
+        .mAccess = rhi::BarrierAccessFlagsBits::ShaderSampledRead,
+        .mLayout = rhi::TextureLayoutBits::ShaderResource,
+        .mIsValid = true,
+    };
+    static constexpr FGBarrierHistory kWrittenBuffer{
+        .mStages = rhi::PipelineStageFlagsBits::Copy,
+        .mAccess = rhi::BarrierAccessFlagsBits::TransferWrite,
+        .mIsValid = true,
+    };
 
     FGCompiler::FGCompiler( rhi::IGpuDevice* device )
         : mDevice{ device } {
@@ -169,35 +187,83 @@ namespace mikoto::renderer {
             tasks->ExecuteTaskGraph( flow, true );
         }
 
-        // Submit(..., true) joins all jobs and propagates failures. Publish only
-        // after the entire batch succeeds; failures leave dirty slots retryable.
-        for ( auto& build: builds ) {
-            if ( build.mTarget->mType == FGResourceType::eAccelerationStructure ) {
-                build.mTarget->mNeedsRebuild = false;
-            }
-            else {
-                mResources->SetResource( build.mTarget->mResourceID, eastl::move( build.mResult ) );
+        // Submit(..., true) joined all jobs and propagated failures.
+        eastl::vector<ResourceContents> contents{};
+
+        for ( const auto& build: builds ) {
+            if ( build.mDescription->mContents ) {
+                contents.push_back( {
+                    .mResource = build.mResult,
+                    .mBytes = build.mDescription->mContents,
+                } );
             }
         }
 
-        // Workers have joined and every resource has been published. Keep the
-        // creation settings, but release one-shot CPU data unless retention was requested.
+        WriteContents( contents );
+
+        // Publish only after the entire batch succeeds; failures leave dirty slots retryable.
         for ( auto& build: builds ) {
-            auto& node{ *build.mDescription };
+            auto& target{ *build.mTarget };
 
-            if ( build.mTarget->mType == FGResourceType::eTexture ) {
-                auto& texture{ eastl::any_cast<rhi::TextureCreateDescription&>( node.mDescription ) };
-                node.mInitializersReleased |= !texture.mInitialData.IsEmpty();
-                texture.mInitialData = {};
+            if ( target.mType == FGResourceType::eAccelerationStructure ) {
+                target.mNeedsRebuild = false;
+                continue;
             }
-            else if ( build.mTarget->mType == FGResourceType::eBuffer ) {
-                auto& buffer{ eastl::any_cast<rhi::BufferCreateDescription&>( node.mDescription ) };
 
-                if ( !buffer.mKeepInitializerResources ) {
-                    node.mInitializersReleased |= !buffer.mSpanHandle.IsEmpty();
-                    buffer.mSpanHandle.Reset();
-                }
+            mResources->SetResource( target.mResourceID, eastl::move( build.mResult ) );
+
+            if ( auto& node{ *build.mDescription }; node.mContents ) {
+                target.GetBarrierHistory() = target.mType == FGResourceType::eTexture ? kWrittenTexture : kWrittenBuffer;
+                node.mContents.Reset();
+                node.mIsContentsReleased = true;
             }
+        }
+    }
+
+    auto FGCompiler::WriteContents( const eastl::span<ResourceContents> contents ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( contents.empty() ) {
+            return;
+        }
+
+        const auto toUsage{ []( const FGBarrierHistory& history ) {
+            return rhi::ResourceUsage{
+                .mStages = history.mStages,
+                .mAccess = history.mAccess,
+                .mLayout = history.mLayout,
+            };
+        } };
+
+        constexpr rhi::ResourceUsage copy{
+            .mStages = rhi::PipelineStageFlagsBits::Copy,
+            .mAccess = rhi::BarrierAccessFlagsBits::TransferWrite,
+            .mLayout = rhi::TextureLayoutBits::CopyDest,
+        };
+
+        auto commands{ mDevice->CreateCommandList( rhi::QueueType::eGraphics ) };
+        commands->Open( { .mScopeName = "Frame graph contents" } );
+
+        for ( auto& [resource, bytes]: contents ) {
+            if ( auto* texture{ dynamic_cast<rhi::ITexture*>( resource.GetPtr() ) } ) {
+                commands->SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::GetTextureBarrier( texture, { .mLayout = texture->GetInitialLayout() }, copy ) ) );
+                commands->Write( texture, bytes->GetData(), bytes->GetSize() );
+                commands->SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::GetTextureBarrier( texture, copy, toUsage( kWrittenTexture ) ) ) );
+                continue;
+            }
+
+            // The barrier of its first pass makes the copy visible.
+            commands->Write( core::checked_cast<rhi::IBuffer*>( resource.GetPtr() ), bytes->GetData(), bytes->GetSize() );
+        }
+
+        commands->Close();
+
+        auto fence{ mDevice->CreateFence( 0 ) };
+        mDevice->GetQueue( rhi::QueueType::eGraphics )->ExecuteCommandLists( rhi::SubmitInfo{}
+            .AddCommandList( commands )
+            .AddSignal( fence, 1 ) );
+
+        while ( !fence->Wait( 1, kWaitMilliseconds ) ) {
         }
     }
 

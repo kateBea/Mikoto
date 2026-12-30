@@ -73,9 +73,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetColor() const -> const core::float3 &;
 
         MKT_NODISCARD auto GetIesProfilePath() const -> const filesystem::Path &;
-        MKT_NODISCARD auto GetIesProfile() const -> const IesProfile *;
-        /** The profile's texture for raster lighting, created on first use; empty without a profile or a GPU. */
-        MKT_NODISCARD auto GetIesTexture() const -> rhi::TextureHandle;
+        MKT_NODISCARD auto GetIesProfile() const -> const eastl::shared_ptr<const IesProfile> &;
 
     protected:
         LightObject() = default;
@@ -94,7 +92,6 @@ namespace mikoto::renderer {
 
         filesystem::Path mIesPath{};
         eastl::shared_ptr<const IesProfile> mIesProfile{};
-        mutable rhi::TextureHandle mIesTexture{};
     };
 
     /** Intensity: luminous power in lumens. */

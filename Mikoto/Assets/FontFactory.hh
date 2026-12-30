@@ -21,12 +21,14 @@
 
 #include <EASTL/span.h>
 #include <EASTL/string.h>
+#include <EASTL/unique_ptr.h>
 
 #include <Core/Core.hh>
 #include <Core/Service.hh>
 #include <Core/Singleton.hh>
 
 #include <Assets/AssetFont.hh>
+#include <Assets/TextureUploader.hh>
 
 #include <Renderer/Text/Font.hh>
 
@@ -69,8 +71,11 @@ namespace mikoto::asset {
         /** The letters Aa, for a thumbnail. */
         MKT_NODISCARD auto DrawSample( renderer::Font &font, core::u32 pixelSize ) -> renderer::rhi::TextureHandle;
 
-        /** Texels of a glyph page as a texture; null when there are none. */
-        MKT_NODISCARD static auto UploadTexels( renderer::rhi::IGpuDevice &device, const text::TexelData &texels, renderer::rhi::Format format ) -> renderer::rhi::TextureHandle;
+        /**
+         * Texels of a glyph page as a texture; null when there are none.
+         * @param uploads Takes the texels; submitting them is the caller's.
+         */
+        MKT_NODISCARD static auto UploadTexels( renderer::rhi::IGpuDevice &device, TextureUploader &uploads, const text::TexelData &texels, renderer::rhi::Format format ) -> renderer::rhi::TextureHandle;
 
     private:
         // [Internal usage]
@@ -82,9 +87,12 @@ namespace mikoto::asset {
         auto AddColorGlyphs( renderer::Font &font, eastl::span<const core::u32> codepoints ) -> void;
         auto AddPage( renderer::Font &font, const text::GlyphPageData &page ) -> void;
 
+        /** What the last glyphs were uploaded with; made for the first ones. */
+        MKT_NODISCARD auto GetUploads() -> TextureUploader &;
 
     private:
         renderer::rhi::IGpuDevice *mDevice{};
+        eastl::unique_ptr<TextureUploader> mUploads{};
 
         // Fallback fonts by path; many fonts share them.
         ankerl::unordered_dense::map<eastl::string, renderer::FontHandle> mFallbackFonts{};

@@ -29,6 +29,7 @@
 #include <Application/SettingsForm.hh>
 
 #include <Assets/AssetRegistryService.hh>
+#include <Assets/TextureUploader.hh>
 
 #include <Core/String.hh>
 
@@ -163,18 +164,21 @@ namespace mikoto::editor {
     }
 
     MKT_NODISCARD static auto MakeTexture( const eastl::vector<glm::u8vec4> &pixels, const uint2 &size, const eastl::string_view name ) -> TextureHandle {
-        return renderer::RenderSystem::Get()->GetGpuDevice()->CreateTexture(
+        auto &device{ *renderer::RenderSystem::Get()->GetGpuDevice() };
+        auto texture{ device.CreateTexture(
             renderer::rhi::TextureCreateDescription{}
                 .SetName( name )
                 .SetWidth( size.x )
                 .SetHeight( size.y )
                 .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-                .SetFormat( renderer::rhi::Format::eRGBA8_UNORM )
-                .SetInitialData( renderer::rhi::TextureData{
-                    .mBytes = memory::BufferSpanHandle::New( pixels.data(), pixels.size() * sizeof( glm::u8vec4 ) ),
-                    .mFormat = renderer::rhi::Format::eRGBA8_UNORM,
-                } ) );
+                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource | renderer::rhi::TextureUsageFlagsBits::CopyDest )
+                .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) ) };
+
+        asset::TextureUploader uploads{ device };
+        uploads.Write( texture, pixels.data(), pixels.size() * sizeof( glm::u8vec4 ) );
+        uploads.Submit();
+
+        return texture;
     }
 
     FaceShadowPanel::FaceShadowPanel( const FaceShadowPanelCreateInfo &info )

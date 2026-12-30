@@ -468,33 +468,30 @@ namespace mikoto::renderer {
         }
     }
 
-    static auto CreateProbeTexture( IGpuDevice &device, const cstr name, const glm::uvec3 size, const Format format, const void *texels, const usize bytes ) -> TextureHandle {
-        return device.CreateTexture( TextureCreateDescription{}
-            .SetName( name )
-            .SetWidth( size.x )
-            .SetHeight( size.y )
-            .SetDepth( size.z )
-            .SetDimensions( TextureDimension::eTexture3D )
-            .SetFormat( format )
-            .SetUsage( TextureUsageFlagsBits::ShaderResource )
-            .SetInitialData( TextureData{
-                .mBytes = memory::BufferSpanHandle::New( texels, bytes ),
-                .mFormat = format,
-            } ) );
-    }
+    auto CreateProbeVolumeTextures( IGpuDevice &device, asset::TextureUploader &uploads, const BakedProbeVolume &volume ) -> ProbeVolumeTextures {
+        const auto create{ [&]( const cstr name, const glm::uvec3 size, const Format format, const auto &texels ) {
+            auto texture{ device.CreateTexture( TextureCreateDescription{}
+                .SetName( name )
+                .SetWidth( size.x )
+                .SetHeight( size.y )
+                .SetDepth( size.z )
+                .SetDimensions( TextureDimension::eTexture3D )
+                .SetFormat( format )
+                .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::CopyDest ) ) };
+            uploads.Write( texture, texels.data(), texels.size() * sizeof( texels[0] ) );
+            return texture;
+        } };
 
-    auto CreateProbeVolumeTextures( IGpuDevice &device, const BakedProbeVolume &volume ) -> ProbeVolumeTextures {
         const auto size{ volume.mAtlasBricks * kProbeBrickSide };
         ProbeVolumeTextures textures{};
 
         for ( u32 color{}; color < kProbeColorCount; ++color ) {
-            const auto &texels{ volume.mColors[color] };
-            textures.mColors[color] = CreateProbeTexture( device, "ProbeVolume_Color", size, Format::eRGBA16_FLOAT, texels.data(), texels.size() * sizeof( u16 ) );
+            textures.mColors[color] = create( "ProbeVolume_Color", size, Format::eRGBA16_FLOAT, volume.mColors[color] );
         }
 
-        textures.mSky = CreateProbeTexture( device, "ProbeVolume_Sky", size, Format::eRGBA8_SNORM, volume.mSky.data(), volume.mSky.size() * sizeof( u32 ) );
-        textures.mValidity = CreateProbeTexture( device, "ProbeVolume_Validity", size, Format::eR8_UNORM, volume.mValidity.data(), volume.mValidity.size() );
-        textures.mIndex = CreateProbeTexture( device, "ProbeVolume_Index", volume.mFinestBricks, Format::eRGBA8_UNORM, volume.mIndex.data(), volume.mIndex.size() );
+        textures.mSky = create( "ProbeVolume_Sky", size, Format::eRGBA8_SNORM, volume.mSky );
+        textures.mValidity = create( "ProbeVolume_Validity", size, Format::eR8_UNORM, volume.mValidity );
+        textures.mIndex = create( "ProbeVolume_Index", volume.mFinestBricks, Format::eRGBA8_UNORM, volume.mIndex );
         return textures;
     }
 }// namespace mikoto::renderer

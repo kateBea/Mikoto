@@ -45,6 +45,7 @@
 #include <Assets/FontFactory.hh>
 #include <Assets/ImageProcessing.hh>
 #include <Assets/TextureCook.hh>
+#include <Assets/TextureUploader.hh>
 #include <Assets/AssetRegistryService.hh>
 
 #include <Material/Utility.hh>
@@ -803,6 +804,14 @@ namespace mikoto::asset {
         mStreamingSystem->GetRegistry<ScriptSource>().Invalidate( filesystem::Path{ path.GetAbsolute() } );
     }
 
+    static auto FillTexture( renderer::rhi::IGpuDevice& device, const renderer::rhi::TextureHandle& texture, const Image& image ) -> void {
+        TextureUploader uploads{ device };
+        uploads.Write( texture, image );
+
+        // Passes on the compute queue may read it without naming it.
+        uploads.Finish();
+    }
+
     auto AssetRegistryService::CreateTextureResource( const TextureLoadDescription& description ) -> renderer::rhi::TextureHandle {
         const filesystem::Path path{ description.mPath.GetAbsolute() };
         const auto source{ LoadTextureImage( path, description.mKind, IsTextureCompressionEnabled() ) };
@@ -823,6 +832,7 @@ namespace mikoto::asset {
         renderer::rhi::TextureHandle texture{ mGpuDevice->CreateTexture( textureDescription ) };
 
         if ( !texture.IsEmpty() ) {
+            FillTexture( *mGpuDevice, texture, *image );
             texture->SetDebugName( string::Format( "Texture: {}", path.GetC_Str() ) );
 
             filesystem::FileWatcherService::Get()->Watch( path,
@@ -902,6 +912,7 @@ namespace mikoto::asset {
             return {};
         }
 
+        FillTexture( *mGpuDevice, resource, *image );
         resource->SetDebugName( string::Format( "Texture: {}", path.GetC_Str() ) );
 
         auto texture{ core::Ref<Texture>::New( eastl::move( resource ), AssetRef<Texture>{ path }, description.mKind ) };

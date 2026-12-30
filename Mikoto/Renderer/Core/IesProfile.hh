@@ -15,6 +15,7 @@
 #ifndef MIKOTO_RENDERER_CORE_IES_PROFILE_HH
 #define MIKOTO_RENDERER_CORE_IES_PROFILE_HH
 
+#include <EASTL/shared_ptr.h>
 #include <EASTL/string_view.h>
 #include <EASTL/vector.h>
 
@@ -22,9 +23,6 @@
 #include <Core/Types.hh>
 
 #include <Filesystem/Path.hh>
-
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Texture.hh>
 
 /**
  * IES photometric profiles ( ANSI/IES LM-63, the 1986 to 2019 revisions ): how a luminaire's luminous
@@ -58,11 +56,11 @@ namespace mikoto::renderer {
     /** @throws RuntimeException When the text is not an LM-63 file with type C photometry. */
     MKT_NODISCARD auto ParseIesProfile( eastl::string_view text ) -> IesProfile;
 
-    /** @throws RuntimeException When the file cannot be read or parsed. */
-    MKT_NODISCARD auto LoadIesProfile( const filesystem::Path &path ) -> IesProfile;
-
-    /** An R32F texture of the profile for raster lighting ( kIesHorizontalSamples × kIesVerticalSamples ). */
-    MKT_NODISCARD auto CreateIesProfileTexture( rhi::IGpuDevice &device, const IesProfile &profile ) -> rhi::TextureHandle;
+    /**
+     * The profile of a file. Lights with the same file share it for as long as one of them is there.
+     * @throws RuntimeException When the file cannot be read or parsed.
+     */
+    MKT_NODISCARD auto LoadIesProfile( const filesystem::Path &path ) -> eastl::shared_ptr<const IesProfile>;
 }// namespace mikoto::renderer
 
 #endif// MIKOTO_RENDERER_CORE_IES_PROFILE_HH

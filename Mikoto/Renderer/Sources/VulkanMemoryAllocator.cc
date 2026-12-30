@@ -41,6 +41,9 @@ namespace mikoto::renderer::vulkan {
 
     using namespace mikoto::core;
 
+    // API split into topics
+    // https://gpuopen-librariesandsdks.github.io/VulkanMemoryAllocator/html/
+
     GpuMemoryAllocator::GpuMemoryAllocator( renderer::rhi::IGpuDevice* device )
         : mDevice{ device } {
     }
@@ -89,12 +92,14 @@ namespace mikoto::renderer::vulkan {
 
     auto GpuMemoryAllocator::Shutdown() -> void {
         MKT_BEGIN_PROFILER();
+
         vmaDestroyAllocator( mAllocator );
-        mAllocator = nullptr;
+        mAllocator = VK_NULL_HANDLE;
     }
 
     auto GpuMemoryAllocator::AllocateImage( ImageAllocation& allocation ) -> VkResult {
         MKT_BEGIN_PROFILER();
+
         VkResult res{
             vmaCreateImage(
                 mAllocator,
@@ -110,6 +115,7 @@ namespace mikoto::renderer::vulkan {
 
     auto GpuMemoryAllocator::AllocateBuffer( BufferAllocation& allocation ) -> VkResult {
         MKT_BEGIN_PROFILER();
+
         VkResult res{ vmaCreateBuffer(
             mAllocator,
             MKT_ADDRESSOF( allocation.mBufferCreateInfo ),
@@ -123,6 +129,7 @@ namespace mikoto::renderer::vulkan {
 
     auto GpuMemoryAllocator::FreeBuffer( BufferAllocation& allocation ) -> void {
         MKT_BEGIN_PROFILER();
+
         vmaDestroyBuffer( mAllocator, allocation.mBuffer, allocation.mAllocation );
     }
 
@@ -134,20 +141,19 @@ namespace mikoto::renderer::vulkan {
         allocation.mAllocation = VK_NULL_HANDLE;
         allocation.mAllocationInfo = {};
 
-        return vmaCreateAliasingImage2( mAllocator, memory, offset,
-            MKT_ADDRESSOF( allocation.mImageCreateInfo ), MKT_ADDRESSOF( allocation.mImage ) );
+        return vmaCreateAliasingImage2( mAllocator, memory, offset, MKT_ADDRESSOF( allocation.mImageCreateInfo ), MKT_ADDRESSOF( allocation.mImage ) );
     }
 
     auto GpuMemoryAllocator::FreeImage( ImageAllocation& allocation ) -> void {
         MKT_BEGIN_PROFILER();
+
         vmaDestroyImage( mAllocator, allocation.mImage, allocation.mAllocation );
     }
 
-    auto GpuMemoryAllocator::AllocateMemory( const VkMemoryRequirements& requirements, const VmaAllocationCreateInfo& description,
-        VmaAllocation& allocation, VmaAllocationInfo& info ) -> VkResult {
+    auto GpuMemoryAllocator::AllocateMemory( const VkMemoryRequirements& requirements, const VmaAllocationCreateInfo& description, VmaAllocation& allocation, VmaAllocationInfo& info ) -> VkResult {
         MKT_BEGIN_PROFILER();
 
-        // General allocations preserve the size, alignment and memory types required by a video session.
+        // General allocations preserve the size, alignment and memory types required.
         // https://gpuopen-librariesandsdks.github.io/VulkanMemoryAllocator/html/group__group__alloc.html
         return vmaAllocateMemory( mAllocator, &requirements, &description, &allocation, &info );
     }

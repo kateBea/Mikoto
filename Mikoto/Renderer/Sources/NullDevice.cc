@@ -179,6 +179,10 @@ namespace mikoto::renderer::null {
         return core::checked_cast<Buffer *>( buffer )->Map();
     }
 
+    auto Device::GetCopyAlignment() const -> CopyAlignment {
+        return {};
+    }
+
     auto Device::ReadTextureRegion( const ITexture*, const Rect&, eastl::span<core::u8> ) -> bool {
         return false;
     }

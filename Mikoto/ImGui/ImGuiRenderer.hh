@@ -25,6 +25,8 @@
 #include <EASTL/unique_ptr.h>
 #include <EASTL/vector.h>
 
+#include <Assets/TextureUploader.hh>
+
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
@@ -192,6 +194,7 @@ namespace mikoto::imgui {
     private:
         platform::IWindow *mWindow{};
         renderer::rhi::IGpuDevice *mDevice{};
+        asset::TextureUploader mUploads;
         core::u32 mGpuView{};
 
         eastl::unique_ptr<CurveFontLoader> mFonts{};

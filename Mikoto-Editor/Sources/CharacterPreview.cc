@@ -25,6 +25,7 @@
 
 #include <Assets/Image.hh>
 #include <Assets/ImageProcessing.hh>
+#include <Assets/TextureUploader.hh>
 
 #include <ImGui/ImGuiService.hh>
 #include <ImGui/ImGuiWidget.hh>
@@ -107,9 +108,8 @@ namespace mikoto::editor {
         parameters.mSpecular.mRoughness = kRoughness;
         surface->SetOpenPbr( parameters );
         surface->SetDoubleSided( true );
-        surface->SetTexture( material::MapType::eBaseColor, renderer::RenderSystem::Get()->GetGpuDevice()->CreateTexture( asset::DescribeTexture( *image )
-            .SetName( "Checkers" )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) ) );
+        surface->SetTexture( material::MapType::eBaseColor,
+            asset::CreateImageTexture( *renderer::RenderSystem::Get()->GetGpuDevice(), *image, "Checkers" ) );
         return surface;
     }
 

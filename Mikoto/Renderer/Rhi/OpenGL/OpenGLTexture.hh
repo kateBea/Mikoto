@@ -72,6 +72,9 @@ namespace mikoto::renderer::opengl {
 
         auto Upload( const void *data, core::usize size ) -> void;
 
+        /** Takes mips from the bound unpack buffer. */
+        auto CopyFromUnpackBuffer( eastl::span<const rhi::BufferTextureRegion> regions ) -> void;
+
         auto SampledView( const renderer::rhi::BindingTableItem &item ) const -> GLuint;
 
         auto Attach( GLuint framebuffer, GLenum attachment, const renderer::rhi::TextureSubresourceSet &subresources ) const -> void;
@@ -117,12 +120,10 @@ namespace mikoto::renderer::opengl {
         core::u32 mDepth{ 1 };
         core::u32 mMipCount{ 1 };
 
-        rhi::TextureData mInitialData{};
 
         rhi::Format mFormat{ rhi::Format::eUnknown };
         rhi::TextureDimension mDimension{ rhi::TextureDimension::eInvalid };
 
-        rhi::TextureLayoutFlags mInitialLayout{ rhi::TextureLayoutBits::Unknown };
 
         rhi::TextureUsageFlags mTextureUsage{ rhi::TextureUsageFlagsBits::ShaderResource };
 

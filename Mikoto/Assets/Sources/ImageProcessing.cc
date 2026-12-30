@@ -310,14 +310,6 @@ namespace mikoto::asset {
         }
     }
 
-    auto GetTextureData( const Image& image ) -> renderer::rhi::TextureData {
-        return renderer::rhi::TextureData{
-            .mBytes = image.mBufferSpan,
-            .mFormat = GetTextureFormat( image.mFormat, image.mKind ),
-            .mMipCount = image.mMipCount,
-        };
-    }
-
     auto DescribeTexture( const Image& image ) -> renderer::rhi::TextureCreateDescription {
         return renderer::rhi::TextureCreateDescription{}
             .SetWidth( image.mWidth )
@@ -325,7 +317,7 @@ namespace mikoto::asset {
             .SetMipCount( image.mMipCount )
             .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
             .SetFormat( GetTextureFormat( image.mFormat, image.mKind ) )
-            .SetInitialData( GetTextureData( image ) );
+            .SetUsage( renderer::rhi::TextureUsageFlagsBits::CopyDest );
     }
 
     auto WriteImageCompressed( const filesystem::Path& path, const ImageHandle& image, eastl::string_view stamp ) -> void {

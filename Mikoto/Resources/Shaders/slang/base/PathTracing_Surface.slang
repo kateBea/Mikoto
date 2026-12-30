@@ -837,7 +837,7 @@ bool IsSurfacePassed( Surface surface, float3 origin, float3 direction, float di
 // (stochastic or deterministic) and, on request, translucent surfaces are skipped.
 // Whether a blended surface was met since the caller cleared it: with another random number the same ray
 // may end elsewhere, so what it found belongs to that number alone.
-static bool gHasPassedTranslucency;
+static bool gHasPassedTranslucency = false;
 
 bool IntersectSurface( float3 origin, float3 direction, float maximum, inout PathSampler random, out Surface surface, out Hit hit,
     bool shouldSkipTranslucentSurfaces = false, bool isVisibilityQuery = false, bool useDeterministicAlphaCoverage = false ) {

@@ -49,6 +49,12 @@ namespace mikoto::renderer::rhi {
     public:
         using DeviceObject::Initialize;
 
+        /** Command lists say it when they record a copy into the resource. */
+        auto MarkCopied() -> void;
+
+        /** Whether anything was ever copied into it, for checks in Debug builds. */
+        MKT_NODISCARD auto IsCopied() const -> bool;
+
         /** Gives the places back. */
         ~ShaderResource() override;
 
@@ -76,6 +82,8 @@ namespace mikoto::renderer::rhi {
         // The two that nearly everybody asks for, without the lock: reading all of it, and writing mip 0.
         eastl::atomic<core::u32> mReadIndex{ kNoDescriptor };
         eastl::atomic<core::u32> mWriteIndex{ kNoDescriptor };
+
+        eastl::atomic<bool> mIsCopied{};
     };
 }
 

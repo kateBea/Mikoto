@@ -77,6 +77,7 @@ namespace mikoto::renderer {
         struct Volume {
             BakedProbeVolume mBaked{}; /**< without its texels */
             ProbeVolumeTextures mTextures{};
+            asset::UploadPoint mUpload{};
         };
 
         explicit ProbeVolumeWorld( WorldRenderState &state );
@@ -97,7 +98,7 @@ namespace mikoto::renderer {
         /** The bake under way, or null. */
         MKT_NODISCARD auto GetBake() -> ProbeVolumeBake *;
         MKT_NODISCARD auto GetState( core::u64 volume ) const -> ProbeVolumeState;
-        /** Null while a volume has no light. */
+        /** Null while a volume has no light, or its textures are still on their way: fog reads them on the compute queue. */
         MKT_NODISCARD auto Find( core::u64 volume ) const -> const Volume *;
 
         ~ProbeVolumeWorld() override = default;

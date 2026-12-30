@@ -259,7 +259,7 @@ namespace mikoto::renderer::d3d11 {
 
         auto SetClearColor( rhi::ITexture* renderTarget, rhi::Color color ) -> void override;
 
-        auto Write( rhi::IBuffer* src, rhi::ITexture* dest ) -> void override;
+        auto Copy( rhi::IBuffer* src, rhi::ITexture* dest, eastl::span<const rhi::BufferTextureRegion> regions ) -> void override;
         auto Write( rhi::ITexture* target, const void* data, core::usize byteSize ) -> void override;
         auto Copy( rhi::ITexture* src, const rhi::TextureSlice& srcSlice, rhi::ITexture* dest, const rhi::TextureSlice& destSlice ) -> void override;
 
@@ -267,7 +267,7 @@ namespace mikoto::renderer::d3d11 {
 
         auto Copy( rhi::IBuffer* src, rhi::IBuffer* dest ) -> void override;
         auto Write( rhi::IBuffer* target, const void* data, core::usize byteSize ) -> void override;
-        auto Copy( rhi::IBuffer* src, rhi::IBuffer* dest, core::usize destOffset ) -> void override;
+        auto Copy( rhi::IBuffer* src, core::usize srcOffset, rhi::IBuffer* dest, core::usize destOffset, core::usize byteSize ) -> void override;
         auto Write( rhi::IBuffer* target, core::usize destOffset, const void* data, core::usize byteSize ) -> void override;
 
         auto Copy( rhi::IBuffer* dest, rhi::ITexture* src ) -> void override;
@@ -494,6 +494,7 @@ namespace mikoto::renderer::d3d11 {
         MKT_NODISCARD auto CreateFence( core::u64 fenceInitialValue ) -> renderer::rhi::FenceHandle override;
 
         MKT_NODISCARD auto Map(renderer::rhi::IBuffer* buffer ) -> void* override;
+        MKT_NODISCARD auto GetCopyAlignment() const -> rhi::CopyAlignment override;
         MKT_NODISCARD auto ReadTextureRegion( const rhi::ITexture* texture, const rhi::Rect& region, eastl::span<core::u8> destination ) -> bool override;
 
         MKT_NODISCARD auto CreateDescriptorTableLayout( const renderer::rhi::DescriptorTableLayoutDescription& desc ) -> renderer::rhi::BindingLayoutHandle override;

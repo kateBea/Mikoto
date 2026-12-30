@@ -17,10 +17,11 @@
 #include <Core/Exception.hh>
 #include <Core/Profiler.hh>
 
-#include <Memory/BufferSpan.hh>
-
+#include <Renderer/Rhi/CommandList.hh>
+#include <Renderer/Rhi/CommandQueue.hh>
 #include <Renderer/Rhi/DescriptorHeap.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
+#include <Renderer/Rhi/Utility.hh>
 
 namespace mikoto::renderer::rhi {
     using namespace mikoto::core;
@@ -45,6 +46,7 @@ namespace mikoto::renderer::rhi {
     };
 
     static constexpr usize kEmptyBufferBytes{ 256 };
+    static constexpr u64 kWaitMilliseconds{ 1000 };
 
     // Magenta where a mistake should show, black where a player would see it.
 #if MIKOTO_DEBUG
@@ -65,6 +67,14 @@ namespace mikoto::renderer::rhi {
         for ( const auto &descriptor: mDescriptors ) {
             mHeap->Release( descriptor.mKind, descriptor.mIndex );
         }
+    }
+
+    auto ShaderResource::MarkCopied() -> void {
+        mIsCopied.store( true, eastl::memory_order_relaxed );
+    }
+
+    auto ShaderResource::IsCopied() const -> bool {
+        return mIsCopied.load( eastl::memory_order_relaxed );
     }
 
     DescriptorHeap::DescriptorHeap( IGpuDevice &device )
@@ -116,11 +126,8 @@ namespace mikoto::renderer::rhi {
             .SetMipCount( 1 )
             .SetDimensions( TextureDimension::eTexture2D )
             .SetFormat( Format::eRGBA8_UNORM )
-            .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess | TextureUsageFlagsBits::CopyDest )
-            .SetInitialData( TextureData{
-                .mBytes = memory::BufferSpanHandle::New( kEmptyColor.data(), kEmptyColor.size() ),
-                .mFormat = Format::eRGBA8_UNORM,
-            } ) );
+            .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess | TextureUsageFlagsBits::CopyDest ) );
+        FillEmptyTexture();
 
         mEmptyBuffer = mDevice->CreateBuffer( BufferCreateDescription{}
             .SetName( "Empty buffer" )
@@ -128,6 +135,36 @@ namespace mikoto::renderer::rhi {
             .SetBufferUsage( BufferUsageFlagsBits::Structured ) );
 
         mEmptySampler = mDevice->CreateSampler( SamplerCreateDescription{} );
+    }
+
+    auto DescriptorHeap::FillEmptyTexture() -> void {
+        constexpr ResourceUsage copy{
+            .mStages = PipelineStageFlagsBits::Copy,
+            .mAccess = BarrierAccessFlagsBits::TransferWrite,
+            .mLayout = TextureLayoutBits::CopyDest,
+        };
+        constexpr ResourceUsage sampled{
+            .mStages = PipelineStageFlagsBits::AllCommands,
+            .mAccess = BarrierAccessFlagsBits::ShaderSampledRead,
+            .mLayout = TextureLayoutBits::ShaderResource,
+        };
+
+        auto *texture{ mEmptyTexture.GetPtr() };
+        auto commands{ mDevice->CreateCommandList( QueueType::eGraphics ) };
+        commands->Open( { .mScopeName = "Empty texture" } );
+        commands->SetBarrier( BarrierDescription{}.AddTexture( GetTextureBarrier( texture, { .mLayout = texture->GetInitialLayout() }, copy ) ) );
+        commands->Write( texture, kEmptyColor.data(), kEmptyColor.size() );
+        commands->SetBarrier( BarrierDescription{}.AddTexture( GetTextureBarrier( texture, copy, sampled ) ) );
+        commands->Close();
+
+        auto fence{ mDevice->CreateFence( 0 ) };
+        mDevice->GetQueue( QueueType::eGraphics )->ExecuteCommandLists( SubmitInfo{}
+            .AddCommandList( commands )
+            .AddSignal( fence, 1 ) );
+
+        // Every queue may read it from now on.
+        while ( !fence->Wait( 1, kWaitMilliseconds ) ) {
+        }
     }
 
     auto DescriptorHeap::Shutdown() -> void {

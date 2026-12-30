@@ -1138,18 +1138,9 @@ namespace mikoto::renderer::d3d12 {
             core::checked_cast<Device*>( mDevice )->GetCrashReporter().GetLog().Submit( mType, command->GetCrashMarkers() );
         }
 
-        const auto wait{ [this]( rhi::SignalInfo info ) {
+        for ( auto info: submitInfo.mWaits ) {
             ID3D12Fence* fence{ *core::checked_cast<Fence*>( info.mSignalFence.GetPtr() ) };
             ThrowIfFailed( mQueue->Wait( fence, info.mSignalValue ) );
-        } };
-
-        for ( const auto& info: submitInfo.mWaits ) {
-            wait( info );
-        }
-
-        // Textures and buffers this work may be the first to use.
-        for ( const auto& info: core::checked_cast<Device*>( mDevice )->GetUploads().TakeWaits( mType, submitInfo ) ) {
-            wait( info );
         }
 
         if ( !commands.empty() ) {
@@ -2234,7 +2225,45 @@ namespace mikoto::renderer::d3d12 {
         mCurrentRecordingContext->mCommandList->ClearRenderTargetView( rtvHandler, clearColor, 0, nullptr );
     }
 
-    auto CommandList::Write( renderer::rhi::IBuffer* src, renderer::rhi::ITexture* dest ) -> void {
+    auto CommandList::Copy( rhi::IBuffer* src, rhi::ITexture* dest, const eastl::span<const rhi::BufferTextureRegion> regions ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        CheckUse( src );
+        CheckUse( dest );
+        dest->MarkCopied();
+
+        if ( mIsRenderScopeActive ) {
+            EndRenderPass();
+        }
+
+        ID3D12Resource* buffer{ *core::checked_cast<Buffer*>( src ) };
+        ID3D12Resource* texture{ *core::checked_cast<Texture*>( dest ) };
+        const auto description{ texture->GetDesc() };
+
+        for ( const auto& region: regions ) {
+            const UINT subresource{ region.mLayer * description.MipLevels + region.mMip };
+
+            // The size and format of the mip; where it lies is the caller's choice.
+            D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{};
+            core::checked_cast<Device*>( mDevice )->GetDevice()->GetCopyableFootprints( &description, subresource, 1, 0, &footprint, nullptr, nullptr, nullptr );
+            footprint.Offset = region.mBufferOffset;
+
+            if ( region.mRowPitch != 0 ) {
+                footprint.Footprint.RowPitch = core::as<UINT>( region.mRowPitch );
+            }
+
+            D3D12_TEXTURE_COPY_LOCATION source{};
+            source.pResource = buffer;
+            source.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+            source.PlacedFootprint = footprint;
+
+            D3D12_TEXTURE_COPY_LOCATION destination{};
+            destination.pResource = texture;
+            destination.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+            destination.SubresourceIndex = subresource;
+
+            mCurrentRecordingContext->mCommandList->CopyTextureRegion( &destination, 0, 0, 0, &source, nullptr );
+        }
     }
 
     auto CommandList::Write( renderer::rhi::ITexture* texture, const void* data, core::usize byteSize ) -> void {
@@ -2243,6 +2272,7 @@ namespace mikoto::renderer::d3d12 {
         }
 
         CheckUse( texture );
+        texture->MarkCopied();
         MKT_BEGIN_PROFILER();
 
         if ( mIsRenderScopeActive ) {
@@ -2297,6 +2327,7 @@ namespace mikoto::renderer::d3d12 {
     auto CommandList::Copy( renderer::rhi::ITexture* src, const renderer::rhi::TextureSlice& srcSlice, renderer::rhi::ITexture* dest, const renderer::rhi::TextureSlice& destSlice ) -> void {
         CheckUse( src );
         CheckUse( dest );
+        dest->MarkCopied();
         MKT_BEGIN_PROFILER();
         const auto srcTexture{ core::checked_cast<Texture*>( src ) };
         const auto dstTexture{ core::checked_cast<Texture*>( dest ) };
@@ -2381,6 +2412,7 @@ namespace mikoto::renderer::d3d12 {
 
         CheckUse( src );
         CheckUse( dest );
+        dest->MarkCopied();
 
         if ( mIsRenderScopeActive ) {
             EndRenderPass();
@@ -2463,20 +2495,29 @@ namespace mikoto::renderer::d3d12 {
     }
 
     auto CommandList::Copy( renderer::rhi::IBuffer* src, renderer::rhi::IBuffer* dest ) -> void {
-        Copy( src, dest, 0 );
+        if ( !src ) {
+            MKT_THROW_RUNTIME_ERROR( "D3D12 buffer copy requires a source buffer." );
+        }
+
+        Copy( src, 0, dest, 0, src->GetSizeBytes() );
     }
 
-    auto CommandList::Copy( renderer::rhi::IBuffer* src, renderer::rhi::IBuffer* dest, core::usize destOffset ) -> void {
-        if ( !src || !dest || src == dest || destOffset > dest->GetSizeBytes() || src->GetSizeBytes() > dest->GetSizeBytes() - destOffset ) {
+    auto CommandList::Copy( rhi::IBuffer* src, const core::usize srcOffset, rhi::IBuffer* dest, const core::usize destOffset, const core::usize byteSize ) -> void {
+        if ( !src || !dest || src == dest || srcOffset > src->GetSizeBytes() || byteSize > src->GetSizeBytes() - srcOffset ||
+             destOffset > dest->GetSizeBytes() || byteSize > dest->GetSizeBytes() - destOffset ) {
             MKT_THROW_RUNTIME_ERROR( "Invalid D3D12 buffer copy range." );
         }
 
         CheckUse( src );
         CheckUse( dest );
 
+        if ( mIsRenderScopeActive ) {
+            EndRenderPass();
+        }
+
         ID3D12Resource* source{ *core::checked_cast<Buffer*>( src ) };
         ID3D12Resource* target{ *core::checked_cast<Buffer*>( dest ) };
-        mCurrentRecordingContext->mCommandList->CopyBufferRegion( target, destOffset, source, 0, src->GetSizeBytes() );
+        mCurrentRecordingContext->mCommandList->CopyBufferRegion( target, destOffset, source, srcOffset, byteSize );
     }
 
     auto CommandList::Copy( renderer::rhi::IBuffer* dest, renderer::rhi::ITexture* src ) -> void {
@@ -3514,10 +3555,6 @@ namespace mikoto::renderer::d3d12 {
         return mCrashReporter;
     }
 
-    auto Device::GetUploads() -> rhi::ResourceUploads& {
-        return mUploads;
-    }
-
     auto Device::GetCrashReporter() -> rhi::CrashReporter& {
         return mCrashReporter;
     }
@@ -3749,7 +3786,6 @@ namespace mikoto::renderer::d3d12 {
         WaitIdle();
         mCrashReporter.WaitForReport();
         SetDeviceRemovedCallback( {} );
-        mUploads.Clear();
         mQueues.clear();
         mUploadManager.reset();
         mDescriptorHeap.Shutdown();
@@ -4269,6 +4305,13 @@ namespace mikoto::renderer::d3d12 {
         return b->GetMappedAddress();
     }
 
+    auto Device::GetCopyAlignment() const -> rhi::CopyAlignment {
+        return {
+            .mOffset = D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT,
+            .mRowPitch = D3D12_TEXTURE_DATA_PITCH_ALIGNMENT,
+        };
+    }
+
     auto Device::ReadTextureRegion( const rhi::ITexture*, const rhi::Rect&, eastl::span<core::u8> ) -> bool {
         return false;
     }
@@ -4506,8 +4549,6 @@ namespace mikoto::renderer::d3d12 {
                 waited.push_back( queue.GetPtr() );
             }
         }
-
-        mUploads.Collect();
 
         mLifetimes.Collect();
     }
@@ -4821,8 +4862,6 @@ namespace mikoto::renderer::d3d12 {
 
     auto Device::RunGarbageCollection() -> void {
         MKT_BEGIN_PROFILER();
-        mUploads.Collect();
-
         for ( auto& queue: mQueues | std::views::values ) {
             queue->CollectGarbage();
         }

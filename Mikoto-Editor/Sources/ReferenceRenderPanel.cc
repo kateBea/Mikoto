@@ -24,6 +24,7 @@
 #include <Assets/Image.hh>
 #include <Assets/ImageProcessing.hh>
 #include <Assets/TextureCook.hh>
+#include <Assets/TextureUploader.hh>
 
 #include <Core/String.hh>
 
@@ -454,9 +455,7 @@ namespace mikoto::editor {
             image->mBufferSpan = memory::BufferSpanHandle::New( comparison.mErrorMap.data(), comparison.mErrorMap.size() );
             image = asset::PrepareImageForUpload( image, *mDevice );
 
-            mErrorMap = mDevice->CreateTexture( asset::DescribeTexture( *image )
-                .SetName( "Reference FLIP error" )
-                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
+            mErrorMap = asset::CreateImageTexture( *mDevice, *image, "Reference FLIP error" );
 
             comparison.mErrorMap.clear();
             mComparison = eastl::move( comparison );

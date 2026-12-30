@@ -180,7 +180,7 @@ namespace mikoto::renderer {
     /** An IES profile on a point or spot light: its axes, and one plus its index in @p profiles in mProfileTangent.w until packed. */
     static auto AttachLightProfile( const LightObject &source, const float3 &axis, const float4x4 &world, Light &light,
         eastl::vector<const IesProfile *> &profiles ) -> void {
-        const auto *profile{ source.GetIesProfile() };
+        const auto *profile{ source.GetIesProfile().get() };
         const f32 axisLength{ glm::length( axis ) };
 
         if ( !profile || axisLength <= 0.0f ) {

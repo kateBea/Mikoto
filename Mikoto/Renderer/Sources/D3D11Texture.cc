@@ -119,7 +119,7 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto Texture::GetInitialLayout() const -> rhi::TextureLayoutFlags {
-        return mInitialLayout;
+        return rhi::TextureLayoutBits::Unknown;
     }
 
     Texture::Texture( const renderer::rhi::TextureCreateDescription &data )
@@ -127,12 +127,10 @@ namespace mikoto::renderer::d3d11 {
           mHeight{ data.mHeight },
           mDepth{ data.mDimension == rhi::TextureDimension::eTexture3D ? data.mDepth : 1u },
           mMipCount{ data.mMipCount },
-          mInitialData{ data.mInitialData },
           mFormat{ data.mFormat },
           mDimension{ data.mDimension },
           mTextureUsage{ data.mUsage },
           mMultisampling{ data.mMultisampling },
-          mInitialLayout{ data.mInitialLayout },
           mSubResources{ data.mSubresourceSet } {
         mHeapType = data.mHeapType;
         mResourceType = data.mResourceType;
@@ -239,36 +237,13 @@ namespace mikoto::renderer::d3d11 {
             textureDesc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
         }
 
-        eastl::vector<D3D11_SUBRESOURCE_DATA> initialData{};
-
-        if ( !mInitialData.IsEmpty() ) {
-            rhi::ValidateTextureData( *this, mInitialData );
-            const auto &bytes{ mInitialData.mBytes };
-            const auto regions{ rhi::GetTextureUploadRegions( *this, bytes->GetSize() ) };
-            initialData.resize( mMipCount * textureDesc.ArraySize );
-
-            // D3D11 expects an initializer for every mip and array layer.
-            if ( regions.size() == initialData.size() ) {
-                for ( const auto &r: regions ) {
-                    initialData[r.mLayer * mMipCount + r.mMip] = { 
-                        static_cast<const core::u8 *>( bytes->GetData() ) + r.mOffset,
-                        static_cast<UINT>( r.mRowPitch ), 
-                        static_cast<UINT>( r.mSlicePitch ) 
-                    };
-                }
-            }
-            else {
-                MKT_THROW_RUNTIME_ERROR( "D3D11 texture initializer must contain every mip and layer; use a command upload for mip zero only." );
-            }
-        }
-
         Device *device{ core::checked_cast<Device*>( mDevice ) };
         ID3D11Device *d3dDevice{ device->GetDevice() };
 
         HRESULT result{ S_OK };
 
         if ( !mTexture ) {
-            result = d3dDevice->CreateTexture2D( &textureDesc, initialData.empty() ? nullptr : initialData.data(), mTexture.GetAddressOf() );
+            result = d3dDevice->CreateTexture2D( &textureDesc, nullptr, mTexture.GetAddressOf() );
         }
 
         if ( FAILED( result ) ) {
@@ -316,8 +291,6 @@ namespace mikoto::renderer::d3d11 {
                 mIsAllocated = false;
             }
         }
-
-        mInitialData = {};
     }
 
     auto Texture::Destroy() -> void {

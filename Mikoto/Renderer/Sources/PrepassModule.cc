@@ -269,6 +269,25 @@ namespace mikoto::renderer {
             .SetMipLevels( 32.0f )
             .SetWrap( rhi::SamplerWrapMode::eRepeat ) );
 
+        info.mLightProfiles = graph.Create( FGTextureDescription{}
+            .SetName( "Lights_IesProfiles" )
+            .SetWidth( kIesHorizontalSamples )
+            .SetHeight( kIesVerticalSamples )
+            .SetDepth( kMaxLightProfiles )
+            .SetDimensions( rhi::TextureDimension::eTexture3D )
+            .SetFormat( rhi::Format::eR32_FLOAT )
+            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::CopyDest ) );
+
+        // A new graph has a new texture.
+        mAreProfilesChanged = true;
+
+        graph.AddTask( FGTask::Transfer( "Lights_IesProfiles", kLightPassGroup )
+            .CopyDestination( info.mLightProfiles )
+            .RunsWhen( [this] { return mAreProfilesChanged; } )
+            .Executes( [this, texture = info.mLightProfiles]( TransferContext &context, core::Blackboard & ) {
+                UploadProfiles( context, texture );
+            } ) );
+
         auto prepare{ FGTask::Transfer( "LightCulling_Prepare", kLightPassGroup )
             .CopyDestination( info.mLightReaches )
             .CopyDestination( info.mLightDetails ) };
@@ -277,7 +296,7 @@ namespace mikoto::renderer {
         graph.AddTask( prepare.Executes( [this]( TransferContext &ctx, core::Blackboard &blackboard ) -> void {
                 auto &data{ blackboard.Get<PrepassModuleInfo>() };
                 const auto *atmosphere{ blackboard.TryGet<AtmosphereModuleInfo>() };
-                SetupLightList( ctx, data.mAreaEmissionSampler, atmosphere ? atmosphere->mSunLight : eastl::nullopt );
+                SetupLightList( ctx, data, atmosphere ? atmosphere->mSunLight : eastl::nullopt );
 
                 const auto count{ eastl::max( mActiveLights, 1u ) };
                 ( void )ctx.EnsureBufferCapacity( data.mLightReaches, count * sizeof( LightReach ) );
@@ -334,20 +353,20 @@ namespace mikoto::renderer {
         } );
     }
 
-    // LightParameters.mAreaEmission.z on a point or spot light: an IES profile in the emission slot
+    // LightParameters.mAreaEmission.z on a point or spot light with an IES profile
     // ( kLightProfileIes in PunctualLighting_Helpers.slang ).
     static constexpr u32 kLightProfileIes{ 2 };
 
     /**
-     * Gives a point or spot light its IES profile, if it has one: the texture through the emission slot
-     * ( the view's descriptors fill its index and sampler ), the photometric axis ( the profile's nadir )
+     * Gives a point or spot light its IES profile, if it has one: the photometric axis ( the profile's nadir )
      * in mAreaAxisY and the zero horizontal angle in mAreaAxisX, the entity's x made perpendicular to it.
+     * Each view adds where its own texture has the profile.
      */
     static auto AttachIesProfile( 
         const LightObject &light, const float3 &axis, 
-        const float4x4 &world, LightParameters &record, rhi::TextureHandle &texture ) -> void 
+        const float4x4 &world, LightParameters &record, eastl::shared_ptr<const IesProfile> &shared ) -> void 
     {
-        const auto profile{ light.GetIesTexture() };
+        const auto &profile{ light.GetIesProfile() };
         const f32 axisLength{ glm::length( axis ) };
 
         if ( !profile || axisLength <= 0.0f ) {
@@ -358,17 +377,20 @@ namespace mikoto::renderer {
         float3 tangent{ float3{ world[0] } - nadir * glm::dot( float3{ world[0] }, nadir ) };
         tangent = glm::dot( tangent, tangent ) > 0.0f ? glm::normalize( tangent ) : glm::normalize( glm::cross( nadir, glm::abs( nadir.y ) < 0.9f ? float3{ 0, 1, 0 } : float3{ 1, 0, 0 } ) );
 
-        texture = profile;
-        record.mAreaEmission = { 0xffffffffu, 0xffffffffu, kLightProfileIes, 1u };
+        shared = profile;
+        record.mAreaEmission = { 0xffffffffu, 0xffffffffu, kLightProfileIes, 0u };
         record.mAreaAxisX = float4{ tangent, 0.0f };
         record.mAreaAxisY = float4{ nadir, 0.0f };
     }
 
-    auto PrepassModule::PrepareWorld() -> void {
-        if ( !mScene ) {
-            return;
+    auto PrepassModule::PrepareLights() -> void {
+        if ( mScene ) {
+            PrepareWorld();
+            AssignProfileSlices();
         }
+    }
 
+    auto PrepassModule::PrepareWorld() -> void {
         auto state{ mScene->GetRenderState() };
         auto &common{ state->GetLights() };
         const auto worldRevision{ mScene->GetRevision() };
@@ -436,11 +458,13 @@ namespace mikoto::renderer {
             if ( core::as<core::usize>( lightsCount ) == common.mLights.size() ) {
                 common.mLights.emplace_back();
                 common.mEmissionTextures.emplace_back();
+                common.mProfiles.emplace_back();
                 common.mActorIDs.emplace_back();
                 common.mBodyIDs.emplace_back();
             }
 
             common.mEmissionTextures[lightsCount] = {};
+            common.mProfiles[lightsCount].reset();
             common.mActorIDs[lightsCount] = tag.GetGuid();
             common.mBodyIDs[lightsCount] = tag.GetGuid();
             
@@ -488,7 +512,7 @@ namespace mikoto::renderer {
                     uboLight.mActiveLightType = core::as<core::i32>( LightType::ePoint );
                     castsShadows = point.IsShadowCaster();
                     // A point light's profile hangs from the entity: its nadir is the entity's down.
-                    AttachIesProfile( point, -float3{ world[1] }, world, uboLight, common.mEmissionTextures[lightsCount] );
+                    AttachIesProfile( point, -float3{ world[1] }, world, uboLight, common.mProfiles[lightsCount] );
 
                     break;
                 }
@@ -508,7 +532,7 @@ namespace mikoto::renderer {
 
                     uboLight.mActiveLightType = core::as<core::i32>( LightType::eSpot );
                     castsShadows = spot.IsShadowCaster();
-                    AttachIesProfile( spot, spot.GetWorldDirection( world ), world, uboLight, common.mEmissionTextures[lightsCount] );
+                    AttachIesProfile( spot, spot.GetWorldDirection( world ), world, uboLight, common.mProfiles[lightsCount] );
 
                     break;
                 }
@@ -637,11 +661,13 @@ namespace mikoto::renderer {
             if ( core::as<core::usize>( lightsCount ) == common.mLights.size() ) {
                 common.mLights.emplace_back();
                 common.mEmissionTextures.emplace_back();
+                common.mProfiles.emplace_back();
                 common.mActorIDs.emplace_back();
                 common.mBodyIDs.emplace_back();
             }
 
             common.mEmissionTextures[lightsCount] = {};
+            common.mProfiles[lightsCount].reset();
             common.mActorIDs[lightsCount] = tag.GetGuid();
             common.mBodyIDs[lightsCount] = tag.GetGuid();
             
@@ -659,6 +685,7 @@ namespace mikoto::renderer {
 
         common.mLights.resize( lightsCount );
         common.mEmissionTextures.resize( lightsCount );
+        common.mProfiles.resize( lightsCount );
         common.mActorIDs.resize( lightsCount );
         common.mBodyIDs.resize( lightsCount );
         common.mShadowLights = shadowSlots;
@@ -699,7 +726,7 @@ namespace mikoto::renderer {
     }
 
     auto PrepassModule::SetupLightList(
-        TransferContext &ctx, FGSamplerHandle emissionSampler, eastl::optional<core::u32> sunLight ) -> void {
+        TransferContext &ctx, const PrepassModuleInfo &info, eastl::optional<core::u32> sunLight ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
         mLights.clear();
@@ -730,7 +757,13 @@ namespace mikoto::renderer {
 
             if ( const auto &texture{ common.mEmissionTextures[index] } ) {
                 light.mAreaEmission.x = ctx.GetExternalSRV( texture );
-                light.mAreaEmission.y = ctx.GetSampler( emissionSampler );
+                light.mAreaEmission.y = ctx.GetSampler( info.mAreaEmissionSampler );
+            }
+
+            if ( const auto slice{ FindProfileSlice( common.mProfiles[index] ) } ) {
+                light.mAreaEmission.x = ctx.GetSRV( info.mLightProfiles );
+                light.mAreaEmission.y = ctx.GetSampler( info.mAreaEmissionSampler );
+                light.mAreaEmission.w = *slice;
             }
         } };
 
@@ -799,6 +832,62 @@ namespace mikoto::renderer {
         }
     }
 
+    auto PrepassModule::FindProfileSlice( const eastl::shared_ptr<const IesProfile> &profile ) const -> eastl::optional<u32> {
+        if ( !profile ) {
+            return {};
+        }
+
+        const auto *found{ eastl::find( mProfileSlices.begin(), mProfileSlices.end(), profile ) };
+        return found != mProfileSlices.end() ? eastl::optional{ as<u32>( found - mProfileSlices.begin() ) } : eastl::nullopt;
+    }
+
+    auto PrepassModule::AssignProfileSlices() -> void {
+        const auto &profiles{ mScene->GetRenderState()->GetLights().mProfiles };
+
+        for ( auto &slice: mProfileSlices ) {
+            if ( slice && eastl::find( profiles.begin(), profiles.end(), slice ) == profiles.end() ) {
+                slice.reset();
+            }
+        }
+
+        bool hasTooMany{};
+
+        for ( const auto &profile: profiles ) {
+            if ( !profile || FindProfileSlice( profile ) ) {
+                continue;
+            }
+
+            auto *free{ eastl::find( mProfileSlices.begin(), mProfileSlices.end(), nullptr ) };
+
+            if ( free == mProfileSlices.end() ) {
+                hasTooMany = true;
+                break;
+            }
+
+            *free = profile;
+            mAreProfilesChanged = true;
+        }
+
+        if ( hasTooMany && !mHasTooManyProfiles ) {
+            MKT_CORE_LOGGER_ERROR( "Lights can have {} different IES profiles at once; the rest shine evenly.", kMaxLightProfiles );
+        }
+
+        mHasTooManyProfiles = hasTooMany;
+    }
+
+    auto PrepassModule::UploadProfiles( TransferContext &context, const FGTextureHandle texture ) -> void {
+        eastl::vector<f32> values( usize{ kIesSampleCount } * kMaxLightProfiles );
+
+        for ( usize slice{}; slice < mProfileSlices.size(); ++slice ) {
+            if ( const auto &profile{ mProfileSlices[slice] } ) {
+                eastl::copy( profile->mValues.begin(), profile->mValues.end(), values.begin() + slice * kIesSampleCount );
+            }
+        }
+
+        context.UploadTexture( texture, values.data(), values.size() * sizeof( f32 ) );
+        mAreProfilesChanged = false;
+    }
+
     // The lamps that light most of the picture come first in line for shadow maps:
     //
     //   share of the picture's height, squared, x sqrt( brightness half way to the end of its reach )
@@ -843,7 +932,8 @@ namespace mikoto::renderer {
             .Reads( info.mLightIndices )
             .Reads( info.mLightReaches )
             .Reads( info.mLightDetails )
-            .Reads( info.mLightGrid );
+            .Reads( info.mLightGrid )
+            .Reads( info.mLightProfiles );
     }
 
     auto PrepassModule::SetGBufferGeometryEnabled( bool enabled ) -> void {

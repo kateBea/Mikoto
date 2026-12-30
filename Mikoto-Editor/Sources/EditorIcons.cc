@@ -415,6 +415,7 @@ namespace mikoto::editor {
 
     IconSet::IconSet( renderer::rhi::IGpuDevice &device, const std::filesystem::path &folder )
         : mDevice{ &device },
+          mUploads{ device },
           mFolder{ folder } {
     }
 
@@ -434,7 +435,11 @@ namespace mikoto::editor {
         return entry->second;
     }
 
-    auto IconSet::LoadIcon( const filesystem::Path &path ) const -> renderer::rhi::TextureHandle {
+    auto IconSet::SubmitUploads() -> void {
+        mUploads.Submit();
+    }
+
+    auto IconSet::LoadIcon( const filesystem::Path &path ) -> renderer::rhi::TextureHandle {
         MKT_BEGIN_PROFILER();
 
         // Icons are drawn far smaller than their files, so they need the smaller mips.
@@ -447,8 +452,11 @@ namespace mikoto::editor {
         ClearTransparentPixels( *image );
         image = asset::GenerateImageMipChain( image );
 
-        return mDevice->CreateTexture( asset::DescribeTexture( *image )
-                .SetName( path.GetFilename().data() )
-                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
+        auto icon{ mDevice->CreateTexture( asset::DescribeTexture( *image )
+            .SetName( path.GetFilename().data() )
+            .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) ) };
+        mUploads.Write( icon, *image );
+
+        return icon;
     }
 }// namespace mikoto::editor

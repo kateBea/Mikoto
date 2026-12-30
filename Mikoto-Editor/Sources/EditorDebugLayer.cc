@@ -36,6 +36,7 @@
 #include <Assets/AssetModel.hh>
 #include <Assets/ImageProcessing.hh>
 #include <Assets/AssetRegistryService.hh>
+#include <Assets/TextureUploader.hh>
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/Buffer.hh>
@@ -242,8 +243,7 @@ namespace mikoto::editor {
 
         // Optional. Get the bindings ready to pass in the resources to the GPU
         asset::ImageHandle image{ asset::ProcessImage2D( "Resources/Textures/texture.png" ) };
-        mSimpleTexture = mDevice->CreateTexture( asset::DescribeTexture( *image )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
+        mSimpleTexture = asset::CreateImageTexture( *mDevice, *image, "Simple texture" );
 
         auto constantBufferDesc{ renderer::rhi::BufferCreateDescription{}
             .SetCpuAccessType( renderer::rhi::AccessType::eWrite )

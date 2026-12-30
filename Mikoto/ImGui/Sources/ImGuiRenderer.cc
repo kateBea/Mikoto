@@ -203,6 +203,7 @@ namespace mikoto::imgui {
     ImGuiRenderer::ImGuiRenderer( const ImGuiRendererCreateInfo &createInfo )
         : mWindow{ createInfo.mWindow },
           mDevice{ createInfo.mDevice },
+          mUploads{ *createInfo.mDevice },
           mGpuView{ RenderSystem::Get()->GetContext()->GetGpuProfiler().AddView( "Interface" ) } {
         MKT_BEGIN_PROFILER();
 
@@ -449,22 +450,21 @@ namespace mikoto::imgui {
         for ( auto *texture: *data.Textures ) {
             switch ( texture->Status ) {
                 case ImTextureStatus_WantCreate:
-                case ImTextureStatus_WantUpdates:
+                case ImTextureStatus_WantUpdates: {
                     // Whole each time: with letters drawn from curves it changes about once.
-                    mAtlas[texture->UniqueID] = mDevice->CreateTexture( rhi::TextureCreateDescription{}
+                    auto &atlas{ mAtlas[texture->UniqueID] };
+                    atlas = mDevice->CreateTexture( rhi::TextureCreateDescription{}
                         .SetWidth( texture->Width )
                         .SetHeight( texture->Height )
                         .SetDimensions( rhi::TextureDimension::eTexture2D )
                         .SetMultisampling( rhi::Multisampling::eMsaaX1 )
                         .SetFormat( rhi::Format::eRGBA8_UNORM )
-                        .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource )
-                        .SetInitialData( rhi::TextureData{
-                            .mBytes = memory::BufferSpanHandle::New( static_cast<const ubyte *>( texture->GetPixels() ), static_cast<usize>( texture->GetSizeInBytes() ) ),
-                            .mFormat = rhi::Format::eRGBA8_UNORM,
-                        } ) );
+                        .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::CopyDest ) );
+                    mUploads.Write( atlas, texture->GetPixels(), static_cast<usize>( texture->GetSizeInBytes() ) );
                     texture->SetTexID( kAtlasImage );
                     texture->SetStatus( ImTextureStatus_OK );
                     break;
+                }
 
                 case ImTextureStatus_WantDestroy:
                     mAtlas.erase( texture->UniqueID );
@@ -476,6 +476,8 @@ namespace mikoto::imgui {
                     break;
             }
         }
+
+        mUploads.Submit();
     }
 
     auto ImGuiRenderer::AddView( const ImDrawData *data, rhi::TextureHandle target ) -> void {

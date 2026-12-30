@@ -998,7 +998,7 @@ namespace mikoto::renderer {
                 mState->mGeometryManagement.PrepareWorld( context, blackboard );
             } );
 
-        mState->mRenderPrepass.PrepareWorld();
+        mState->mRenderPrepass.PrepareLights();
 
         // The lights are known now, so their maps can be.
         mState->mFrameGraph->PrepareResources(

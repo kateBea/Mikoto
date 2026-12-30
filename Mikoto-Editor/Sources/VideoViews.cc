@@ -17,6 +17,7 @@
 #include <EASTL/array.h>
 
 #include <Assets/ImageProcessing.hh>
+#include <Assets/TextureUploader.hh>
 
 #include <Core/String.hh>
 
@@ -165,7 +166,7 @@ namespace mikoto::editor {
 
         if ( pictures ) {
             try {
-                mPictures = device.CreateTexture( asset::DescribeTexture( *pictures ).SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
+                mPictures = asset::CreateImageTexture( device, *pictures, "Video pictures" );
             } catch ( const std::exception &error ) {
                 MKT_CORE_LOGGER_ERROR( "The pictures of a video can't be shown: {}", error.what() );
             }

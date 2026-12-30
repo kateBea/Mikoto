@@ -39,6 +39,12 @@ namespace mikoto::renderer {
     using namespace mikoto::core;
     using namespace mikoto::renderer::rhi;
 
+#if MIKOTO_DEBUG
+    // What passes write without a copy.
+    static constexpr auto kDrawnUsage{ rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::DepthTarget | rhi::TextureUsageFlagsBits::StencilTarget |
+                                       rhi::TextureUsageFlagsBits::DepthStencilTarget | rhi::TextureUsageFlagsBits::UnorderedAccess };
+#endif
+
     // =================================================
     // Draw descriptions
     // =================================================
@@ -467,6 +473,17 @@ namespace mikoto::renderer {
         if ( !texture ) {
             MKT_THROW_INVALID_ARGUMENT( "An external texture index requires a texture." );
         }
+
+#if MIKOTO_DEBUG
+        // Its owner forgot the upload: only a copy could have filled it, and there was none.
+        const auto usage{ texture->GetTextureUsage() };
+        const bool needsCopy{ usage.Has( rhi::TextureUsageFlagsBits::CopyDest ) && !( usage & kDrawnUsage ) };
+
+        if ( needsCopy && !texture->IsCopied() ) {
+            MKT_CORE_LOGGER_ERROR( "The texture '{}' is sampled, but nothing was ever copied into it.", texture->GetDebugName() );
+            texture->MarkCopied();
+        }
+#endif
 
         return mRecording.GetDescriptors().GetIndex( *texture );
     }

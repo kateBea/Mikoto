@@ -463,8 +463,8 @@ SampledSpectrum ShadowTransmittance( Surface surface, float3 direction, float ma
     PcgRng tracking = MakePcgRng( HashDirection( origin ), HashDirection( direction ) );
 
     for ( uint crossing = 0; crossing < kPathBoundaryCrossingLimit; ++crossing ) {
-        Surface boundary;
-        Hit hit;
+        Surface boundary = ( Surface )0;
+        Hit hit = ( Hit )0;
         bool hasBoundaryIntersection = obstacles.mCrossesVolume && IntersectSurface( origin, direction, maximum, random, boundary, hit, false, true );
 
         // Anything else still met is a blended surface that already let the ray pass.

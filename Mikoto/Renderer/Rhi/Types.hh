@@ -797,6 +797,14 @@ namespace mikoto::renderer::rhi {
         static constexpr TextureLayoutFlags VideoEncodeSource{ BIT_SET(14) };
     };
 
+    /**
+     * How bytes lie in a buffer that textures are filled from, in bytes.
+     */
+    struct CopyAlignment {
+        core::usize mOffset{};   /**< Where a mip may start. */
+        core::usize mRowPitch{}; /**< What the distance between rows is a multiple of. */
+    };
+
     /** A recorded GPU use, keeping layout, execution, and memory scopes independent. */
     struct ResourceUsage {
         PipelineStageFlags mStages{ PipelineStageFlagsBits::None };

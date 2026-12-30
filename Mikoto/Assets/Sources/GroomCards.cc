@@ -24,6 +24,7 @@
 
 #include <Assets/GroomCards.hh>
 #include <Assets/ImageProcessing.hh>
+#include <Assets/TextureUploader.hh>
 
 #include <Core/Profiler.hh>
 
@@ -329,9 +330,8 @@ namespace mikoto::asset {
 
     auto GroomCards::GetTexture( renderer::rhi::IGpuDevice &device ) const -> const renderer::rhi::TextureHandle & {
         if ( !mTexture || mTexture->GetOwningDevice() != &device ) {
-            mTexture = device.CreateTexture( DescribeTexture( *mImage )
-                .SetName( "Hair cards" )
-                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
+            // The frame that asks for it is submitted later.
+            mTexture = CreateImageTexture( device, *mImage, "Hair cards" );
         }
 
         return mTexture;

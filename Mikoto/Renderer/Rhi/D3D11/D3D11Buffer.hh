@@ -54,7 +54,6 @@ namespace mikoto::renderer::d3d11 {
         MKT_NODISCARD auto GetSizeBytes() const -> core::usize override;
         MKT_NODISCARD auto GetUsage() const -> rhi::BufferUsageFlags override;
         MKT_NODISCARD auto GetDataType() const -> rhi::BufferDataType override;
-        MKT_NODISCARD auto GetData() const -> memory::BufferSpanHandle override;
 
         MKT_NODISCARD auto GetCount() const -> core::usize override;
         MKT_NODISCARD auto GetFormat() const -> rhi::Format override;
@@ -67,7 +66,6 @@ namespace mikoto::renderer::d3d11 {
         auto Initialize() -> void override;
 
     private:
-        memory::BufferSpanHandle mUploadContents{};
 
         // These 2 attributes specify that the buffer is typed
         // meaning it will hold mElementCount elements of mElementSize size in bytes

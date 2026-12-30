@@ -28,6 +28,7 @@
 #include <Assets/ImageProcessing.hh>
 #include <Assets/Impostor.hh>
 #include <Assets/TextureCook.hh>
+#include <Assets/TextureUploader.hh>
 #include <Assets/Utility.hh>
 
 namespace mikoto::asset {
@@ -432,14 +433,19 @@ namespace mikoto::asset {
     }
 
     auto Impostor::CreateTextures( renderer::rhi::IGpuDevice &device ) -> void {
+        TextureUploader uploads{ device };
+
         const auto create{ [&]( const ImageHandle &image, cstr name ) {
-            return device.CreateTexture( DescribeTexture( *image )
+            auto texture{ device.CreateTexture( DescribeTexture( *image )
                 .SetName( name )
-                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
+                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) ) };
+            uploads.Write( texture, *image );
+            return texture;
         } };
 
         mColor = create( mColorImage, "Impostor color" );
         mSurface = create( mSurfaceImage, "Impostor surface" );
+        uploads.Submit();
     }
 
     auto Impostor::GetDescription() const -> const ImpostorDescription & {

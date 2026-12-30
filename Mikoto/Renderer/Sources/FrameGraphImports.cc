@@ -259,16 +259,8 @@ namespace mikoto::renderer {
         if ( mNodeControl->mFrameImports.contains( resource.mResourceID ) ) {
             mNodeControl->mUsedFrameImports.insert( resource.mResourceID );
         }
-        if ( !resource.GetBarrierHistory().mIsValid && initialUsage.mLayout != rhi::TextureLayoutBits::Unknown ) {
-            // External producers supply their established layout on first import.
-            // A later consumer must never overwrite this graph's newer history.
-            resource.GetBarrierHistory() = {
-                .mStages = initialUsage.mStages,
-                .mAccess = initialUsage.mAccess,
-                .mLayout = initialUsage.mLayout,
-                .mIsValid = true,
-            };
-        }
+
+        resource.SetFirstUsage( initialUsage );
         return { resource.mResourceID };
     }
 

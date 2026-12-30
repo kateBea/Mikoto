@@ -1012,6 +1012,8 @@ namespace mikoto::editor {
             ImGui::EndTable();
         }
 
+        mIcons.SubmitUploads();
+
         ImGui::TextDisabled( MKT_LOC( "content_browser_items" ).c_str(), core::as<core::u64>( mFilteredEntries.size() ) );
 
         if ( !mSelectedItem.IsEmpty() ) {

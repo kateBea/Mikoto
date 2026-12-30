@@ -219,14 +219,6 @@ namespace mikoto::renderer::rhi {
         return *this;
     }
 
-    auto TextureCreateDescription::SetInitialData( TextureData data ) -> TextureCreateDescription & {
-        MKT_BEGIN_PROFILER();
-        mInitialData = eastl::move( data );
-        mMipCount = eastl::max( mMipCount, mInitialData.mMipCount );
-
-        return SetUsage( TextureUsageFlagsBits::CopyDest );
-    }
-
     auto TextureCreateDescription::SetHeapType( HeapType heapType ) -> TextureCreateDescription & {
         MKT_BEGIN_PROFILER();
         mHeapType = heapType;
@@ -292,18 +284,6 @@ namespace mikoto::renderer::rhi {
         return *this;
     }
 
-    auto BufferCreateDescription::SetInitialData( memory::BufferSpanHandle data ) -> BufferCreateDescription & {
-        MKT_BEGIN_PROFILER();
-        mSpanHandle = data;
-        mElementSize = data->GetSize();
-
-        // If you specify initial data it means you to copy it to this
-        // resource which means it must support being a copy Dest resource
-        SetBufferUsage( BufferUsageFlagsBits::CopyDest );
-
-        return *this;
-    }
-
     auto BufferCreateDescription::SetBufferUsage( BufferUsageFlags usage ) -> BufferCreateDescription & {
         MKT_BEGIN_PROFILER();
         mUsageFlags |= usage;
@@ -337,12 +317,6 @@ namespace mikoto::renderer::rhi {
     auto BufferCreateDescription::SetResourceType( ResourceType type ) -> BufferCreateDescription & {
         MKT_BEGIN_PROFILER();
         mResourceType = type;
-        return *this;
-    }
-
-    auto BufferCreateDescription::SetKeepInitializerResources( bool value ) -> BufferCreateDescription & {
-        MKT_BEGIN_PROFILER();
-        mKeepInitializerResources = value;
         return *this;
     }
 

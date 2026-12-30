@@ -19,6 +19,8 @@
 #include <EASTL/unique_ptr.h>
 #include <EASTL/string_view.h>
 
+#include <Assets/TextureUploader.hh>
+
 #include <Filesystem/Path.hh>
 
 #include <Renderer/Core/ShaderLibrary.hh>
@@ -110,6 +112,7 @@ namespace mikoto::renderer {
 
     private:
         // [Internal usage]
+        MKT_NODISCARD auto CreateTexture( const asset::Image &image, eastl::string_view name ) -> rhi::TextureHandle;
         auto StartGraphBuild( Preparation& preparation ) -> void;
         auto FinishGraphBuild() -> void;
         auto Fail( eastl::string_view error ) -> void;
@@ -139,6 +142,7 @@ namespace mikoto::renderer {
         core::u32 mHeight{};
         PreviewCallback mCallback{};
         rhi::TextureHandle mFlatPreview{};
+        eastl::unique_ptr<asset::TextureUploader> mUploads{};
 
         bool mBusy{};
         bool mCompleted{};

@@ -116,7 +116,8 @@ namespace mikoto::renderer::d3d12 {
     }
 
     auto Texture::GetInitialLayout() const -> rhi::TextureLayoutFlags {
-        return mInitialLayout;
+        // COMMON, which AllocateImage gives an image for enhanced barriers. Images from elsewhere come as they are.
+        return mIsExternalImage ? rhi::TextureLayoutBits::Unknown : rhi::TextureLayoutBits::General;
     }
 
     Texture::Texture( const renderer::rhi::TextureCreateDescription &desc, DeviceResources &resources )
@@ -124,10 +125,8 @@ namespace mikoto::renderer::d3d12 {
           mHeight{ desc.mHeight },
           mDepth{ desc.mDimension == rhi::TextureDimension::eTexture3D ? desc.mDepth : 1u },
           mMipCount{ desc.mMipCount },
-          mInitialData{ desc.mInitialData },
           mFormat{ desc.mFormat },
           mDimension{ desc.mDimension },
-          mInitialLayout{ desc.mInitialLayout },
           mTextureUsage{ desc.mUsage },
           mMultisampling{ desc.mMultisampling },
           mSubResources{ desc.mSubresourceSet },
@@ -639,12 +638,7 @@ namespace mikoto::renderer::d3d12 {
                 mImageAllocation.mOptimizedClearValue = MKT_ADDRESSOF( mOptimizedClearValue );
             }
 
-            // COMMON is the creation layout for an untouched enhanced-barrier image.
-            // This immutable initialization metadata is never updated by command recording.
-            if ( mInitialLayout == rhi::TextureLayoutBits::Unknown ) {
-                mInitialLayout = rhi::TextureLayoutBits::General;
-            }
-            mImageAllocation.mInitialLayout = d3d12::GetBarrierLayout( mInitialLayout );
+            mImageAllocation.mInitialLayout = d3d12::GetBarrierLayout( GetInitialLayout() );
 
             auto *allocator{ device->GetAllocator() };
 
@@ -666,12 +660,6 @@ namespace mikoto::renderer::d3d12 {
             mDsvDescriptorIndex = GetDsvDescriptorIndex( {} );
         }
 
-        // Fill initial contents
-        if ( !mInitialData.IsEmpty() ) {
-            CopyInitialData( mInitialData );
-            mInitialData = {};
-        }
-
         mIsAllocated = true;
     }
 
@@ -690,31 +678,6 @@ namespace mikoto::renderer::d3d12 {
         mRenderTargetViews.clear();
 
         mIsAllocated = false;
-    }
-
-    auto Texture::CopyInitialData( const rhi::TextureData &data ) -> void {
-        MKT_BEGIN_PROFILER();
-        rhi::ValidateTextureData( *this, data );
-
-        core::checked_cast<Device*>( mDevice )->GetUploads().Submit( rhi::QueueType::eGraphics, string::Format( "Texture upload: {}", mDebugName ), data.mBytes->GetSize(), [&]( rhi::ICommandList& commands ) {
-            // Upload the supplied base level or complete mip chain.
-            commands.SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
-                .SetTexture( this )
-                .SetBeforeLayout( mInitialLayout )
-                .SetAfterStage( rhi::PipelineStageFlagsBits::Copy )
-                .SetAfterAccess( rhi::BarrierAccessFlagsBits::TransferWrite )
-                .SetAfterLayout( rhi::TextureLayoutBits::CopyDest ) ) );
-            commands.Write( this, data.mBytes->GetData(), data.mBytes->GetSize() );
-            mInitialLayout = rhi::TextureLayoutBits::ShaderResource;
-            commands.SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
-                .SetTexture( this )
-                .SetBeforeStage( rhi::PipelineStageFlagsBits::Copy )
-                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::TransferWrite )
-                .SetBeforeLayout( rhi::TextureLayoutBits::CopyDest )
-                .SetAfterStage( rhi::PipelineStageFlagsBits::AllCommands )
-                .SetAfterAccess( rhi::BarrierAccessFlagsBits::ShaderSampledRead )
-                .SetAfterLayout( mInitialLayout ) ) );
-        } );
     }
 
     auto Sampler::GetMinFilter() const -> rhi::SamplerFilter {

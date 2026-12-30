@@ -14,6 +14,10 @@
 
 #include <EASTL/utility.h>
 
+#include <Core/Platform.hh>
+
+#include <Logging/Logger.hh>
+
 #include <Renderer/Core/FrameGraphTypes.hh>
 
 namespace mikoto::renderer {
@@ -52,6 +56,32 @@ namespace mikoto::renderer {
         }
 
         return mSharedBuffer ? mSharedBuffer->mBarrierHistory : mBarrierHistory;
+    }
+
+    auto FGResource::SetFirstUsage( const rhi::ResourceUsage &usage ) -> void {
+        auto &history{ GetBarrierHistory() };
+
+        if ( history.mIsValid ) {
+            return;
+        }
+
+        if ( usage.mLayout == rhi::TextureLayoutBits::Unknown ) {
+#if MIKOTO_DEBUG
+            if ( auto *texture{ core::checked_cast<rhi::ITexture *>( mResource.GetPtr() ) }; texture->IsCopied() ) {
+                MKT_CORE_LOGGER_ERROR( "The texture '{}' has contents, but was brought into a graph without the usage it is in: they may be lost.",
+                    texture->GetDebugName() );
+            }
+#endif
+
+            return;
+        }
+
+        history = {
+            .mStages = usage.mStages,
+            .mAccess = usage.mAccess,
+            .mLayout = usage.mLayout,
+            .mIsValid = true,
+        };
     }
 
 

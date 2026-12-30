@@ -15,6 +15,8 @@
 
 #include <EASTL/algorithm.h>
 
+#include <Assets/TextureUploader.hh>
+
 #include <Core/Profiler.hh>
 
 #include <Material/SkyboxMaterial.hh>
@@ -171,18 +173,19 @@ namespace mikoto::renderer {
 
         if ( !mNoProbes ) {
             constexpr core::u32 kNothing{};
-            mNoProbes = RenderSystem::Get().GetGpuDevice()->CreateTexture( rhi::TextureCreateDescription{}
+            auto &device{ *RenderSystem::Get().GetGpuDevice() };
+            mNoProbes = device.CreateTexture( rhi::TextureCreateDescription{}
                 .SetName( "Compatibility.NoProbes" )
                 .SetWidth( 1 )
                 .SetHeight( 1 )
                 .SetDepth( 1 )
                 .SetDimensions( rhi::TextureDimension::eTexture3D )
                 .SetFormat( rhi::Format::eRGBA8_UNORM )
-                .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource )
-                .SetInitialData( rhi::TextureData{
-                    .mBytes = memory::BufferSpanHandle::New( &kNothing, sizeof( kNothing ) ),
-                    .mFormat = rhi::Format::eRGBA8_UNORM,
-                } ) );
+                .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::CopyDest ) );
+
+            asset::TextureUploader uploads{ device };
+            uploads.Write( mNoProbes, &kNothing, sizeof( kNothing ) );
+            uploads.Submit();
         }
 
         const auto renderTarget{ rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource };

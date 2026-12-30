@@ -133,7 +133,6 @@ namespace mikoto::renderer::vulkan {
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 
-        auto CopyInitialData( const rhi::TextureData &data ) -> void;
 
     private:
         core::u32 mWidth{};
@@ -141,12 +140,10 @@ namespace mikoto::renderer::vulkan {
         core::u32 mDepth{ 1 };
         core::u32 mMipCount{ 1 };
 
-        rhi::TextureData mInitialData{};
 
         rhi::Format mFormat{ rhi::Format::eUnknown };
         rhi::TextureDimension mDimension{ rhi::TextureDimension::eInvalid };
 
-        rhi::TextureLayoutFlags mInitialLayout{ rhi::TextureLayoutBits::Unknown };
 
         rhi::TextureSubresourceSet mSubResources{};
         rhi::Multisampling mMultisampling{ rhi::Multisampling::eMsaaX1 };

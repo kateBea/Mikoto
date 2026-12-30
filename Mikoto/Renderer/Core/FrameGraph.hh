@@ -237,6 +237,8 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto ImportTexture( const eastl::shared_ptr<FGSharedTextureStorage> &storage ) -> FGTextureHandle;
 
         MKT_NODISCARD auto ImportTexture( rhi::TextureHandle view, FGTextureHandle storage ) -> FGTextureHandle;
+
+        /** @param initialUsage What its owner left it in. A texture with contents needs it, or they are lost. */
         MKT_NODISCARD auto ImportTexture( rhi::TextureHandle texture, const rhi::ResourceUsage &initialUsage = {} ) -> FGTextureHandle;
 
     private:
@@ -371,8 +373,11 @@ namespace mikoto::renderer {
         /** Brings a buffer that others own into the graph. */
         MKT_NODISCARD auto ImportBuffer( rhi::BufferHandle handle ) -> FGBufferHandle;
 
-        /** Brings a texture that others own into the graph. */
-        MKT_NODISCARD auto ImportTexture( rhi::TextureHandle handle ) -> FGTextureHandle;
+        /**
+         * Brings a texture that others own into the graph.
+         * @param initialUsage What its owner left it in. A texture with contents needs it, or they are lost.
+         */
+        MKT_NODISCARD auto ImportTexture( rhi::TextureHandle handle, const rhi::ResourceUsage &initialUsage = {} ) -> FGTextureHandle;
         MKT_NODISCARD auto ImportTexture( const filesystem::Path &path ) -> FGTextureHandle;
 
         MKT_NODISCARD auto ImportBuffer( eastl::string_view name, FGBufferImportSource source ) -> FGBufferHandle;
@@ -506,7 +511,7 @@ namespace mikoto::renderer {
         auto FindIdlePasses() -> void;
 
         // The compiler schedules these factories; creation stays with the graph.
-        MKT_NODISCARD auto CreateResource( FGResourceType type, const FGNodeResource &node, rhi::PipelineHandle pipeline = {} ) -> core::Ref<core::Resource>;
+        MKT_NODISCARD auto CreateResource( FGResourceType type, FGNodeResource &node, rhi::PipelineHandle pipeline = {} ) -> core::Ref<core::Resource>;
         MKT_NODISCARD auto CreatePipeline( const FGPipelineDescription &description ) -> rhi::PipelineHandle;
 
         // The shaders of the pipelines that a pass bound, each once.

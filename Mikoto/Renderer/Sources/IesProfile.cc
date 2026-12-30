@@ -18,8 +18,11 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <mutex>
 #include <numbers>
 #include <string>
+
+#include <ankerl/unordered_dense.h>
 
 #include <EASTL/algorithm.h>
 #include <EASTL/string.h>
@@ -28,8 +31,6 @@
 
 #include <Core/Exception.hh>
 #include <Core/String.hh>
-
-#include <Memory/BufferSpan.hh>
 
 #include <Renderer/Core/IesProfile.hh>
 
@@ -215,27 +216,27 @@ namespace mikoto::renderer {
         return profile;
     }
 
-    auto LoadIesProfile( const filesystem::Path &path ) -> IesProfile {
+    auto LoadIesProfile( const filesystem::Path &path ) -> eastl::shared_ptr<const IesProfile> {
+        static std::mutex mutex{};
+        static ankerl::unordered_dense::map<eastl::string, eastl::weak_ptr<const IesProfile>> profiles{};
+
+        const std::lock_guard lock{ mutex };
+        auto &known{ profiles[path.GetAbsolute()] };
+
+        if ( auto profile{ known.lock() } ) {
+            return profile;
+        }
+
         std::ifstream file{ path.GetPathTyped<std::filesystem::path>(), std::ios::binary };
+
         if ( !file ) {
             MKT_THROW_RUNTIME_ERROR( string::Format( "Cannot open the IES file {}.", path.GetC_Str() ) );
         }
 
         const std::string text{ std::istreambuf_iterator<char>{ file }, std::istreambuf_iterator<char>{} };
-        return ParseIesProfile( { text.data(), text.size() } );
-    }
+        auto profile{ eastl::make_shared<const IesProfile>( ParseIesProfile( { text.data(), text.size() } ) ) };
+        known = profile;
 
-    auto CreateIesProfileTexture( rhi::IGpuDevice &device, const IesProfile &profile ) -> rhi::TextureHandle {
-        return device.CreateTexture( rhi::TextureCreateDescription{}
-            .SetWidth( kIesHorizontalSamples )
-            .SetHeight( kIesVerticalSamples )
-            .SetDimensions( rhi::TextureDimension::eTexture2D )
-            .SetMultisampling( rhi::Multisampling::eMsaaX1 )
-            .SetFormat( rhi::Format::eR32_FLOAT )
-            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource )
-            .SetInitialData( rhi::TextureData{
-                .mBytes = memory::BufferSpanHandle::New( profile.mValues.data(), profile.mValues.size() * sizeof( f32 ) ),
-                .mFormat = rhi::Format::eR32_FLOAT,
-            } ) );
+        return profile;
     }
 }// namespace mikoto::renderer

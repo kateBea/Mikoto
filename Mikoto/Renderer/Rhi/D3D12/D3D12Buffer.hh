@@ -50,7 +50,6 @@ namespace mikoto::renderer::d3d12 {
         auto GetSizeBytes() const -> core::usize override;
         auto GetUsage() const -> rhi::BufferUsageFlags override;
         auto GetDataType() const -> rhi::BufferDataType override;
-        auto GetData() const -> memory::BufferSpanHandle override;
 
         auto PersistentMap() -> void*;
         auto PersistentUnmap() -> void;
@@ -84,7 +83,6 @@ namespace mikoto::renderer::d3d12 {
         auto Initialize() -> void override;
 
     private:
-        memory::BufferSpanHandle mUploadContents{};
 
         // These 2 attributes specify that the buffer is typed
         // meaning it will hold mElementCount elements of mElementSize size in bytes
@@ -104,7 +102,6 @@ namespace mikoto::renderer::d3d12 {
 
         void* mMappedAddress{};
         BufferAllocation mAllocation{};
-        bool mKeepInitializerResources{ false };
 
         DeviceResources* mResources{};
 

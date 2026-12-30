@@ -103,6 +103,7 @@ namespace mikoto::asset {
 
     auto FontFactory::Shutdown() -> void {
         mFallbackFonts.clear();
+        mUploads.reset();
         mIsInitialized = false;
     }
 
@@ -309,12 +310,14 @@ namespace mikoto::asset {
         }
 
         const auto index{ static_cast<u32>( font.mPages.size() ) };
+        auto &uploads{ GetUploads() };
         font.mPages.push_back( GlyphPage{
-            .mCurves = UploadTexels( *mDevice, page.mCurves, rhi::Format::eRGBA32_FLOAT ),
-            .mBands = UploadTexels( *mDevice, page.mBands, rhi::Format::eRG16_UINT ),
-            .mStrokeCurves = UploadTexels( *mDevice, page.mStrokeCurves, rhi::Format::eRGBA32_FLOAT ),
-            .mColor = UploadTexels( *mDevice, page.mColor, rhi::Format::eRGBA8_UNORM ),
+            .mCurves = UploadTexels( *mDevice, uploads, page.mCurves, rhi::Format::eRGBA32_FLOAT ),
+            .mBands = UploadTexels( *mDevice, uploads, page.mBands, rhi::Format::eRG16_UINT ),
+            .mStrokeCurves = UploadTexels( *mDevice, uploads, page.mStrokeCurves, rhi::Format::eRGBA32_FLOAT ),
+            .mColor = UploadTexels( *mDevice, uploads, page.mColor, rhi::Format::eRGBA8_UNORM ),
         } );
+        uploads.Submit();
 
         for ( auto glyph: page.mGlyphs ) {
             glyph.mPage = index;
@@ -322,7 +325,15 @@ namespace mikoto::asset {
         }
     }
 
-    auto FontFactory::UploadTexels( rhi::IGpuDevice &device, const text::TexelData &texels, rhi::Format format ) -> rhi::TextureHandle {
+    auto FontFactory::GetUploads() -> TextureUploader & {
+        if ( !mUploads ) {
+            mUploads = eastl::make_unique<TextureUploader>( *mDevice );
+        }
+
+        return *mUploads;
+    }
+
+    auto FontFactory::UploadTexels( rhi::IGpuDevice &device, TextureUploader &uploads, const text::TexelData &texels, rhi::Format format ) -> rhi::TextureHandle {
         if ( texels.mPixels.empty() ) {
             return {};
         }
@@ -333,15 +344,13 @@ namespace mikoto::asset {
             .SetDimensions( rhi::TextureDimension::eTexture2D )
             .SetMultisampling( rhi::Multisampling::eMsaaX1 )
             .SetFormat( format )
-            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource )
-            .SetInitialData( rhi::TextureData{
-                .mBytes = memory::BufferSpanHandle::New( texels.mPixels.data(), texels.mPixels.size() ),
-                .mFormat = format,
-            } ) ) };
+            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::CopyDest ) ) };
 
         if ( !texture ) {
             MKT_THROW_RUNTIME_ERROR( "A glyph texture could not be created." );
         }
+
+        uploads.Write( texture, texels.mPixels.data(), texels.mPixels.size() );
 
         return texture;
     }
@@ -366,6 +375,10 @@ namespace mikoto::asset {
         const std::lock_guard lock{ mMutex };
 
         // Drawing sets a size on the face, which the outlines don't use.
-        return UploadTexels( *mDevice, text::DrawFontSample( *font.mFace, kSampleText, pixelSize ), rhi::Format::eRGBA8_UNORM );
+        auto &uploads{ GetUploads() };
+        auto sample{ UploadTexels( *mDevice, uploads, text::DrawFontSample( *font.mFace, kSampleText, pixelSize ), rhi::Format::eRGBA8_UNORM ) };
+        uploads.Submit();
+
+        return sample;
     }
 }// namespace mikoto::asset

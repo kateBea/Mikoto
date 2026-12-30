@@ -33,8 +33,11 @@
 #include <Assets/Image.hh>
 #include <Assets/Utility.hh>
 #include <Assets/ImageProcessing.hh>
+#include <Assets/TextureUploader.hh>
 
 #include <Renderer/Rhi/Types.hh>
+#include <Renderer/Rhi/CommandList.hh>
+#include <Renderer/Rhi/CommandQueue.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Core/RenderSystem.hh>
 
@@ -66,7 +69,7 @@ namespace mikoto::editor {
             .SetBufferUsage( renderer::rhi::BufferUsageFlagsBits::Vertex | renderer::rhi::BufferUsageFlagsBits::CopyDest )
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal )
             .SetCpuAccessType( renderer::rhi::AccessType::eRead )
-            .SetInitialData( memory::BufferSpanHandle::New( mVertices.data(), MKT_VECTOR_SIZE_BYTES( mVertices ) ) ) };
+            .SetByteSize( MKT_VECTOR_SIZE_BYTES( mVertices ) ) };
         mVertexBuffer = mDevice->CreateBuffer( verticesDesc );
 
         // Create indices buffer
@@ -75,8 +78,26 @@ namespace mikoto::editor {
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal )
             .SetCpuAccessType( renderer::rhi::AccessType::eRead )
             .SetFormat( renderer::rhi::Format::eR32_UINT )
-            .SetInitialData( memory::BufferSpanHandle::New( mIndices.data(), MKT_VECTOR_SIZE_BYTES( mIndices ) ) ) };
+            .SetByteSize( MKT_VECTOR_SIZE_BYTES( mIndices ) ) };
         mIndexBuffer = mDevice->CreateBuffer( indicesDesc );
+
+        auto upload{ mDevice->CreateCommandList( renderer::rhi::QueueType::eGraphics ) };
+        upload->Open( { .mScopeName = "Cube upload" } );
+        upload->Write( mVertexBuffer.GetPtr(), mVertices.data(), MKT_VECTOR_SIZE_BYTES( mVertices ) );
+        upload->Write( mIndexBuffer.GetPtr(), mIndices.data(), MKT_VECTOR_SIZE_BYTES( mIndices ) );
+
+        for ( auto *buffer: { mVertexBuffer.GetPtr(), mIndexBuffer.GetPtr() } ) {
+            upload->SetBarrier( BarrierDescription{}.AddBuffer( BufferBarrierDescription{}
+                .SetBuffer( buffer )
+                .SetBeforeStage( PipelineStageFlagsBits::Copy )
+                .SetBeforeAccess( BarrierAccessFlagsBits::TransferWrite )
+                .SetAfterStage( PipelineStageFlagsBits::AllCommands )
+                .SetAfterAccess( BarrierAccessFlagsBits::MemoryRead ) ) );
+        }
+
+        upload->Close();
+        mDevice->GetQueue( renderer::rhi::QueueType::eGraphics )->ExecuteCommandLists( SubmitInfo{}
+            .AddCommandList( upload ) );
 
         // Create color attachment
         auto colorDesc{ renderer::rhi::TextureCreateDescription{}
@@ -138,8 +159,7 @@ namespace mikoto::editor {
 
         // Optional. Get the bindings ready to pass in the resources to the GPU
         asset::ImageHandle image{ asset::ProcessImage2D( "Resources/Textures/texture.png" ) };
-        mSimpleTexture = mDevice->CreateTexture( asset::DescribeTexture( *image )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
+        mSimpleTexture = asset::CreateImageTexture( *mDevice, *image, "Simple texture" );
 
         auto constantBufferDesc{ renderer::rhi::BufferCreateDescription{}
             .SetCpuAccessType( renderer::rhi::AccessType::eWrite )

@@ -18,6 +18,7 @@
 #include <EASTL/algorithm.h>
 
 #include <Assets/ImageProcessing.hh>
+#include <Assets/TextureUploader.hh>
 #include <Filesystem/FileSystem.hh>
 #include <ImGui/IconsMaterialDesign.h>
 #include <ImGui/ImGuiService.hh>
@@ -26,8 +27,6 @@
 namespace mikoto::editor {
 
     auto LoadPreviewTexture( renderer::rhi::IGpuDevice *device, const filesystem::Path &path, core::cstr name ) -> renderer::rhi::TextureHandle {
-        using namespace renderer::rhi;
-
         if ( !device || path.IsEmpty() || !path.IsFile() ) {
             return {};
         }
@@ -41,9 +40,7 @@ namespace mikoto::editor {
             }
 
             // The same raw upload as the editor's title bar logo ( EditorLayer::InitTitleBar ).
-            return device->CreateTexture( asset::DescribeTexture( *image )
-                .SetName( name )
-                .SetUsage( TextureUsageFlagsBits::ShaderResource ) );
+            return asset::CreateImageTexture( *device, *image, name );
         } catch ( const std::exception &error ) {
             MKT_CORE_LOGGER_WARN( "Cannot load the preview '{}': {}", path.GetC_Str(), error.what() );
             return {};

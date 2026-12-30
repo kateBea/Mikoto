@@ -164,7 +164,6 @@ namespace mikoto::renderer::d3d12 {
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 
-        auto CopyInitialData( const rhi::TextureData &data ) -> void;
 
         MKT_NODISCARD auto NormalizeSubResources( rhi::TextureSubresourceSet subResources ) const -> rhi::TextureSubresourceSet;
 
@@ -174,12 +173,10 @@ namespace mikoto::renderer::d3d12 {
         core::u32 mDepth{ 1 };
         core::u32 mMipCount{ 1 };
 
-        rhi::TextureData mInitialData{};
 
         rhi::Format mFormat{ rhi::Format::eUnknown };
         rhi::TextureDimension mDimension{ rhi::TextureDimension::eInvalid };
 
-        rhi::TextureLayoutFlags mInitialLayout{ rhi::TextureLayoutBits::Unknown };
 
         rhi::TextureUsageFlags mTextureUsage{ rhi::TextureUsageFlagsBits::ShaderResource };
 

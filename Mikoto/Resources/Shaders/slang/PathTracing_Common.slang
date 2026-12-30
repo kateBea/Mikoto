@@ -111,7 +111,7 @@ MKT_DECLARE_PUSH_CONSTANT_BUFFER( PushParameters, Push );
 // compute variant ( MKT_PATH_COMPUTE, inline ray queries ) sets the pixel from its thread before
 // tracing, and reads the size from the frame record, as its groups may run past the image.
 #if defined( MKT_PATH_COMPUTE )
-static uint2 gPathPixel;
+static uint2 gPathPixel = uint2( 0 );
 
 uint2 GetPathPixel() {
     return gPathPixel;

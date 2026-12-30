@@ -95,15 +95,8 @@ namespace mikoto::asset {
     MKT_NODISCARD auto GetTextureFormat( ImageFormat format, TextureKind kind = TextureKind::eImage ) -> renderer::rhi::Format;
 
     /**
-     * An image's pixels, as a GPU Device takes them. The bytes are shared, not copied.
-     * @param image Image with its CPU-owned pixels.
-     * @returns The bytes and what they are.
-     */
-    MKT_NODISCARD auto GetTextureData( const Image& image ) -> renderer::rhi::TextureData;
-
-    /**
-     * A 2D texture with an image's size, mips, format and pixels. Callers add its name and usage.
-     * @param image Image with its CPU-owned pixels.
+     * A 2D texture with an image's size, mips and format, to copy its pixels into ( TextureUploader ).
+     * Callers add its name and usage.
      * @returns Description to create the texture from.
      */
     MKT_NODISCARD auto DescribeTexture( const Image& image ) -> renderer::rhi::TextureCreateDescription;

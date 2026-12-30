@@ -245,8 +245,11 @@ namespace mikoto::renderer {
         eastl::vector<ResourceVersion> mVersions{}; /**< version 0, 1, 2... */
         bool mIsImported{ false };                 /**< imported = externally owned (e.g. swapchain) */
 
-        /** Rebuilds must reload or replace initializer data released after upload. */
-        bool mInitializersReleased{};
+        /** What a buffer or texture starts with, until the graph has written it. */
+        memory::BufferSpanHandle mContents{};
+
+        /** The contents were written and let go: rebuilding needs them again, from the file or from whoever gave them. */
+        bool mIsContentsReleased{};
         filesystem::Path mSourcePath{};
 
         /** Storage is placed by the transient allocator, aliasing other transients. */
@@ -595,6 +598,9 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto GetBarrierHistory() -> FGBarrierHistory &;
         MKT_NODISCARD auto GetBarrierHistory() const -> const FGBarrierHistory &;
+
+        /** The state a texture from outside is in when the graph sees it first. Later the graph knows better. */
+        auto SetFirstUsage( const rhi::ResourceUsage &usage ) -> void;
 
         /** Registration allocates only this slot; compilation creates its GPU object. */
         bool mNeedsRebuild{ true };

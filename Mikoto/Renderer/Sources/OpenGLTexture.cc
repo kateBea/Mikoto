@@ -28,7 +28,7 @@
 namespace mikoto::renderer::opengl {
 
     auto Texture::GetInitialLayout() const -> rhi::TextureLayoutFlags {
-        return mInitialLayout;
+        return rhi::TextureLayoutBits::Unknown;
     }
 
     Texture::Texture( const renderer::rhi::TextureCreateDescription &desc, eastl::shared_ptr<DeviceState> state, GLuint native )
@@ -36,12 +36,10 @@ namespace mikoto::renderer::opengl {
           mHeight{ desc.mHeight },
           mDepth{ desc.mDimension == rhi::TextureDimension::eTexture3D ? desc.mDepth : 1u },
           mMipCount{ desc.mMipCount },
-          mInitialData{ desc.mInitialData },
           mFormat{ desc.mFormat },
           mDimension{ desc.mDimension },
           mTextureUsage{ desc.mUsage },
           mMultisampling{ desc.mMultisampling },
-          mInitialLayout{ desc.mInitialLayout },
           mSubResources{ desc.mSubresourceSet },
           mState{ eastl::move( state ) },
           mName{ native },
@@ -150,14 +148,8 @@ namespace mikoto::renderer::opengl {
             glTextureParameteri( mName, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
             glTextureParameteri( mName, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
             glTextureParameteri( mName, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE );
-
-            if ( !mInitialData.IsEmpty() ) {
-                rhi::ValidateTextureData( *this, mInitialData );
-                Upload( mInitialData.mBytes->GetData(), mInitialData.mBytes->GetSize() );
-            }
         }
 
-        mInitialData = {};
         mIsAllocated = true;
     }
 
@@ -190,6 +182,35 @@ namespace mikoto::renderer::opengl {
         }
 
         CheckError( "texture upload" );
+    }
+
+    auto Texture::CopyFromUnpackBuffer( const eastl::span<const rhi::BufferTextureRegion> regions ) -> void {
+        mState->RequireOwner();
+        const auto format{ opengl::GetFormat( mFormat ) };
+        const auto &info{ rhi::GetFormatInfo( mFormat ) };
+
+        GLint alignment{};
+        glGetIntegerv( GL_UNPACK_ALIGNMENT, &alignment );
+        glPixelStorei( GL_UNPACK_ALIGNMENT, 1 );
+
+        for ( const auto &region: regions ) {
+            const auto width{ static_cast<GLsizei>( glm::max( 1u, mWidth >> region.mMip ) ) };
+            const auto height{ static_cast<GLsizei>( glm::max( 1u, mHeight >> region.mMip ) ) };
+            const auto *offset{ reinterpret_cast<const void *>( static_cast<uintptr_t>( region.mBufferOffset ) ) };
+            glPixelStorei( GL_UNPACK_ROW_LENGTH, static_cast<GLint>( region.mRowPitch / info.mBytesPerBlock * info.mBlockSize ) );
+
+            if ( mTarget == GL_TEXTURE_2D ) {
+                glTextureSubImage2D( mName, region.mMip, 0, 0, width, height, format.mExternal, format.mType, offset );
+            }
+            else {
+                const auto depth{ static_cast<GLsizei>( mTarget == GL_TEXTURE_3D ? glm::max( 1u, mDepth >> region.mMip ) : 1u ) };
+                glTextureSubImage3D( mName, region.mMip, 0, 0, region.mLayer, width, height, depth, format.mExternal, format.mType, offset );
+            }
+        }
+
+        glPixelStorei( GL_UNPACK_ROW_LENGTH, 0 );
+        glPixelStorei( GL_UNPACK_ALIGNMENT, alignment );
+        CheckError( "texture copy from a buffer" );
     }
 
     auto Texture::Attach( GLuint framebuffer, GLenum attachment, const renderer::rhi::TextureSubresourceSet &subresources ) const -> void {

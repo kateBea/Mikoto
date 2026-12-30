@@ -30,6 +30,7 @@
 #include <Assets/ImageProcessing.hh>
 #include <Assets/ResidencySystem.hh>
 #include <Assets/TextureCook.hh>
+#include <Assets/TextureUploader.hh>
 
 namespace mikoto::asset {
     using namespace mikoto::core;
@@ -48,6 +49,9 @@ namespace mikoto::asset {
     // While more keep coming, textures that arrived wait this long for others.
     static constexpr std::chrono::milliseconds kApplyInterval{ 500 };
 
+    // Loads come in waves; between them only this many keep their command list and staging memory.
+    static constexpr usize kIdleUploaders{ 2 };
+
     // Sizes grow again only when they would leave a tenth of the budget, or they would go back and forth.
     static constexpr f64 kGrowthShare{ 0.9 };
 
@@ -63,6 +67,7 @@ namespace mikoto::asset {
         mArrivals.clear();
         mReady.clear();
         mLoading.clear();
+        mIdleUploaders.clear();
     }
 
     auto ResidencySystem::SetSettings( const ResidencySettings &settings ) -> void {
@@ -113,14 +118,41 @@ namespace mikoto::asset {
     }
 
     auto ResidencySystem::TakeArrivals() -> bool {
-        eastl::vector<Arrival> arrivals{};
-        {
-            const std::lock_guard lock{ mMutex };
-            arrivals.swap( mArrivals );
+        eastl::vector<Arrival> waiting{};
+        bool hasNew{};
+
+        const std::lock_guard lock{ mMutex };
+
+        for ( auto &arrival: mArrivals ) {
+            if ( arrival.mUploader && !arrival.mUploader->IsFinished() ) {
+                waiting.push_back( eastl::move( arrival ) );
+                continue;
+            }
+
+            if ( auto uploader{ eastl::move( arrival.mUploader ) }; uploader && mIdleUploaders.size() < kIdleUploaders ) {
+                mIdleUploaders.push_back( eastl::move( uploader ) );
+            }
+
+            mReady.push_back( eastl::move( arrival ) );
+            hasNew = true;
         }
 
-        mReady.insert( mReady.end(), eastl::make_move_iterator( arrivals.begin() ), eastl::make_move_iterator( arrivals.end() ) );
-        return !arrivals.empty();
+        mArrivals.swap( waiting );
+        return hasNew;
+    }
+
+    auto ResidencySystem::TakeUploader() -> eastl::unique_ptr<TextureUploader> {
+        {
+            const std::lock_guard lock{ mMutex };
+
+            if ( !mIdleUploaders.empty() ) {
+                auto uploader{ eastl::move( mIdleUploaders.back() ) };
+                mIdleUploaders.pop_back();
+                return uploader;
+            }
+        }
+
+        return eastl::make_unique<TextureUploader>( *mDevice );
     }
 
     auto ResidencySystem::ApplyArrivals() -> void {
@@ -337,11 +369,18 @@ namespace mikoto::asset {
                 if ( file && file->mFile.GetLevelCount() == levels.size() && file->mFile.GetBytes( firstLevel ) == levels[firstLevel].mBytes ) {
                     auto image{ file->mFile.Read( firstLevel ) };
                     image->mKind = kind;
-                    arrival.mResource = mDevice->CreateTexture( DescribeTexture( *image )
-                        .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
 
-                    if ( arrival.mResource ) {
-                        arrival.mResource->SetDebugName( string::Format( "Texture: {}", path.GetC_Str() ) );
+                    auto resource{ mDevice->CreateTexture( DescribeTexture( *image )
+                        .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) ) };
+
+                    if ( resource ) {
+                        resource->SetDebugName( string::Format( "Texture: {}", path.GetC_Str() ) );
+
+                        // Update hands the texture out when all of it is there.
+                        arrival.mUploader = TakeUploader();
+                        arrival.mUploader->Write( resource, *image );
+                        arrival.mUploader->Submit();
+                        arrival.mResource = eastl::move( resource );
                     }
                 }
             } catch ( const std::exception &error ) {

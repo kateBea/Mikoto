@@ -118,12 +118,10 @@ namespace mikoto::renderer::d3d11 {
         core::u32 mDepth{ 1 };
         core::u32 mMipCount{ 1 };
 
-        rhi::TextureData mInitialData{};
 
         rhi::Format mFormat{ rhi::Format::eUnknown };
         rhi::TextureDimension mDimension{ rhi::TextureDimension::eInvalid };
 
-        rhi::TextureLayoutFlags mInitialLayout{ rhi::TextureLayoutBits::Unknown };
         rhi::TextureUsageFlags mTextureUsage{ rhi::TextureUsageFlagsBits::ShaderResource };
         rhi::Multisampling mMultisampling{ rhi::Multisampling::eMsaaX1 };
         rhi::TextureSubresourceSet mSubResources{};

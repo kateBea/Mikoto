@@ -31,6 +31,8 @@
 
 #include <Filesystem/FileService.hh>
 
+#include <Renderer/Rhi/CommandList.hh>
+#include <Renderer/Rhi/CommandQueue.hh>
 #include <Renderer/Rhi/Descriptor.hh>
 #include <Renderer/Core/RenderSystem.hh>
 
@@ -44,6 +46,8 @@ namespace mikoto::editor {
     using namespace core;
     using namespace renderer;
     using namespace renderer::rhi;
+
+    static constexpr core::u64 kWaitMilliseconds{ 1000 };
 
     // https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html
     // https://docs.vulkan.org/spec/latest/chapters/accelstructures.html
@@ -171,15 +175,29 @@ namespace mikoto::editor {
             }
         }
 
+        auto upload{ mDevice->CreateCommandList( renderer::rhi::QueueType::eGraphics ) };
+        upload->Open( { .mScopeName = "Ray tracing test upload" } );
+
         const auto buffer{ [&]( const void* data, core::usize bytes ) {
-            return mDevice->CreateBuffer( renderer::rhi::BufferCreateDescription{}
+            auto result{ mDevice->CreateBuffer( renderer::rhi::BufferCreateDescription{}
                 .SetByteSize( bytes )
-                .SetBufferUsage( renderer::rhi::BufferUsageFlagsBits::Structured | renderer::rhi::BufferUsageFlagsBits::AccelStructureBuildInput )
-                .SetResourceType( renderer::rhi::ResourceType::eRawBuffer_SRV )
-                .SetInitialData( memory::BufferSpanHandle::New( data, bytes ) ) );
+                .SetBufferUsage( renderer::rhi::BufferUsageFlagsBits::Structured | renderer::rhi::BufferUsageFlagsBits::AccelStructureBuildInput | renderer::rhi::BufferUsageFlagsBits::CopyDest )
+                .SetResourceType( renderer::rhi::ResourceType::eRawBuffer_SRV ) ) };
+            upload->Write( result.GetPtr(), data, bytes );
+            return result;
         } };
         mVertices = buffer( vertices.data(), vertices.size() * sizeof( vertices[0] ) );
         mIndices = buffer( indices.data(), indices.size() * sizeof( indices[0] ) );
+        upload->Close();
+
+        auto fence{ mDevice->CreateFence( 0 ) };
+        mDevice->GetQueue( renderer::rhi::QueueType::eGraphics )->ExecuteCommandLists( renderer::rhi::SubmitInfo{}
+            .AddCommandList( upload )
+            .AddSignal( fence, 1 ) );
+
+        // The build may run on another queue.
+        while ( !fence->Wait( 1, kWaitMilliseconds ) ) {
+        }
 
         // Build the mesh acceleration structure before referencing it from an instance.
         renderer::rhi::AccelStructureCreateDescription geometry{};

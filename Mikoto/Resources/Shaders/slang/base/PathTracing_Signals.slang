@@ -60,7 +60,7 @@ struct KnownHit {
     bool mIsKnown;
 };
 
-static KnownHit gFirstHit;
+static KnownHit gFirstHit = {};
 #endif
 
 #if defined( MKT_SPLIT_SIGNALS )
@@ -72,10 +72,10 @@ struct PathSignals {
     float mSpecularDistance;
 };
 
-static PathSignals gPathSignals;
+static PathSignals gPathSignals = {};
 
 // Set by ray generation: whether paths look through clear surfaces, as the guides do.
-static bool gFollowsClearSurfaces;
+static bool gFollowsClearSurfaces = false;
 
 /** Splits a path's light where the guides describe its surface: at the first vertex that has a look. */
 struct SignalSplitter {

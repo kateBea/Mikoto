@@ -22,8 +22,6 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Memory/BufferSpan.hh>
-
 #include <Renderer/Rhi/ShaderResource.hh>
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/Utility.hh>
@@ -31,24 +29,7 @@
 namespace mikoto::renderer::rhi {
 
     /**
-     * The bytes a texture starts with, and what they are.
-     *
-     * Rows without gaps: for each layer all its mips, the largest first.
-     */
-    struct TextureData {
-        memory::BufferSpanHandle mBytes{};
-
-        Format mFormat{ Format::eUnknown }; /**< What one pixel, or one compressed block, is. */
-        core::u32 mMipCount{ 1 };           /**< Counted from the largest. */
-        core::u32 mLayerCount{ 1 };         /**< Six for a cube. */
-
-        MKT_NODISCARD auto IsEmpty() const -> bool {
-            return mBytes.IsEmpty();
-        }
-    };
-
-    /**
-     * Creation parameters for an RHI texture and the bytes it may start with.
+     * Creation parameters for an RHI texture. It starts empty: what goes in is copied by a command list.
      */
     struct TextureCreateDescription {
         eastl::string mName{};
@@ -58,12 +39,9 @@ namespace mikoto::renderer::rhi {
         core::u32 mDepth{ 1 }; /**< Voxel depth for Texture3D; other dimensions retain one. */
         core::u32 mMipCount{ 1 };
 
-        TextureData mInitialData{};
-
         TextureSubresourceSet mSubresourceSet{};
 
         ResourceType mResourceType{ ResourceType::eInvalid };
-        TextureLayoutFlags mInitialLayout{ TextureLayoutBits::Unknown };
 
         Format mFormat{ Format::eRGBA8_SNORM };
         HeapType mHeapType{ HeapType::eDeviceLocal };
@@ -80,13 +58,6 @@ namespace mikoto::renderer::rhi {
         auto SetDepth( core::u32 depth ) -> TextureCreateDescription &;
         auto SetMipCount( core::u32 count ) -> TextureCreateDescription &;
 
-        /**
-         * Fills the texture when it is created, which makes it a copy destination.
-         * The format has to be the texture's own or its sRGB twin: nothing is converted.
-         * The texture gets at least the mips of @p data; it may have more, for the GPU Device to make.
-         */
-        auto SetInitialData( TextureData data ) -> TextureCreateDescription &;
-
         auto SetFormat( Format usage ) -> TextureCreateDescription &;
         auto SetHeapType( HeapType heapType ) -> TextureCreateDescription &;
         auto SetDimensions( TextureDimension dimensions ) -> TextureCreateDescription &;
@@ -98,12 +69,6 @@ namespace mikoto::renderer::rhi {
         auto SetUsage( TextureUsageFlags usage ) -> TextureCreateDescription &;
         auto SetResourceType( ResourceType usage ) -> TextureCreateDescription &;
         auto SetSubResources( const TextureSubresourceSet &subResources ) -> TextureCreateDescription &;
-        
-        /** Layout established by Initialize; subsequent uses belong to command buffers. */
-        constexpr auto SetInitialLayout( TextureLayoutFlags layout ) -> TextureCreateDescription & {
-            mInitialLayout = layout;
-            return *this;
-        }
     };
 
     /**
@@ -199,7 +164,7 @@ namespace mikoto::renderer::rhi {
      */
     class ITexture : public ShaderResource {
     public:
-        /** Immutable initialized layout, used only when importing a previously unseen image. */
+        /** The layout of a texture that nothing has used yet: where its first barrier starts from. */
         MKT_NODISCARD virtual auto GetInitialLayout() const -> TextureLayoutFlags = 0;
 
         /**

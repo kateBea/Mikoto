@@ -17,6 +17,8 @@
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 
+#include <Assets/TextureUploader.hh>
+
 #include <Core/Profiler.hh>
 
 #include <Diagnostics/FrameGraphPictures.hh>
@@ -26,6 +28,8 @@
 #include <Math/Math.hh>
 
 #include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/Rhi/CommandList.hh>
+#include <Renderer/Rhi/CommandQueue.hh>
 #include <Renderer/Rhi/DescriptorHeap.hh>
 #include <Renderer/Rhi/Utility.hh>
 
@@ -181,11 +185,23 @@ namespace mikoto::editor {
                 .SetHeight( side )
                 .SetDimensions( rhi::TextureDimension::eTexture2D )
                 .SetFormat( rhi::Format::eRGBA8_UNORM )
-                .SetInitialLayout( rhi::TextureLayoutBits::ShaderResource )
                 .SetUsage( usage | rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess ) );
         } };
         mSmallImage = createImage( "FrameGraphPictures_Small", kSheetSide, rhi::TextureUsageFlagsBits::CopySource );
         mLargeImage = createImage( "FrameGraphPictures_Large", kLargeImageSide );
+
+        // Taking a picture starts from the state it leaves the images in.
+        auto commands{ mDevice->CreateCommandList( rhi::QueueType::eGraphics ) };
+        commands->Open( { .mScopeName = "Frame graph pictures" } );
+
+        for ( auto *image: { mSmallImage.GetPtr(), mLargeImage.GetPtr() } ) {
+            commands->SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::GetTextureBarrier( image, { .mLayout = image->GetInitialLayout() }, asset::kUploadedUsage ) ) );
+        }
+
+        commands->Close();
+        mDevice->GetQueue( rhi::QueueType::eGraphics )->ExecuteCommandLists( rhi::SubmitInfo{}
+            .AddCommandList( commands ) );
+
         mSampler = mDevice->CreateSampler( rhi::SamplerCreateDescription{}
             .SetFilter( rhi::SamplerFilter::eLinear ) );
 
@@ -527,7 +543,7 @@ namespace mikoto::editor {
                 .SetAfterAccess( isCopied ? rhi::BarrierAccessFlagsBits::TransferRead : rhi::BarrierAccessFlagsBits::ShaderStorageWrite ) ) );
         } };
         changeFindings( true );
-        commands->Copy( buffer, mFindingsMemory.mReadback.GetPtr(), sizeof( PictureFindings ) * ( mFindingsMemory.mCount % kFindingsFrames ) );
+        commands->Copy( buffer, 0, mFindingsMemory.mReadback.GetPtr(), sizeof( PictureFindings ) * ( mFindingsMemory.mCount % kFindingsFrames ), sizeof( PictureFindings ) );
         changeFindings( false );
         ++mFindingsMemory.mCount;
     }

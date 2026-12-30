@@ -245,27 +245,6 @@ namespace mikoto::renderer::rhi {
         }
     }
 
-    auto ValidateTextureData( const ITexture &texture, const TextureData &data ) -> void {
-        if ( GetLinearFormat( data.mFormat ) != GetLinearFormat( texture.GetFormat() ) ) {
-            throw std::invalid_argument( std::format( "Texture {} cannot start with {} data: nothing is converted on the way.",
-                DescribeTextureForError( texture ), GetFormatInfo( data.mFormat ).mName ) );
-        }
-
-        const auto layerCount{ GetTextureLayerCount( texture ) };
-
-        if ( data.mLayerCount != layerCount || data.mMipCount == 0 || data.mMipCount > texture.GetMipLevelCount() ) {
-            throw std::invalid_argument( std::format( "Texture {} with {} layers cannot start with {} mips and {} layers.",
-                DescribeTextureForError( texture ), layerCount, data.mMipCount, data.mLayerCount ) );
-        }
-
-        const auto regions{ GetTextureUploadRegions( texture, data.mBytes->GetSize() ) };
-
-        if ( regions.size() != core::usize{ data.mMipCount } * layerCount ) {
-            throw std::invalid_argument( std::format( "Texture {} was promised {} mips, but {} bytes hold {}.",
-                DescribeTextureForError( texture ), data.mMipCount, data.mBytes->GetSize(), regions.size() / layerCount ) );
-        }
-    }
-
     auto GetTextureUploadRegions( const ITexture &texture, core::usize byteSize ) -> eastl::vector<TextureUploadRegion> {
         // Mip dimensions use shifts of a 32-bit base extent; larger indices are invalid.
         constexpr core::u32 kMaximumMipCount{ std::numeric_limits<core::u32>::digits };

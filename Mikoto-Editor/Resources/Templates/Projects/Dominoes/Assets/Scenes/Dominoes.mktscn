@@ -1,0 +1,5408 @@
+Version: 5
+Scene: Dominoes
+Atmosphere:
+  PlanetRadius: 6360
+  AtmosphereHeight: 100
+  WorldUnitsPerKilometer: 1000
+  GroundHeight: 0
+  RayleighScale: 1
+  MieScale: 1
+  OzoneScale: 1
+  MieAnisotropy: 0.8
+  GroundAlbedo: 0.1
+  SunElevation: 26.096866
+  SunAzimuth: 46.353192
+  SunAngularRadius: 0.266
+  AerialDistance: 80
+  SunIlluminanceLux: 100000
+  UseDirectionalLight: true
+  SunActor: 0
+  AerialPerspective: true
+ToneMapping: 5
+WorldPartition:
+  Enabled: false
+  CellSize: 256
+  LoadRadius: 384
+  UnloadRadius: 512
+  CellsPerFrame: 2
+  FarCards: true
+  FarRadius: 2000
+Physics:
+  Dimension: 3D
+  Backend: Automatic
+  Required: 0
+  Preferred: 2064380
+  Gravity: 0
+  MostDebris: 512
+Objects:
+- Type: 5
+  ID: 3101007949
+  TagComponent:
+    Name: Floor
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -12
+    - -1
+    - -12
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 2.517583
+    - 0.104899
+    - 2.517583
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.9
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101015868
+  TagComponent:
+    Name: Domino 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 4.3
+    - 0.31
+    - 0
+    Rotation:
+    - 0
+    - 3.1
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101023787
+  TagComponent:
+    Name: Domino 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 4.273184
+    - 0.31
+    - 0.298614
+    Rotation:
+    - 0
+    - -0.89738
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101031706
+  TagComponent:
+    Name: Domino 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 4.225515
+    - 0.31
+    - 0.594614
+    Rotation:
+    - 0
+    - -4.91006
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101039625
+  TagComponent:
+    Name: Domino 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 4.157148
+    - 0.31
+    - 0.886528
+    Rotation:
+    - 0
+    - -8.938216
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101047544
+  TagComponent:
+    Name: Domino 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 4.068345
+    - 0.31
+    - 1.172885
+    Rotation:
+    - 0
+    - -12.98203
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101055463
+  TagComponent:
+    Name: Domino 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.95947
+    - 0.31
+    - 1.452227
+    Rotation:
+    - 0
+    - -17.041683
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101063382
+  TagComponent:
+    Name: Domino 7
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.830995
+    - 0.31
+    - 1.723113
+    Rotation:
+    - 0
+    - -21.117365
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101071301
+  TagComponent:
+    Name: Domino 8
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.683499
+    - 0.31
+    - 1.984128
+    Rotation:
+    - 0
+    - -25.209267
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101079220
+  TagComponent:
+    Name: Domino 9
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.517662
+    - 0.31
+    - 2.23389
+    Rotation:
+    - 0
+    - -29.317582
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101087139
+  TagComponent:
+    Name: Domino 10
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.33427
+    - 0.31
+    - 2.47106
+    Rotation:
+    - 0
+    - -33.44251
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101095058
+  TagComponent:
+    Name: Domino 11
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.13421
+    - 0.31
+    - 2.694348
+    Rotation:
+    - 0
+    - -37.584253
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101102977
+  TagComponent:
+    Name: Domino 12
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.918468
+    - 0.31
+    - 2.90252
+    Rotation:
+    - 0
+    - -41.74302
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101110896
+  TagComponent:
+    Name: Domino 13
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.688124
+    - 0.31
+    - 3.094407
+    Rotation:
+    - 0
+    - -45.919021
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101118815
+  TagComponent:
+    Name: Domino 14
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.444352
+    - 0.31
+    - 3.268916
+    Rotation:
+    - 0
+    - -50.112472
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101126734
+  TagComponent:
+    Name: Domino 15
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.188411
+    - 0.31
+    - 3.425029
+    Rotation:
+    - 0
+    - -54.323593
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101134653
+  TagComponent:
+    Name: Domino 16
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.921644
+    - 0.31
+    - 3.561818
+    Rotation:
+    - 0
+    - -58.552609
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101142572
+  TagComponent:
+    Name: Domino 17
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.64547
+    - 0.31
+    - 3.67845
+    Rotation:
+    - 0
+    - -62.79975
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101150491
+  TagComponent:
+    Name: Domino 18
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.361379
+    - 0.31
+    - 3.774191
+    Rotation:
+    - 0
+    - -67.065251
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101158410
+  TagComponent:
+    Name: Domino 19
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.070925
+    - 0.31
+    - 3.848416
+    Rotation:
+    - 0
+    - -71.349351
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101166329
+  TagComponent:
+    Name: Domino 20
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.775717
+    - 0.31
+    - 3.90061
+    Rotation:
+    - 0
+    - -75.652296
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101174248
+  TagComponent:
+    Name: Domino 21
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.477415
+    - 0.31
+    - 3.93038
+    Rotation:
+    - 0
+    - -79.974336
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101182167
+  TagComponent:
+    Name: Domino 22
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.177716
+    - 0.31
+    - 3.937454
+    Rotation:
+    - 0
+    - -84.315727
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101190086
+  TagComponent:
+    Name: Domino 23
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.12165
+    - 0.31
+    - 3.921689
+    Rotation:
+    - 0
+    - -88.676731
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101198005
+  TagComponent:
+    Name: Domino 24
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.418931
+    - 0.31
+    - 3.883074
+    Rotation:
+    - 0
+    - -93.057616
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101205924
+  TagComponent:
+    Name: Domino 25
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.712364
+    - 0.31
+    - 3.821732
+    Rotation:
+    - 0
+    - -97.458656
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 5
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101213843
+  TagComponent:
+    Name: Domino 26
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.000184
+    - 0.31
+    - 3.737921
+    Rotation:
+    - 0
+    - -101.880132
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 5
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101221762
+  TagComponent:
+    Name: Domino 27
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.280635
+    - 0.31
+    - 3.632042
+    Rotation:
+    - 0
+    - -106.322329
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 5
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101229681
+  TagComponent:
+    Name: Domino 28
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.551981
+    - 0.31
+    - 3.504632
+    Rotation:
+    - 0
+    - -110.785542
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 5
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101237600
+  TagComponent:
+    Name: Domino 29
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.812517
+    - 0.31
+    - 3.356369
+    Rotation:
+    - 0
+    - -115.270072
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 5
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101245519
+  TagComponent:
+    Name: Domino 30
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.060579
+    - 0.31
+    - 3.188069
+    Rotation:
+    - 0
+    - -119.776225
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 5
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101253438
+  TagComponent:
+    Name: Domino 31
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.294557
+    - 0.31
+    - 3.000687
+    Rotation:
+    - 0
+    - -124.304319
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 6
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101261357
+  TagComponent:
+    Name: Domino 32
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.512907
+    - 0.31
+    - 2.79531
+    Rotation:
+    - 0
+    - -128.854675
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 6
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101269276
+  TagComponent:
+    Name: Domino 33
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.714162
+    - 0.31
+    - 2.573158
+    Rotation:
+    - 0
+    - -133.427624
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 6
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101277195
+  TagComponent:
+    Name: Domino 34
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.89694
+    - 0.31
+    - 2.335574
+    Rotation:
+    - 0
+    - -138.023507
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 6
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101285114
+  TagComponent:
+    Name: Domino 35
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.059961
+    - 0.31
+    - 2.084026
+    Rotation:
+    - 0
+    - -142.642671
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 6
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101293033
+  TagComponent:
+    Name: Domino 36
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.202054
+    - 0.31
+    - 1.820094
+    Rotation:
+    - 0
+    - -147.285473
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 6
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101300952
+  TagComponent:
+    Name: Domino 37
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.322168
+    - 0.31
+    - 1.545464
+    Rotation:
+    - 0
+    - -151.952279
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101308871
+  TagComponent:
+    Name: Domino 38
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.419384
+    - 0.31
+    - 1.26192
+    Rotation:
+    - 0
+    - -156.643464
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101316790
+  TagComponent:
+    Name: Domino 39
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.492922
+    - 0.31
+    - 0.971338
+    Rotation:
+    - 0
+    - -161.359414
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101324709
+  TagComponent:
+    Name: Domino 40
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.542154
+    - 0.31
+    - 0.675668
+    Rotation:
+    - 0
+    - -166.100524
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101332628
+  TagComponent:
+    Name: Domino 41
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.566607
+    - 0.31
+    - 0.37693
+    Rotation:
+    - 0
+    - -170.867201
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101340547
+  TagComponent:
+    Name: Domino 42
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.565977
+    - 0.31
+    - 0.077196
+    Rotation:
+    - 0
+    - -175.659863
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101348466
+  TagComponent:
+    Name: Domino 43
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.540129
+    - 0.31
+    - -0.22142
+    Rotation:
+    - 0
+    - -180.478937
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101356385
+  TagComponent:
+    Name: Domino 44
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.489109
+    - 0.31
+    - -0.516774
+    Rotation:
+    - 0
+    - -185.324866
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101364304
+  TagComponent:
+    Name: Domino 45
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.413143
+    - 0.31
+    - -0.806713
+    Rotation:
+    - 0
+    - -190.198101
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101372223
+  TagComponent:
+    Name: Domino 46
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.312647
+    - 0.31
+    - -1.089086
+    Rotation:
+    - 0
+    - -195.099109
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101380142
+  TagComponent:
+    Name: Domino 47
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.188222
+    - 0.31
+    - -1.361758
+    Rotation:
+    - 0
+    - -200.02837
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101388061
+  TagComponent:
+    Name: Domino 48
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.040662
+    - 0.31
+    - -1.622633
+    Rotation:
+    - 0
+    - -204.986376
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101395980
+  TagComponent:
+    Name: Domino 49
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.870946
+    - 0.31
+    - -1.869665
+    Rotation:
+    - 0
+    - -209.973635
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101403899
+  TagComponent:
+    Name: Domino 50
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.680246
+    - 0.31
+    - -2.100877
+    Rotation:
+    - 0
+    - -214.990672
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101411818
+  TagComponent:
+    Name: Domino 51
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.469914
+    - 0.31
+    - -2.314381
+    Rotation:
+    - 0
+    - -220.038023
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101419737
+  TagComponent:
+    Name: Domino 52
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.241481
+    - 0.31
+    - -2.508391
+    Rotation:
+    - 0
+    - -225.116244
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101427656
+  TagComponent:
+    Name: Domino 53
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.996654
+    - 0.31
+    - -2.681246
+    Rotation:
+    - 0
+    - -230.225908
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101435575
+  TagComponent:
+    Name: Domino 54
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.737299
+    - 0.31
+    - -2.83142
+    Rotation:
+    - 0
+    - -235.367605
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101443494
+  TagComponent:
+    Name: Domino 55
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.465441
+    - 0.31
+    - -2.957546
+    Rotation:
+    - 0
+    - -240.541942
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101451413
+  TagComponent:
+    Name: Domino 56
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.183245
+    - 0.31
+    - -3.058429
+    Rotation:
+    - 0
+    - -245.74955
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101459332
+  TagComponent:
+    Name: Domino 57
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.893003
+    - 0.31
+    - -3.13306
+    Rotation:
+    - 0
+    - -250.991076
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101467251
+  TagComponent:
+    Name: Domino 58
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.597125
+    - 0.31
+    - -3.180633
+    Rotation:
+    - 0
+    - -256.267191
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101475170
+  TagComponent:
+    Name: Domino 59
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.298114
+    - 0.31
+    - -3.200561
+    Rotation:
+    - 0
+    - -261.578586
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101483089
+  TagComponent:
+    Name: Domino 60
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.001447
+    - 0.31
+    - -3.192482
+    Rotation:
+    - 0
+    - -266.925978
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101491008
+  TagComponent:
+    Name: Domino 61
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.298918
+    - 0.31
+    - -3.156276
+    Rotation:
+    - 0
+    - -272.310106
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 5
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101498927
+  TagComponent:
+    Name: Domino 62
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.59162
+    - 0.31
+    - -3.092072
+    Rotation:
+    - 0
+    - -277.731738
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 5
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101506846
+  TagComponent:
+    Name: Domino 63
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.876863
+    - 0.31
+    - -3.000256
+    Rotation:
+    - 0
+    - -283.191665
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 5
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101514765
+  TagComponent:
+    Name: Domino 64
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.151966
+    - 0.31
+    - -2.881477
+    Rotation:
+    - 0
+    - -288.690708
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 5
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101522684
+  TagComponent:
+    Name: Domino 65
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.414287
+    - 0.31
+    - -2.736648
+    Rotation:
+    - 0
+    - -294.229719
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 5
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101530603
+  TagComponent:
+    Name: Domino 66
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.661244
+    - 0.31
+    - -2.566952
+    Rotation:
+    - 0
+    - -299.80958
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 5
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101538522
+  TagComponent:
+    Name: Domino 67
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.890346
+    - 0.31
+    - -2.373836
+    Rotation:
+    - 0
+    - -305.431205
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 6
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101546441
+  TagComponent:
+    Name: Domino 68
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.099219
+    - 0.31
+    - -2.15901
+    Rotation:
+    - 0
+    - -311.095545
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 6
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101554360
+  TagComponent:
+    Name: Domino 69
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.285635
+    - 0.31
+    - -1.924439
+    Rotation:
+    - 0
+    - -316.803586
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 6
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101562279
+  TagComponent:
+    Name: Domino 70
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.44754
+    - 0.31
+    - -1.672332
+    Rotation:
+    - 0
+    - -322.556352
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 6
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101570198
+  TagComponent:
+    Name: Domino 71
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.583083
+    - 0.31
+    - -1.405133
+    Rotation:
+    - 0
+    - -328.354908
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 6
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101578117
+  TagComponent:
+    Name: Domino 72
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.69064
+    - 0.31
+    - -1.125499
+    Rotation:
+    - 0
+    - -334.200363
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 6
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101586036
+  TagComponent:
+    Name: Domino 73
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.768844
+    - 0.31
+    - -0.836287
+    Rotation:
+    - 0
+    - -340.093869
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101593955
+  TagComponent:
+    Name: Domino 74
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.816611
+    - 0.31
+    - -0.540527
+    Rotation:
+    - 0
+    - -346.036629
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101601874
+  TagComponent:
+    Name: Domino 75
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.833161
+    - 0.31
+    - -0.241398
+    Rotation:
+    - 0
+    - -352.029895
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101609793
+  TagComponent:
+    Name: Domino 76
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.81804
+    - 0.31
+    - 0.057798
+    Rotation:
+    - 0
+    - -358.074973
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101617712
+  TagComponent:
+    Name: Domino 77
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.771142
+    - 0.31
+    - 0.353675
+    Rotation:
+    - 0
+    - -364.173227
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101625631
+  TagComponent:
+    Name: Domino 78
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.692725
+    - 0.31
+    - 0.642793
+    Rotation:
+    - 0
+    - -370.32608
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101633550
+  TagComponent:
+    Name: Domino 79
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.583423
+    - 0.31
+    - 0.921695
+    Rotation:
+    - 0
+    - -376.535021
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101641469
+  TagComponent:
+    Name: Domino 80
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.444259
+    - 0.31
+    - 1.186953
+    Rotation:
+    - 0
+    - -382.801608
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101649388
+  TagComponent:
+    Name: Domino 81
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.276646
+    - 0.31
+    - 1.435206
+    Rotation:
+    - 0
+    - -389.127472
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101657307
+  TagComponent:
+    Name: Domino 82
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.082394
+    - 0.31
+    - 1.663206
+    Rotation:
+    - 0
+    - -395.514321
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101665226
+  TagComponent:
+    Name: Domino 83
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.863703
+    - 0.31
+    - 1.867868
+    Rotation:
+    - 0
+    - -401.963948
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101673145
+  TagComponent:
+    Name: Domino 84
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.623155
+    - 0.31
+    - 2.046314
+    Rotation:
+    - 0
+    - -408.478236
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101681064
+  TagComponent:
+    Name: Domino 85
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.363699
+    - 0.31
+    - 2.195925
+    Rotation:
+    - 0
+    - -415.059162
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101688983
+  TagComponent:
+    Name: Domino 86
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.088633
+    - 0.31
+    - 2.314386
+    Rotation:
+    - 0
+    - -421.708806
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101696902
+  TagComponent:
+    Name: Domino 87
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.801574
+    - 0.31
+    - 2.399738
+    Rotation:
+    - 0
+    - -428.42936
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101704821
+  TagComponent:
+    Name: Domino 88
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.506427
+    - 0.31
+    - 2.450423
+    Rotation:
+    - 0
+    - -435.223132
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101712740
+  TagComponent:
+    Name: Domino 89
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.207342
+    - 0.31
+    - 2.465328
+    Rotation:
+    - 0
+    - -442.092561
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101720659
+  TagComponent:
+    Name: Domino 90
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.091329
+    - 0.31
+    - 2.44383
+    Rotation:
+    - 0
+    - -449.04022
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101728578
+  TagComponent:
+    Name: Domino 91
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.385089
+    - 0.31
+    - 2.38583
+    Rotation:
+    - 0
+    - -456.068836
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101736497
+  TagComponent:
+    Name: Domino 92
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.669354
+    - 0.31
+    - 2.291789
+    Rotation:
+    - 0
+    - -463.181294
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101744416
+  TagComponent:
+    Name: Domino 93
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.939523
+    - 0.31
+    - 2.162752
+    Rotation:
+    - 0
+    - -470.380654
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101752335
+  TagComponent:
+    Name: Domino 94
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.191051
+    - 0.31
+    - 2.000373
+    Rotation:
+    - 0
+    - -477.670169
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101760254
+  TagComponent:
+    Name: Domino 95
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.419524
+    - 0.31
+    - 1.806921
+    Rotation:
+    - 0
+    - -485.053298
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101768173
+  TagComponent:
+    Name: Domino 96
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.620748
+    - 0.31
+    - 1.585286
+    Rotation:
+    - 0
+    - -492.533726
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101776092
+  TagComponent:
+    Name: Domino 97
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.790835
+    - 0.31
+    - 1.338966
+    Rotation:
+    - 0
+    - -500.115386
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 5
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101784011
+  TagComponent:
+    Name: Domino 98
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.926296
+    - 0.31
+    - 1.072053
+    Rotation:
+    - 0
+    - -507.802483
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 5
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101791930
+  TagComponent:
+    Name: Domino 99
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.024131
+    - 0.31
+    - 0.789195
+    Rotation:
+    - 0
+    - -515.599519
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 5
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101799849
+  TagComponent:
+    Name: Domino 100
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.081927
+    - 0.31
+    - 0.49555
+    Rotation:
+    - 0
+    - -523.511328
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 5
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101807768
+  TagComponent:
+    Name: Domino 101
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.097946
+    - 0.31
+    - 0.196722
+    Rotation:
+    - 0
+    - -531.543105
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 5
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101815687
+  TagComponent:
+    Name: Domino 102
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.071215
+    - 0.31
+    - -0.101316
+    Rotation:
+    - 0
+    - -539.700448
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 5
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101823606
+  TagComponent:
+    Name: Domino 103
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.001609
+    - 0.31
+    - -0.392316
+    Rotation:
+    - 0
+    - -547.989403
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 6
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101831525
+  TagComponent:
+    Name: Domino 104
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.889925
+    - 0.31
+    - -0.669871
+    Rotation:
+    - 0
+    - -556.416519
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 6
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101839444
+  TagComponent:
+    Name: Domino 105
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.737943
+    - 0.31
+    - -0.927543
+    Rotation:
+    - 0
+    - -564.988899
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 6
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101847363
+  TagComponent:
+    Name: Domino 106
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.548472
+    - 0.31
+    - -1.159007
+    Rotation:
+    - 0
+    - -573.714278
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 6
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101855282
+  TagComponent:
+    Name: Domino 107
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.32538
+    - 0.31
+    - -1.358219
+    Rotation:
+    - 0
+    - -582.601098
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 6
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101863201
+  TagComponent:
+    Name: Domino 108
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.073599
+    - 0.31
+    - -1.519591
+    Rotation:
+    - 0
+    - -591.658607
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 6
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101871120
+  TagComponent:
+    Name: Domino 109
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.799102
+    - 0.31
+    - -1.638182
+    Rotation:
+    - 0
+    - -600.896964
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101879039
+  TagComponent:
+    Name: Domino 110
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.508855
+    - 0.31
+    - -1.709903
+    Rotation:
+    - 0
+    - -610.327374
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101886958
+  TagComponent:
+    Name: Domino 111
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.210719
+    - 0.31
+    - -1.731722
+    Rotation:
+    - 0
+    - -619.962244
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101894877
+  TagComponent:
+    Name: Domino 112
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.086671
+    - 0.31
+    - -1.701877
+    Rotation:
+    - 0
+    - -629.81537
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101902796
+  TagComponent:
+    Name: Domino 113
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.37409
+    - 0.31
+    - -1.620082
+    Rotation:
+    - 0
+    - -639.902167
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101910715
+  TagComponent:
+    Name: Domino 114
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.641944
+    - 0.31
+    - -1.487721
+    Rotation:
+    - 0
+    - -650.239941
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101918634
+  TagComponent:
+    Name: Domino 115
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.880554
+    - 0.31
+    - -1.308023
+    Rotation:
+    - 0
+    - -660.848235
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101926553
+  TagComponent:
+    Name: Domino 116
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.080497
+    - 0.31
+    - -1.086198
+    Rotation:
+    - 0
+    - -671.749255
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101934472
+  TagComponent:
+    Name: Domino 117
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.233002
+    - 0.31
+    - -0.829531
+    Rotation:
+    - 0
+    - -682.968398
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101942391
+  TagComponent:
+    Name: Domino 118
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.330417
+    - 0.31
+    - -0.54741
+    Rotation:
+    - 0
+    - -694.534936
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101950310
+  TagComponent:
+    Name: Domino 119
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.366724
+    - 0.31
+    - -0.251263
+    Rotation:
+    - 0
+    - -706.482893
+    - 0
+    Scale:
+    - 0.16
+    - 0.31
+    - 0.0425
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/box/Box.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.4
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0
+  BoxColliderComponent:
+    HalfExtents:
+    - 1
+    - 1
+    - 1
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101958229
+  TagComponent:
+    Name: Ball ramp
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.95
+    - 0.478362
+    - -2.27733
+    Rotation:
+    - 25.114835
+    - 0
+    - 0
+    Scale:
+    - 0.07343
+    - 0.03147
+    - 0.185363
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 0
+  ID: 3101966148
+  TagComponent:
+    Name: Ball
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 4.3
+    - 0.955
+    - -1.95
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.15
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 2
+    UseGravity: true
+    Friction: 0.5
+    Restitution: 0.1
+  Children:
+  - Type: 5
+    ID: 3101974067
+    TagComponent:
+      Name: Ball visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - -0.15
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.015
+      - 0.015
+      - 0.015
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/sphere/scene.gltf
+    MaterialComponent:
+      Reference: 7
+    Children: []
+- Type: 6
+  ID: 3101981986
+  TagComponent:
+    Name: Main camera
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 5.6
+    - 5
+    - 7.4
+    Rotation:
+    - -27.724019
+    - 38.467863
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  CameraComponent:
+    Projection: 1
+    Fov: 38
+    Near: 0.1
+    Far: 60000
+    OrthographicHeight: 20
+    Main: true
+    FixedAspect: false
+    Viewport:
+    - 1920
+    - 1080
+    - 0
+    ClearFlags: 1
+    ClearColor:
+    - 0.16
+    - 0.19
+    - 0.24
+    - 1
+    SkyboxBlur: 1
+    DepthOfField:
+      Enabled: false
+      Aperture: 2.8
+      FocalLength: 50
+      FocusDistance: 10
+      MaxBlurPercent: 2.5
+      MaxAperture: 1.4
+      SensorWidth: 36
+      UsePhysicalLens: false
+      BladeCount: 7
+      BladeCurvature: 0.8
+      BladeRotation: 0
+      Focus:
+        Mode: 0
+        Actor: 0
+        Joint: ''
+        Offset:
+        - 0
+        - 0
+        - 0
+        ScreenPoint:
+        - 0.5
+        - 0.5
+        ScreenRadius: 0.02
+        Smoothing: 0.25
+        Delay: 0
+    Vignette:
+      Enabled: false
+      Shape: 0
+      Center:
+      - 0.5
+      - 0.5
+      HalfSize:
+      - 1.1
+      - 1.1
+      Feather: 0.25
+      Strength: 0.4
+      Color:
+      - 0
+      - 0
+      - 0
+      AspectCorrect: true
+    FilmGrain:
+      Amount: 0.01
+      Radius: 0.35
+      RadiusVariation: 0.1
+      FilterSigma: 0.6
+      Chromaticity: 0
+      FrameRate: 24
+      Samples: 8
+      Seed: 1
+    Exposure:
+      Mode: 0
+      Compensation: 0
+      ManualEv: 15
+      ShutterSeconds: 0.008
+      Iso: 100
+      MinimumEv: -2
+      MaximumEv: 16
+      SpeedUp: 3
+      SpeedDown: 1
+      NightAndDay:
+      - -3
+      - -1.8
+      - -0.8
+      - -0.2
+      - 0
+      - 0.4
+      LowPercentile: 0.4
+      HighPercentile: 0.95
+      PerceivedLightness: 0
+      CenterWeighted: false
+      LocalShadows: 0
+      LocalHighlights: 0
+      Scope: 1
+      VolumeEntityID: 0
+  Children: []
+- Type: 3
+  ID: 3101989905
+  TagComponent:
+    Name: Sun
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0
+    - 0
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 0
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.649838
+      - -0.43989
+      - -0.619845
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      Radius: 10
+      Direction:
+      - 0
+      - -1
+      - 0
+      InnerConeAngle: 29
+      OuterConeAngle: 30
+    Area:
+      Color:
+      - 1
+      - 1
+      - 1
+      Luminance: 10000
+      CastShadows: false
+      Radius: 0.5
+      Range: 10
+      Shape: 0
+      Size:
+      - 1
+      - 1
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 0
+  ID: 3101997824
+  TagComponent:
+    Name: Sky light
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0
+    - 0
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SkyLightComponent:
+    Enabled: true
+    Source: 0
+    Intensity: 1
+    OcclusionEnabled: true
+    OcclusionDistance: 50
+    OcclusionSamplesPerFrame: 2
+  Children: []
+Materials:
+- MaterialPath: ../Materials/Floor.mktmtl
+- MaterialPath: ../Materials/Domino 1.mktmtl
+- MaterialPath: ../Materials/Domino 2.mktmtl
+- MaterialPath: ../Materials/Domino 3.mktmtl
+- MaterialPath: ../Materials/Domino 4.mktmtl
+- MaterialPath: ../Materials/Domino 5.mktmtl
+- MaterialPath: ../Materials/Domino 6.mktmtl
+- MaterialPath: ../Materials/Ball.mktmtl
+- MaterialPath: ../Materials/Blocks.mktmtl
+RelativeAssetPaths: true

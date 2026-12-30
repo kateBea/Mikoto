@@ -71,6 +71,7 @@ namespace mikoto::scripting {
         eKeptShadows,    /**< which shadow maps this frame drew and which it kept */
         eLampShadows,    /**< the maps of all lamps */
         eExposureColors, /**< a color per stop around middle grey */
+        eDepthOfField,   /**< black in focus, green before it, blue behind it */
     };
 
     /** How a running game draws its picture. */

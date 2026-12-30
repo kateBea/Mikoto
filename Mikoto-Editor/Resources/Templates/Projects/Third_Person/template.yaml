@@ -1,0 +1,17 @@
+Kind: Games
+Order: 30
+Name:
+  en: Third person
+  es: Tercera persona
+  ja: 三人称
+  zh: 第三人称
+Description:
+  en: A character seen from behind, in a yard with a ramp, stairs, platforms to jump on and crates to push.
+  es: Un personaje visto desde atrás, en un patio con una rampa, escaleras, plataformas para saltar y cajas que empujar.
+  ja: 後ろから見たキャラクターが、スロープ、階段、飛び移れる足場、押せる箱のある広場を動き回ります。
+  zh: 从身后观看的角色，场地里有坡道、楼梯、可跳跃的平台和可以推动的箱子。
+Contents:
+  en: Player script, orbit camera, walking, running and jumping animations
+  es: Script del jugador, cámara en órbita, animaciones de caminar, correr y saltar
+  ja: プレイヤーのスクリプト、周回カメラ、歩く・走る・跳ぶアニメーション
+  zh: 玩家脚本、环绕相机、行走、奔跑和跳跃动画

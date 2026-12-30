@@ -24,6 +24,8 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <Filesystem/Path.hh>
+
 #include <Renderer/Core/FrameGraphTypes.hh>
 #include <Renderer/Rhi/CommandList.hh>
 #include <Renderer/Rhi/Texture.hh>
@@ -69,6 +71,13 @@ namespace mikoto::renderer {
         core::u32 mLastPass{};
     };
 
+    /** A shader of a pass. */
+    struct FGSnapshotShader {
+        filesystem::Path mPath{};
+        FGStageType mStage{ FGStageType::eCount };
+        eastl::string mEntryPoint{};
+    };
+
     /** A pass, and what it reads and writes as places in FrameGraphSnapshot::mResources. */
     struct FGSnapshotPass {
         eastl::string mName{};
@@ -86,8 +95,10 @@ namespace mikoto::renderer {
         eastl::vector<core::u32> mReadStages{};
         eastl::vector<core::u32> mWriteStages{};
 
+        // The code that declares it, where the engine was built, and what it ran the last time.
         core::cstr mFile{};
         core::u32 mLine{};
+        eastl::vector<FGSnapshotShader> mShaders{};
     };
 
     /** A frame of a graph as plain values, which stay when the graph changes. Its passes are in the order they ran in. */

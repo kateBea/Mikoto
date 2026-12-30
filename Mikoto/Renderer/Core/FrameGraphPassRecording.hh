@@ -75,6 +75,9 @@ namespace mikoto::renderer {
          */
         auto NoteUse( FGResourceHandle handle ) -> void;
 
+        /** Remembers a pipeline of the graph that the pass binds ( FrameGraphPass::mPipelines ). */
+        auto NotePipeline( FGPipelineHandle pipeline ) -> void;
+
         /** The parameter block (push constants) for following draws and dispatches.
          * It is pushed once, at the first draw or dispatch after it changes or after a
          * pipeline bind.

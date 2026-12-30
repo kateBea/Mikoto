@@ -12,6 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <filesystem>
+#include <source_location>
+
 #include <fmt/format.h>
 
 #include <nlohmann/json.hpp>
@@ -70,9 +73,10 @@ namespace mikoto::editor {
     static constexpr f32 kDetailsWidth{ 26.0f };
     static constexpr f32 kLeastDetailsWidth{ 16.0f };
     static constexpr f32 kLeastContentWidth{ 20.0f };
-    static constexpr f32 kLeastSourceHeight{ 14.0f };
     static constexpr f32 kLeastListHeight{ 10.0f };
     static constexpr f32 kStripPadding{ 0.6f };
+    static constexpr f32 kDetailsPadding{ 0.9f };
+    static constexpr f32 kCodePadding{ 0.5f };
 
     static constexpr f32 kLine{ 1.0f };
     static constexpr f32 kSplitterWidth{ 4.0f };
@@ -87,9 +91,6 @@ namespace mikoto::editor {
           mState{ info.mState },
           mDetailsWidth{ kDetailsWidth } {
         mPanelIsVisible = false;
-        mSource.SetLanguage( imgui::TextLanguage::eCpp );
-        mSource.SetReadOnly( true );
-        mSource.SetShowWhitespaces( false );
         mPanelHeaderName = imgui::widget::MakeIconTitle( ICON_MD_ACCOUNT_TREE, mPanelName );
     }
 
@@ -208,6 +209,7 @@ namespace mikoto::editor {
         auto previousNumbers{ eastl::exchange( mNumbers, eastl::vector<FrameGraphPassNumbers>( mGraph.mPasses.size() ) ) };
         mRevision = graph.GetRevision();
         mSnapshotTime = now;
+        mIsCodeListed = false;
 
         // The same passes keep their times, and those that didn't run just now the queue they had.
         for ( usize index{}; index < glm::min( mGraph.mPasses.size(), previous.mPasses.size() ); ++index ) {
@@ -887,22 +889,57 @@ namespace mikoto::editor {
         }
     }
 
+    // A pass has two pages: what it does, and its code with all the room there is.
     auto FrameGraphPanel::DrawSelection() -> void {
-        const auto fontSize{ ImGui::GetFontSize() };
-        const ImVec2 padding{ fontSize * 0.9f, fontSize * 0.9f };
+        const bool isPass{ mPass && !mResource };
 
-        if ( imgui::widget::BeginStrip( "Details", {}, padding ) ) {
-            const imgui::ImGuiScopedStyleVar spacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ fontSize * 0.4f, fontSize * 0.4f } };
+        if ( isPass && ( !mIsCodeListed || mCodePass != mGraph.mPasses[*mPass].mName ) ) {
+            ListCode( mGraph.mPasses[*mPass] );
+        }
 
-            if ( mResource ) {
-                DrawResourceDetails( *mResource );
+        const bool hasCode{ isPass && !mCode.empty() };
+
+        if ( ImGui::BeginChild( "Selection", {}, ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse ) ) {
+            if ( hasCode ) {
+                const eastl::array<cstr, static_cast<usize>( PassView::eCount )> names{
+                    MKT_LOC( "frame_graph_view_details" ).c_str(),
+                    MKT_LOC( "frame_graph_view_code" ).c_str(),
+                };
+                auto view{ static_cast<usize>( mPassView ) };
+                ( void )imgui::widget::TabStrip( "Views", names, view );
+                mPassView = static_cast<PassView>( view );
+                ImGui::SetCursorScreenPos( { ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y } );
             }
-            else if ( mPass ) {
-                DrawPassDetails( *mPass );
+
+            const auto fontSize{ ImGui::GetFontSize() };
+            const bool showsCode{ hasCode && mPassView == PassView::eCode };
+            const auto padding{ fontSize * ( showsCode ? kCodePadding : kDetailsPadding ) };
+
+            // Each page scrolls by itself, and the page of a tab has the tab's color.
+            ImGui::PushStyleVar( ImGuiStyleVar_WindowPadding, ImVec2{ padding, padding } );
+            ImGui::PushStyleColor( ImGuiCol_ChildBg, ImGui::GetStyleColorVec4( hasCode ? ImGuiCol_WindowBg : ImGuiCol_Tab ) );
+            const bool isVisible{ ImGui::BeginChild( showsCode ? "Code" : "Details", {}, ImGuiChildFlags_AlwaysUseWindowPadding ) };
+            ImGui::PopStyleColor();
+            ImGui::PopStyleVar();
+
+            if ( isVisible ) {
+                const imgui::ImGuiScopedStyleVar spacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ fontSize * 0.4f, fontSize * 0.4f } };
+
+                if ( showsCode ) {
+                    DrawCode();
+                }
+                else if ( mResource ) {
+                    DrawResourceDetails( *mResource );
+                }
+                else if ( mPass ) {
+                    DrawPassDetails( *mPass );
+                }
+                else {
+                    DrawGroupDetails();
+                }
             }
-            else {
-                DrawGroupDetails();
-            }
+
+            ImGui::EndChild();
         }
 
         ImGui::EndChild();
@@ -982,47 +1019,80 @@ namespace mikoto::editor {
         DrawResourceButtons( "frame_graph_writes", pass.mWrites, pass.mWriteStages );
         ImGui::Spacing();
         ImGui::TextWrapped( "%s", MKT_LOC( kStates[static_cast<usize>( pass.mState )] ).c_str() );
-        ImGui::Spacing();
+    }
 
-        if ( pass.mFile && *pass.mFile ) {
-            const filesystem::Path file{ pass.mFile };
+    // The shaders beside the editor are a copy. Where the engine was built, those of its repository are meant.
+    static auto FindShader( const filesystem::Path &path ) -> filesystem::Path {
+        const auto panels{ filesystem::Path{ std::source_location::current().file_name() }.GetPathTyped<std::filesystem::path>().parent_path() };
+        const filesystem::Path original{ panels.parent_path().parent_path() / "Mikoto" / path.GetPathTyped<std::filesystem::path>() };
+        return !path.IsAbsolutePath() && original.Exists() ? original : path.ToAbsolute();
+    }
 
-            if ( ImGui::Button( MKT_LOC( "frame_graph_open_source" ).c_str() ) && !filesystem::OpenInTextEditor( file, mState->mExternalEditor ) ) {
-                MKT_CORE_LOGGER_ERROR( "{} could not be opened", pass.mFile );
-            }
+    auto FrameGraphPanel::CodeFile::IsShader() const -> bool {
+        return !mEntryPoint.empty();
+    }
 
-            imgui::widget::TooltipText( pass.mFile );
-            ImGui::SameLine();
-            ImGui::TextDisabled( "%s:%u", eastl::string{ file.GetFilename() }.c_str(), pass.mLine );
-            DrawSource( pass );
+    auto FrameGraphPanel::CodeFile::GetTitle() const -> eastl::string {
+        const eastl::string name{ mPath.GetFilename() };
+        return IsShader() ? name : string::Format( "{}:{}", name.c_str(), mLine );
+    }
+
+    auto FrameGraphPanel::ListCode( const FGSnapshotPass &pass ) -> void {
+        const bool isSamePass{ mCodePass == pass.mName };
+        const auto before{ mShownCode < mCode.size() ? mCode[mShownCode] : CodeFile{} };
+        mCode.clear();
+        mCodePass = pass.mName;
+        mIsCodeListed = true;
+
+        if ( const filesystem::Path file{ pass.mFile ? pass.mFile : "" }; file.Exists() ) {
+            mCode.push_back( { .mPath = file, .mLine = pass.mLine } );
+        }
+
+        const bool isDeclared{ !mCode.empty() };
+
+        for ( const auto &shader: pass.mShaders ) {
+            mCode.push_back( { .mPath = FindShader( shader.mPath ), .mEntryPoint = shader.mEntryPoint } );
+        }
+
+        // The file that was shown stays. A new pass starts with its declaration, or with a shader. The one for vertices says least.
+        const auto shown{ eastl::find_if( mCode.begin(), mCode.end(), [&before]( const CodeFile &file ) {
+            return file.mPath == before.mPath && file.mEntryPoint == before.mEntryPoint;
+        } ) };
+        const auto shader{ eastl::find_if( pass.mShaders.begin(), pass.mShaders.end(), []( const FGSnapshotShader &entry ) { return entry.mStage != FGStageType::eVertex; } ) };
+
+        if ( isSamePass && shown != mCode.end() ) {
+            mShownCode = static_cast<usize>( shown - mCode.begin() );
+        }
+        else if ( shader != pass.mShaders.end() && ( mPrefersShaders || !isDeclared ) ) {
+            mShownCode = static_cast<usize>( shader - pass.mShaders.begin() ) + ( isDeclared ? 1 : 0 );
+        }
+        else {
+            mShownCode = 0;
         }
     }
 
-    // To look at only. It fills the room that is left.
-    auto FrameGraphPanel::DrawSource( const FGSnapshotPass &pass ) -> void {
-        if ( mSourceFile != pass.mFile ) {
-            const filesystem::Path path{ pass.mFile };
-            const auto file{ path.Exists() ? filesystem::FileService::Get()->ReadFile( path ) : filesystem::FileHandle{} };
-            mSourceFile = pass.mFile;
-            mSourceLine = 0;
-            mHasSource = !file.IsEmpty();
-            mSource.SetText( mHasSource ? file->GetContentsString() : eastl::string{} );
+    auto FrameGraphPanel::DrawCode() -> void {
+        ImGui::SetNextItemWidth( -FLT_MIN );
+
+        if ( imgui::widget::BeginDropdown( "##File", mCode[mShownCode].GetTitle().c_str() ) ) {
+            for ( usize index{}; index < mCode.size(); ++index ) {
+                ImGui::PushID( static_cast<i32>( index ) );
+
+                if ( ImGui::Selectable( mCode[index].GetTitle().c_str(), index == mShownCode ) ) {
+                    mShownCode = index;
+                    mPrefersShaders = mCode[index].IsShader();
+                }
+
+                ImGui::PopID();
+            }
+
+            ImGui::EndCombo();
         }
 
-        if ( !mHasSource ) {
-            return;
-        }
-
-        if ( mSourceLine != pass.mLine ) {
-            mSourceLine = pass.mLine;
-            const auto line{ static_cast<i32>( pass.mLine ) - 1 };
-            mSource.ClearMarkers();
-            mSource.AddMarker( line, imgui::GetColor( imgui::ThemeColor::eAccent ), {} );
-            mSource.ShowLine( line );
-        }
-
-        const auto room{ ImGui::GetContentRegionAvail() };
-        mSource.Draw( "##Source", { room.x, glm::max( room.y, ImGui::GetFontSize() * kLeastSourceHeight ) } );
+        const auto &file{ mCode[mShownCode] };
+        imgui::widget::TooltipText( file.mPath.GetC_Str() );
+        mCodeView.Show( file.mPath, { .mLine = file.mLine, .mFunction = file.mEntryPoint } );
+        mCodeView.Draw( *mState );
     }
 
     auto FrameGraphPanel::DrawGroupDetails() -> void {

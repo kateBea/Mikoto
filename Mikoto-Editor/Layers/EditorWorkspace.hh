@@ -17,9 +17,11 @@
 
 #include <filesystem>
 
+#include <Application/HomeScreen.hh>
 #include <Application/SceneViewer.hh>
-#include <Application/StartScreen.hh>
 #include <Application/StarterWorld.hh>
+#include <EASTL/array.h>
+
 #include <Layers/EditorContext.hh>
 
 namespace mikoto::editor {
@@ -46,8 +48,15 @@ namespace mikoto::editor {
         auto CreateProject() -> void;
 
         auto CreateProjectFromSettings() -> void;
+        /** Copies the template and reads the project that it became. */
+        MKT_NODISCARD auto CopyTemplate( const ProjectTemplate &source, const filesystem::Path &target ) -> project::ProjectHandle;
+        /** Makes the new project a Git repository if the settings say so. */
+        auto CreateRepository( const ProjectCreationSettings &settings, const std::filesystem::path &folder ) -> void;
 
         auto OpenProject( filesystem::Path path = filesystem::Path{} ) -> void;
+
+        /** Reads the open project or its scene again after git has changed these files. */
+        auto ReloadFiles( const eastl::vector<std::filesystem::path> &files ) -> void;
 
         auto SaveProject() -> void;
 
@@ -62,6 +71,11 @@ namespace mikoto::editor {
         auto SaveScene() -> void;
 
         auto SaveSceneAs() -> void;
+
+        /** Asks for a new name of the scene. */
+        auto RenameScene() -> void;
+
+        auto DrawSceneRename() -> void;
 
         auto ConfirmWorkspaceChange( WorkspaceAction action, const filesystem::Path &path = filesystem::Path{} ) -> bool;
 
@@ -81,18 +95,18 @@ namespace mikoto::editor {
         auto ExecuteWorkspaceAction( WorkspaceAction action, const filesystem::Path &path ) -> void;
 
         /**
-         * Draws the start screen ( always on the empty workspace ) and carries out what is chosen there.
+         * Draws the home screen ( always while no project is open ) and carries out what is chosen there.
          */
-        auto DrawStartScreen() -> void;
+        auto DrawHome() -> void;
 
-        /** Shows the start screen over the workspace ( File > Start screen ). */
-        auto OpenStartScreen() -> void;
+        /** Shows a page of the home screen over the workspace ( File > Home, File > Demos ). */
+        auto OpenHome( HomePage page ) -> void;
 
         /** After a save of the project's scene or settings: the recent list's saved time and a new preview. */
         auto RecordProjectSave() -> void;
 
         /**
-         * Captures the scene view as the project's start screen preview ( RecentProjects::GetPreviewPath ).
+         * Captures the scene view as the project's home screen preview ( RecentProjects::GetPreviewPath ).
          * @return False when another viewport capture is still running, so it should be tried again.
          */
         auto CaptureProjectPreview() -> bool;
@@ -139,6 +153,9 @@ namespace mikoto::editor {
     private:
         // [Internal usage]
 
+        /** Names the scene, its file and its baked light. Throws when that name can't be used. */
+        auto SetSceneName( const eastl::string &name ) -> void;
+
         /** Opens the dialog's file in a new temporary project, read-only. */
         auto StartSceneViewer( const filesystem::Path &file ) -> void;
 
@@ -148,9 +165,16 @@ namespace mikoto::editor {
         /** Points the editor camera, and the viewer's scene camera, at every visible mesh. */
         auto FrameSceneViewer() -> void;
 
+        /** Saves a changed project after a while, and says so a few seconds before. */
+        auto UpdateAutoSave() -> void;
+
     private:
         EditorContext &mContext;
-        StartScreen mStartScreen{};
+        HomeScreen mHome{};
+
+        // Automatic saving, in ImGui's seconds: when, and whether one is on its way.
+        eastl::optional<core::f64> mAutoSaveTime{};
+        bool mIsAutoSaving{};
 
         core::f64 mPreviewCaptureTime{ kNoPreviewCapture };
         SceneViewerDialog mSceneViewerDialog{};
@@ -173,6 +197,11 @@ namespace mikoto::editor {
         project::ProjectSerializer mProjectSerializer{};
 
         bool mWorkspaceChangeApproved{};
+
+        // While somebody types a new name for the scene.
+        bool mIsRenaming{};
+        eastl::array<char, 128> mSceneName{};
+        eastl::string mRenameError{};
     };
 }// namespace mikoto::editor
 

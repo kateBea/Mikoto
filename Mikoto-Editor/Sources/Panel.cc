@@ -31,6 +31,11 @@ namespace mikoto::editor {
         mPanelIsVisible = value;
     }
 
+    auto Panel::Focus() -> void {
+        mPanelIsVisible = true;
+        mTakesFocus = true;
+    }
+
 
     auto Panel::SetGroup( eastl::string_view group ) -> void {
         MKT_BEGIN_PROFILER();
@@ -132,7 +137,6 @@ namespace mikoto::editor {
             { "Animations Browser", "animations_browser_title" },
             { "Prefabs Browser", "prefabs_browser_title" },
             { "Preferences", "preferences_title" },
-            { "Layouts", "layouts_title" },
         };
 
         for ( const auto& title: titles ) {

@@ -84,10 +84,15 @@ namespace mikoto::editor {
         GetRequest().reset();
     }
 
+    static bool sIsStartupProjectTaken{};
+
     auto TakeStartupProject() -> filesystem::Path {
-        static bool isTaken{};
-        const auto *project{ eastl::exchange( isTaken, true ) ? nullptr : SDL_getenv( kProjectVariable ) };
+        const auto *project{ eastl::exchange( sIsStartupProjectTaken, true ) ? nullptr : SDL_getenv( kProjectVariable ) };
         return project ? filesystem::Path{ project } : filesystem::Path{};
+    }
+
+    auto HasStartupProject() -> bool {
+        return !sIsStartupProjectTaken && SDL_getenv( kProjectVariable ) != nullptr;
     }
 
     auto RunRequestedRestart() -> void {

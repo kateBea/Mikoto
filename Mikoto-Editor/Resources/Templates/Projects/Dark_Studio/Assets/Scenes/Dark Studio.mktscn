@@ -1,0 +1,688 @@
+Version: 5
+Scene: Dark Studio
+Atmosphere:
+  PlanetRadius: 6360
+  AtmosphereHeight: 100
+  WorldUnitsPerKilometer: 1000
+  GroundHeight: 0
+  RayleighScale: 1
+  MieScale: 1
+  OzoneScale: 1
+  MieAnisotropy: 0.8
+  GroundAlbedo: 0.1
+  SunElevation: 26
+  SunAzimuth: 135
+  SunAngularRadius: 0.266
+  AerialDistance: 80
+  SunIlluminanceLux: 100000
+  UseDirectionalLight: true
+  SunActor: 0
+  AerialPerspective: true
+ToneMapping: 5
+WorldPartition:
+  Enabled: false
+  CellSize: 256
+  LoadRadius: 384
+  UnloadRadius: 512
+  CellsPerFrame: 2
+  FarCards: true
+  FarRadius: 2000
+Physics:
+  Dimension: 3D
+  Backend: Automatic
+  Required: 0
+  Preferred: 2064380
+  Gravity: 0
+  MostDebris: 512
+Objects:
+- Type: 5
+  ID: 3102007979
+  TagComponent:
+    Name: Floor
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -7
+    - -0.2
+    - -6
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1.46859
+    - 0.02098
+    - 1.258792
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 0
+  ID: 3102015898
+  TagComponent:
+    Name: Turntable
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0.05
+    - 0
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  Behaviours:
+  - Id: 1
+    Language: CSharp
+    Source: Assets/Scripts/CSharp/Mikoto.Scripts.csproj
+    Class: Turntable
+    Enabled: true
+    Fields: '{"DegreesPerSecond":14.0}'
+  Children:
+  - Type: 5
+    ID: 3102023817
+    TagComponent:
+      Name: Turntable plate
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - 0
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.5
+      - 0.025
+      - 0.5
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/cylinder/scene.gltf
+    MaterialComponent:
+      Reference: 0
+    Children: []
+  - Type: 5
+    ID: 3102031736
+    TagComponent:
+      Name: Product
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0.05
+      - 0
+      Rotation:
+      - 0
+      - -32
+      - 0
+      Scale:
+      - 0.009873
+      - 0.009873
+      - 0.009873
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: ../Models/Teapot/Teapot.gltf
+    MaterialComponent:
+      Reference: 1
+    Children: []
+- Type: 5
+  ID: 3102039655
+  TagComponent:
+    Name: Gold ball
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.25
+    - 0.2
+    - 0.15
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.02
+    - 0.02
+    - 0.02
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  SphereColliderComponent:
+    Radius: 10
+    Offset:
+    - 0
+    - 0
+    - 10
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102047574
+  TagComponent:
+    Name: Small gold ball
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.1
+    - 0.13
+    - 0.52
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.013
+    - 0.013
+    - 0.013
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  SphereColliderComponent:
+    Radius: 10
+    Offset:
+    - 0
+    - 0
+    - 10
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102055493
+  TagComponent:
+    Name: Light strip left
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.96793
+    - 0
+    - -1.338451
+    Rotation:
+    - 0
+    - -20
+    - 0
+    Scale:
+    - 0.006294
+    - 0.251758
+    - 0.006294
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102063412
+  TagComponent:
+    Name: Light strip right
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.911549
+    - 0
+    - -1.31793
+    Rotation:
+    - 0
+    - 20
+    - 0
+    Scale:
+    - 0.006294
+    - 0.251758
+    - 0.006294
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102071331
+  TagComponent:
+    Name: Red strip
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.7
+    - 0.225
+    - -3.225
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.566456
+    - 0.005245
+    - 0.005245
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  Children: []
+- Type: 3
+  ID: 3102079250
+  TagComponent:
+    Name: Light left
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.9
+    - 1.5
+    - 0.6
+    Rotation:
+    - 18.658591
+    - 101.689369
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 3
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.649838
+      - -0.43989
+      - -0.619845
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      Radius: 10
+      Direction:
+      - 0
+      - -1
+      - 0
+      InnerConeAngle: 29
+      OuterConeAngle: 30
+    Area:
+      Color:
+      - 0.86
+      - 0.93
+      - 1
+      Luminance: 7000
+      CastShadows: true
+      Radius: 0.5
+      Range: 10
+      Shape: 0
+      Size:
+      - 0.35
+      - 2.6
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 3
+  ID: 3102087169
+  TagComponent:
+    Name: Light right
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.9
+    - 1.5
+    - 0.2
+    Rotation:
+    - 18.983753
+    - -93.945186
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 3
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.649838
+      - -0.43989
+      - -0.619845
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      Radius: 10
+      Direction:
+      - 0
+      - -1
+      - 0
+      InnerConeAngle: 29
+      OuterConeAngle: 30
+    Area:
+      Color:
+      - 0.86
+      - 0.93
+      - 1
+      Luminance: 7000
+      CastShadows: true
+      Radius: 0.5
+      Range: 10
+      Shape: 0
+      Size:
+      - 0.35
+      - 2.6
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 3
+  ID: 3102095088
+  TagComponent:
+    Name: Light above
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 2.9
+    - 0.9
+    Rotation:
+    - 70.906508
+    - 180
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 3
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.649838
+      - -0.43989
+      - -0.619845
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      Radius: 10
+      Direction:
+      - 0
+      - -1
+      - 0
+      InnerConeAngle: 29
+      OuterConeAngle: 30
+    Area:
+      Color:
+      - 1
+      - 0.96
+      - 0.9
+      Luminance: 1400
+      CastShadows: true
+      Radius: 0.5
+      Range: 10
+      Shape: 0
+      Size:
+      - 1.4
+      - 0.5
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 6
+  ID: 3102103007
+  TagComponent:
+    Name: Main camera
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0.92
+    - 4.2
+    Rotation:
+    - -5.440332
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  CameraComponent:
+    Projection: 1
+    Fov: 28
+    Near: 0.1
+    Far: 60000
+    OrthographicHeight: 20
+    Main: true
+    FixedAspect: false
+    Viewport:
+    - 1920
+    - 1080
+    - 0
+    ClearFlags: 2
+    ClearColor:
+    - 0.002
+    - 0.002
+    - 0.003
+    - 1
+    SkyboxBlur: 1
+    DepthOfField:
+      Enabled: false
+      Aperture: 2.8
+      FocalLength: 50
+      FocusDistance: 10
+      MaxBlurPercent: 2.5
+      MaxAperture: 1.4
+      SensorWidth: 36
+      UsePhysicalLens: false
+      BladeCount: 7
+      BladeCurvature: 0.8
+      BladeRotation: 0
+      Focus:
+        Mode: 0
+        Actor: 0
+        Joint: ''
+        Offset:
+        - 0
+        - 0
+        - 0
+        ScreenPoint:
+        - 0.5
+        - 0.5
+        ScreenRadius: 0.02
+        Smoothing: 0.25
+        Delay: 0
+    Vignette:
+      Enabled: false
+      Shape: 0
+      Center:
+      - 0.5
+      - 0.5
+      HalfSize:
+      - 1.1
+      - 1.1
+      Feather: 0.25
+      Strength: 0.4
+      Color:
+      - 0
+      - 0
+      - 0
+      AspectCorrect: true
+    FilmGrain:
+      Amount: 0.01
+      Radius: 0.35
+      RadiusVariation: 0.1
+      FilterSigma: 0.6
+      Chromaticity: 0
+      FrameRate: 24
+      Samples: 8
+      Seed: 1
+    Exposure:
+      Mode: 0
+      Compensation: 0
+      ManualEv: 15
+      ShutterSeconds: 0.008
+      Iso: 100
+      MinimumEv: -2
+      MaximumEv: 16
+      SpeedUp: 3
+      SpeedDown: 1
+      NightAndDay:
+      - -3
+      - -1.8
+      - -0.8
+      - -0.2
+      - 0
+      - 0.4
+      LowPercentile: 0.4
+      HighPercentile: 0.95
+      PerceivedLightness: 0
+      CenterWeighted: false
+      LocalShadows: 0
+      LocalHighlights: 0
+      Scope: 1
+      VolumeEntityID: 0
+  Children: []
+- Type: 0
+  ID: 3102110926
+  TagComponent:
+    Name: Sky light
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0
+    - 0
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SkyLightComponent:
+    Enabled: true
+    Source: 2
+    Intensity: 1
+    OcclusionEnabled: true
+    OcclusionDistance: 50
+    OcclusionSamplesPerFrame: 2
+  Children: []
+Materials:
+- MaterialPath: ../Materials/Black glass.mktmtl
+- MaterialPath: ../Materials/Red paint.mktmtl
+- MaterialPath: ../Materials/Gold.mktmtl
+- MaterialPath: ../Materials/Light strip.mktmtl
+- MaterialPath: ../Materials/Red strip.mktmtl
+RelativeAssetPaths: true

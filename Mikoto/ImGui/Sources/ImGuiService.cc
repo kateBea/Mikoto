@@ -233,30 +233,15 @@ namespace mikoto::imgui {
             atlas->AddFontFromFileTTF( notoSansPath.GetC_Str(), kFontBaseSize, &jpConfig, atlas->GetGlyphRangesJapanese() );
         }
 
-        // Both icon fonts use E000-EFFF for different icons, and the font added first wins. That
-        // block is Material's; Font Awesome keeps its classic one.
-        static constexpr ImWchar kFontAwesomeFirstGlyph{ 0xF000 };
-
-        // Static: ImGui keeps the pointers.
-        static constexpr eastl::array<ImWchar, 3> kFontAwesomeRanges{ kFontAwesomeFirstGlyph, ICON_MAX_16_FA, 0 };
-
+        // Font Awesome and Material use E000-EFFF for different icons, and the font added first wins. That block is
+        // Material's; Font Awesome keeps its classic one. ImGui looks glyphs up when they are needed and goes by what a
+        // font leaves out, no longer by the ranges it is given.
         // Previews: https://react-icons.github.io/react-icons/icons?name=md
-        static constexpr eastl::array<ImWchar, 3> kMaterialRanges{ ICON_MIN_MD, ICON_MAX_16_MD, 0 };
+        static constexpr eastl::array<ImWchar, 3> kMaterialOnly{ ICON_MIN_MD, 0xEFFF, 0 };
 
-        // The entity cube and reserved prefab package live above the BMP.
-        // Add these two glyphs without eagerly expanding the entire MDI range.
-        static constexpr ImWchar kEntityCubeGlyph{ 0xF01A7 };
-        static constexpr ImWchar kPrefabPackageGlyph{ 0xF03D7 };
-        static constexpr eastl::array<ImWchar, 7> kMaterialDesignRanges{
-            ICON_MIN_MDI, ICON_MAX_16_MDI,
-            kEntityCubeGlyph, kEntityCubeGlyph,
-            kPrefabPackageGlyph, kPrefabPackageGlyph,
-            0
-        };
-
-        AddIconFont( GetFontPath( "Icons/" FONT_ICON_FILE_NAME_FAS ), kFontAwesomeRanges, font );
-        AddIconFont( GetFontPath( "Icons/" FONT_ICON_FILE_NAME_MD ), kMaterialRanges, font );
-        AddIconFont( GetFontPath( "Icons/" FONT_ICON_FILE_NAME_MDI ), kMaterialDesignRanges, font );
+        AddIconFont( GetFontPath( "Icons/" FONT_ICON_FILE_NAME_FAS ), font, kMaterialOnly );
+        AddIconFont( GetFontPath( "Icons/" FONT_ICON_FILE_NAME_MD ), font );
+        AddIconFont( GetFontPath( "Icons/" FONT_ICON_FILE_NAME_MDI ), font );
 
         return font;
     }
@@ -269,11 +254,12 @@ namespace mikoto::imgui {
         }
     }
 
-    auto ImGuiService::AddIconFont( const filesystem::Path& path, eastl::span<const ImWchar> iconRanges, ImFont* target ) -> void {
+    auto ImGuiService::AddIconFont( const filesystem::Path& path, ImFont* target, const eastl::span<const ImWchar> excluded ) -> void {
         MKT_BEGIN_PROFILER();
         ImFontConfig config{};
         config.MergeMode = true;
         config.DstFont = target;
+        config.GlyphExcludeRanges = excluded.empty() ? nullptr : excluded.data();
         config.GlyphMinAdvanceX = 4.0f;
         config.PixelSnapH = true;
         config.GlyphOffset.y = 4.0f;
@@ -283,7 +269,7 @@ namespace mikoto::imgui {
 
         constexpr core::f32 iconFontSize{ kFontBaseSize * 1.01f };
         if ( path.IsFile() ) {
-            ImGui::GetIO().Fonts->AddFontFromFileTTF( path.GetC_Str(), iconFontSize, &config, iconRanges.data() );
+            ImGui::GetIO().Fonts->AddFontFromFileTTF( path.GetC_Str(), iconFontSize, &config );
         }
     }
 
@@ -500,6 +486,21 @@ namespace mikoto::imgui {
         }
     }
 
+    // The parts of ImGui's settings that say where windows are.
+    static constexpr eastl::array<core::cstr, 2> kLayoutSettings{ "Window", "Docking" };
+
+    auto ImGuiService::CaptureLayout() -> eastl::string {
+        MKT_BEGIN_PROFILER();
+        ImGuiTextBuffer text{};
+
+        for ( const auto name: kLayoutSettings ) {
+            auto *handler{ ImGui::FindSettingsHandler( name ) };
+            handler->WriteAllFn( ImGui::GetCurrentContext(), handler, &text );
+        }
+
+        return eastl::string{ text.c_str() };
+    }
+
     auto ImGuiService::PrepareFrame() -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
@@ -509,7 +510,12 @@ namespace mikoto::imgui {
 
         if ( !mPendingLayout.empty() ) {
             // Dock nodes may be referenced by active windows. Replace them only between frames.
-            ImGui::ClearIniSettings();
+            // Tables keep the widths of their columns, which belong to no layout.
+            for ( const auto name: kLayoutSettings ) {
+                auto *handler{ ImGui::FindSettingsHandler( name ) };
+                handler->ClearAllFn( ImGui::GetCurrentContext(), handler );
+            }
+
             ImGui::LoadIniSettingsFromMemory( mPendingLayout.data(), mPendingLayout.size() );
             mPendingLayout.clear();
         }

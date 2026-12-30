@@ -70,6 +70,11 @@ namespace mikoto::editor {
         auto OnRender( float timeStep ) -> void override;
         auto SetProjectDirectory( const filesystem::Path& root ) -> void;
 
+        /** Opens the folder of a file or folder, and selects it. */
+        auto Show( const filesystem::Path &item ) -> void;
+
+        MKT_NODISCARD auto GetCurrentDirectory() const -> const filesystem::Path &;
+
         ~ContentBrowserPanel() override = default;
 
     private:

@@ -1,0 +1,7769 @@
+Version: 5
+Scene: Village
+Atmosphere:
+  PlanetRadius: 6360
+  AtmosphereHeight: 100
+  WorldUnitsPerKilometer: 1000
+  GroundHeight: 0
+  RayleighScale: 1
+  MieScale: 1
+  OzoneScale: 1
+  MieAnisotropy: 0.8
+  GroundAlbedo: 0.1
+  SunElevation: 28.300756
+  SunAzimuth: 67.380135
+  SunAngularRadius: 0.266
+  AerialDistance: 80
+  SunIlluminanceLux: 100000
+  UseDirectionalLight: true
+  SunActor: 0
+  AerialPerspective: true
+ToneMapping: 5
+WorldPartition:
+  Enabled: false
+  CellSize: 256
+  LoadRadius: 384
+  UnloadRadius: 512
+  CellsPerFrame: 2
+  FarCards: true
+  FarRadius: 2000
+Physics:
+  Dimension: 3D
+  Backend: Automatic
+  Required: 0
+  Preferred: 2064380
+  Gravity: 0
+  MostDebris: 512
+Objects:
+- Type: 5
+  ID: 3102007979
+  TagComponent:
+    Name: Meadow
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -45
+    - -1
+    - -45
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 9.440938
+    - 0.104899
+    - 9.440938
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.9
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102015898
+  TagComponent:
+    Name: Street
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.6
+    - -0.005
+    - -20
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.335678
+    - 0.003147
+    - 4.195972
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102023817
+  TagComponent:
+    Name: Side street
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -16
+    - -0.005
+    - -0.3
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1.678389
+    - 0.003147
+    - 0.272738
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102031736
+  TagComponent:
+    Name: Square
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0.02
+    - 1
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 3
+    - 0.0125
+    - 3
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  Children: []
+- Type: 5
+  ID: 3102039655
+  TagComponent:
+    Name: House 1 walls
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -9.327241
+    - 0
+    - -5.590133
+    Rotation:
+    - 0
+    - 20
+    - 0
+    Scale:
+    - 0.545476
+    - 0.283228
+    - 0.419597
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102047574
+  TagComponent:
+    Name: House 1 roof front
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -8.893513
+    - 4.498261
+    - -3.667524
+    Rotation:
+    - 40
+    - 20
+    - 0
+    Scale:
+    - 0.597926
+    - 0.014686
+    - 0.3218
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102055493
+  TagComponent:
+    Name: House 1 roof back
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -9.666482
+    - 2.526377
+    - -5.791239
+    Rotation:
+    - -40
+    - 20
+    - 0
+    Scale:
+    - 0.597926
+    - 0.014686
+    - 0.3218
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102063412
+  TagComponent:
+    Name: House 1 gable left 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -9.270238
+    - 2.578497
+    - -5.433517
+    Rotation:
+    - 0
+    - 20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.384631
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102071331
+  TagComponent:
+    Name: House 1 gable left 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -9.156231
+    - 2.884139
+    - -5.120287
+    Rotation:
+    - 0
+    - 20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.314698
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102079250
+  TagComponent:
+    Name: House 1 gable left 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -9.042224
+    - 3.189781
+    - -4.807056
+    Rotation:
+    - 0
+    - 20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.244765
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102087169
+  TagComponent:
+    Name: House 1 gable left 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -8.928218
+    - 3.495423
+    - -4.493825
+    Rotation:
+    - 0
+    - 20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.174832
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102095088
+  TagComponent:
+    Name: House 1 gable left 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -8.814211
+    - 3.801066
+    - -4.180594
+    Rotation:
+    - 0
+    - 20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.104899
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102103007
+  TagComponent:
+    Name: House 1 gable left 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -8.700204
+    - 4.106708
+    - -3.867363
+    Rotation:
+    - 0
+    - 20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.034966
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102110926
+  TagComponent:
+    Name: House 1 gable right 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.496599
+    - 2.578497
+    - -7.17098
+    Rotation:
+    - 0
+    - 20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.384631
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102118845
+  TagComponent:
+    Name: House 1 gable right 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.382593
+    - 2.884139
+    - -6.857749
+    Rotation:
+    - 0
+    - 20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.314698
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102126764
+  TagComponent:
+    Name: House 1 gable right 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.268586
+    - 3.189781
+    - -6.544518
+    Rotation:
+    - 0
+    - 20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.244765
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102134683
+  TagComponent:
+    Name: House 1 gable right 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.154579
+    - 3.495423
+    - -6.231287
+    Rotation:
+    - 0
+    - 20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.174832
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102142602
+  TagComponent:
+    Name: House 1 gable right 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.040572
+    - 3.801066
+    - -5.918056
+    Rotation:
+    - 0
+    - 20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.104899
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102150521
+  TagComponent:
+    Name: House 1 gable right 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.926566
+    - 4.106708
+    - -5.604825
+    Rotation:
+    - 0
+    - 20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.034966
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102158440
+  TagComponent:
+    Name: House 1 door
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -5.922169
+    - 0
+    - -2.59405
+    Rotation:
+    - 0
+    - 20
+    - 0
+    Scale:
+    - 0.089164
+    - 0.199309
+    - 0.008392
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102166359
+  TagComponent:
+    Name: House 1 window 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -7.485987
+    - 1.025
+    - -2.019546
+    Rotation:
+    - 0
+    - 20
+    - 0
+    Scale:
+    - 0.078674
+    - 0.089164
+    - 0.007343
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 5
+  ID: 3102174278
+  TagComponent:
+    Name: House 1 window 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.260962
+    - 1.025
+    - -3.193359
+    Rotation:
+    - 0
+    - 20
+    - 0
+    Scale:
+    - 0.078674
+    - 0.089164
+    - 0.007343
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 5
+  ID: 3102182197
+  TagComponent:
+    Name: House 1 chimney
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -5.284363
+    - 3.92329
+    - -5.68351
+    Rotation:
+    - 0
+    - 20
+    - 0
+    Scale:
+    - 0.047205
+    - 0.136369
+    - 0.047205
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 10
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102190116
+  TagComponent:
+    Name: House 2 walls
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 4.461217
+    - 0
+    - -7.957385
+    Rotation:
+    - 0
+    - -28
+    - 0
+    Scale:
+    - 0.482537
+    - 0.283228
+    - 0.398617
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102198035
+  TagComponent:
+    Name: House 2 roof front
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.369608
+    - 4.414351
+    - -6.436881
+    Rotation:
+    - 40
+    - -28
+    - 0
+    Scale:
+    - 0.534986
+    - 0.014686
+    - 0.308107
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102205954
+  TagComponent:
+    Name: House 2 roof back
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 4.383671
+    - 2.526377
+    - -8.344056
+    Rotation:
+    - -40
+    - -28
+    - 0
+    Scale:
+    - 0.534986
+    - 0.014686
+    - 0.308107
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102213873
+  TagComponent:
+    Name: House 2 gable left 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 4.386884
+    - 2.578987
+    - -7.817585
+    Rotation:
+    - 0
+    - -28
+    - 0
+    Scale:
+    - 0.012588
+    - 0.035106
+    - 0.365399
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102221792
+  TagComponent:
+    Name: House 2 gable left 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 4.238218
+    - 2.871623
+    - -7.537985
+    Rotation:
+    - 0
+    - -28
+    - 0
+    Scale:
+    - 0.012588
+    - 0.035106
+    - 0.298963
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102229711
+  TagComponent:
+    Name: House 2 gable left 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 4.089552
+    - 3.164259
+    - -7.258385
+    Rotation:
+    - 0
+    - -28
+    - 0
+    Scale:
+    - 0.012588
+    - 0.035106
+    - 0.232527
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102237630
+  TagComponent:
+    Name: House 2 gable left 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.940886
+    - 3.456895
+    - -6.978785
+    Rotation:
+    - 0
+    - -28
+    - 0
+    Scale:
+    - 0.012588
+    - 0.035106
+    - 0.166091
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102245549
+  TagComponent:
+    Name: House 2 gable left 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.79222
+    - 3.749531
+    - -6.699185
+    Rotation:
+    - 0
+    - -28
+    - 0
+    Scale:
+    - 0.012588
+    - 0.035106
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102253468
+  TagComponent:
+    Name: House 2 gable left 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.643554
+    - 4.042167
+    - -6.419585
+    Rotation:
+    - 0
+    - -28
+    - 0
+    Scale:
+    - 0.012588
+    - 0.035106
+    - 0.033218
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102261387
+  TagComponent:
+    Name: House 2 gable right 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 8.342489
+    - 2.578987
+    - -5.714352
+    Rotation:
+    - 0
+    - -28
+    - 0
+    Scale:
+    - 0.012588
+    - 0.035106
+    - 0.365399
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102269306
+  TagComponent:
+    Name: House 2 gable right 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 8.193823
+    - 2.871623
+    - -5.434752
+    Rotation:
+    - 0
+    - -28
+    - 0
+    Scale:
+    - 0.012588
+    - 0.035106
+    - 0.298963
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102277225
+  TagComponent:
+    Name: House 2 gable right 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 8.045157
+    - 3.164259
+    - -5.155152
+    Rotation:
+    - 0
+    - -28
+    - 0
+    Scale:
+    - 0.012588
+    - 0.035106
+    - 0.232527
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102285144
+  TagComponent:
+    Name: House 2 gable right 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 7.896491
+    - 3.456895
+    - -4.875552
+    Rotation:
+    - 0
+    - -28
+    - 0
+    Scale:
+    - 0.012588
+    - 0.035106
+    - 0.166091
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102293063
+  TagComponent:
+    Name: House 2 gable right 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 7.747825
+    - 3.749531
+    - -4.595952
+    Rotation:
+    - 0
+    - -28
+    - 0
+    Scale:
+    - 0.012588
+    - 0.035106
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102300982
+  TagComponent:
+    Name: House 2 gable right 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 7.599159
+    - 4.042167
+    - -4.316352
+    Rotation:
+    - 0
+    - -28
+    - 0
+    Scale:
+    - 0.012588
+    - 0.035106
+    - 0.033218
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102308901
+  TagComponent:
+    Name: House 2 door
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 4.342141
+    - 0
+    - -3.739584
+    Rotation:
+    - 0
+    - -28
+    - 0
+    Scale:
+    - 0.089164
+    - 0.199309
+    - 0.008392
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102316820
+  TagComponent:
+    Name: House 2 window 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.043626
+    - 1.025
+    - -4.424353
+    Rotation:
+    - 0
+    - -28
+    - 0
+    Scale:
+    - 0.078674
+    - 0.089164
+    - 0.007343
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 5
+  ID: 3102324739
+  TagComponent:
+    Name: House 2 window 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 5.724255
+    - 1.025
+    - -2.999038
+    Rotation:
+    - 0
+    - -28
+    - 0
+    Scale:
+    - 0.078674
+    - 0.089164
+    - 0.007343
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 5
+  ID: 3102332658
+  TagComponent:
+    Name: House 2 chimney
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.858283
+    - 3.843575
+    - -5.302239
+    Rotation:
+    - 0
+    - -28
+    - 0
+    Scale:
+    - 0.047205
+    - 0.136369
+    - 0.047205
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 10
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102340577
+  TagComponent:
+    Name: House 3 walls
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -9.135495
+    - 0
+    - 9.009316
+    Rotation:
+    - 0
+    - 100
+    - 0
+    Scale:
+    - 0.524497
+    - 0.283228
+    - 0.419597
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102348496
+  TagComponent:
+    Name: House 3 roof front
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -7.166779
+    - 4.498261
+    - 8.916035
+    Rotation:
+    - 40
+    - 100
+    - 0
+    Scale:
+    - 0.576946
+    - 0.014686
+    - 0.3218
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102356415
+  TagComponent:
+    Name: House 3 roof back
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -9.392454
+    - 2.526377
+    - 9.308481
+    Rotation:
+    - -40
+    - 100
+    - 0
+    Scale:
+    - 0.576946
+    - 0.014686
+    - 0.3218
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102364334
+  TagComponent:
+    Name: House 3 gable left 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -8.97136
+    - 2.578497
+    - 8.980374
+    Rotation:
+    - 0
+    - 100
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.384631
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102372253
+  TagComponent:
+    Name: House 3 gable left 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -8.643091
+    - 2.884139
+    - 8.922492
+    Rotation:
+    - 0
+    - 100
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.314698
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102380172
+  TagComponent:
+    Name: House 3 gable left 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -8.314822
+    - 3.189781
+    - 8.864609
+    Rotation:
+    - 0
+    - 100
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.244765
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102388091
+  TagComponent:
+    Name: House 3 gable left 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -7.986553
+    - 3.495423
+    - 8.806726
+    Rotation:
+    - 0
+    - 100
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.174832
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102396010
+  TagComponent:
+    Name: House 3 gable left 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -7.658283
+    - 3.801066
+    - 8.748843
+    Rotation:
+    - 0
+    - 100
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.104899
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102403929
+  TagComponent:
+    Name: House 3 gable left 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -7.330014
+    - 4.106708
+    - 8.690961
+    Rotation:
+    - 0
+    - 100
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.034966
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102411848
+  TagComponent:
+    Name: House 3 gable right 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -9.818764
+    - 2.578497
+    - 4.174513
+    Rotation:
+    - 0
+    - 100
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.384631
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102419767
+  TagComponent:
+    Name: House 3 gable right 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -9.490494
+    - 2.884139
+    - 4.11663
+    Rotation:
+    - 0
+    - 100
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.314698
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102427686
+  TagComponent:
+    Name: House 3 gable right 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -9.162225
+    - 3.189781
+    - 4.058747
+    Rotation:
+    - 0
+    - 100
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.244765
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102435605
+  TagComponent:
+    Name: House 3 gable right 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -8.833956
+    - 3.495423
+    - 4.000864
+    Rotation:
+    - 0
+    - 100
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.174832
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102443524
+  TagComponent:
+    Name: House 3 gable right 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -8.505687
+    - 3.801066
+    - 3.942982
+    Rotation:
+    - 0
+    - 100
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.104899
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102451443
+  TagComponent:
+    Name: House 3 gable right 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -8.177417
+    - 4.106708
+    - 3.885099
+    Rotation:
+    - 0
+    - 100
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.034966
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102459362
+  TagComponent:
+    Name: House 3 door
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -5.57628
+    - 0
+    - 6.27472
+    Rotation:
+    - 0
+    - 100
+    - 0
+    Scale:
+    - 0.089164
+    - 0.199309
+    - 0.008392
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102467281
+  TagComponent:
+    Name: House 3 window 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -5.293519
+    - 1.025
+    - 7.849544
+    Rotation:
+    - 0
+    - 100
+    - 0
+    Scale:
+    - 0.078674
+    - 0.089164
+    - 0.007343
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 5
+  ID: 3102475200
+  TagComponent:
+    Name: House 3 window 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -5.866558
+    - 1.025
+    - 4.599678
+    Rotation:
+    - 0
+    - 100
+    - 0
+    Scale:
+    - 0.078674
+    - 0.089164
+    - 0.007343
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 5
+  ID: 3102483119
+  TagComponent:
+    Name: House 3 chimney
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -8.498326
+    - 3.92329
+    - 5.165273
+    Rotation:
+    - 0
+    - 100
+    - 0
+    Scale:
+    - 0.047205
+    - 0.136369
+    - 0.047205
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 10
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102491038
+  TagComponent:
+    Name: House 4 walls
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 8.6
+    - 0
+    - 2.1
+    Rotation:
+    - 0
+    - -90
+    - 0
+    Scale:
+    - 0.566456
+    - 0.304208
+    - 0.419597
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102498957
+  TagComponent:
+    Name: House 4 roof front
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.644995
+    - 4.698261
+    - 1.85
+    Rotation:
+    - 40
+    - -90
+    - 0
+    Scale:
+    - 0.618906
+    - 0.014686
+    - 0.3218
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102506876
+  TagComponent:
+    Name: House 4 roof back
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 8.905005
+    - 2.726377
+    - 1.85
+    Rotation:
+    - -40
+    - -90
+    - 0
+    Scale:
+    - 0.618906
+    - 0.014686
+    - 0.3218
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102514795
+  TagComponent:
+    Name: House 4 gable left 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 8.433333
+    - 2.778497
+    - 2.1
+    Rotation:
+    - 0
+    - -90
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.384631
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102522714
+  TagComponent:
+    Name: House 4 gable left 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 8.1
+    - 3.084139
+    - 2.1
+    Rotation:
+    - 0
+    - -90
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.314698
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102530633
+  TagComponent:
+    Name: House 4 gable left 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 7.766667
+    - 3.389781
+    - 2.1
+    Rotation:
+    - 0
+    - -90
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.244765
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102538552
+  TagComponent:
+    Name: House 4 gable left 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 7.433333
+    - 3.695423
+    - 2.1
+    Rotation:
+    - 0
+    - -90
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.174832
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102546471
+  TagComponent:
+    Name: House 4 gable left 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 7.1
+    - 4.001066
+    - 2.1
+    Rotation:
+    - 0
+    - -90
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.104899
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102554390
+  TagComponent:
+    Name: House 4 gable left 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.766667
+    - 4.306708
+    - 2.1
+    Rotation:
+    - 0
+    - -90
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.034966
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102562309
+  TagComponent:
+    Name: House 4 gable right 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 8.433333
+    - 2.778497
+    - 7.38
+    Rotation:
+    - 0
+    - -90
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.384631
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102570228
+  TagComponent:
+    Name: House 4 gable right 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 8.1
+    - 3.084139
+    - 7.38
+    Rotation:
+    - 0
+    - -90
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.314698
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102578147
+  TagComponent:
+    Name: House 4 gable right 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 7.766667
+    - 3.389781
+    - 7.38
+    Rotation:
+    - 0
+    - -90
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.244765
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102586066
+  TagComponent:
+    Name: House 4 gable right 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 7.433333
+    - 3.695423
+    - 7.38
+    Rotation:
+    - 0
+    - -90
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.174832
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102593985
+  TagComponent:
+    Name: House 4 gable right 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 7.1
+    - 4.001066
+    - 7.38
+    Rotation:
+    - 0
+    - -90
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.104899
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102601904
+  TagComponent:
+    Name: House 4 gable right 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.766667
+    - 4.306708
+    - 7.38
+    Rotation:
+    - 0
+    - -90
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.034966
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102609823
+  TagComponent:
+    Name: House 4 door
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 4.62
+    - 0
+    - 4.375
+    Rotation:
+    - 0
+    - -90
+    - 0
+    Scale:
+    - 0.089164
+    - 0.199309
+    - 0.008392
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102617742
+  TagComponent:
+    Name: House 4 window 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 4.615
+    - 1.025
+    - 2.643
+    Rotation:
+    - 0
+    - -90
+    - 0
+    Scale:
+    - 0.078674
+    - 0.089164
+    - 0.007343
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 5
+  ID: 3102625661
+  TagComponent:
+    Name: House 4 window 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 4.615
+    - 1.025
+    - 6.207
+    Rotation:
+    - 0
+    - -90
+    - 0
+    Scale:
+    - 0.078674
+    - 0.089164
+    - 0.007343
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 5
+  ID: 3102633580
+  TagComponent:
+    Name: House 4 chimney
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 7.305
+    - 4.12329
+    - 6.087
+    Rotation:
+    - 0
+    - -90
+    - 0
+    Scale:
+    - 0.047205
+    - 0.136369
+    - 0.047205
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 10
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102641499
+  TagComponent:
+    Name: House 5 walls
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.413528
+    - 0
+    - -14.374363
+    Rotation:
+    - 0
+    - 6
+    - 0
+    Scale:
+    - 0.629396
+    - 0.335678
+    - 0.461557
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102649418
+  TagComponent:
+    Name: House 5 roof front
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.436899
+    - 5.166081
+    - -12.205031
+    Rotation:
+    - 40
+    - 6
+    - 0
+    Scale:
+    - 0.681845
+    - 0.014686
+    - 0.349188
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102657337
+  TagComponent:
+    Name: House 5 roof back
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.69404
+    - 3.026377
+    - -14.651565
+    Rotation:
+    - -40
+    - 6
+    - 0
+    Scale:
+    - 0.681845
+    - 0.014686
+    - 0.349188
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102665256
+  TagComponent:
+    Name: House 5 gable left 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.394365
+    - 3.077518
+    - -14.192034
+    Rotation:
+    - 0
+    - 6
+    - 0
+    Scale:
+    - 0.012588
+    - 0.039507
+    - 0.423094
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102673175
+  TagComponent:
+    Name: House 5 gable left 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.356038
+    - 3.409173
+    - -13.827376
+    Rotation:
+    - 0
+    - 6
+    - 0
+    Scale:
+    - 0.012588
+    - 0.039507
+    - 0.346168
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102681094
+  TagComponent:
+    Name: House 5 gable left 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.317711
+    - 3.740827
+    - -13.462718
+    Rotation:
+    - 0
+    - 6
+    - 0
+    Scale:
+    - 0.012588
+    - 0.039507
+    - 0.269242
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102689013
+  TagComponent:
+    Name: House 5 gable left 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.279383
+    - 4.072481
+    - -13.09806
+    Rotation:
+    - 0
+    - 6
+    - 0
+    Scale:
+    - 0.012588
+    - 0.039507
+    - 0.192315
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102696932
+  TagComponent:
+    Name: House 5 gable left 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.241056
+    - 4.404135
+    - -12.733402
+    Rotation:
+    - 0
+    - 6
+    - 0
+    Scale:
+    - 0.012588
+    - 0.039507
+    - 0.115389
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102704851
+  TagComponent:
+    Name: House 5 gable left 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.202729
+    - 4.735789
+    - -12.368744
+    Rotation:
+    - 0
+    - 6
+    - 0
+    Scale:
+    - 0.012588
+    - 0.039507
+    - 0.038463
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102712770
+  TagComponent:
+    Name: House 5 gable right 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.453424
+    - 3.077518
+    - -14.806661
+    Rotation:
+    - 0
+    - 6
+    - 0
+    Scale:
+    - 0.012588
+    - 0.039507
+    - 0.423094
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102720689
+  TagComponent:
+    Name: House 5 gable right 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.491751
+    - 3.409173
+    - -14.442003
+    Rotation:
+    - 0
+    - 6
+    - 0
+    Scale:
+    - 0.012588
+    - 0.039507
+    - 0.346168
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102728608
+  TagComponent:
+    Name: House 5 gable right 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.530078
+    - 3.740827
+    - -14.077345
+    Rotation:
+    - 0
+    - 6
+    - 0
+    Scale:
+    - 0.012588
+    - 0.039507
+    - 0.269242
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102736527
+  TagComponent:
+    Name: House 5 gable right 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.568405
+    - 4.072481
+    - -13.712687
+    Rotation:
+    - 0
+    - 6
+    - 0
+    Scale:
+    - 0.012588
+    - 0.039507
+    - 0.192315
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102744446
+  TagComponent:
+    Name: House 5 gable right 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.606732
+    - 4.404135
+    - -13.348029
+    Rotation:
+    - 0
+    - 6
+    - 0
+    Scale:
+    - 0.012588
+    - 0.039507
+    - 0.115389
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102752365
+  TagComponent:
+    Name: House 5 gable right 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.64506
+    - 4.735789
+    - -12.983371
+    Rotation:
+    - 0
+    - 6
+    - 0
+    Scale:
+    - 0.012588
+    - 0.039507
+    - 0.038463
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102760284
+  TagComponent:
+    Name: House 5 door
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.3948
+    - 0
+    - -10.287518
+    Rotation:
+    - 0
+    - 6
+    - 0
+    Scale:
+    - 0.089164
+    - 0.199309
+    - 0.008392
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102768203
+  TagComponent:
+    Name: House 5 window 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.313704
+    - 1.025
+    - -10.080805
+    Rotation:
+    - 0
+    - 6
+    - 0
+    Scale:
+    - 0.078674
+    - 0.089164
+    - 0.007343
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 5
+  ID: 3102776122
+  TagComponent:
+    Name: House 5 window 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.624602
+    - 1.025
+    - -10.494738
+    Rotation:
+    - 0
+    - 6
+    - 0
+    Scale:
+    - 0.078674
+    - 0.089164
+    - 0.007343
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 5
+  ID: 3102784041
+  TagComponent:
+    Name: House 5 chimney
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.168319
+    - 4.582719
+    - -13.400964
+    Rotation:
+    - 0
+    - 6
+    - 0
+    Scale:
+    - 0.047205
+    - 0.136369
+    - 0.047205
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 10
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102791960
+  TagComponent:
+    Name: House 6 walls
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 7.734809
+    - 0
+    - -15.734436
+    Rotation:
+    - 0
+    - -20
+    - 0
+    Scale:
+    - 0.524497
+    - 0.283228
+    - 0.419597
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102799879
+  TagComponent:
+    Name: House 6 roof front
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.831235
+    - 4.498261
+    - -13.982837
+    Rotation:
+    - 40
+    - -20
+    - 0
+    Scale:
+    - 0.576946
+    - 0.014686
+    - 0.3218
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102807798
+  TagComponent:
+    Name: House 6 roof back
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 7.604203
+    - 2.526377
+    - -16.106551
+    Rotation:
+    - -40
+    - -20
+    - 0
+    Scale:
+    - 0.576946
+    - 0.014686
+    - 0.3218
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102815717
+  TagComponent:
+    Name: House 6 gable left 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 7.677805
+    - 2.578497
+    - -15.57782
+    Rotation:
+    - 0
+    - -20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.384631
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102823636
+  TagComponent:
+    Name: House 6 gable left 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 7.563799
+    - 2.884139
+    - -15.264589
+    Rotation:
+    - 0
+    - -20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.314698
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102831555
+  TagComponent:
+    Name: House 6 gable left 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 7.449792
+    - 3.189781
+    - -14.951358
+    Rotation:
+    - 0
+    - -20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.244765
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102839474
+  TagComponent:
+    Name: House 6 gable left 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 7.335785
+    - 3.495423
+    - -14.638128
+    Rotation:
+    - 0
+    - -20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.174832
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102847393
+  TagComponent:
+    Name: House 6 gable left 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 7.221779
+    - 3.801066
+    - -14.324897
+    Rotation:
+    - 0
+    - -20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.104899
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102855312
+  TagComponent:
+    Name: House 6 gable left 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 7.107772
+    - 4.106708
+    - -14.011666
+    Rotation:
+    - 0
+    - -20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.034966
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102863231
+  TagComponent:
+    Name: House 6 gable right 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 12.263505
+    - 2.578497
+    - -13.908762
+    Rotation:
+    - 0
+    - -20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.384631
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102871150
+  TagComponent:
+    Name: House 6 gable right 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 12.149499
+    - 2.884139
+    - -13.595531
+    Rotation:
+    - 0
+    - -20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.314698
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102879069
+  TagComponent:
+    Name: House 6 gable right 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 12.035492
+    - 3.189781
+    - -13.2823
+    Rotation:
+    - 0
+    - -20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.244765
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102886988
+  TagComponent:
+    Name: House 6 gable right 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 11.921485
+    - 3.495423
+    - -12.969069
+    Rotation:
+    - 0
+    - -20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.174832
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102894907
+  TagComponent:
+    Name: House 6 gable right 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 11.807479
+    - 3.801066
+    - -12.655838
+    Rotation:
+    - 0
+    - -20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.104899
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102902826
+  TagComponent:
+    Name: House 6 gable right 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 11.693472
+    - 4.106708
+    - -12.342607
+    Rotation:
+    - 0
+    - -20
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.034966
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3102910745
+  TagComponent:
+    Name: House 6 door
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 8.323431
+    - 0
+    - -11.284767
+    Rotation:
+    - 0
+    - -20
+    - 0
+    Scale:
+    - 0.089164
+    - 0.199309
+    - 0.008392
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102918664
+  TagComponent:
+    Name: House 6 window 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.818212
+    - 1.025
+    - -11.827301
+    Rotation:
+    - 0
+    - -20
+    - 0
+    Scale:
+    - 0.078674
+    - 0.089164
+    - 0.007343
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 5
+  ID: 3102926583
+  TagComponent:
+    Name: House 6 window 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 9.919198
+    - 1.025
+    - -10.698634
+    Rotation:
+    - 0
+    - -20
+    - 0
+    Scale:
+    - 0.078674
+    - 0.089164
+    - 0.007343
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 5
+  ID: 3102934502
+  TagComponent:
+    Name: House 6 chimney
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 10.745263
+    - 3.92329
+    - -13.26061
+    Rotation:
+    - 0
+    - -20
+    - 0
+    Scale:
+    - 0.047205
+    - 0.136369
+    - 0.047205
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 10
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102942421
+  TagComponent:
+    Name: House 7 walls
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -16.679959
+    - 0
+    - -10.871298
+    Rotation:
+    - 0
+    - 32
+    - 0
+    Scale:
+    - 0.524497
+    - 0.283228
+    - 0.419597
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102950340
+  TagComponent:
+    Name: House 7 roof front
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -15.855976
+    - 4.498261
+    - -9.08088
+    Rotation:
+    - 40
+    - 32
+    - 0
+    Scale:
+    - 0.576946
+    - 0.014686
+    - 0.3218
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102958259
+  TagComponent:
+    Name: House 7 roof back
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -17.053599
+    - 2.526377
+    - -10.997477
+    Rotation:
+    - -40
+    - 32
+    - 0
+    Scale:
+    - 0.576946
+    - 0.014686
+    - 0.3218
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102966178
+  TagComponent:
+    Name: House 7 gable left 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -16.591639
+    - 2.578497
+    - -10.729957
+    Rotation:
+    - 0
+    - 32
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.384631
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102974097
+  TagComponent:
+    Name: House 7 gable left 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -16.414999
+    - 2.884139
+    - -10.447274
+    Rotation:
+    - 0
+    - 32
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.314698
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102982016
+  TagComponent:
+    Name: House 7 gable left 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -16.238359
+    - 3.189781
+    - -10.164591
+    Rotation:
+    - 0
+    - 32
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.244765
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102989935
+  TagComponent:
+    Name: House 7 gable left 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -16.06172
+    - 3.495423
+    - -9.881909
+    Rotation:
+    - 0
+    - 32
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.174832
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3102997854
+  TagComponent:
+    Name: House 7 gable left 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -15.88508
+    - 3.801066
+    - -9.599226
+    Rotation:
+    - 0
+    - 32
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.104899
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3103005773
+  TagComponent:
+    Name: House 7 gable left 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -15.70844
+    - 4.106708
+    - -9.316543
+    Rotation:
+    - 0
+    - 32
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.034966
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3103013692
+  TagComponent:
+    Name: House 7 gable right 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -12.453164
+    - 2.578497
+    - -13.315963
+    Rotation:
+    - 0
+    - 32
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.384631
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3103021611
+  TagComponent:
+    Name: House 7 gable right 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -12.276524
+    - 2.884139
+    - -13.03328
+    Rotation:
+    - 0
+    - 32
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.314698
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3103029530
+  TagComponent:
+    Name: House 7 gable right 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -12.099885
+    - 3.189781
+    - -12.750597
+    Rotation:
+    - 0
+    - 32
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.244765
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3103037449
+  TagComponent:
+    Name: House 7 gable right 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -11.923245
+    - 3.495423
+    - -12.467915
+    Rotation:
+    - 0
+    - 32
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.174832
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3103045368
+  TagComponent:
+    Name: House 7 gable right 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -11.746605
+    - 3.801066
+    - -12.185232
+    Rotation:
+    - 0
+    - 32
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.104899
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3103053287
+  TagComponent:
+    Name: House 7 gable right 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -11.569965
+    - 4.106708
+    - -11.902549
+    Rotation:
+    - 0
+    - 32
+    - 0
+    Scale:
+    - 0.012588
+    - 0.036573
+    - 0.034966
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3103061206
+  TagComponent:
+    Name: House 7 door
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -12.81118
+    - 0
+    - -8.595649
+    Rotation:
+    - 0
+    - 32
+    - 0
+    Scale:
+    - 0.089164
+    - 0.199309
+    - 0.008392
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3103069125
+  TagComponent:
+    Name: House 7 window 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -14.165408
+    - 1.025
+    - -7.743538
+    Rotation:
+    - 0
+    - 32
+    - 0
+    Scale:
+    - 0.078674
+    - 0.089164
+    - 0.007343
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 5
+  ID: 3103077044
+  TagComponent:
+    Name: House 7 window 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -11.366849
+    - 1.025
+    - -9.492272
+    Rotation:
+    - 0
+    - 32
+    - 0
+    Scale:
+    - 0.078674
+    - 0.089164
+    - 0.007343
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 5
+  ID: 3103084963
+  TagComponent:
+    Name: House 7 chimney
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -12.877137
+    - 3.92329
+    - -11.720529
+    Rotation:
+    - 0
+    - 32
+    - 0
+    Scale:
+    - 0.047205
+    - 0.136369
+    - 0.047205
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 10
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103092882
+  TagComponent:
+    Name: Well
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0.45
+    - 1
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.566667
+    - 0.225
+    - 0.566667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 10
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103100801
+  TagComponent:
+    Name: Well water
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0.905
+    - 1
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.45
+    - 0.005
+    - 0.45
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 11
+  Children: []
+- Type: 5
+  ID: 3103108720
+  TagComponent:
+    Name: Well post left
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.81
+    - 0.65
+    - 0.94
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.012588
+    - 0.178329
+    - 0.012588
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103116639
+  TagComponent:
+    Name: Well post right
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.69
+    - 0.65
+    - 0.94
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.012588
+    - 0.178329
+    - 0.012588
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103124558
+  TagComponent:
+    Name: Well beam
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.95
+    - 2.23
+    - 0.93
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.199309
+    - 0.014686
+    - 0.014686
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  Children: []
+- Type: 5
+  ID: 3103132477
+  TagComponent:
+    Name: Trunk 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.4
+    - 0.709552
+    - 8.6
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.384341
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103140396
+  TagComponent:
+    Name: Tree 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.4
+    - 2.956467
+    - 6.944378
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.165562
+    - 0.165562
+    - 0.165562
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 9
+  Children: []
+- Type: 5
+  ID: 3103148315
+  TagComponent:
+    Name: Trunk 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.6
+    - 0.713931
+    - 9.4
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.386713
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103156234
+  TagComponent:
+    Name: Fir 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.6
+    - 3.569657
+    - 9.4
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.654437
+    - 0.813089
+    - 0.654437
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103164153
+  TagComponent:
+    Name: Trunk 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -11.4
+    - 0.587738
+    - 0.2
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.318358
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103172072
+  TagComponent:
+    Name: Fir 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -11.4
+    - 2.938689
+    - 0.2
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.53876
+    - 0.669368
+    - 0.53876
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103179991
+  TagComponent:
+    Name: Trunk 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 11.2
+    - 0.673143
+    - -0.4
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.364619
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103187910
+  TagComponent:
+    Name: Tree 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 11.2
+    - 2.804763
+    - -1.970667
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.157067
+    - 0.157067
+    - 0.157067
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 9
+  Children: []
+- Type: 5
+  ID: 3103195829
+  TagComponent:
+    Name: Trunk 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2
+    - 0.535502
+    - -8.8
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.290064
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103203748
+  TagComponent:
+    Name: Fir 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2
+    - 2.677512
+    - -8.8
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.490877
+    - 0.609878
+    - 0.490877
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103211667
+  TagComponent:
+    Name: Trunk 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -9.8
+    - 0.441027
+    - -8.4
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.238889
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103219586
+  TagComponent:
+    Name: Fir 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -9.8
+    - 2.205134
+    - -8.4
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.404274
+    - 0.50228
+    - 0.404274
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103227505
+  TagComponent:
+    Name: Trunk 7
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 12.6
+    - 0.526665
+    - -8.6
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.285277
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103235424
+  TagComponent:
+    Name: Tree 7
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 12.6
+    - 2.194437
+    - -9.828885
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.122888
+    - 0.122888
+    - 0.122888
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 9
+  Children: []
+- Type: 5
+  ID: 3103243343
+  TagComponent:
+    Name: Trunk 8
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -28.155901
+    - 0.51287
+    - 4.539886
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.277805
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103251262
+  TagComponent:
+    Name: Fir 8
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -28.155901
+    - 2.56435
+    - 4.539886
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.470131
+    - 0.584102
+    - 0.470131
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103259181
+  TagComponent:
+    Name: Trunk 9
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -10.17123
+    - 0.721832
+    - -17.546783
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.390992
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103267100
+  TagComponent:
+    Name: Fir 9
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -10.17123
+    - 3.609159
+    - -17.546783
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.661679
+    - 0.822086
+    - 0.661679
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103275019
+  TagComponent:
+    Name: Trunk 10
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 23.940229
+    - 0.639542
+    - 1.63613
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.346418
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103282938
+  TagComponent:
+    Name: Tree 10
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 23.940229
+    - 2.664758
+    - 0.143865
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.149226
+    - 0.149226
+    - 0.149226
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 9
+  Children: []
+- Type: 5
+  ID: 3103290857
+  TagComponent:
+    Name: Trunk 11
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.659526
+    - 0.589982
+    - 30.612992
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.319574
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103298776
+  TagComponent:
+    Name: Fir 11
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.659526
+    - 2.949909
+    - 30.612992
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.540817
+    - 0.671924
+    - 0.540817
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103306695
+  TagComponent:
+    Name: Trunk 12
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -10.076402
+    - 0.617028
+    - -25.719905
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.334224
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103314614
+  TagComponent:
+    Name: Fir 12
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -10.076402
+    - 3.085142
+    - -25.719905
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.565609
+    - 0.702727
+    - 0.565609
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103322533
+  TagComponent:
+    Name: Trunk 13
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -26.693058
+    - 0.449906
+    - -10.215776
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.243699
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103330452
+  TagComponent:
+    Name: Tree 13
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -26.693058
+    - 1.874609
+    - -11.265557
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.104978
+    - 0.104978
+    - 0.104978
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 9
+  Children: []
+- Type: 5
+  ID: 3103338371
+  TagComponent:
+    Name: Trunk 14
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -12.720561
+    - 0.58751
+    - 20.908266
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.318234
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103346290
+  TagComponent:
+    Name: Fir 14
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -12.720561
+    - 2.937548
+    - 20.908266
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.538551
+    - 0.669108
+    - 0.538551
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103354209
+  TagComponent:
+    Name: Trunk 15
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 10.034162
+    - 0.643408
+    - -15.300989
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.348513
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103362128
+  TagComponent:
+    Name: Fir 15
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 10.034162
+    - 3.21704
+    - -15.300989
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.589791
+    - 0.73277
+    - 0.589791
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103370047
+  TagComponent:
+    Name: Trunk 16
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -19.425161
+    - 0.540437
+    - -1.088731
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.292737
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103377966
+  TagComponent:
+    Name: Tree 16
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -19.425161
+    - 2.25182
+    - -2.34975
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.126102
+    - 0.126102
+    - 0.126102
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 9
+  Children: []
+- Type: 5
+  ID: 3103385885
+  TagComponent:
+    Name: Trunk 17
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 33.038667
+    - 0.490575
+    - -2.682747
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.265728
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103393804
+  TagComponent:
+    Name: Fir 17
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 33.038667
+    - 2.452875
+    - -2.682747
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.449694
+    - 0.558711
+    - 0.449694
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103401723
+  TagComponent:
+    Name: Trunk 18
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -14.900966
+    - 0.544712
+    - -14.247687
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.295053
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103409642
+  TagComponent:
+    Name: Fir 18
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -14.900966
+    - 2.723562
+    - -14.247687
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.49932
+    - 0.620367
+    - 0.49932
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103417561
+  TagComponent:
+    Name: Trunk 19
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.173364
+    - 0.516727
+    - -17.780444
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.279894
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103425480
+  TagComponent:
+    Name: Tree 19
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.173364
+    - 2.15303
+    - -18.986141
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.12057
+    - 0.12057
+    - 0.12057
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 9
+  Children: []
+- Type: 5
+  ID: 3103433399
+  TagComponent:
+    Name: Trunk 20
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -20.030027
+    - 0.638254
+    - 14.455425
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.345721
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103441318
+  TagComponent:
+    Name: Fir 20
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -20.030027
+    - 3.191272
+    - 14.455425
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.585066
+    - 0.726901
+    - 0.585066
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103449237
+  TagComponent:
+    Name: Trunk 21
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -21.10999
+    - 0.455648
+    - -14.531954
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.246809
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103457156
+  TagComponent:
+    Name: Fir 21
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -21.10999
+    - 2.278239
+    - -14.531954
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.417677
+    - 0.518932
+    - 0.417677
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103465075
+  TagComponent:
+    Name: Trunk 22
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -13.834907
+    - 0.438421
+    - 12.263694
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.237478
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103472994
+  TagComponent:
+    Name: Tree 22
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -13.834907
+    - 1.826752
+    - 11.240712
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.102298
+    - 0.102298
+    - 0.102298
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 9
+  Children: []
+- Type: 5
+  ID: 3103480913
+  TagComponent:
+    Name: Trunk 23
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.965805
+    - 0.512992
+    - -33.109019
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.277871
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103488832
+  TagComponent:
+    Name: Fir 23
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.965805
+    - 2.564962
+    - -33.109019
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.470243
+    - 0.584241
+    - 0.470243
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103496751
+  TagComponent:
+    Name: Trunk 24
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 28.300163
+    - 0.641779
+    - -4.250198
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.34763
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103504670
+  TagComponent:
+    Name: Fir 24
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 28.300163
+    - 3.208896
+    - -4.250198
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.588298
+    - 0.730915
+    - 0.588298
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103512589
+  TagComponent:
+    Name: Trunk 25
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -14.750609
+    - 0.663235
+    - 18.690595
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.359252
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103520508
+  TagComponent:
+    Name: Tree 25
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -14.750609
+    - 2.763478
+    - 17.143048
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.154755
+    - 0.154755
+    - 0.154755
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 9
+  Children: []
+- Type: 5
+  ID: 3103528427
+  TagComponent:
+    Name: Trunk 26
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -17.104904
+    - 0.629556
+    - 19.821677
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.34101
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103536346
+  TagComponent:
+    Name: Fir 26
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -17.104904
+    - 3.147781
+    - 19.821677
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.577093
+    - 0.716994
+    - 0.577093
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103544265
+  TagComponent:
+    Name: Trunk 27
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 9.583943
+    - 0.722061
+    - -24.169363
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.391117
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103552184
+  TagComponent:
+    Name: Fir 27
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 9.583943
+    - 3.610307
+    - -24.169363
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.66189
+    - 0.822348
+    - 0.66189
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103560103
+  TagComponent:
+    Name: Trunk 28
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -23.810493
+    - 0.530843
+    - 11.178487
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.28754
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103568022
+  TagComponent:
+    Name: Tree 28
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -23.810493
+    - 2.211846
+    - 9.939853
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.123863
+    - 0.123863
+    - 0.123863
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 9
+  Children: []
+- Type: 5
+  ID: 3103575941
+  TagComponent:
+    Name: Trunk 29
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -23.169593
+    - 0.417993
+    - 19.604458
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.226413
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103583860
+  TagComponent:
+    Name: Fir 29
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -23.169593
+    - 2.089964
+    - 19.604458
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.38316
+    - 0.476047
+    - 0.38316
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103591779
+  TagComponent:
+    Name: Trunk 30
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -15.723568
+    - 0.571908
+    - 23.398607
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.309784
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103599698
+  TagComponent:
+    Name: Fir 30
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -15.723568
+    - 2.859542
+    - 23.398607
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.524249
+    - 0.65134
+    - 0.524249
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103607617
+  TagComponent:
+    Name: Trunk 31
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -32.969396
+    - 0.55708
+    - 4.957069
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.301751
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103615536
+  TagComponent:
+    Name: Tree 31
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -32.969396
+    - 2.321165
+    - 3.657216
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.129985
+    - 0.129985
+    - 0.129985
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 9
+  Children: []
+- Type: 5
+  ID: 3103623455
+  TagComponent:
+    Name: Trunk 32
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -13.824631
+    - 0.468268
+    - 15.844382
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.253645
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103631374
+  TagComponent:
+    Name: Fir 32
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -13.824631
+    - 2.341341
+    - 15.844382
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.429246
+    - 0.533305
+    - 0.429246
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103639293
+  TagComponent:
+    Name: Trunk 33
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.036471
+    - 0.632245
+    - -23.271371
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.342466
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103647212
+  TagComponent:
+    Name: Fir 33
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.036471
+    - 3.161226
+    - -23.271371
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.579558
+    - 0.720057
+    - 0.579558
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103655131
+  TagComponent:
+    Name: Trunk 34
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -13.452284
+    - 0.522665
+    - 27.482726
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.28311
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103663050
+  TagComponent:
+    Name: Tree 34
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -13.452284
+    - 2.177771
+    - 26.263174
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.121955
+    - 0.121955
+    - 0.121955
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 9
+  Children: []
+- Type: 5
+  ID: 3103670969
+  TagComponent:
+    Name: Trunk 35
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 13.899132
+    - 0.488084
+    - -24.571927
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.264379
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103678888
+  TagComponent:
+    Name: Fir 35
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 13.899132
+    - 2.440419
+    - -24.571927
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.44741
+    - 0.555873
+    - 0.44741
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103686807
+  TagComponent:
+    Name: Trunk 36
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.394434
+    - 0.518023
+    - 26.21696
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.280596
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103694726
+  TagComponent:
+    Name: Fir 36
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.394434
+    - 2.590115
+    - 26.21696
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.474854
+    - 0.589971
+    - 0.474854
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103702645
+  TagComponent:
+    Name: Trunk 37
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 16.21643
+    - 0.725116
+    - -12.69469
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.392771
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103710564
+  TagComponent:
+    Name: Tree 37
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 16.21643
+    - 3.021315
+    - -14.386626
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.169194
+    - 0.169194
+    - 0.169194
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 9
+  Children: []
+- Type: 5
+  ID: 3103718483
+  TagComponent:
+    Name: Trunk 38
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -8.205945
+    - 0.410595
+    - 30.89966
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.222406
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103726402
+  TagComponent:
+    Name: Fir 38
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -8.205945
+    - 2.052977
+    - 30.89966
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.376379
+    - 0.467623
+    - 0.376379
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103734321
+  TagComponent:
+    Name: Trunk 39
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -29.003522
+    - 0.529064
+    - -2.770475
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.286577
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103742240
+  TagComponent:
+    Name: Fir 39
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -29.003522
+    - 2.645322
+    - -2.770475
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.484976
+    - 0.602546
+    - 0.484976
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103750159
+  TagComponent:
+    Name: Trunk 40
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.019416
+    - 0.501977
+    - -20.562151
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.271904
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103758078
+  TagComponent:
+    Name: Tree 40
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.019416
+    - 2.09157
+    - -21.73343
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.117128
+    - 0.117128
+    - 0.117128
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 9
+  Children: []
+- Type: 5
+  ID: 3103765997
+  TagComponent:
+    Name: Trunk 41
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.818054
+    - 0.475649
+    - 21.54696
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.257643
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103773916
+  TagComponent:
+    Name: Fir 41
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.818054
+    - 2.378244
+    - 21.54696
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.436011
+    - 0.541711
+    - 0.436011
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103781835
+  TagComponent:
+    Name: Trunk 42
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -19.176305
+    - 0.553305
+    - 10.493603
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.299707
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103789754
+  TagComponent:
+    Name: Fir 42
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -19.176305
+    - 2.766524
+    - 10.493603
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.507196
+    - 0.630153
+    - 0.507196
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103797673
+  TagComponent:
+    Name: Trunk 43
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -30.924624
+    - 0.482048
+    - 13.320924
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.261109
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103805592
+  TagComponent:
+    Name: Tree 43
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -30.924624
+    - 2.008532
+    - 12.196147
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.112478
+    - 0.112478
+    - 0.112478
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 9
+  Children: []
+- Type: 5
+  ID: 3103813511
+  TagComponent:
+    Name: Trunk 44
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 29.252053
+    - 0.716737
+    - -16.103724
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.388233
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103821430
+  TagComponent:
+    Name: Fir 44
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 29.252053
+    - 3.583687
+    - -16.103724
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.657009
+    - 0.816284
+    - 0.657009
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103829349
+  TagComponent:
+    Name: Trunk 45
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -27.540499
+    - 0.576348
+    - -17.096144
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.312188
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103837268
+  TagComponent:
+    Name: Fir 45
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -27.540499
+    - 2.881738
+    - -17.096144
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.528319
+    - 0.656396
+    - 0.528319
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103845187
+  TagComponent:
+    Name: Trunk 46
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.653582
+    - 0.64256
+    - -26.458855
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.348053
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103853106
+  TagComponent:
+    Name: Tree 46
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.653582
+    - 2.677332
+    - -27.958161
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.149931
+    - 0.149931
+    - 0.149931
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 9
+  Children: []
+- Type: 5
+  ID: 3103861025
+  TagComponent:
+    Name: Trunk 47
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 29.19256
+    - 0.462548
+    - 3.150782
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.250547
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103868944
+  TagComponent:
+    Name: Fir 47
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 29.19256
+    - 2.312742
+    - 3.150782
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.424003
+    - 0.526791
+    - 0.424003
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3103876863
+  TagComponent:
+    Name: Trunk 48
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 25.310727
+    - 0.564116
+    - -17.486348
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.106667
+    - 0.305563
+    - 0.106667
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103884782
+  TagComponent:
+    Name: Fir 48
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 25.310727
+    - 2.820579
+    - -17.486348
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.517106
+    - 0.642465
+    - 0.517106
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 6
+  ID: 3103892701
+  TagComponent:
+    Name: Main camera
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 17
+    - 10.5
+    - 19
+    Rotation:
+    - -18.674918
+    - 41.386119
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  CameraComponent:
+    Projection: 1
+    Fov: 38
+    Near: 0.1
+    Far: 60000
+    OrthographicHeight: 20
+    Main: true
+    FixedAspect: false
+    Viewport:
+    - 1920
+    - 1080
+    - 0
+    ClearFlags: 1
+    ClearColor:
+    - 0.16
+    - 0.19
+    - 0.24
+    - 1
+    SkyboxBlur: 1
+    DepthOfField:
+      Enabled: false
+      Aperture: 2.8
+      FocalLength: 50
+      FocusDistance: 10
+      MaxBlurPercent: 2.5
+      MaxAperture: 1.4
+      SensorWidth: 36
+      UsePhysicalLens: false
+      BladeCount: 7
+      BladeCurvature: 0.8
+      BladeRotation: 0
+      Focus:
+        Mode: 0
+        Actor: 0
+        Joint: ''
+        Offset:
+        - 0
+        - 0
+        - 0
+        ScreenPoint:
+        - 0.5
+        - 0.5
+        ScreenRadius: 0.02
+        Smoothing: 0.25
+        Delay: 0
+    Vignette:
+      Enabled: false
+      Shape: 0
+      Center:
+      - 0.5
+      - 0.5
+      HalfSize:
+      - 1.1
+      - 1.1
+      Feather: 0.25
+      Strength: 0.4
+      Color:
+      - 0
+      - 0
+      - 0
+      AspectCorrect: true
+    FilmGrain:
+      Amount: 0.01
+      Radius: 0.35
+      RadiusVariation: 0.1
+      FilterSigma: 0.6
+      Chromaticity: 0
+      FrameRate: 24
+      Samples: 8
+      Seed: 1
+    Exposure:
+      Mode: 0
+      Compensation: 0
+      ManualEv: 15
+      ShutterSeconds: 0.008
+      Iso: 100
+      MinimumEv: -2
+      MaximumEv: 16
+      SpeedUp: 3
+      SpeedDown: 1
+      NightAndDay:
+      - -3
+      - -1.8
+      - -0.8
+      - -0.2
+      - 0
+      - 0.4
+      LowPercentile: 0.4
+      HighPercentile: 0.95
+      PerceivedLightness: 0
+      CenterWeighted: false
+      LocalShadows: 0
+      LocalHighlights: 0
+      Scope: 1
+      VolumeEntityID: 0
+  Children: []
+- Type: 3
+  ID: 3103900620
+  TagComponent:
+    Name: Sun
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0
+    - 0
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 0
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 60000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.812743
+      - -0.4741
+      - -0.338643
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      Radius: 10
+      Direction:
+      - 0
+      - -1
+      - 0
+      InnerConeAngle: 29
+      OuterConeAngle: 30
+    Area:
+      Color:
+      - 1
+      - 1
+      - 1
+      Luminance: 10000
+      CastShadows: false
+      Radius: 0.5
+      Range: 10
+      Shape: 0
+      Size:
+      - 1
+      - 1
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 0
+  ID: 3103908539
+  TagComponent:
+    Name: Sky light
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0
+    - 0
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SkyLightComponent:
+    Enabled: true
+    Source: 0
+    Intensity: 1
+    OcclusionEnabled: true
+    OcclusionDistance: 50
+    OcclusionSamplesPerFrame: 2
+  Children: []
+Materials:
+- MaterialPath: ../Materials/Grass.mktmtl
+- MaterialPath: ../Materials/Path.mktmtl
+- MaterialPath: ../Materials/White walls.mktmtl
+- MaterialPath: ../Materials/Ocher walls.mktmtl
+- MaterialPath: ../Materials/Roofs.mktmtl
+- MaterialPath: ../Materials/Doors.mktmtl
+- MaterialPath: ../Materials/Panes.mktmtl
+- MaterialPath: ../Materials/Wood.mktmtl
+- MaterialPath: ../Materials/Leaves.mktmtl
+- MaterialPath: ../Materials/Light leaves.mktmtl
+- MaterialPath: ../Materials/Stone.mktmtl
+- MaterialPath: ../Materials/Water.mktmtl
+RelativeAssetPaths: true

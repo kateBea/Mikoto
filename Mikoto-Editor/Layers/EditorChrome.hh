@@ -32,7 +32,16 @@ namespace mikoto::editor {
         /** Toggles one viewport inside the workspace without changing the saved dock layout. */
         auto ToggleViewportPresentation( ScreenPresentTarget target ) -> void;
 
+        /** Shows only the view that was used last, over the whole screen, or everything again. */
+        auto ToggleImmersive() -> void;
+
         auto UpdateDockSpace() -> void;
+
+        /** Whether the window is the home screen's: small, and without menus and bars. */
+        MKT_NODISCARD auto ShowsHome() const -> bool;
+
+        /** Just after the home screen's: panels wait until the window has the editor's size. */
+        MKT_NODISCARD auto IsGrowing() const -> bool;
 
         /** Draws message counts, the optional clock, background work, project status and version. */
         auto DrawStatusBar() -> void;
@@ -43,9 +52,6 @@ namespace mikoto::editor {
         /** Draws a short hover preview or the full list in the scrollable task popup. */
         auto DrawBackgroundActivityDetails( bool expanded ) -> void;
 
-        /** Rebuilds the default dock arrangement and restores its visible panels. */
-        auto ResetPanelLayout() -> void;
-
         auto DrawTitleBarIcon() -> void;
 
         auto DrawTitleBarControls() -> void;
@@ -53,7 +59,39 @@ namespace mikoto::editor {
         auto DrawUtilityBar() -> void;
 
     private:
+        // [Internal usage]
+        auto PresentView( ScreenPresentTarget target ) -> void;
+
+        /** Goes from the home screen's window to the editor's and back. */
+        auto UpdateWindowSize() -> void;
+        auto ShrinkToHome() -> void;
+
+        /** The home screen's title bar; returns its height. */
+        auto DrawHomeTitleBar() -> core::f32;
+
+        auto DrawPlayAndWorkspaces() -> void;
+
+        /** What is new and what is about to happen, over the status bar's right end. */
+        auto DrawNoticeCorner( core::f32 statusHeight ) -> void;
+
+        /** Says for a moment which key brings the editor back. */
+        auto DrawImmersiveHint() const -> void;
+
+    private:
         EditorContext &mContext;
+
+        // The editor's window while the home screen's shows.
+        core::i32 mEditorWidth{};
+        core::i32 mEditorHeight{};
+        bool mIsEditorMaximized{};
+        bool mShowsHome{};
+        core::u32 mGrowingFrames{};
+
+        // What immersive fullscreen goes back to, and since when it is on, in ImGui's seconds.
+        ScreenPresentTarget mTargetBefore{};
+        platform::ScreenMode mScreenModeBefore{};
+        core::f64 mImmersiveStart{};
+
         double mNextTitleBarRefresh{};
         // Status-bar text is refreshed once per UTC second.
         core::i64 mStatusClockSecond{ -1 };

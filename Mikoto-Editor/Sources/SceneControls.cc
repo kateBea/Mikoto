@@ -18,6 +18,7 @@
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/String.hh>
 #include <Text/LocalizationService.hh>
 
 #include <Scene/World.hh>
@@ -38,6 +39,24 @@ namespace mikoto::editor {
     // Its width is the same with and without a number, so nothing beside it moves.
     MKT_NODISCARD static auto GetPlayersButtonWidth() -> float {
         return ImGui::CalcTextSize( ICON_MD_GROUP " 4" ).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+    }
+
+    MKT_NODISCARD static auto GetImmersiveButtonWidth() -> float {
+        return ImGui::CalcTextSize( ICON_MD_ZOOM_OUT_MAP ).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+    }
+
+    static auto DrawImmersiveButton( EditorState &state ) -> void {
+        if ( ImGui::Button( ICON_MD_ZOOM_OUT_MAP "###Immersive" ) ) {
+            state.mCommands.mToggleImmersive();
+        }
+
+        imgui::SetCursorHandOnLastItemHovered();
+
+        if ( ImGui::IsItemHovered() ) {
+            const auto shortcut{ state.mCommands.mGetShortcut( "shortcut_toggle_immersive" ) };
+            const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_WindowPadding, ImVec2{ 8.0f, 8.0f } };
+            imgui::widget::TooltipText( string::Format( "{} ({})\n{}", MKT_LOC( "editor_immersive" ).c_str(), shortcut.c_str(), MKT_LOC( "editor_immersive_help" ).c_str() ) );
+        }
     }
 
     // How many play, and how bad the line between them is.
@@ -109,6 +128,21 @@ namespace mikoto::editor {
         DrawPlayOptions( state );
     }
 
+    auto StartPlaying( EditorState &state ) -> void {
+        if ( state.HasWorkspace() && state.mActiveScene && !state.mRuntimeActive && !state.mActiveScene->IsSimulating() ) {
+            state.mCommands.mRequestPlay();
+        }
+    }
+
+    auto StopPlaying( EditorState &state ) -> void {
+        if ( state.mRuntimeActive ) {
+            state.mCommands.mRequestStop();
+        }
+        else if ( state.HasWorkspace() && state.mActiveScene && state.mActiveScene->IsSimulating() ) {
+            state.mActiveScene->SetState( scene::WorldState::eIdle );
+        }
+    }
+
     auto GetSceneControlsWidth( const SceneControlVisibility& visibility ) -> float {
         const std::array<bool, 3> visible{ visibility.mPlay, visibility.mSimulate, visibility.mStop };
         float width{};
@@ -122,19 +156,17 @@ namespace mikoto::editor {
         }
 
         if ( visibility.mPlay ) {
-            width += GetPlayersButtonWidth();
-            ++count;
+            width += GetPlayersButtonWidth() + GetImmersiveButtonWidth();
+            count += 2;
         }
 
         return count > 0 ? width + ImGui::GetStyle().ItemSpacing.x * static_cast<float>( count - 1 ) : 0.0f;
     }
 
     auto DrawSceneControls( EditorState& state, const SceneControlVisibility& visibility ) -> void {
-        const std::array<core::cstr, 3> labelsDesc{
-            MKT_LOC( "viewport_play" ).c_str(),
-            MKT_LOC( "viewport_simulate" ).c_str(),
-            MKT_LOC( "viewport_stop" ).c_str()
-        };
+        const auto getHelp{ [&state]( const core::cstr key, const core::cstr shortcut ) {
+            return string::Format( "{} ({})", MKT_LOC( key ).c_str(), state.mCommands.mGetShortcut( shortcut ).c_str() );
+        } };
         const bool hasScene{ state.HasWorkspace() && state.mActiveScene };
         const bool running{ state.mRuntimeActive };
         const bool simulating{ hasScene && state.mActiveScene->IsSimulating() };
@@ -153,14 +185,14 @@ namespace mikoto::editor {
 
         if ( visibility.mPlay ) {
             if ( button( 0 ) ) {
-                state.mCommands.mRequestPlay();
+                StartPlaying( state );
             }
 
             imgui::SetCursorHandOnLastItemHovered();
             imgui::ImGuiScopedStyleVar popupPadding{ ImGuiStyleVar_WindowPadding, ImVec2{ 8.0f, 8.0f } };
             imgui::ImGuiScopedStyleVar itemSpacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ 8.0f, 8.0f } };
 
-            imgui::widget::MakeHelpPopUpDelay( labelsDesc[0], "", 1.5f );
+            imgui::widget::MakeHelpPopUpDelay( getHelp( "viewport_play", "shortcut_play" ), "", 1.5f );
         }
 
         if ( visibility.mSimulate ) {
@@ -176,7 +208,7 @@ namespace mikoto::editor {
             imgui::ImGuiScopedStyleVar popupPadding{ ImGuiStyleVar_WindowPadding, ImVec2{ 8.0f, 8.0f } };
             imgui::ImGuiScopedStyleVar itemSpacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ 8.0f, 8.0f } };
 
-            imgui::widget::MakeHelpPopUpDelay( labelsDesc[1], "", 1.5f );
+            imgui::widget::MakeHelpPopUpDelay( MKT_LOC( "viewport_simulate" ), "", 1.5f );
         }
 
         ImGui::EndDisabled();
@@ -189,12 +221,7 @@ namespace mikoto::editor {
             ImGui::BeginDisabled( !running && !simulating );
 
             if ( button( 2 ) ) {
-                if ( running ) {
-                    state.mCommands.mRequestStop();
-                }
-                else if ( hasScene ) {
-                    state.mActiveScene->SetState( scene::WorldState::eIdle );
-                }
+                StopPlaying( state );
             }
 
             imgui::SetCursorHandOnLastItemHovered();
@@ -202,7 +229,7 @@ namespace mikoto::editor {
                 imgui::ImGuiScopedStyleVar popupPadding{ ImGuiStyleVar_WindowPadding, ImVec2{ 8.0f, 8.0f } };
                 imgui::ImGuiScopedStyleVar itemSpacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ 8.0f, 8.0f } };
 
-                imgui::widget::MakeHelpPopUpDelay( labelsDesc[2], "", 1.5f );
+                imgui::widget::MakeHelpPopUpDelay( getHelp( "viewport_stop", "shortcut_stop" ), "", 1.5f );
             }
 
             ImGui::EndDisabled();
@@ -213,6 +240,8 @@ namespace mikoto::editor {
             ImGui::BeginDisabled( !hasScene );
             DrawPlayersButton( state );
             ImGui::EndDisabled();
+            ImGui::SameLine();
+            DrawImmersiveButton( state );
         }
     }
 }

@@ -80,6 +80,7 @@ namespace mikoto::renderer {
         eShadowTiles,             /**< the maps of all lamps, in the texture that they share */
         eShadingRate,             /**< green where one pixel of four was lit, red where each was */
         eExposureColors,          /**< a color per stop around middle grey, as film monitors have */
+        eDepthOfField,            /**< black where the camera is in focus, green before it, blue behind it */
         eCount,
     };
 

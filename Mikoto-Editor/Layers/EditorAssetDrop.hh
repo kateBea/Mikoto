@@ -15,6 +15,10 @@
 #ifndef MIKOTO_LAYERS_EDITOR_ASSET_DROP_HH
 #define MIKOTO_LAYERS_EDITOR_ASSET_DROP_HH
 
+#include <EASTL/optional.h>
+
+#include <Application/FileDropDialog.hh>
+
 #include <Layers/EditorContext.hh>
 
 namespace mikoto::editor {
@@ -26,10 +30,13 @@ namespace mikoto::editor {
         }
 
         /**
-         * Opens a dropped workspace or queues the files for import in Edit mode.
+         * Opens a dropped workspace. Other files are copied, imported or asked about, as the preferences say.
          * @param event Batch of dropped paths.
          */
         auto HandleContentDropped( const platform::ContentDroppedEvent &event ) -> void;
+
+        /** Asks what happens with the files, or shows how far their copy is. */
+        auto DrawFileDrop() -> void;
 
         auto HandleUploadAsset() -> void;
 
@@ -46,7 +53,21 @@ namespace mikoto::editor {
         MKT_NODISCARD auto OpenDroppedWorkspace( const platform::ContentDroppedEvent &event ) -> bool;
 
     private:
+        /** What is known about dropped files before anything is asked: their place, and where a copy could go. */
+        MKT_NODISCARD auto MakeFileDrop( const platform::ContentDroppedEvent &event ) const -> FileDrop;
+
+        /** Copies the files into the project on a worker. */
+        auto StartCopy() -> void;
+        auto FinishCopy() -> void;
+
+        /** Opens the import window for those that it takes. */
+        auto StartImport( const FileDrop &drop ) -> void;
+
+        MKT_NODISCARD auto GetImportPlace() const -> core::double3;
+
+    private:
         EditorContext &mContext;
+        eastl::optional<FileDrop> mDrop{};
     };
 }// namespace mikoto::editor
 

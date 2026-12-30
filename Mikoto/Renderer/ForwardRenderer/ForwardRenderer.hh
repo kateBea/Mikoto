@@ -110,6 +110,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetStatisticsRows() const -> eastl::vector<InfoOverlayRow> override;
         MKT_NODISCARD auto GetMeteredEv() const -> eastl::optional<core::f32> override;
         MKT_NODISCARD auto GetLightMeterReading() const -> eastl::optional<LightMeterReading> override;
+        MKT_NODISCARD auto GetFocus() const -> eastl::optional<FocusReading> override;
 
         /** IGraphInspection */
         MKT_NODISCARD auto GetGpuView() const -> core::u32 override;

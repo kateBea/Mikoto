@@ -69,8 +69,6 @@ namespace mikoto::project {
 
         auto SetName( eastl::string_view name ) -> void;
 
-        auto SetEnableSaveInterval( bool enable ) -> void;
-        auto SetAutoSaveInterval( core::f32 milliseconds ) -> void;
         auto SetPhysicsStepRate( core::u32 stepsPerSecond ) -> void;
 
         /** The input actions scripts and the game UI read ( Project Settings ). */
@@ -152,10 +150,8 @@ namespace mikoto::project {
         filesystem::Path mAssetsRootDirectory{};
         filesystem::Path mCacheDirectory{};// what can be rebuilt ( CacheDirectories )
 
-        bool mIsAutoSaveEnabled{ false };
         bool mCompressTextures{ true };
 
-        core::f32 mAutoSaveInterval{ 2000 };// In milliseconds
         core::u32 mPhysicsStepRate{ physics::kDefaultFixedStepRate };// Fixed simulation steps per second
         platform::InputActionMap mInputActions{ platform::InputActionMap::CreateDefault() };
         eastl::vector<scripting::ExecutionOrderEntry> mExecutionOrder{};

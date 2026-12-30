@@ -62,6 +62,18 @@ namespace mikoto::asset {
     MKT_NODISCARD auto MakeAssetProjectLocal( const filesystem::Path &path,
         const filesystem::Path &assetsDirectory, AssetType type, eastl::string_view name = {}, AssetCopyProgress *progress = nullptr ) -> filesystem::Path;
 
+    /** What CopyAssetInto will copy, in bytes. Reads the files, so call it from a worker. */
+    MKT_NODISCARD auto GetAssetCopyBytes( const filesystem::Path &path ) -> core::u64;
+
+    /**
+     * Copies a file into a folder under its own name, with a number behind it if that is taken. A model that needs
+     * other files gets a folder of its own with all of them, and a folder is copied whole.
+     * Call from a worker. What was copied goes again if the copy fails or is cancelled.
+     * @param progress Counts the bytes; its total is the caller's, from GetAssetCopyBytes.
+     * @return The copy: the file itself, also for a model in a folder of its own.
+     */
+    MKT_NODISCARD auto CopyAssetInto( const filesystem::Path &path, const filesystem::Path &folder, AssetCopyProgress &progress ) -> filesystem::Path;
+
     /** Resolves source references, including project-local remappings of authored absolute paths. */
     class AssetDependencyResolver final {
     public:
@@ -163,6 +175,9 @@ namespace mikoto::asset {
      * @returns True for a supported audio path.
      */
     MKT_NODISCARD auto IsFileAudio( const filesystem::Path& path ) -> bool;
+
+    /** Checks for a supported video-file extension. */
+    MKT_NODISCARD auto IsFileVideo( const filesystem::Path& path ) -> bool;
 
     /**
      * Checks for a supported font-file extension.

@@ -196,6 +196,13 @@ namespace mikoto::platform {
         virtual auto ToggleMaximized() -> void = 0;
 
         /**
+         * Gives the window a size and puts it into the middle of its screen, also when it was maximized.
+         * It never gets larger than the screen has room for.
+         * @param width In window coordinates, as WindowProperties::mWidth.
+         */
+        virtual auto SetSize( core::i32 width, core::i32 height ) -> void = 0;
+
+        /**
          * Shows a window created with WindowProperties::mStartHidden.
          */
         virtual auto Show() -> void = 0;

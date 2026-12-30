@@ -269,6 +269,7 @@ namespace mikoto::renderer {
             case FinalImageType::eShadowKept:
             case FinalImageType::eShadowTiles:
             case FinalImageType::eShadingRate:
+            case FinalImageType::eDepthOfField:
             case FinalImageType::eTonemap_Output:
                 return b.Get<PostProcessModuleInfo>().mAfterToneMapping.mColorImage;
 

@@ -1,0 +1,1928 @@
+Version: 5
+Scene: Driving
+Atmosphere:
+  PlanetRadius: 6360
+  AtmosphereHeight: 100
+  WorldUnitsPerKilometer: 1000
+  GroundHeight: 0
+  RayleighScale: 1
+  MieScale: 1
+  OzoneScale: 1
+  MieAnisotropy: 0.8
+  GroundAlbedo: 0.1
+  SunElevation: 32.733897
+  SunAzimuth: 135
+  SunAngularRadius: 0.266
+  AerialDistance: 80
+  SunIlluminanceLux: 100000
+  UseDirectionalLight: true
+  SunActor: 0
+  AerialPerspective: true
+ToneMapping: 5
+WorldPartition:
+  Enabled: false
+  CellSize: 256
+  LoadRadius: 384
+  UnloadRadius: 512
+  CellsPerFrame: 2
+  FarCards: true
+  FarRadius: 2000
+Physics:
+  Dimension: 3D
+  Backend: Automatic
+  Required: 0
+  Preferred: 2064380
+  Gravity: 0
+  MostDebris: 512
+Objects:
+- Type: 5
+  ID: 3107008129
+  TagComponent:
+    Name: Ground
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -120
+    - -1
+    - -120
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 25.175834
+    - 0.104899
+    - 25.175834
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.9
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3107016048
+  TagComponent:
+    Name: Road east
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.5
+    - 0
+    - -60
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.944094
+    - 0.002098
+    - 12.587917
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.95
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3107023967
+  TagComponent:
+    Name: Road west
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -54.5
+    - 0
+    - -60
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.944094
+    - 0.002098
+    - 12.587917
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.95
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3107031886
+  TagComponent:
+    Name: Road north
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -45.5
+    - 0
+    - -60
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 4.300872
+    - 0.002098
+    - 0.944094
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.95
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3107039805
+  TagComponent:
+    Name: Road south
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -45.5
+    - 0
+    - 51
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 4.300872
+    - 0.002098
+    - 0.944094
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.95
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3107047724
+  TagComponent:
+    Name: Line 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - -56
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107055643
+  TagComponent:
+    Name: Line 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - -51
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107063562
+  TagComponent:
+    Name: Line 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - -46
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107071481
+  TagComponent:
+    Name: Line 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - -41
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107079400
+  TagComponent:
+    Name: Line 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - -36
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107087319
+  TagComponent:
+    Name: Line 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - -31
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107095238
+  TagComponent:
+    Name: Line 7
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - -26
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107103157
+  TagComponent:
+    Name: Line 8
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - -21
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107111076
+  TagComponent:
+    Name: Line 9
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - -16
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107118995
+  TagComponent:
+    Name: Line 10
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - -11
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107126914
+  TagComponent:
+    Name: Line 11
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - -6
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107134833
+  TagComponent:
+    Name: Line 12
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - -1
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107142752
+  TagComponent:
+    Name: Line 13
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - 4
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107150671
+  TagComponent:
+    Name: Line 14
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - 9
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107158590
+  TagComponent:
+    Name: Line 15
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - 14
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107166509
+  TagComponent:
+    Name: Line 16
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - 19
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107174428
+  TagComponent:
+    Name: Line 17
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - 24
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107182347
+  TagComponent:
+    Name: Line 18
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - 29
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107190266
+  TagComponent:
+    Name: Line 19
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - 34
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107198185
+  TagComponent:
+    Name: Line 20
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - 39
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107206104
+  TagComponent:
+    Name: Line 21
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - 44
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107214023
+  TagComponent:
+    Name: Line 22
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - 49
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107221942
+  TagComponent:
+    Name: Line 23
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.08
+    - 0.02
+    - 54
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.016784
+    - 0.001049
+    - 0.209799
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  Children: []
+- Type: 5
+  ID: 3107229861
+  TagComponent:
+    Name: Jump 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.2
+    - 0.904313
+    - 31.050689
+    Rotation:
+    - 9.727579
+    - 180
+    - 0
+    Scale:
+    - 0.377638
+    - 0.03147
+    - 0.745007
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3107237780
+  TagComponent:
+    Name: Jump 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.8
+    - 0.904313
+    - 53.050689
+    Rotation:
+    - 9.727579
+    - 180
+    - 0
+    Scale:
+    - 0.377638
+    - 0.03147
+    - 0.745007
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3107245699
+  TagComponent:
+    Name: Cone 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.6
+    - 0.36
+    - 12
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.115
+    - 0.12
+    - 0.115
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 2
+    UseGravity: true
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 2
+    - 3
+    - 2
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3107253618
+  TagComponent:
+    Name: Cone 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.6
+    - 0.36
+    - 15.4
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.115
+    - 0.12
+    - 0.115
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 2
+    UseGravity: true
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 2
+    - 3
+    - 2
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3107261537
+  TagComponent:
+    Name: Cone 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.6
+    - 0.36
+    - 18.8
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.115
+    - 0.12
+    - 0.115
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 2
+    UseGravity: true
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 2
+    - 3
+    - 2
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3107269456
+  TagComponent:
+    Name: Cone 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.6
+    - 0.36
+    - 22.2
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.115
+    - 0.12
+    - 0.115
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 2
+    UseGravity: true
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 2
+    - 3
+    - 2
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3107277375
+  TagComponent:
+    Name: Cone 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.6
+    - 0.36
+    - 25.6
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.115
+    - 0.12
+    - 0.115
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 2
+    UseGravity: true
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 2
+    - 3
+    - 2
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3107285294
+  TagComponent:
+    Name: Cone 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.6
+    - 0.36
+    - 29
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.115
+    - 0.12
+    - 0.115
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 2
+    UseGravity: true
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 2
+    - 3
+    - 2
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3107293213
+  TagComponent:
+    Name: Cone 7
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.6
+    - 0.36
+    - 32.4
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.115
+    - 0.12
+    - 0.115
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cone/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 2
+    UseGravity: true
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 2
+    - 3
+    - 2
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 0
+  ID: 3107301132
+  TagComponent:
+    Name: Car
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 1.15
+    - 4
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  BoxColliderComponent:
+    HalfExtents:
+    - 0.9
+    - 0.2
+    - 2
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 1500
+    Friction: 0.5
+    Restitution: 0
+    UseGravity: true
+  VehicleComponent:
+    HalfTrack: 0.9
+    HalfWheelbase: 1.4
+    WheelRadius: 0.3
+    WheelWidth: 0.1
+    WheelAnchorHeight: -0.18
+    CenterOfMassOffsetY: -0.2
+    SuspensionMin: 0.3
+    SuspensionMax: 0.5
+    SuspensionFrequency: 1.5
+    SuspensionDamping: 0.5
+    MaxPitchRollDegrees: 60
+    LongitudinalImpulseScale: 10
+    FourWheelDrive: false
+    CylinderWheelCast: true
+    MaxSteerDegrees: 30
+    EngineTorque: 500
+  Behaviours:
+  - Id: 1
+    Language: CSharp
+    Source: Assets/Scripts/CSharp/Mikoto.Scripts.csproj
+    Class: CarDriver
+    Enabled: true
+    Fields: '{}'
+  Children:
+  - Type: 5
+    ID: 3107309051
+    TagComponent:
+      Name: Body
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - -0.9
+      - -0.21
+      - -2.05
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.188819
+      - 0.044058
+      - 0.430087
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/cube/scene.gltf
+    MaterialComponent:
+      Reference: 5
+    Children: []
+  - Type: 5
+    ID: 3107316970
+    TagComponent:
+      Name: Cabin
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - -0.7
+      - 0.19
+      - -1.2
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.146859
+      - 0.048254
+      - 0.199309
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/cube/scene.gltf
+    MaterialComponent:
+      Reference: 6
+    Children: []
+  - Type: 5
+    ID: 3107324889
+    TagComponent:
+      Name: Roof
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - -0.65
+      - 0.645
+      - -1.05
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.136369
+      - 0.005245
+      - 0.157349
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/cube/scene.gltf
+    MaterialComponent:
+      Reference: 5
+    Children: []
+  - Type: 5
+    ID: 3107332808
+    TagComponent:
+      Name: Chassis
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - -0.7
+      - -0.48
+      - -1.85
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.146859
+      - 0.029372
+      - 0.388127
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/cube/scene.gltf
+    MaterialComponent:
+      Reference: 7
+    Children: []
+  - Type: 5
+    ID: 3107340727
+    TagComponent:
+      Name: Head lamp left
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0.42
+      - -0.01
+      - 2.01
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.037764
+      - 0.012588
+      - 0.006294
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/cube/scene.gltf
+    MaterialComponent:
+      Reference: 8
+    Children: []
+  - Type: 5
+    ID: 3107348646
+    TagComponent:
+      Name: Head lamp right
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - -0.78
+      - -0.01
+      - 2.01
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.037764
+      - 0.012588
+      - 0.006294
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/cube/scene.gltf
+    MaterialComponent:
+      Reference: 8
+    Children: []
+  - Type: 5
+    ID: 3107356565
+    TagComponent:
+      Name: Wheel 0
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0.9
+      - -0.68
+      - 1.4
+      Rotation:
+      - 0
+      - 0
+      - 90
+      Scale:
+      - 0.2
+      - 0.055
+      - 0.2
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/cylinder/scene.gltf
+    MaterialComponent:
+      Reference: 7
+    Children: []
+    VehicleWheelComponent:
+      Index: 0
+      VisualCorrection:
+      - 0
+      - 0.2
+      - 0
+      - 0
+      - -0.055
+      - 0
+      - 0
+      - 0
+      - 0
+      - 0
+      - 0.2
+      - 0
+      - 0
+      - 0
+      - 0
+      - 1
+  - Type: 5
+    ID: 3107364484
+    TagComponent:
+      Name: Wheel 1
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - -0.9
+      - -0.68
+      - 1.4
+      Rotation:
+      - 0
+      - 0
+      - 90
+      Scale:
+      - 0.2
+      - 0.055
+      - 0.2
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/cylinder/scene.gltf
+    MaterialComponent:
+      Reference: 7
+    Children: []
+    VehicleWheelComponent:
+      Index: 1
+      VisualCorrection:
+      - 0
+      - 0.2
+      - 0
+      - 0
+      - -0.055
+      - 0
+      - 0
+      - 0
+      - 0
+      - 0
+      - 0.2
+      - 0
+      - 0
+      - 0
+      - 0
+      - 1
+  - Type: 5
+    ID: 3107372403
+    TagComponent:
+      Name: Wheel 2
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0.9
+      - -0.68
+      - -1.4
+      Rotation:
+      - 0
+      - 0
+      - 90
+      Scale:
+      - 0.2
+      - 0.055
+      - 0.2
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/cylinder/scene.gltf
+    MaterialComponent:
+      Reference: 7
+    Children: []
+    VehicleWheelComponent:
+      Index: 2
+      VisualCorrection:
+      - 0
+      - 0.2
+      - 0
+      - 0
+      - -0.055
+      - 0
+      - 0
+      - 0
+      - 0
+      - 0
+      - 0.2
+      - 0
+      - 0
+      - 0
+      - 0
+      - 1
+  - Type: 5
+    ID: 3107380322
+    TagComponent:
+      Name: Wheel 3
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - -0.9
+      - -0.68
+      - -1.4
+      Rotation:
+      - 0
+      - 0
+      - 90
+      Scale:
+      - 0.2
+      - 0.055
+      - 0.2
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/cylinder/scene.gltf
+    MaterialComponent:
+      Reference: 7
+    Children: []
+    VehicleWheelComponent:
+      Index: 3
+      VisualCorrection:
+      - 0
+      - 0.2
+      - 0
+      - 0
+      - -0.055
+      - 0
+      - 0
+      - 0
+      - 0
+      - 0
+      - 0.2
+      - 0
+      - 0
+      - 0
+      - 0
+      - 1
+- Type: 0
+  ID: 3107388241
+  TagComponent:
+    Name: Instructions
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 4.6
+    - 20
+    Rotation:
+    - 0
+    - 180
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  Children: []
+  TextComponent:
+    Contents: 'WASD: drive | Space: brake | Shift: handbrake
+
+      Right mouse button: look around | R: back to the start'
+    Color:
+    - 1
+    - 0.95
+    - 0.82
+    - 1
+    OutlineWidth: 0.025
+    OutlineColor:
+    - 0
+    - 0
+    - 0
+    - 1
+    ShadowColor:
+    - 0
+    - 0
+    - 0
+    - 0
+    ShadowOffset:
+    - 0.04
+    - 0.04
+    ShadowBlur: 0.05
+    GlowColor:
+    - 1
+    - 1
+    - 1
+    - 0
+    GlowRadius: 0.2
+    CastShadows: false
+    Depth: 0
+    Bevel: 0
+    BackgroundColor:
+    - 0
+    - 0
+    - 0
+    - 0
+    BackgroundPadding: 10
+    IsWorldText: true
+    Size: 0.55
+    Spacing: 0
+    WorldSize: 0.55
+    ScreenSize: 32
+    WorldSpacing: 0
+    ScreenSpacing: 0
+    ScreenPosition:
+    - 24
+    - 24
+    - 0
+    ScreenScale:
+    - 1
+    - 1
+    - 1
+    ScreenRotation: 0
+    LineSpacing: 1.3
+    Alignment: 1
+    FontPath: engine:/Fonts/Inter/static/Inter-Regular.ttf
+- Type: 6
+  ID: 3107396160
+  TagComponent:
+    Name: Driving camera
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 5.6
+    - 2.9
+    - -1.6
+    Rotation:
+    - -13.387657
+    - 146.14899
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  CameraComponent:
+    Projection: 1
+    Fov: 42
+    Near: 0.1
+    Far: 60000
+    OrthographicHeight: 20
+    Main: true
+    FixedAspect: false
+    Viewport:
+    - 1920
+    - 1080
+    - 0
+    ClearFlags: 1
+    ClearColor:
+    - 0.16
+    - 0.19
+    - 0.24
+    - 1
+    SkyboxBlur: 1
+    DepthOfField:
+      Enabled: false
+      Aperture: 2.8
+      FocalLength: 50
+      FocusDistance: 10
+      MaxBlurPercent: 2.5
+      MaxAperture: 1.4
+      SensorWidth: 36
+      UsePhysicalLens: false
+      BladeCount: 7
+      BladeCurvature: 0.8
+      BladeRotation: 0
+      Focus:
+        Mode: 0
+        Actor: 0
+        Joint: ''
+        Offset:
+        - 0
+        - 0
+        - 0
+        ScreenPoint:
+        - 0.5
+        - 0.5
+        ScreenRadius: 0.02
+        Smoothing: 0.25
+        Delay: 0
+    Vignette:
+      Enabled: false
+      Shape: 0
+      Center:
+      - 0.5
+      - 0.5
+      HalfSize:
+      - 1.1
+      - 1.1
+      Feather: 0.25
+      Strength: 0.4
+      Color:
+      - 0
+      - 0
+      - 0
+      AspectCorrect: true
+    FilmGrain:
+      Amount: 0.01
+      Radius: 0.35
+      RadiusVariation: 0.1
+      FilterSigma: 0.6
+      Chromaticity: 0
+      FrameRate: 24
+      Samples: 8
+      Seed: 1
+    Exposure:
+      Mode: 0
+      Compensation: 0
+      ManualEv: 15
+      ShutterSeconds: 0.008
+      Iso: 100
+      MinimumEv: -2
+      MaximumEv: 16
+      SpeedUp: 3
+      SpeedDown: 1
+      NightAndDay:
+      - -3
+      - -1.8
+      - -0.8
+      - -0.2
+      - 0
+      - 0.4
+      LowPercentile: 0.4
+      HighPercentile: 0.95
+      PerceivedLightness: 0
+      CenterWeighted: false
+      LocalShadows: 0
+      LocalHighlights: 0
+      Scope: 1
+      VolumeEntityID: 0
+  Children: []
+- Type: 3
+  ID: 3107404079
+  TagComponent:
+    Name: Sun
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0
+    - 0
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 0
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.594812
+      - -0.540738
+      - 0.594812
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      Radius: 10
+      Direction:
+      - 0
+      - -1
+      - 0
+      InnerConeAngle: 29
+      OuterConeAngle: 30
+    Area:
+      Color:
+      - 1
+      - 1
+      - 1
+      Luminance: 10000
+      CastShadows: false
+      Radius: 0.5
+      Range: 10
+      Shape: 0
+      Size:
+      - 1
+      - 1
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 0
+  ID: 3107411998
+  TagComponent:
+    Name: Sky light
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0
+    - 0
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SkyLightComponent:
+    Enabled: true
+    Source: 0
+    Intensity: 1
+    OcclusionEnabled: true
+    OcclusionDistance: 50
+    OcclusionSamplesPerFrame: 2
+  Children: []
+Materials:
+- MaterialPath: ../Materials/Ground.mktmtl
+- MaterialPath: ../Materials/Road.mktmtl
+- MaterialPath: ../Materials/Lines.mktmtl
+- MaterialPath: ../Materials/Ramps.mktmtl
+- MaterialPath: ../Materials/Cones.mktmtl
+- MaterialPath: ../Materials/Car paint.mktmtl
+- MaterialPath: ../Materials/Glass.mktmtl
+- MaterialPath: ../Materials/Tires.mktmtl
+- MaterialPath: ../Materials/Head lamps.mktmtl
+RelativeAssetPaths: true

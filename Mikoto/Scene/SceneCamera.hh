@@ -268,6 +268,17 @@ namespace mikoto::scene {
          */
         auto SetViewDirection( const core::float3& direction ) -> void;
 
+        /**
+         * For flat work: the camera keeps looking the way it looks, turning it moves the picture along with the mouse, and the
+         * keys move it across the picture.
+         */
+        auto SetPlanar( bool isPlanar ) -> void;
+        MKT_NODISCARD auto IsPlanar() const -> bool;
+
+        /** What points up and to the right in the picture, in the world. */
+        MKT_NODISCARD auto GetScreenUp() const -> core::float3;
+        MKT_NODISCARD auto GetScreenRight() const -> const core::float3 &;
+
         /** Timed editor transitions; direct setters remain immediate for scripts. */
         auto TransitionViewDirection( const core::float3& direction ) -> void;
         auto TransitionProjectionType( ProjectionType type ) -> void;
@@ -552,6 +563,8 @@ namespace mikoto::scene {
         auto ProcessKeyboardInput( core::f64 timeStep ) -> void;
 
     private:
+        bool mIsPlanar{};
+
         // Moving to another view, over time.
         core::f32 mViewTransitionTime{ 0.5f };
         core::float4 mViewTransitionFrom{}; // Quaternion xyzw.

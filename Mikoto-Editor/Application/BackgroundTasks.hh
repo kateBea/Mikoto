@@ -16,6 +16,7 @@
 #define MIKOTO_APPLICATION_BACKGROUND_TASKS_HH
 
 #include <atomic>
+#include <chrono>
 #include <future>
 #include <mutex>
 
@@ -64,6 +65,14 @@ namespace mikoto::editor {
         eastl::string mItem{};
     };
 
+    /** How a task ended. */
+    struct BackgroundTaskResult {
+        eastl::string mTitle{};
+        eastl::string mError{}; /**< empty when all went well */
+        core::f64 mSeconds{};
+        bool mIsCancelled{};
+    };
+
     /** A copy of one task's state for the UI. */
     struct BackgroundTaskStatus {
         eastl::string mKey{};
@@ -107,6 +116,9 @@ namespace mikoto::editor {
         /** Waits for every worker and drops their finishers ( editor shutdown ). */
         auto Wait() -> void;
 
+        /** Is told about every task that ends, after its finisher. */
+        auto SetOnFinished( eastl::function<void( const BackgroundTaskResult & )> listener ) -> void;
+
         /** Asks the task with @p key to stop early; nothing happens when none runs. */
         auto Cancel( eastl::string_view key ) -> void;
 
@@ -132,10 +144,12 @@ namespace mikoto::editor {
             eastl::string mTitle{};
             eastl::unique_ptr<BackgroundTaskProgress> mProgress{};
             std::future<Finisher> mWorker{};
+            std::chrono::steady_clock::time_point mStart{};
         };
 
     private:
         eastl::vector<Task> mTasks{};
+        eastl::function<void( const BackgroundTaskResult & )> mOnFinished{};
     };
 }// namespace mikoto::editor
 

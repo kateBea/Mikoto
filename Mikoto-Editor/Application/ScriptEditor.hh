@@ -29,6 +29,9 @@
 
 #include <ImGui/TextEditor.hh>
 
+#include <Application/CodeSymbols.hh>
+#include <Application/CodeView.hh>
+
 namespace mikoto::editor {
 
     struct EditorState;
@@ -42,6 +45,10 @@ namespace mikoto::editor {
         auto Open( const filesystem::Path &path ) -> void;
 
         auto Draw() -> void;
+
+        /** Shows or hides the window. Hidden, its scripts stay open, with their changes. */
+        auto SetVisible( bool isVisible ) -> void;
+        MKT_NODISCARD auto IsVisible() const -> bool;
 
         /** Closes every script without asking: what isn't saved is lost. */
         auto CloseAll() -> void;
@@ -60,12 +67,6 @@ namespace mikoto::editor {
     private:
         // [Internal types]
 
-        // A function or type of a script, and its line counted from 0.
-        struct Symbol {
-            eastl::string mName{};
-            core::i32 mLine{};
-        };
-
         // What the last build says about a line, counted from 0.
         struct Problem {
             eastl::string mMessage{};
@@ -81,7 +82,7 @@ namespace mikoto::editor {
             eastl::string mFileContents{};
             eastl::string mSavedText{};
 
-            eastl::vector<Symbol> mSymbols{};
+            eastl::vector<CodeSymbol> mSymbols{};
             eastl::vector<Problem> mProblems{};
 
             // Of the text mSymbols belongs to, and of the build mProblems comes from.
@@ -101,12 +102,9 @@ namespace mikoto::editor {
         auto DrawTabMenu( const Document &document ) -> void;
         auto DrawTools( Document &document ) -> void;
         auto DrawNotice( Document &document ) -> void;
-        auto DrawSymbols( Document &document ) -> void;
-        auto DrawOptions() -> void;
         auto DrawTextMenu( Document &document ) -> void;
         auto DrawStatus( Document &document ) -> void;
         auto DrawProblems( Document &document ) -> void;
-        auto DrawGoToLine( Document &document ) -> void;
         auto DrawSavePrompt() -> void;
 
         auto HandleShortcuts( Document &document ) -> void;
@@ -129,9 +127,6 @@ namespace mikoto::editor {
 
         MKT_NODISCARD auto Find( const filesystem::Path &path ) const -> Document *;
 
-        /** The functions and types of @p text, by its lines and not by a parser: enough to jump to them. */
-        MKT_NODISCARD static auto FindSymbols( eastl::string_view text, imgui::TextLanguage language ) -> eastl::vector<Symbol>;
-
         /** What @p output, a build's, says about the script at @p path. */
         MKT_NODISCARD static auto FindProblems( eastl::string_view output, const filesystem::Path &path, bool succeeded ) -> eastl::vector<Problem>;
 
@@ -146,8 +141,7 @@ namespace mikoto::editor {
         bool mIsOpen{};
         bool mTakesFocus{};
 
-        bool mOpensGoToLine{};
-        core::i32 mGoToLine{};
+        GoToLinePrompt mGoToLine{};
 
         // The changed scripts the user is asked about, and what follows.
         eastl::vector<filesystem::Path> mAsked{};

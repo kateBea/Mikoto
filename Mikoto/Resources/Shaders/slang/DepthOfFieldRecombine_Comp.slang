@@ -36,9 +36,20 @@ MKT_DECLARE_PUSH_CONSTANT( Parameters, parameters );
 // empty. This share of it is enough to go by.
 static const float kSolidFill = 0.25;
 
-static const float3 kInFocusColor = float3( 0.03, 0.03, 0.03 );
+// The visualized picture: black where it is sharp, green before the focus and blue behind it.
 static const float3 kForegroundColor = float3( 0.05, 1.0, 0.15 );
 static const float3 kBackgroundColor = float3( 0.05, 0.3, 1.0 );
+static const float3 kFocusPlaneColor = float3( 1.0, 0.45, 0.05 );
+
+// Below a radius of one pixel nothing looks blurred.
+static const float kSharpRadius = 1.0;
+
+// Two neighbours on one surface differ by less than this, in pixels of radius.
+static const float kSurfaceStep = 1.0;
+
+// How much of the scene shows through, so that things can be told apart.
+static const float kSharpShade = 0.12;
+static const float kBlurredShade = 0.65;
 
 // A half-resolution layer at a full-resolution pixel, bilinear.
 float4 SampleLayer( uint image, float2 halfPixel ) {
@@ -109,6 +120,42 @@ float3 GatherFocus( int2 pixel, float3 color, float coc, DofFrame frame ) {
     return total > 0.0 ? sum / total : color;
 }
 
+// Whether the plane in focus passes between a pixel and its neighbours.
+bool IsFocusPlane( int2 pixel, float coc, DofFrame frame ) {
+    static const int2 kNeighbours[2] = { int2( 1, 0 ), int2( 0, 1 ) };
+
+    for ( uint index = 0; index < 2; ++index ) {
+        float other = GetFullCoC( DofLoad( parameters.mDepth, pixel + kNeighbours[index] ).x, frame );
+
+        if ( ( coc < 0.0 ) != ( other < 0.0 ) && abs( coc - other ) < kSurfaceStep ) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// The blur in colors. They grow with the logarithm of the radius, because 2 and 4 pixels are as far
+// apart to the eye as 20 and 40.
+float3 GetBlurColor( int2 pixel, float3 scene, float coc, DofFrame frame ) {
+    if ( IsFocusPlane( pixel, coc, frame ) ) {
+        return kFocusPlaneColor;
+    }
+
+    float radius = abs( coc );
+    float light = GetLuminance( scene ) * frame.mExposure;
+    float shade = light / ( light + 0.18 );
+    float amount = saturate( log2( max( radius / kSharpRadius, 1.0 ) ) / log2( max( frame.mMaxRadius / kSharpRadius, 2.0 ) ) );
+
+    if ( radius <= kSharpRadius ) {
+        return shade * kSharpShade;
+    }
+
+    // Starts well above black: the border of what is sharp must show.
+    float3 color = coc < 0.0 ? kForegroundColor : kBackgroundColor;
+    return color * lerp( 0.2, 1.0, amount ) * lerp( 1.0, 2.0 * shade, kBlurredShade );
+}
+
 [shader( "compute" )]
 [numthreads( kImageGroupWidth, kImageGroupHeight, 1 )]
 void main( uint3 thread : SV_DispatchThreadID ) {
@@ -129,8 +176,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     float coc = GetFullCoC( DofLoad( parameters.mDepth, pixel ).x, frame );
 
     if ( frame.mVisualize != 0 ) {
-        float amount = saturate( abs( coc ) / max( frame.mMaxRadius, 1.0 ) );
-        dofOutputs[parameters.mOutput][thread.xy] = float4( lerp( kInFocusColor, coc < 0.0 ? kForegroundColor : kBackgroundColor, amount ), 1.0 );
+        dofOutputs[parameters.mOutput][thread.xy] = float4( GetBlurColor( pixel, scene.rgb, coc, frame ), 1.0 );
         return;
     }
 

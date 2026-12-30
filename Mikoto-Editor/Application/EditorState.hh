@@ -35,6 +35,7 @@
 #include <Application/SequenceKeys.hh>
 #include <Application/SequencePreview.hh>
 #include <Application/AssetImportDialog.hh>
+#include <Application/FileDropDialog.hh>
 #include <Application/ProjectCreationDialog.hh>
 #include <Application/TerrainTools.hh>
 #include <Application/TransformSnap.hh>
@@ -52,7 +53,6 @@
 #include <Core/Registry.hh>
 
 #include <Panels/Panel.hh>
-#include <Panels/WorldSelector.hh>
 
 #include <Platform/ActionManager.hh>
 #include <Platform/Event.hh>
@@ -176,10 +176,16 @@ namespace mikoto::editor {
     struct EditorCommands {
         // Assets and Play.
         eastl::function<void( const filesystem::Path &, core::u64 )> mImportAnimationForActor{};
-        eastl::function<void( const filesystem::Path & )> mPlacePrefab{};
+        eastl::function<void( const filesystem::Path &, const core::double3 & )> mPlaceAsset{}; /**< In the scene, at a place in it. */
+        eastl::function<bool( const filesystem::Path &, const core::double3 & )> mPreviewAsset{}; /**< ScenePlacer::Preview, for a frame. */
         eastl::function<filesystem::Path()> mGetProjectAssets{};
         eastl::function<void()> mRequestPlay{};
         eastl::function<void()> mRequestStop{};
+        eastl::function<void()> mToggleImmersive{};
+        eastl::function<void()> mShowScriptWorkspace{};
+
+        /** The keys bound under a name, such as "Ctrl+S"; empty without any. */
+        eastl::function<eastl::string( core::cstr )> mGetShortcut{};
 
         // Open a file in its editor.
         eastl::function<void( const filesystem::Path & )> mOpenParticle{};
@@ -280,6 +286,8 @@ namespace mikoto::editor {
             core::f32 mLineWidth{ 1.0f };
             /** Ctrl's steps for the gizmo and G, R, S. */
             TransformSnap mSnap{};
+            /** They count without Ctrl, which then lets go of them. */
+            bool mSnapsAlways{};
 
             /** In the Editor Camera panel. */
             LensPicture mLensPicture{ LensPicture::eFocalLengths };
@@ -327,6 +335,29 @@ namespace mikoto::editor {
 
         /** What making clusters may take of the main memory; zero for a share of what is free ( Preferences > Cache ). */
         core::u32 mImportMemoryGigabytes{};
+
+        /** What happens with files that are dropped from outside ( Preferences > Storage ). */
+        FileDropAnswer mFileDropAnswer{ FileDropAnswer::eAsk };
+
+        /** Opening a script goes to the Script workspace ( Preferences > Script editor ). */
+        bool mOpensScriptWorkspace{};
+
+        /** The Scene view is for flat games: it looks along Z, and tools for landscapes aren't offered. Set by EditorLayouts. */
+        bool mIsFlatWorkspace{};
+
+        /** Saves the project from time to time ( Preferences > Storage ). */
+        struct AutoSaveSettings {
+            bool mIsEnabled{};
+            core::f32 mMinutes{ 5.0f };
+
+            static constexpr core::f32 kFewestMinutes{ 1.0f };
+            static constexpr core::f32 kMostMinutes{ 60.0f };
+        };
+
+        AutoSaveSettings mAutoSave{};
+
+        /** Whether notices show in the corner for a moment; the bell lists them either way. */
+        bool mShowsNotices{ true };
 
         /** What textures may take in graphics memory ( Preferences > Project assets ). */
         asset::ResidencySettings mTextureResidency{};
@@ -405,6 +436,9 @@ namespace mikoto::editor {
          */
         eastl::vector<core::u64> mPlacedModels{};
 
+        /** Shown while an asset is dragged over the scene, zero without one. Not yet a part of it, so saving and Play wait. */
+        core::u64 mDraggedActor{};
+
         scene::SceneCamera *mActiveCamera{};
         const scene::SceneCamera *mGameCamera{};
 
@@ -423,6 +457,7 @@ namespace mikoto::editor {
          * settings, Renderer panel > Renderer statistics ).
          */
         bool mShowRendererInfo{};
+        bool mShowsPhysicsInGame{ true }; /**< the physics debug view in the Game panel, too, while a game runs */
         renderer::OverlayCorner mRendererInfoCorner{ renderer::OverlayCorner::eBottomRight };
 
         /** The GPU overlay, in the same places. */
@@ -432,6 +467,10 @@ namespace mikoto::editor {
         /** Maximized viewports stay within the editor chrome and keep their docked windows intact. */
         ScreenPresentTarget mScreenPresentTarget{ ScreenPresentTarget::ePanels };
         ViewportInfo mMaximizedViewport{};
+
+        /** One view fills the screen, without panels, menus and tools ( EditorChrome::ToggleImmersive ). */
+        bool mIsImmersive{};
+        ScreenPresentTarget mLastView{ ScreenPresentTarget::eScene }; /**< the one that had the focus last */
 
         core::float2 mGamePreviewSize{ 1920.0f, 1080.0f };
 

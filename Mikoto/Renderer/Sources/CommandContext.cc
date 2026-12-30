@@ -133,6 +133,7 @@ namespace mikoto::renderer {
         rhi::IPipelineLayout *layout, rhi::ICommandList &commands,
         GpuProfiler *profiler )
         : mPass{ pass }, mControl{ control }, mResources{ resources }, mDevice{ device }, mLayout{ layout }, mCommands{ commands }, mGpuProfiler{ profiler } {
+        mPass.mPipelines.clear();
     }
 
     auto FGPassRecording::GetGpuProfiler() const -> GpuProfiler * {
@@ -228,6 +229,14 @@ namespace mikoto::renderer {
             MKT_CORE_LOGGER_ERROR( "Frame graph pass '{}' uses resource '{}' ( handle {} ) without declaring it.",
                 mPass.mName.c_str(), name.c_str(), handle );
             MKT_ASSERT( false, "A frame graph pass uses a resource it did not declare." );
+        }
+    }
+
+    auto FGPassRecording::NotePipeline( const FGPipelineHandle pipeline ) -> void {
+        auto &pipelines{ mPass.mPipelines };
+
+        if ( eastl::find( pipelines.begin(), pipelines.end(), pipeline.mHandle ) == pipelines.end() ) {
+            pipelines.push_back( pipeline.mHandle );
         }
     }
 
@@ -549,6 +558,7 @@ namespace mikoto::renderer {
 
     auto ShaderContext::Bind( FGPipelineHandle pipeline ) -> void {
         auto &resource{ mRecording.GetResources().Get( pipeline.mHandle ) };
+        mRecording.NotePipeline( pipeline );
         Bind( rhi::PipelineHandle{ resource.mResource } );
     }
 

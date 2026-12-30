@@ -34,7 +34,9 @@
 #include <Diagnostics/FrameGraphReport.hh>
 #include <Diagnostics/FrameGraphSaver.hh>
 
-#include <ImGui/TextEditor.hh>
+#include <Filesystem/Path.hh>
+
+#include <Application/CodeView.hh>
 
 #include <Panels/Panel.hh>
 
@@ -69,6 +71,13 @@ namespace mikoto::editor {
             eCount,
         };
 
+        /** What shows of the selected pass. */
+        enum class PassView : core::u8 {
+            eDetails,
+            eCode,
+            eCount,
+        };
+
         enum class ColorBy : core::u8 {
             eKind,
             eTime,
@@ -93,6 +102,16 @@ namespace mikoto::editor {
             core::f64 mMilliseconds{}; /**< smoothed */
             core::f64 mNow{};
             core::f64 mLastRun{}; /**< in ImGui's seconds */
+        };
+
+        /** A file with code of the selected pass. */
+        struct CodeFile {
+            filesystem::Path mPath{};
+            core::u32 mLine{};           /**< Where it declares the pass, from 1; 0 for a shader. */
+            eastl::string mEntryPoint{}; /**< Of a shader. */
+
+            MKT_NODISCARD auto IsShader() const -> bool;
+            MKT_NODISCARD auto GetTitle() const -> eastl::string;
         };
 
         /** What the graph can be saved as. */
@@ -139,7 +158,8 @@ namespace mikoto::editor {
         auto DrawSplitter() -> void;
         auto DrawSelection() -> void;
         auto DrawPassDetails( core::u32 index ) -> void;
-        auto DrawSource( const renderer::FGSnapshotPass &pass ) -> void;
+        auto ListCode( const renderer::FGSnapshotPass &pass ) -> void;
+        auto DrawCode() -> void;
         auto DrawResourceDetails( core::u32 index ) -> void;
         auto DrawLargePicture( core::u32 index ) -> void;
         auto DrawPictureOptions( const renderer::FGSnapshotResource &resource ) -> void;
@@ -212,11 +232,15 @@ namespace mikoto::editor {
         FrameGraphPictureOptions mPictureOptions{};
         FrameGraphSaver mSaver{};
 
-        // The code that declares the selected pass.
-        imgui::TextEditor mSource{};
-        eastl::string mSourceFile{};
-        core::u32 mSourceLine{};
-        bool mHasSource{}; /**< Only where the engine was built. */
+        // The code of the selected pass: what declares it, where the engine was built, and its shaders.
+        eastl::vector<CodeFile> mCode{};
+        core::usize mShownCode{};
+        eastl::string mCodePass{};
+        bool mIsCodeListed{};
+        bool mPrefersShaders{}; /**< Somebody looked at a shader last, so the next pass shows one too. */
+
+        PassView mPassView{};
+        CodeView mCodeView{};
 
         // The picture of the graph. Offsets are in pixels.
         FrameGraphLayout mLayout{};

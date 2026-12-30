@@ -99,6 +99,7 @@ namespace mikoto::renderer {
     private:
         // [Internal constants]
         static constexpr core::usize kMaxVolumeLines{ 64'000 };
+        static constexpr core::u32 kLineVertices{ 6 };
 
     private:
         // [Internal usage]
@@ -134,6 +135,7 @@ namespace mikoto::renderer {
 
         FGBufferHandle mPhysicsLines{};
         core::u32 mPhysicsLineCount{};
+        core::u32 mVehicleLineCount{}; /**< behind the others in the same buffer */
         core::usize mDroppedPhysicsLines{};
 
         physics::PhysicsDebugDrawSettings mPhysicsSettings{};

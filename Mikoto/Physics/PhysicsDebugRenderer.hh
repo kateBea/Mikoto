@@ -22,6 +22,18 @@
 
 namespace mikoto::physics {
 
+    /** What the physics debug view draws of vehicles ( VehicleDebugDraw.hh ), always over the picture. */
+    struct VehicleDebugDrawSettings {
+        bool mEnabled{ false };
+
+        bool mWheels{ true };
+        bool mSuspension{ true };
+        bool mContacts{ true };
+        bool mForces{ true };
+        bool mMotion{ true };  /**< the center of mass and the velocity */
+        bool mNumbers{ true }; /**< beside the picture, for a view that has room for them */
+    };
+
     /** What the physics debug view draws. */
     struct PhysicsDebugDrawSettings {
         bool mEnabled{ false };
@@ -38,6 +50,8 @@ namespace mikoto::physics {
         bool mConstraintLimits{ false };
         bool mConstraintFrames{ false };
         bool mContactPoints{ false }; /**< 2D worlds */
+
+        VehicleDebugDrawSettings mVehicles{}; /**< also without mEnabled */
 
         // How to draw it.
         bool mShowThroughGeometry{ false };

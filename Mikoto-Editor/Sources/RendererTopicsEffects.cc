@@ -174,19 +174,13 @@ namespace mikoto::editor {
         {
             const SettingsForm::Enabled focused{ form, settings.mDepthOfFieldQuality != DepthOfFieldQuality::eOff };
 
-            if ( form.Switch( "renderer_visualize_focus_layers", settings.mVisualizeDepthOfField, standard.mVisualizeDepthOfField,
-                     "renderer_shows_the_camera_s_circle_of_confusion_before_blur_brightness" ) &&
-                 settings.mVisualizeDepthOfField ) {
-                settings.mView.mFinalImage = FinalImageType::eTonemap_Output;
-            }
-        }
+            // One of the render outputs, which the viewport's menu has too.
+            auto &output{ settings.mView.mFinalImage };
+            bool isShown{ output == FinalImageType::eDepthOfField };
 
-        if ( settings.mVisualizeDepthOfField ) {
-            form.Block( [] {
-                ImGui::TextColored( ImVec4{ 0.2f, 1.0f, 0.2f, 1.0f }, "%s", MKT_LOC( "renderer_green_foreground" ).c_str() );
-                ImGui::TextColored( ImVec4{ 0.3f, 0.5f, 1.0f, 1.0f }, "%s", MKT_LOC( "renderer_blue_background" ).c_str() );
-                ImGui::TextUnformatted( MKT_LOC( "renderer_black_in_focus" ).c_str() );
-            } );
+            if ( form.Switch( "renderer_visualize_focus_layers", isShown, false, "renderer_output_depth_of_field_help" ) ) {
+                output = isShown ? FinalImageType::eDepthOfField : FinalImageType::eTonemap_Output;
+            }
         }
 
         form.Note( MKT_LOC( "renderer_enable_dof_and_edit_the_lens_in_the_camera_inspector" ) );

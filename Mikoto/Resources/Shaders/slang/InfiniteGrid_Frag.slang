@@ -59,7 +59,9 @@ FSOutput main( FSInput input ) {
     float horizonFade = 1;
     // The plane and the Y axis sit at absolute zero, which is -worldOrigin in the camera's
     // origin-relative space: intersect from the camera's absolute offset, then bring the hit back.
-    float3 worldOrigin = GetGridWorldOrigin( parameters );
+    float3 worldOrigin = ToGridSpace( GetGridWorldOrigin( parameters ), parameters );
+    origin = ToGridSpace( origin, parameters );
+    ray = ToGridSpace( ray, parameters );
 
     if ( verticalAxis ) {
         float separation;
@@ -79,7 +81,7 @@ FSOutput main( FSInput input ) {
 
     // Use the world intersection's depth, not the fullscreen triangle's depth,
     // so scene geometry can hide the grid. Reject hits outside the visible ray.
-    float4 view = mul( camera.mViewMatrix, float4( world, 1.0 ) );
+    float4 view = mul( camera.mViewMatrix, float4( ToGridSpace( world, parameters ), 1.0 ) );
     float4 clip = mul( camera.mProjection, view );
 
     if ( !valid || !hit || clip.w <= 0.0 ) {

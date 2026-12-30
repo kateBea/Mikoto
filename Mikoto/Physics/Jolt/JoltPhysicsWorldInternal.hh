@@ -302,6 +302,7 @@ namespace mikoto::physics::jolt {
 
         MKT_NODISCARD auto CreateVehicle( PhysicsActorID chassis, const scene::VehicleComponent &settings, eastl::string &error ) -> PhysicsVehicleID override;
         MKT_NODISCARD auto ReadWheelLocalTransform( PhysicsVehicleID vehicle, core::u32 wheel, bool followSpin, core::float4x4 &transform ) const -> bool override;
+        MKT_NODISCARD auto ReadVehicleState( PhysicsVehicleID vehicle, PhysicsVehicleState &state ) const -> bool override;
 
         ~JoltVehicleSimulation() override;
 
@@ -313,10 +314,17 @@ namespace mikoto::physics::jolt {
             eastl::vector<JPH::BodyID> mWheelBodies{};
             eastl::vector<JPH::Ref<JPH::SixDOFConstraint>> mWheelConstraints{};
             JPH::CollisionGroup mOriginalCollisionGroup{};
+            eastl::vector<scene::VehicleWheelDescription> mWheels{};
+            bool mIsTracked{};
+            core::f32 mDriveGripScale{ 1.0f }; /**< VehicleComponent::mLongitudinalImpulseScale */
         };
 
     private:
         // [Internal usage]
+        /** @param inverseStep Turns the last step's impulses into forces; zero before the first one. */
+        static auto ReadConstraintWheels( const VehicleRecord &record, const JPH::Body &chassis, core::f32 inverseStep, PhysicsVehicleState &state ) -> void;
+        auto ReadSixDofWheels( const VehicleRecord &record, const JPH::Body &chassis, core::f32 inverseStep, PhysicsVehicleState &state ) const -> void;
+
         auto Release( VehicleRecord &record ) -> void;
         auto CreateSixDofWheels( VehicleRecord &record, JPH::Body &chassis, const scene::VehicleComponent &settings ) -> bool;
 

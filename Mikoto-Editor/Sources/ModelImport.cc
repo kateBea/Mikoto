@@ -28,7 +28,6 @@
 
 #include <Engine/RuntimeConsole.hh>
 
-#include <Scene/Actor.hh>
 #include <Scene/World.hh>
 
 #include <Text/LocalizationService.hh>
@@ -38,7 +37,7 @@
 #include <Application/EditorPaths.hh>
 #include <Application/EditorState.hh>
 #include <Application/ModelImport.hh>
-#include <Application/SceneUndo.hh>
+#include <Application/ScenePlacement.hh>
 
 namespace mikoto::editor {
     namespace fs = std::filesystem;
@@ -48,9 +47,6 @@ namespace mikoto::editor {
 
     // Files that go along with a model: their names contain one of these.
     static constexpr eastl::array<const char *, 3> kNoticeNames{ "license", "copyright", "readme" };
-
-    // Exporters often call the model "scene"; its folder then says what it is.
-    static constexpr const char *kGenericStem{ "scene" };
 
     // The folder that holds all of a model: a prefab's own, or the one the file is in.
     static auto GetModelFolder( const fs::path &model ) -> fs::path {
@@ -99,6 +95,16 @@ namespace mikoto::editor {
         }
     }
 
+    auto CopyModelNotices( const filesystem::Path &model, const filesystem::Path &copy ) -> void {
+        const auto from{ model.GetPathTyped<fs::path>() };
+        const auto to{ copy.GetPathTyped<fs::path>() };
+
+        // A single file lies among others, where nobody would know what a license belongs to.
+        if ( asset::IsFileModel( model ) && from != to && !asset::GetAssetDependencies( copy ).empty() ) {
+            CopyNotices( from.parent_path(), to.parent_path() );
+        }
+    }
+
     auto IsEditorPrefab( const filesystem::Path &model ) -> bool {
         return IsInsideFolder( model.GetPathTyped<fs::path>(), GetEditorPaths().mPrefabs );
     }
@@ -124,13 +130,13 @@ namespace mikoto::editor {
         return imported;
     }
 
-    PrefabPlacer::PrefabPlacer( EditorState &state, BackgroundTasks &tasks )
-        : mState{ state }, mTasks{ tasks } {
+    PrefabPlacer::PrefabPlacer( EditorState &state, BackgroundTasks &tasks, ScenePlacer &placer )
+        : mState{ state }, mTasks{ tasks }, mPlacer{ placer } {
     }
 
-    auto PrefabPlacer::Place( const filesystem::Path &model ) -> void {
+    auto PrefabPlacer::Place( const filesystem::Path &model, const core::double3 &place ) -> void {
         const eastl::string key{ model.GetPath() };
-        mWaiting[key].push_back( mState.mActiveScene );
+        mWaiting[key].push_back( { .mScene = mState.mActiveScene, .mPlace = place } );
 
         // Refused while the same prefab is being copied; that task places this one too.
         ( void )mTasks.Start( key, MKT_LOC( "prefab_import_title" ),
@@ -152,19 +158,14 @@ namespace mikoto::editor {
     }
 
     auto PrefabPlacer::Finish( const eastl::string &key, const filesystem::Path &imported ) -> void {
-        const auto scenes{ eastl::move( mWaiting[key] ) };
+        const auto destinations{ eastl::move( mWaiting[key] ) };
         mWaiting.erase( key );
 
-        const bool isGeneric{ imported.GetStem() == kGenericStem };
-        const eastl::string name{ isGeneric ? imported.GetDirectory().GetFilename() : imported.GetStem() };
-
-        for ( const auto *scene: scenes ) {
+        for ( const auto &[scene, place]: destinations ) {
             // Another scene was opened, or the game started, while the files were copied.
-            if ( scene != mState.mActiveScene || mState.mRuntimeActive ) {
-                continue;
+            if ( scene == mState.mActiveScene && !mState.mRuntimeActive ) {
+                mPlacer.Place( { &imported, 1 }, place );
             }
-
-            ( void )PushActor( mState, { .mName = name, .mModelAsset = asset::AssetRef<asset::Model>{ imported } } );
         }
     }
 }// namespace mikoto::editor

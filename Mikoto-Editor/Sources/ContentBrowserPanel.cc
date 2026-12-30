@@ -378,6 +378,18 @@ namespace mikoto::editor {
         } );
     }
 
+    auto ContentBrowserPanel::Show( const filesystem::Path &item ) -> void {
+        NavigateTo( item.GetDirectory() );
+        SelectOnly( item );
+
+        // Read the folder again with the next frame: it may be new.
+        mDirectoryRefreshElapsed = 1.0f;
+    }
+
+    auto ContentBrowserPanel::GetCurrentDirectory() const -> const filesystem::Path & {
+        return mCurrentDirectory;
+    }
+
     auto ContentBrowserPanel::NavigateTo( const filesystem::Path& path, bool recordHistory ) -> void {
         MKT_BEGIN_PROFILER();
 

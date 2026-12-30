@@ -14,6 +14,8 @@
 
 #include <ctime>
 
+#include <EASTL/utility.h>
+
 #include <glm/glm.hpp>
 
 #include <Core/String.hh>
@@ -25,6 +27,7 @@
 #include <ImGui/Utility.hh>
 
 #include <Application/EditorState.hh>
+#include <Application/ViewReadouts.hh>
 
 #include <Multiplayer/MultiplayerSystem.hh>
 
@@ -227,15 +230,22 @@ namespace mikoto::editor {
         const bool pictureHovered{ ImGui::IsItemHovered() };
         const float2 end{ position + size };
         auto *draw{ ImGui::GetWindowDrawList() };
-        const bool recordHovered{ isFirst && mState->mRuntimeActive && DrawRecordButton( { end.x, position.y } ) };
+        const bool showsButtons{ !mState->mIsImmersive };
+        const bool recordHovered{ isFirst && showsButtons && mState->mRuntimeActive && DrawRecordButton( { end.x, position.y } ) };
 
         // Outside Play it shows what the camera, or an open sequence, makes of the scene.
         if ( !mState->mRuntimeActive ) {
             const auto spacing{ ImGui::GetStyle().ItemSpacing };
             DrawPictureGuides( *draw, { position.x, position.y }, { end.x, end.y }, mState->mViewSettings.mGuides );
-            ImGui::SetCursorScreenPos( { end.x - ImGui::GetFrameHeight() - spacing.x, position.y + spacing.y } );
-            DrawPictureGuidesButton( mState->mViewSettings.mGuides );
+
+            if ( showsButtons ) {
+                ImGui::SetCursorScreenPos( { end.x - ImGui::GetFrameHeight() - spacing.x, position.y + spacing.y } );
+                DrawPictureGuidesButton( mState->mViewSettings.mGuides );
+            }
         }
+
+        // Its renderer has these settings only while a game runs ( EditorPlaySession ).
+        ( void )DrawVehicleReadout( *view.mWorld, view.mRenderer->GetSettings().mView.mPhysicsDebug, *view.mCamera, { position.x, position.y }, { end.x, end.y }, end.y );
 
         const bool hovered{ pictureHovered && !recordHovered };
 
@@ -318,6 +328,10 @@ namespace mikoto::editor {
                            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings;
         }
 
+        if ( eastl::exchange( mTakesFocus, false ) ) {
+            ImGui::SetNextWindowFocus();
+        }
+
         ImGui::PushStyleVar( ImGuiStyleVar_WindowPadding, ImVec2{ 0.0f, 0.0f } );
         const bool visible{ imgui::BeginWindow( maximized ? "##MaximizedGame" : GetHeaderName().data(),
             maximized ? nullptr : &mPanelIsVisible, windowFlags ) };
@@ -329,6 +343,10 @@ namespace mikoto::editor {
 
         mPanelIsFocused = visible && ( mPanelIsVisible || maximized ) && ImGui::IsWindowFocused( ImGuiFocusedFlags_RootAndChildWindows );
         mPanelIsHovered = visible && ( mPanelIsVisible || maximized ) && ImGui::IsWindowHovered();
+
+        if ( mPanelIsFocused ) {
+            mState->mLastView = ScreenPresentTarget::eGame;
+        }
 
         if ( visible && ( mPanelIsVisible || maximized ) ) {
             if ( !mState->mGameRenderer ) {

@@ -1,0 +1,17 @@
+Kind: MediaPlayer
+Order: 10
+Name:
+  en: Stage
+  es: Plató
+  ja: ステージ
+  zh: 舞台
+Description:
+  en: A character on a stage, lit from three sides, with the background out of focus.
+  es: Un personaje en un plató, iluminado desde tres lados, con el fondo desenfocado.
+  ja: 三方向から照らされたステージ上のキャラクター。背景はぼけています。
+  zh: 舞台上的角色由三面灯光照亮，背景虚化。
+Contents:
+  en: Key, fill and rim light, depth of field, animated character
+  es: Luz principal, de relleno y de contorno, profundidad de campo, personaje animado
+  ja: キーライト、フィルライト、リムライト、被写界深度、動くキャラクター
+  zh: 主光、辅光和轮廓光，景深，动画角色

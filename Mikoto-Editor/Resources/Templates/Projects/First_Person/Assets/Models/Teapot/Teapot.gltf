@@ -1,0 +1,113 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "Mikoto templates"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "mesh": 0,
+   "name": "Teapot"
+  }
+ ],
+ "meshes": [
+  {
+   "name": "Teapot",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2
+     },
+     "indices": 3,
+     "material": 0
+    }
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "name": "Teapot",
+   "pbrMetallicRoughness": {
+    "metallicFactor": 0,
+    "roughnessFactor": 0.3
+   }
+  }
+ ],
+ "buffers": [
+  {
+   "uri": "Teapot.bin",
+   "byteLength": 360912
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 100008,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 100008,
+   "byteLength": 100008,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 200016,
+   "byteLength": 66672,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 266688,
+   "byteLength": 94224,
+   "target": 34963
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 8334,
+   "type": "VEC3",
+   "min": [
+    -71.89253234863281,
+    0.0,
+    -47.9283561706543
+   ],
+   "max": [
+    82.29399871826172,
+    79.00656127929688,
+    47.9283561706543
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 8334,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 8334,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5123,
+   "count": 47112,
+   "type": "SCALAR"
+  }
+ ]
+}

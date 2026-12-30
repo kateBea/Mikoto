@@ -50,7 +50,8 @@ namespace mikoto::editor {
         }
     }
 
-    auto DrawPreviewImage( ImDrawList *drawList, ImVec2 min, ImVec2 max, const renderer::rhi::TextureHandle &texture, core::f32 rounding ) -> void {
+    auto DrawPreviewImage( ImDrawList *drawList, ImVec2 min, ImVec2 max, const renderer::rhi::TextureHandle &texture, core::f32 rounding,
+        const ImDrawFlags corners ) -> void {
         const ImTextureID image{ texture ? imgui::ImGuiService::Get()->GetTextureID( texture ) : ImTextureID{} };
 
         if ( image && max.x > min.x && max.y > min.y ) {
@@ -62,14 +63,14 @@ namespace mikoto::editor {
             const ImVec2 uvMin{ ( 1.0f - cropX ) * 0.5f, ( 1.0f - cropY ) * 0.5f };
             const ImVec2 uvMax{ 1.0f - uvMin.x, 1.0f - uvMin.y };
 
-            drawList->AddImageRounded( image, min, max, uvMin, uvMax, ImGui::GetColorU32( IM_COL32_WHITE ), rounding );
+            drawList->AddImageRounded( image, min, max, uvMin, uvMax, ImGui::GetColorU32( IM_COL32_WHITE ), rounding, corners );
             return;
         }
 
         const ImVec2 iconSize{ ImGui::CalcTextSize( ICON_MD_LANDSCAPE ) };
         const ImVec2 iconPosition{ ( min.x + max.x - iconSize.x ) * 0.5f, ( min.y + max.y - iconSize.y ) * 0.5f };
 
-        drawList->AddRectFilled( min, max, ImGui::GetColorU32( ImGuiCol_FrameBg ), rounding );
+        drawList->AddRectFilled( min, max, ImGui::GetColorU32( ImGuiCol_FrameBg ), rounding, corners );
         drawList->AddText( iconPosition, ImGui::GetColorU32( ImGuiCol_TextDisabled ), ICON_MD_LANDSCAPE );
     }
 }// namespace mikoto::editor

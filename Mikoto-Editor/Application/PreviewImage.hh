@@ -26,7 +26,7 @@
 namespace mikoto::editor {
 
     /**
-     * Loads a picture for the editor's interface ( a project preview, the start screen's art ).
+     * Loads a picture for the editor's interface ( a project preview, the home screen's art ).
      *
      * It is uploaded as it is, the way the title bar's logo is, without mips or compression.
      *
@@ -38,8 +38,10 @@ namespace mikoto::editor {
     /**
      * Fills [min, max] with the picture, centred and cropped to the rectangle's aspect ratio;
      * a placeholder ( a landscape icon on the frame colour ) when there is none.
+     * @param corners Which corners are round; all of them without a flag.
      */
-    auto DrawPreviewImage( ImDrawList *drawList, ImVec2 min, ImVec2 max, const renderer::rhi::TextureHandle &texture, core::f32 rounding ) -> void;
+    auto DrawPreviewImage( ImDrawList *drawList, ImVec2 min, ImVec2 max, const renderer::rhi::TextureHandle &texture, core::f32 rounding,
+        ImDrawFlags corners = ImDrawFlags_None ) -> void;
 }// namespace mikoto::editor
 
 #endif// MIKOTO_EDITOR_APPLICATION_PREVIEW_IMAGE_HH

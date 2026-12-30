@@ -135,6 +135,7 @@ namespace mikoto::editor {
             [&] { return ImGui::ColorEdit4( "##Value", &color.x, ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreview ); },
             [&] { color = EditorState::kDefaultHeaderGradientColor; } );
         ( void )form.Switch( "preferences_show_date_time", mState->mShowStatusDateTime, true );
+        ( void )form.Switch( "preferences_show_notices", mState->mShowsNotices, true, "preferences_show_notices_help" );
         ( void )form.Slider( "preferences_tooltip_delay", mTooltipDelay, kDefaultTooltipDelay, kDelayRange );
     }
 
@@ -509,6 +510,8 @@ namespace mikoto::editor {
             }
         } );
 
+        ( void )form.Switch( "preferences_script_workspace", mState->mOpensScriptWorkspace, false, "preferences_script_workspace_help" );
+
         const SettingsForm::Enabled hasScripts{ form, mState->mHasProject && !mState->mScriptSolution.IsEmpty() };
 
         if ( form.Action( "preferences_script_project", "preferences_open_script_project" ) && !filesystem::OpenInTextEditor( mState->mScriptSolution, editor ) ) {
@@ -754,6 +757,21 @@ namespace mikoto::editor {
     // Storage
 
     auto PreferencesPanel::DrawStorage( SettingsForm &form ) -> void {
+        static constexpr SettingRange kAutoSaveRange{
+            .mMinimum = EditorState::AutoSaveSettings::kFewestMinutes,
+            .mMaximum = EditorState::AutoSaveSettings::kMostMinutes,
+            .mFormat = "%.0f min",
+        };
+
+        auto &autoSave{ mState->mAutoSave };
+        ( void )form.Switch( "preferences_auto_save", autoSave.mIsEnabled, EditorState::AutoSaveSettings{}.mIsEnabled, "preferences_auto_save_help" );
+
+        {
+            const SettingsForm::Enabled isSaving{ form, autoSave.mIsEnabled };
+            ( void )form.Slider( "preferences_auto_save_minutes", autoSave.mMinutes, EditorState::AutoSaveSettings{}.mMinutes, kAutoSaveRange );
+        }
+
+        form.List( "preferences_dropped_files", mState->mFileDropAnswer, FileDropAnswer::eAsk, "preferences_dropped_files_options", "preferences_dropped_files_help" );
         mCache.Draw( form, mState->mCacheLimitGigabytes, mState->mImportMemoryGigabytes );
     }
 

@@ -16,12 +16,18 @@
 #define MIKOTO_EDITOR_APPLICATION_PROJECT_CREATION_DIALOG_HH
 
 #include <EASTL/array.h>
+#include <EASTL/string.h>
+#include <EASTL/vector.h>
+#include <EASTL/hash_map.h>
 
 #include <imgui.h>
 
+#include <Application/GitCommands.hh>
+#include <Application/ProjectTemplates.hh>
 #include <Application/StarterWorld.hh>
 
 namespace mikoto::editor {
+    class GitRepository;
 
     /** What the user chose for the new project. */
     struct ProjectCreationSettings {
@@ -30,7 +36,10 @@ namespace mikoto::editor {
         renderer::SceneRenderSettings mRenderer{};
         bool mCompressTextures{ true };
         bool mCompressScene{};
-        StarterTemplate mTemplate{ StarterTemplate::ePlayground };
+        ProjectTemplate mTemplate{};
+
+        bool mIsRepository{ true };
+        GitCreation mRepository{};
 
         /** Resolves the project file under Location/Name, without creating files.
          * @return Absolute project manifest path.
@@ -47,11 +56,11 @@ namespace mikoto::editor {
      * column, the next item fills the second. */
     auto SetupPropertyRow( core::cstr key ) -> void;
 
-    /** The render resolution and MSAA rows, shared by New Project and the scene viewer. */
     /** A list of the ways to smooth edges, MSAA once for each number of samples the device has.
      * Give it the row's width. @return Whether another was chosen. */
     auto DrawAntiAliasingCombo( core::cstr id, renderer::rhi::IGpuDevice *device, renderer::SceneRenderSettings &settings ) -> bool;
 
+    /** The render resolution and anti-aliasing rows, shared by New Project and the scene viewer. */
     auto DrawRendererSetupRows( renderer::rhi::IGpuDevice *device, renderer::SceneRenderSettings &settings ) -> void;
 
     /** What the user chose this frame. */
@@ -61,7 +70,7 @@ namespace mikoto::editor {
         eCancel,
     };
 
-    /** Asks for a new project's name, folder and template. */
+    /** Asks for a new project's template, name and folder: kinds on the left, their templates, and what the chosen one has. */
     class ProjectCreationDialog final {
     public:
         auto Close() -> void;
@@ -73,24 +82,43 @@ namespace mikoto::editor {
         MKT_NODISCARD auto GetSettings() const -> const ProjectCreationSettings &;
 
         /** Draws the setup modal; project creation remains with the editor layer.
+         * @param git Knows whether git is installed.
          * @return The user's action for this frame; failures can keep the form open.
          */
-        MKT_NODISCARD auto Draw( renderer::rhi::IGpuDevice *device, asset::ModelHandle cube ) -> ProjectCreationAction;
+        MKT_NODISCARD auto Draw( renderer::rhi::IGpuDevice *device, asset::ModelHandle cube, GitRepository &git ) -> ProjectCreationAction;
 
     private:
         // [Internal usage]
-        auto ReleasePreviews() -> void;
+        auto ReleasePictures() -> void;
         auto RefreshValidation() -> void;
-        auto DrawProperties( renderer::rhi::IGpuDevice *device, bool focusName ) -> void;
-        auto DrawPreview( renderer::rhi::IGpuDevice *device, asset::ModelHandle cube ) -> void;
+        auto Select( const ProjectTemplate &chosen ) -> void;
+        auto SelectKind( const eastl::string &kind ) -> void;
+
+        auto DrawKinds( renderer::rhi::IGpuDevice *device ) -> void;
+        auto DrawKindList() -> void;
+        /** @return Whether a template was double-clicked. */
+        MKT_NODISCARD auto DrawTemplates( renderer::rhi::IGpuDevice *device ) -> bool;
+        auto DrawDetails( renderer::rhi::IGpuDevice *device, const asset::ModelHandle &cube ) -> void;
+        auto DrawDestination() -> void;
+        auto DrawRepository( GitRepository &git ) -> void;
+        MKT_NODISCARD auto DrawFooter() -> ProjectCreationAction;
+
+        /** A template's picture. Few are read in one frame, so the window opens at once. */
+        MKT_NODISCARD auto GetPicture( renderer::rhi::IGpuDevice *device, const filesystem::Path &file ) -> renderer::rhi::TextureHandle;
+        /** The scene itself for one that is built in code, or its picture. */
+        MKT_NODISCARD auto GetLargePicture( renderer::rhi::IGpuDevice *device, const asset::ModelHandle &cube ) -> renderer::rhi::TextureHandle;
 
     private:
         ProjectCreationSettings mSettings{};
 
-        eastl::array<eastl::unique_ptr<StarterWorldPreview>, kStarterTemplateCount> mPreviews{};// one per template, kept while browsing
+        eastl::vector<ProjectTemplate> mTemplates{};// sorted by kind
+        eastl::hash_map<eastl::string, renderer::rhi::TextureHandle> mPictures{};
+        core::u32 mPicturesToRead{};// how many more in this frame
 
-        // Messages shown under the options.
-        eastl::string mPreviewError{};
+        // The scenes that are built in code are rendered, one for each while the window is open.
+        eastl::array<eastl::unique_ptr<StarterWorldPreview>, kStarterTemplateCount> mStarterScenes{};
+
+        // What is wrong, shown over the buttons.
         eastl::string mValidation{};
         eastl::string mError{};
 
@@ -98,7 +126,7 @@ namespace mikoto::editor {
         bool mVisible{};
         bool mPopupOpened{};
         bool mCloseRequested{};
-        bool mReleasePreview{};
+        bool mReleasePictures{};
     };
 }
 

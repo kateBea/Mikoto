@@ -113,6 +113,9 @@ namespace mikoto::physics::jolt {
         MKT_NODISCARD auto GetSystem() const -> const JPH::PhysicsSystem &;
         MKT_NODISCARD auto GetBodyInterface() -> JPH::BodyInterface &;
         MKT_NODISCARD auto GetTempAllocator() -> JPH::TempAllocator &;
+
+        /** The length of the last step in seconds; zero before the first one. */
+        MKT_NODISCARD auto GetLastStep() const -> core::f32;
         MKT_NODISCARD auto GetContactListener() -> ContactEventListener &;
 
         /** Without locking: the world's thread, outside a step. */
@@ -157,7 +160,8 @@ namespace mikoto::physics::jolt {
 
         // The step between StartStep and FinishStep.
         JPH::JobSystem::Barrier *mStepBarrier{};
-        core::f32 mStepDelta{};
+        core::f32 mStepDelta{}; /**< of the running step */
+        core::f32 mLastStep{};
         JPH::EPhysicsUpdateError mStepErrors{ JPH::EPhysicsUpdateError::None };
         bool mReportedContacts{};
         std::atomic<bool> mReportedFull{};// Loader jobs make bodies, too.

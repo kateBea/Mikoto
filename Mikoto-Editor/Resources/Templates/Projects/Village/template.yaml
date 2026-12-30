@@ -1,0 +1,17 @@
+Kind: Architecture
+Order: 20
+Name:
+  en: Village
+  es: Pueblo
+  ja: 村
+  zh: 村庄
+Description:
+  en: A few houses around a well, with streets, a meadow and a wood.
+  es: Unas casas alrededor de un pozo, con calles, un prado y un bosque.
+  ja: 井戸を囲む数軒の家と、道、草地、森。
+  zh: 水井周围的几座房子，有街道、草地和树林。
+Contents:
+  en: Seven houses, trees, low afternoon sun
+  es: Siete casas, árboles, sol bajo de la tarde
+  ja: 七軒の家、木々、傾いた午後の太陽
+  zh: 七座房子、树木、午后斜阳

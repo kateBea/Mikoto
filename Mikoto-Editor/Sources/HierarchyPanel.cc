@@ -353,7 +353,7 @@ namespace mikoto::editor {
             { ICON_MD_STORAGE, "CylinderCollider", entity.HasComponent<scene::CylinderColliderComponent>() },
             { ICON_MD_VACCINES, "TaperedCapsuleCollider", entity.HasComponent<scene::TaperedCapsuleColliderComponent>() },
             { ICON_MD_FILTER_ALT, "TaperedCylinderCollider", entity.HasComponent<scene::TaperedCylinderColliderComponent>() },
-            { ICON_MD_HORIZONTAL_RULE, "PlaneCollider", entity.HasComponent<scene::PlaneColliderComponent>() },
+            { ICON_MD_REMOVE, "PlaneCollider", entity.HasComponent<scene::PlaneColliderComponent>() },
             { ICON_MD_STRAIGHTEN, "DistanceJoint", entity.HasComponent<scene::DistanceJointComponent>() },
             { ICON_MD_LINK, "FixedJoint", entity.HasComponent<scene::FixedJointComponent>() },
             { ICON_MD_ADJUST, "PointJoint", entity.HasComponent<scene::PointJointComponent>() },

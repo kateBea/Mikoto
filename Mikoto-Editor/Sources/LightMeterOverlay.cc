@@ -87,7 +87,7 @@ namespace mikoto::editor {
         draw.AddLine( { minimum.x, maximum.y }, maximum, kQuietText );
     }
 
-    auto DrawLightMeter( const renderer::LightMeterReading &reading, const ImVec2 &minimum, const ImVec2 &maximum, const ImVec2 &point ) -> void {
+    auto DrawLightMeter( const renderer::LightMeterReading &reading, const ImVec2 &minimum, const ImVec2 &maximum, const ImVec2 &point ) -> f32 {
         auto &draw{ *ImGui::GetWindowDrawList() };
         const auto unit{ ImGui::GetFontSize() };
         const auto line{ ImGui::GetTextLineHeightWithSpacing() };
@@ -132,6 +132,7 @@ namespace mikoto::editor {
         cursor.y += padding;
         DrawHistogram( draw, reading, cursor, { end.x - padding, cursor.y + kHistogramHeight * unit } );
         draw.PopClipRect();
+        return corner.y;
     }
 
 }// namespace mikoto::editor

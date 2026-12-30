@@ -21,6 +21,7 @@
 #include <Application/EditorFolders.hh>
 
 #include <EASTL/algorithm.h>
+#include <EASTL/array.h>
 
 #include <Assets/GLTFImporter.hh>
 #include <Assets/MeshCook.hh>
@@ -34,8 +35,13 @@
 #include <Threading/TaskService.hh>
 #include <ImGui/IconsMaterialDesign.h>
 #include <ImGui/ImGuiWidget.hh>
+#include <ImGui/Utility.hh>
 
 namespace mikoto::editor {
+
+    auto IsImportable( const filesystem::Path &file ) -> bool {
+        return asset::IsFileModel( file ) || asset::IsFileImage( file ) || asset::IsFileAudio( file ) || asset::IsFileVideo( file );
+    }
 
     MKT_NODISCARD static auto GetImportButtonHeight() -> float {
         return std::max( ImGui::GetFrameHeight(), ImGui::GetFontSize() * 2.1f );
@@ -84,7 +90,8 @@ namespace mikoto::editor {
                     ImGui::TableNextColumn();
                     const char *type{ asset::IsFileModel( path ) ? "asset_import_model" :
                         asset::IsFileImage( path ) ? "asset_import_texture" :
-                        asset::IsFileAudio( path ) ? "asset_import_audio" : "asset_import_unsupported" };
+                        asset::IsFileAudio( path ) ? "asset_import_audio" :
+                        asset::IsFileVideo( path ) ? "asset_import_video" : "asset_import_unsupported" };
                     ImGui::TextDisabled( "%s", MKT_LOC( type ).c_str() );
                     ImGui::PopID();
                 }
@@ -397,6 +404,52 @@ namespace mikoto::editor {
         ImGui::PopStyleVar();
     }
 
+    // Where it all goes, and whether pictures go there too.
+    static auto DrawPlaceOptions( EditorUploadContext &upload, const bool hasPictures, const bool hasOthers ) -> void {
+        static constexpr eastl::array<core::cstr, 3> kPlaces{ "asset_import_place_drop", "asset_import_place_view", "asset_import_place_origin" };
+        static_assert( kPlaces.size() == static_cast<core::usize>( ImportPlace::eCount ) );
+        static constexpr float kValueWidth{ 13.0f }; // In font sizes.
+
+        ImGui::SeparatorText( MKT_LOC( "asset_import_scene" ).c_str() );
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_CellPadding, ImVec2{ ImGui::GetFontSize() * .4f, ImGui::GetFontSize() * .1f } };
+
+        if ( hasPictures && ImGui::BeginTable( "##PictureOptions", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_NoSavedSettings ) ) {
+            ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch );
+            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthFixed, imgui::widget::GetToggleSwitchWidth() );
+            DrawImportOption( "asset_import_place_pictures", upload.mPlacesPictures );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "asset_import_place_pictures_help" ).c_str() );
+            ImGui::EndTable();
+        }
+
+        ImGui::BeginDisabled( !hasOthers && !upload.mPlacesPictures );
+
+        if ( ImGui::BeginTable( "##PlaceOptions", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_NoSavedSettings ) ) {
+            ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch );
+            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * kValueWidth );
+            BeginImportValue( "asset_import_place" );
+
+            if ( imgui::widget::BeginDropdown( "##Place", MKT_LOC( kPlaces[static_cast<core::usize>( upload.mPlace )] ).c_str() ) ) {
+                for ( core::usize index{}; index < kPlaces.size(); ++index ) {
+                    const auto place{ static_cast<ImportPlace>( index ) };
+
+                    if ( place == ImportPlace::eDrop && !upload.mDropPlace ) {
+                        continue;
+                    }
+
+                    if ( ImGui::Selectable( MKT_LOC( kPlaces[index] ).c_str(), upload.mPlace == place ) ) {
+                        upload.mPlace = place;
+                    }
+                }
+
+                ImGui::EndCombo();
+            }
+
+            ImGui::EndTable();
+        }
+
+        ImGui::EndDisabled();
+    }
+
     auto DrawProjectLocalImportOption( bool &enabled ) -> void {
         ImGui::SeparatorText( MKT_LOC( "asset_import_other_options" ).c_str() );
         ImGui::PushStyleVar( ImGuiStyleVar_CellPadding, { ImGui::GetFontSize() * .4f, ImGui::GetFontSize() * .1f } );
@@ -425,6 +478,7 @@ namespace mikoto::editor {
         core::usize textureCount{};
         bool hasUnsupportedSources{};
         core::usize audioCount{};
+        core::usize videoCount{};
 
         for ( const auto &path: upload.mDroppedPaths ) {
             const bool model{ asset::IsFileModel( path ) };
@@ -432,7 +486,8 @@ namespace mikoto::editor {
             modelCount += model ? 1 : 0;
             textureCount += texture ? 1 : 0;
             audioCount += asset::IsFileAudio( path ) ? 1 : 0;
-            hasUnsupportedSources |= !model && !texture && !asset::IsFileAudio( path );
+            videoCount += asset::IsFileVideo( path ) ? 1 : 0;
+            hasUnsupportedSources |= !IsImportable( path );
         }
 
         ImGui::TextUnformatted( MKT_LOC( "asset_import_review" ).c_str() );
@@ -440,6 +495,9 @@ namespace mikoto::editor {
         ImGui::TextDisabled( "%s", summary.c_str() );
         if ( audioCount > 0 ) {
             ImGui::TextDisabled( "%s: %zu", MKT_LOC( "asset_import_audio" ).c_str(), audioCount );
+        }
+        if ( videoCount > 0 ) {
+            ImGui::TextDisabled( "%s: %zu", MKT_LOC( "asset_import_video" ).c_str(), videoCount );
         }
         const float buttonHeight{ GetImportButtonHeight() };
         const auto importText{ string::Format( fmt::runtime( MKT_LOC( "asset_import_import_count" ).c_str() ), upload.mDroppedPaths.size() ) };
@@ -495,6 +553,8 @@ namespace mikoto::editor {
                 ImGui::TextWrapped( "%s", MKT_LOC( "asset_import_texture_help" ).c_str() );
             }
 
+            DrawPlaceOptions( upload, textureCount > 0, modelCount + audioCount + videoCount > 0 );
+
             ImGui::BeginDisabled( upload.mProjectAssets.IsEmpty() );
             DrawProjectLocalImportOption( upload.mMakeProjectLocal );
             ImGui::EndDisabled();
@@ -510,7 +570,7 @@ namespace mikoto::editor {
         for ( const auto &path: upload.mDroppedPaths ) {
             const bool model{ asset::IsFileModel( path ) };
             hasModels |= model;
-            hasUnsupported |= !model && !asset::IsFileImage( path ) && !asset::IsFileAudio( path );
+            hasUnsupported |= !IsImportable( path );
         }
 
         const char *validation{ upload.mDroppedPaths.empty() ? "asset_import_empty" :

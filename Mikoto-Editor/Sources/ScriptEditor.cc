@@ -25,9 +25,10 @@
 
 #include <imgui.h>
 
+#include <Application/CodeSymbols.hh>
+#include <Application/CodeView.hh>
 #include <Application/EditorRestart.hh>
 #include <Application/EditorState.hh>
-#include <Application/PropertyWidgets.hh>
 #include <Application/ScriptEditor.hh>
 #include <Application/ShaderProperties.hh>
 #include <Application/Toolbar.hh>
@@ -57,7 +58,6 @@
 namespace mikoto::editor {
     using namespace mikoto::core;
 
-    using imgui::TextEditorPalette;
     using imgui::TextLanguage;
     using imgui::widget::LocalizedLabel;
 
@@ -68,172 +68,10 @@ namespace mikoto::editor {
     static constexpr f32 kOptionsWidth{ 250.0f };
     static constexpr f32 kPromptButtonWidth{ 110.0f };
 
-    // The step of a notch of the mouse wheel with Ctrl.
-    static constexpr f32 kTextScaleStep{ 0.1f };
-
     // How strong a notice's color is behind its text.
     static constexpr f32 kNoticeOpacity{ 0.16f };
 
     static constexpr core::cstr kProblemsPopup{ "##Problems" };
-    static constexpr core::cstr kGoToLinePopup{ "##GoToLine" };
-
-    // Lines of C# and C++ that start with one of these hold a statement, not a function.
-    static constexpr eastl::array<eastl::string_view, 19> kStatementWords{
-        "if", "else", "for", "foreach", "while", "do", "switch", "case", "default", "return",
-        "catch", "try", "throw", "using", "lock", "new", "delete", "await", "co_return"
-    };
-
-    MKT_NODISCARD static auto IsWordLetter( const char letter ) -> bool {
-        const bool isLetter{ ( letter >= 'a' && letter <= 'z' ) || ( letter >= 'A' && letter <= 'Z' ) };
-        return isLetter || ( letter >= '0' && letter <= '9' ) || letter == '_';
-    }
-
-    MKT_NODISCARD static auto Trim( eastl::string_view text ) -> eastl::string_view {
-        constexpr eastl::string_view kSpaces{ " \t\r" };
-
-        const auto first{ text.find_first_not_of( kSpaces ) };
-
-        if ( first == eastl::string_view::npos ) {
-            return {};
-        }
-
-        return text.substr( first, text.find_last_not_of( kSpaces ) - first + 1 );
-    }
-
-    MKT_NODISCARD static auto GetFirstWord( const eastl::string_view text ) -> eastl::string_view {
-        usize length{};
-
-        while ( length < text.size() && IsWordLetter( text[length] ) ) {
-            ++length;
-        }
-
-        return text.substr( 0, length );
-    }
-
-    // The name that ends right before @p end, with what qualifies it: `Player::Update`, `Player.Update`, `Player:Update`.
-    MKT_NODISCARD static auto GetNameBefore( const eastl::string_view text, const usize end ) -> eastl::string_view {
-        const auto head{ Trim( text.substr( 0, end ) ) };
-        auto begin{ head.size() };
-
-        while ( begin > 0 && ( IsWordLetter( head[begin - 1] ) || head[begin - 1] == ':' || head[begin - 1] == '.' || head[begin - 1] == '~' ) ) {
-            --begin;
-        }
-
-        return head.substr( begin );
-    }
-
-    // `function Player:Update(`, `local function Update(` and `Update = function(`.
-    MKT_NODISCARD static auto GetLuaSymbol( const eastl::string_view line ) -> eastl::string_view {
-        constexpr eastl::string_view kFunction{ "function" };
-
-        const auto keyword{ line.find( kFunction ) };
-        const auto parenthesis{ line.find( '(' ) };
-
-        if ( keyword == eastl::string_view::npos || parenthesis == eastl::string_view::npos || parenthesis < keyword || line.starts_with( "--" ) ) {
-            return {};
-        }
-
-        const auto before{ Trim( line.substr( 0, keyword ) ) };
-
-        if ( before.empty() || before == "local" ) {
-            return Trim( line.substr( keyword + kFunction.size(), parenthesis - keyword - kFunction.size() ) );
-        }
-
-        return before.ends_with( '=' ) ? GetNameBefore( before, before.size() - 1 ) : eastl::string_view{};
-    }
-
-    // `class Player : Behaviour`, `public enum State`.
-    MKT_NODISCARD static auto GetTypeSymbol( const eastl::string_view line ) -> eastl::string_view {
-        constexpr eastl::array<eastl::string_view, 5> kTypeWords{ "class", "struct", "enum", "interface", "record" };
-
-        bool namesType{};
-        usize position{};
-
-        while ( position < line.size() ) {
-            if ( !IsWordLetter( line[position] ) ) {
-                if ( line[position] != ' ' ) {
-                    return {};
-                }
-
-                ++position;
-                continue;
-            }
-
-            const auto word{ GetFirstWord( line.substr( position ) ) };
-            const bool isTypeWord{ eastl::find( kTypeWords.begin(), kTypeWords.end(), word ) != kTypeWords.end() };
-
-            if ( namesType && !isTypeWord ) {
-                return word;
-            }
-
-            namesType |= isTypeWord;
-            position += word.size();
-        }
-
-        return {};
-    }
-
-    // A C# or C++ function starts with its type or an access word, and its line ends with its parameters or its body.
-    MKT_NODISCARD static auto GetFunctionSymbol( const eastl::string_view line ) -> eastl::string_view {
-        const auto parenthesis{ line.find( '(' ) };
-
-        if ( parenthesis == eastl::string_view::npos || line.substr( 0, parenthesis ).find( '=' ) != eastl::string_view::npos ) {
-            return {};
-        }
-
-        const bool opensBody{ line.ends_with( '{' ) || line.ends_with( ')' ) || line.ends_with( "const" ) || line.find( "=>" ) != eastl::string_view::npos };
-        const auto name{ GetNameBefore( line, parenthesis ) };
-        const auto type{ Trim( line.substr( 0, static_cast<usize>( name.data() - line.data() ) ) ) };
-
-        if ( !opensBody || name.empty() || type.empty() || name.find( '.' ) != eastl::string_view::npos ) {
-            return {};
-        }
-
-        const auto last{ type.back() };
-        return IsWordLetter( last ) || last == '>' || last == '*' || last == '&' || last == ']' || last == '?' ? name : eastl::string_view{};
-    }
-
-    MKT_NODISCARD static auto GetSymbol( eastl::string_view line, const TextLanguage language ) -> eastl::string_view {
-        line = Trim( line );
-
-        if ( language == TextLanguage::eLua ) {
-            return GetLuaSymbol( line );
-        }
-
-        line = Trim( line.substr( 0, line.find( "//" ) ) );
-
-        // Comments, attributes and directives.
-        if ( line.empty() || line.front() == '*' || line.front() == '/' || line.front() == '[' || line.front() == '#' || line.front() == '}' ) {
-            return {};
-        }
-
-        if ( eastl::find( kStatementWords.begin(), kStatementWords.end(), GetFirstWord( line ) ) != kStatementWords.end() ) {
-            return {};
-        }
-
-        if ( !line.ends_with( ';' ) ) {
-            if ( const auto type{ GetTypeSymbol( line ) }; !type.empty() ) {
-                return type;
-            }
-        }
-
-        return GetFunctionSymbol( line );
-    }
-
-    // Calls @p visit with each line of @p text and its number, from 0.
-    template<typename Visitor>
-    static auto ForEachLine( const eastl::string_view text, Visitor &&visit ) -> void {
-        i32 number{};
-        usize begin{};
-
-        while ( begin <= text.size() ) {
-            const auto end{ glm::min( text.find( '\n', begin ), text.size() ) };
-            visit( text.substr( begin, end - begin ), number );
-
-            begin = end + 1;
-            ++number;
-        }
-    }
 
     // In one spelling, to compare it with the ones compilers print.
     MKT_NODISCARD static auto NormalizePath( const eastl::string_view path ) -> eastl::string {
@@ -266,8 +104,21 @@ namespace mikoto::editor {
         : mState{ MKT_ADDRESSOF( state ) } {
     }
 
+    auto ScriptEditor::SetVisible( const bool isVisible ) -> void {
+        mIsOpen = isVisible;
+    }
+
+    auto ScriptEditor::IsVisible() const -> bool {
+        return mIsOpen;
+    }
+
     auto ScriptEditor::Open( const filesystem::Path &path ) -> void {
         MKT_BEGIN_PROFILER();
+
+        if ( mState->mOpensScriptWorkspace && mState->mCommands.mShowScriptWorkspace ) {
+            mState->mCommands.mShowScriptWorkspace();
+        }
+
         mIsOpen = true;
         mTakesFocus = true;
 
@@ -497,7 +348,7 @@ namespace mikoto::editor {
         edit.AddDivider();
 
         // Where the cursor is, and the way to every other function.
-        const auto isAbove{ [line = text.GetCursorLine()]( const Symbol &symbol ) {
+        const auto isAbove{ [line = text.GetCursorLine()]( const CodeSymbol &symbol ) {
             return symbol.mLine <= line;
         } };
         const auto after{ eastl::find_if_not( document.mSymbols.begin(), document.mSymbols.end(), isAbove ) };
@@ -507,7 +358,7 @@ namespace mikoto::editor {
             .mIcon = ICON_MD_DATA_OBJECT,
             .mLabel = after == document.mSymbols.begin() ? MKT_LOC( "script_editor_functions" ) : eastl::prev( after )->mName,
             .mTooltip = MKT_LOC( "script_editor_functions_help" ),
-            .mMenu = [this, &document] { DrawSymbols( document ); },
+            .mMenu = [&document] { DrawCodeSymbols( document.mSymbols, document.mText ); },
             .mMenuWidth = kSymbolsWidth,
             .mIsEnabled = !document.mSymbols.empty(),
         } );
@@ -517,7 +368,7 @@ namespace mikoto::editor {
             .mId = "Options",
             .mIcon = ICON_MD_TUNE,
             .mTooltip = MKT_LOC( "script_editor_options" ),
-            .mMenu = [this] { DrawOptions(); },
+            .mMenu = [this] { DrawCodeOptions( mState->mScriptEditorSettings ); },
             .mMenuWidth = kOptionsWidth,
         } );
         view.Add( {
@@ -581,62 +432,6 @@ namespace mikoto::editor {
         ImGui::Dummy( { maximum.x - minimum.x, maximum.y - minimum.y } );
     }
 
-    auto ScriptEditor::DrawSymbols( Document &document ) -> void {
-        for ( usize index{}; index < document.mSymbols.size(); ++index ) {
-            const auto &symbol{ document.mSymbols[index] };
-            const auto line{ string::Format( "{}", symbol.mLine + 1 ) };
-
-            ImGui::PushID( static_cast<int>( index ) );
-
-            // The line's number at the right edge.
-            if ( ImGui::MenuItem( symbol.mName.c_str(), line.c_str() ) ) {
-                document.mText.GoToLine( symbol.mLine );
-            }
-
-            ImGui::PopID();
-        }
-    }
-
-    auto ScriptEditor::DrawOptions() -> void {
-        auto &settings{ mState->mScriptEditorSettings };
-
-        if ( ImGui::BeginTable( "##Switches", 2, ImGuiTableFlags_SizingFixedFit ) ) {
-            ( void )DrawSwitchRow( "script_editor_word_wrap", settings.mWordWrap );
-            ( void )DrawSwitchRow( "script_editor_minimap", settings.mMinimap );
-            ( void )DrawSwitchRow( "script_editor_folding", settings.mLineFolding );
-            ( void )DrawSwitchRow( "script_editor_whitespace", settings.mWhitespace );
-            ImGui::EndTable();
-        }
-
-        ImGui::Separator();
-
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted( MKT_LOC( "script_editor_text_size" ).c_str() );
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth( -1.0f );
-
-        f32 percent{ settings.mTextScale * 100.0f };
-
-        if ( ImGui::SliderFloat( "##TextSize", &percent, EditorState::ScriptEditorSettings::kMinimumTextScale * 100.0f, EditorState::ScriptEditorSettings::kMaximumTextScale * 100.0f, "%.0f%%", ImGuiSliderFlags_AlwaysClamp ) ) {
-            settings.mTextScale = percent / 100.0f;
-        }
-
-        ImGui::Separator();
-
-        constexpr eastl::array<eastl::pair<TextEditorPalette, core::cstr>, 4> kPalettes{ {
-            { TextEditorPalette::eTheme, "script_editor_theme_palette" },
-            { TextEditorPalette::eDark, "hierarchy_dark_palette" },
-            { TextEditorPalette::eLight, "hierarchy_light_palette" },
-            { TextEditorPalette::eRetroBlue, "hierarchy_retro_blue_palette" },
-        } };
-
-        for ( const auto &[palette, key]: kPalettes ) {
-            if ( ImGui::RadioButton( LocalizedLabel( key ).c_str(), settings.mPalette == palette ) ) {
-                settings.mPalette = palette;
-            }
-        }
-    }
-
     auto ScriptEditor::DrawTextMenu( Document &document ) -> void {
         auto &text{ document.mText };
         const bool canEdit{ !text.IsReadOnly() };
@@ -667,7 +462,7 @@ namespace mikoto::editor {
         }
 
         if ( ImGui::MenuItem( LocalizedLabel( "script_editor_go_to_line" ).c_str(), "Ctrl+G" ) ) {
-            mOpensGoToLine = true;
+            mGoToLine.Open();
         }
 
         if ( ImGui::MenuItem( LocalizedLabel( "script_editor_toggle_comment" ).c_str(), "Ctrl+/", false, canEdit ) ) {
@@ -724,14 +519,14 @@ namespace mikoto::editor {
         ImGui::SetCursorPosX( glm::max( ImGui::GetCursorPosX(), ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - width ) );
 
         if ( imgui::widget::ToolbarButton( "Position", position.c_str(), WithShortcut( "script_editor_go_to_line", "Ctrl+G" ).c_str() ) ) {
-            mOpensGoToLine = true;
+            mGoToLine.Open();
         }
 
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
         ImGui::TextDisabled( "%s", details.c_str() );
 
-        DrawGoToLine( document );
+        mGoToLine.Draw( document.mText );
     }
 
     auto ScriptEditor::DrawProblems( Document &document ) -> void {
@@ -751,43 +546,6 @@ namespace mikoto::editor {
             }
 
             ImGui::PopID();
-        }
-
-        ImGui::EndPopup();
-    }
-
-    auto ScriptEditor::DrawGoToLine( Document &document ) -> void {
-        if ( eastl::exchange( mOpensGoToLine, false ) ) {
-            mGoToLine = document.mText.GetCursorLine() + 1;
-            ImGui::OpenPopup( kGoToLinePopup );
-        }
-
-        if ( !ImGui::IsPopupOpen( kGoToLinePopup ) ) {
-            return;
-        }
-
-        // Over the button, which is at the window's bottom edge.
-        const auto window{ ImGui::GetWindowPos() };
-        const auto size{ ImGui::GetWindowSize() };
-        const auto padding{ ImGui::GetStyle().WindowPadding };
-        ImGui::SetNextWindowPos( { window.x + size.x - padding.x, window.y + size.y - ImGui::GetFrameHeight() - 2.0f * padding.y }, ImGuiCond_Always, { 1.0f, 1.0f } );
-
-        if ( !ImGui::BeginPopup( kGoToLinePopup ) ) {
-            return;
-        }
-
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted( MKT_LOC( "script_editor_go_to_line" ).c_str() );
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth( ImGui::GetFontSize() * 5.0f );
-
-        if ( ImGui::IsWindowAppearing() ) {
-            ImGui::SetKeyboardFocusHere();
-        }
-
-        if ( ImGui::InputInt( "##Line", &mGoToLine, 0, 0, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll ) ) {
-            document.mText.GoToLine( glm::clamp( mGoToLine, 1, document.mText.GetTotalLines() ) - 1 );
-            ImGui::CloseCurrentPopup();
         }
 
         ImGui::EndPopup();
@@ -890,33 +648,16 @@ namespace mikoto::editor {
 
         // The text would take this one for the next match, which is on F3.
         if ( ImGui::Shortcut( ImGuiMod_Ctrl | ImGuiKey_G, ImGuiInputFlags_RouteGlobal | ImGuiInputFlags_RouteOverFocused ) ) {
-            mOpensGoToLine = true;
+            mGoToLine.Open();
         }
 
-        const auto &io{ ImGui::GetIO() };
-
-        if ( io.KeyCtrl && io.MouseWheel != 0.0f && ImGui::IsWindowHovered( ImGuiHoveredFlags_ChildWindows ) ) {
-            using Settings = EditorState::ScriptEditorSettings;
-            auto &scale{ mState->mScriptEditorSettings.mTextScale };
-            scale = glm::clamp( scale + io.MouseWheel * kTextScaleStep, Settings::kMinimumTextScale, Settings::kMaximumTextScale );
-        }
+        ScaleCodeByWheel( mState->mScriptEditorSettings );
     }
 
     auto ScriptEditor::ApplySettings( Document &document ) -> void {
-        const auto &settings{ mState->mScriptEditorSettings };
-        auto &text{ document.mText };
-
         // The scene viewer changes no files.
-        text.SetReadOnly( mState->mViewerMode );
-        text.SetWordWrap( settings.mWordWrap );
-        text.SetShowMinimap( settings.mMinimap );
-        text.SetLineFolding( settings.mLineFolding );
-        text.SetShowWhitespaces( settings.mWhitespace );
-        text.SetTextScale( settings.mTextScale );
-
-        if ( text.GetPalette() != settings.mPalette ) {
-            text.SetPalette( settings.mPalette );
-        }
+        document.mText.SetReadOnly( mState->mViewerMode );
+        ApplyCodeSettings( mState->mScriptEditorSettings, document.mText );
     }
 
     auto ScriptEditor::RefreshFile( Document &document ) -> void {
@@ -953,7 +694,7 @@ namespace mikoto::editor {
 
         const auto text{ document.mText.GetText() };
         document.mIsUnsaved = text != document.mSavedText;
-        document.mSymbols = FindSymbols( text, document.mText.GetLanguage() );
+        document.mSymbols = FindCodeSymbols( text, document.mText.GetLanguage() );
     }
 
     // What the compiler says about a shader, which compiles whenever it is saved.
@@ -1129,18 +870,6 @@ namespace mikoto::editor {
         return found == mDocuments.end() ? nullptr : found->get();
     }
 
-    auto ScriptEditor::FindSymbols( const eastl::string_view text, const TextLanguage language ) -> eastl::vector<Symbol> {
-        eastl::vector<Symbol> symbols{};
-
-        ForEachLine( text, [&symbols, language]( const eastl::string_view line, const i32 number ) {
-            if ( const auto name{ GetSymbol( line, language ) }; !name.empty() ) {
-                symbols.push_back( { .mName = eastl::string{ name }, .mLine = number } );
-            }
-        } );
-
-        return symbols;
-    }
-
     auto ScriptEditor::FindProblems( const eastl::string_view output, const filesystem::Path &path, const bool succeeded ) -> eastl::vector<Problem> {
         eastl::vector<Problem> problems{};
         const auto script{ NormalizePath( path.GetAbsolute() ) };
@@ -1156,7 +885,7 @@ namespace mikoto::editor {
                 return;
             }
 
-            const auto file{ NormalizePath( Trim( line.substr( 0, open ) ) ) };
+            const auto file{ NormalizePath( TrimSpaces( line.substr( 0, open ) ) ) };
             i32 number{};
 
             for ( auto digit{ open + 1 }; line[digit] >= '0' && line[digit] <= '9'; ++digit ) {
@@ -1170,7 +899,7 @@ namespace mikoto::editor {
                 return;
             }
 
-            auto message{ Trim( line.substr( close + kEnd.size() ) ) };
+            auto message{ TrimSpaces( line.substr( close + kEnd.size() ) ) };
 
             if ( const auto project{ message.rfind( " [" ) }; message.ends_with( ']' ) && project != eastl::string_view::npos ) {
                 message = message.substr( 0, project );

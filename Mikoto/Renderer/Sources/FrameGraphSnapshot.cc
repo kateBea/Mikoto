@@ -19,6 +19,7 @@
 
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/FrameGraphSnapshot.hh>
+#include <Renderer/Core/ShaderLibrary.hh>
 #include <Renderer/Rhi/Buffer.hh>
 #include <Renderer/Rhi/Texture.hh>
 
@@ -100,6 +101,43 @@ namespace mikoto::renderer {
         }
     }
 
+    auto FrameGraph::ListShaders( const FrameGraphPass &pass ) const -> eastl::vector<FGSnapshotShader> {
+        eastl::vector<FGSnapshotShader> shaders{};
+
+        for ( const auto handle: pass.mPipelines ) {
+            const auto pipeline{ mNodeControl->mResources.find( handle ) };
+
+            if ( !mShaderLibrary || pipeline == mNodeControl->mResources.end() ) {
+                continue;
+            }
+
+            const auto &description{ eastl::any_cast<const FGPipelineDescription &>( pipeline->second.mDescription ) };
+
+            for ( const auto &[stage, uri]: description.mShaders ) {
+                const auto entryPoint{ description.mEntryPoints.find( stage ) };
+                FGSnapshotShader shader{
+                    .mPath = mShaderLibrary->Resolve( uri.GetPath() ),
+                    .mStage = stage,
+                    .mEntryPoint = entryPoint == description.mEntryPoints.end() ? eastl::string{ "main" } : entryPoint->second,
+                };
+
+                const bool isListed{ eastl::any_of( shaders.begin(), shaders.end(), [&]( const FGSnapshotShader &other ) {
+                    return other.mPath == shader.mPath && other.mEntryPoint == shader.mEntryPoint;
+                } ) };
+
+                if ( !isListed ) {
+                    shaders.push_back( eastl::move( shader ) );
+                }
+            }
+        }
+
+        // The map has no order of its own.
+        eastl::stable_sort( shaders.begin(), shaders.end(), []( const FGSnapshotShader &one, const FGSnapshotShader &other ) {
+            return one.mStage < other.mStage;
+        } );
+        return shaders;
+    }
+
     auto FrameGraph::MakeSnapshot( const ankerl::unordered_dense::set<eastl::string> &recentPasses ) const -> FrameGraphSnapshot {
         MKT_BEGIN_PROFILER();
 
@@ -153,6 +191,7 @@ namespace mikoto::renderer {
                 .mOutputSize = GetOutputSize( pass ),
                 .mFile = pass.mSourceLocation.file_name(),
                 .mLine = pass.mSourceLocation.line(),
+                .mShaders = ListShaders( pass ),
             };
 
             if ( index < mSchedule.mBatchOfPass.size() && mSchedule.mBatchOfPass[index] >= 0 ) {

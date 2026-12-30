@@ -1,0 +1,17 @@
+Kind: Games
+Order: 40
+Name:
+  en: First person
+  es: Primera persona
+  ja: 一人称
+  zh: 第一人称
+Description:
+  en: Two rooms seen through the player's eyes, with crates to push and a lamp in the back.
+  es: Dos salas vistas con los ojos del jugador, con cajas que empujar y una lámpara al fondo.
+  ja: プレイヤーの目線で歩く二つの部屋。押せる箱と、奥の部屋の明かりがあります。
+  zh: 以玩家视角行走的两个房间，有可以推动的箱子，里屋还有一盏灯。
+Contents:
+  en: Player script, physics crates, sunlight and a lamp
+  es: Script del jugador, cajas con física, luz del sol y una lámpara
+  ja: プレイヤーのスクリプト、物理で動く箱、日光とランプ
+  zh: 玩家脚本、物理箱子、阳光和灯

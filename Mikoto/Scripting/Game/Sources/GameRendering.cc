@@ -47,6 +47,7 @@ namespace mikoto::scripting {
         renderer::FinalImageType::eShadowKept,
         renderer::FinalImageType::eShadowTiles,
         renderer::FinalImageType::eExposureColors,
+        renderer::FinalImageType::eDepthOfField,
     };
 
     // By GameDenoiser, from eAutomatic on.

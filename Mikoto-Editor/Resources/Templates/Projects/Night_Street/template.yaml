@@ -1,0 +1,17 @@
+Kind: MediaPlayer
+Order: 20
+Name:
+  en: Night street
+  es: Calle de noche
+  ja: 夜の通り
+  zh: 夜晚街道
+Description:
+  en: A wet street at night, with street lamps, lit windows and neon signs.
+  es: Una calle mojada de noche, con farolas, ventanas encendidas y letreros de neón.
+  ja: 街灯と明かりのついた窓、ネオンサインに照らされた、雨上がりの夜の通り。
+  zh: 夜晚湿漉漉的街道，有路灯、亮着的窗户和霓虹灯牌。
+Contents:
+  en: Spot lights, glowing materials, reflections on the road
+  es: Focos, materiales luminosos, reflejos en la calzada
+  ja: スポットライト、光るマテリアル、路面の反射
+  zh: 聚光灯、发光材质、路面反射

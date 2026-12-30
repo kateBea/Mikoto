@@ -48,6 +48,7 @@
 #include <Physics/Features/PhysicsSoftBodySimulation.hh>
 #include <Physics/Features/PhysicsVehicleSimulation.hh>
 #include <Physics/PhysicsSceneBridge.hh>
+#include <Physics/VehicleDebugDraw.hh>
 
 #include <Renderer/Core/MeshRenderData.hh>
 #include <Renderer/Core/TerrainGeneration.hh>

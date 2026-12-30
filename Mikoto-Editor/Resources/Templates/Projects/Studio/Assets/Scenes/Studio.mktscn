@@ -1,0 +1,817 @@
+Version: 5
+Scene: Studio
+Atmosphere:
+  PlanetRadius: 6360
+  AtmosphereHeight: 100
+  WorldUnitsPerKilometer: 1000
+  GroundHeight: 0
+  RayleighScale: 1
+  MieScale: 1
+  OzoneScale: 1
+  MieAnisotropy: 0.8
+  GroundAlbedo: 0.1
+  SunElevation: 26
+  SunAzimuth: 135
+  SunAngularRadius: 0.266
+  AerialDistance: 80
+  SunIlluminanceLux: 100000
+  UseDirectionalLight: true
+  SunActor: 0
+  AerialPerspective: true
+ToneMapping: 5
+WorldPartition:
+  Enabled: false
+  CellSize: 256
+  LoadRadius: 384
+  UnloadRadius: 512
+  CellsPerFrame: 2
+  FarCards: true
+  FarRadius: 2000
+Physics:
+  Dimension: 3D
+  Backend: Automatic
+  Required: 0
+  Preferred: 2064380
+  Gravity: 0
+  MostDebris: 512
+Objects:
+- Type: 5
+  ID: 3101007949
+  TagComponent:
+    Name: Paper floor
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.5
+    - -0.1
+    - -3.5
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.944094
+    - 0.01049
+    - 0.734295
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101015868
+  TagComponent:
+    Name: Paper bend 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.5
+    - -0.08626
+    - -2.333513
+    Rotation:
+    - 4.5
+    - 0
+    - 0
+    Scale:
+    - 0.944094
+    - 0.01049
+    - 0.024375
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  Children: []
+- Type: 5
+  ID: 3101023787
+  TagComponent:
+    Name: Paper bend 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.5
+    - -0.031433
+    - -2.56314
+    Rotation:
+    - 13.5
+    - 0
+    - 0
+    Scale:
+    - 0.944094
+    - 0.01049
+    - 0.024375
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  Children: []
+- Type: 5
+  ID: 3101031706
+  TagComponent:
+    Name: Paper bend 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.5
+    - 0.058642
+    - -2.781364
+    Rotation:
+    - 22.5
+    - 0
+    - 0
+    Scale:
+    - 0.944094
+    - 0.01049
+    - 0.024375
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  Children: []
+- Type: 5
+  ID: 3101039625
+  TagComponent:
+    Name: Paper bend 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.5
+    - 0.181745
+    - -2.98281
+    Rotation:
+    - 31.5
+    - 0
+    - 0
+    Scale:
+    - 0.944094
+    - 0.01049
+    - 0.024375
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  Children: []
+- Type: 5
+  ID: 3101047544
+  TagComponent:
+    Name: Paper bend 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.5
+    - 0.334845
+    - -3.162518
+    Rotation:
+    - 40.5
+    - 0
+    - 0
+    Scale:
+    - 0.944094
+    - 0.01049
+    - 0.024375
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  Children: []
+- Type: 5
+  ID: 3101055463
+  TagComponent:
+    Name: Paper bend 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.5
+    - 0.514174
+    - -3.316063
+    Rotation:
+    - 49.5
+    - 0
+    - 0
+    Scale:
+    - 0.944094
+    - 0.01049
+    - 0.024375
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  Children: []
+- Type: 5
+  ID: 3101063382
+  TagComponent:
+    Name: Paper bend 7
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.5
+    - 0.715314
+    - -3.439665
+    Rotation:
+    - 58.5
+    - 0
+    - 0
+    Scale:
+    - 0.944094
+    - 0.01049
+    - 0.024375
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  Children: []
+- Type: 5
+  ID: 3101071301
+  TagComponent:
+    Name: Paper bend 8
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.5
+    - 0.933313
+    - -3.53028
+    Rotation:
+    - 67.5
+    - 0
+    - 0
+    Scale:
+    - 0.944094
+    - 0.01049
+    - 0.024375
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  Children: []
+- Type: 5
+  ID: 3101079220
+  TagComponent:
+    Name: Paper bend 9
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.5
+    - 1.162804
+    - -3.585677
+    Rotation:
+    - 76.5
+    - 0
+    - 0
+    Scale:
+    - 0.944094
+    - 0.01049
+    - 0.024375
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  Children: []
+- Type: 5
+  ID: 3101087139
+  TagComponent:
+    Name: Paper bend 10
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.5
+    - 1.398136
+    - -3.604492
+    Rotation:
+    - 85.5
+    - 0
+    - 0
+    Scale:
+    - 0.944094
+    - 0.01049
+    - 0.024375
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  Children: []
+- Type: 5
+  ID: 3101095058
+  TagComponent:
+    Name: Paper wall
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.5
+    - 1.4
+    - -3.6
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.944094
+    - 0.419597
+    - 0.01049
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  Children: []
+- Type: 0
+  ID: 3101102977
+  TagComponent:
+    Name: Turntable
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0.06
+    - 0
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  Behaviours:
+  - Id: 1
+    Language: CSharp
+    Source: Assets/Scripts/CSharp/Mikoto.Scripts.csproj
+    Class: Turntable
+    Enabled: true
+    Fields: '{"DegreesPerSecond":18.0}'
+  Children:
+  - Type: 5
+    ID: 3101110896
+    TagComponent:
+      Name: Turntable plate
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - 0
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.566667
+      - 0.03
+      - 0.566667
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/cylinder/scene.gltf
+    MaterialComponent:
+      Reference: 1
+    Children: []
+  - Type: 5
+    ID: 3101118815
+    TagComponent:
+      Name: Product
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0.06
+      - 0
+      Rotation:
+      - 0
+      - -28
+      - 0
+      Scale:
+      - 0.009873
+      - 0.009873
+      - 0.009873
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: ../Models/Teapot/Teapot.gltf
+    MaterialComponent:
+      Reference: 2
+    Children: []
+- Type: 3
+  ID: 3101126734
+  TagComponent:
+    Name: Softbox left
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.6
+    - 2.3
+    - 1.9
+    Rotation:
+    - 30.54131
+    - 126.158185
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 3
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.649838
+      - -0.43989
+      - -0.619845
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      Radius: 10
+      Direction:
+      - 0
+      - -1
+      - 0
+      InnerConeAngle: 29
+      OuterConeAngle: 30
+    Area:
+      Color:
+      - 1
+      - 0.97
+      - 0.92
+      Luminance: 7000
+      CastShadows: true
+      Radius: 0.5
+      Range: 12
+      Shape: 0
+      Size:
+      - 1.6
+      - 1.6
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 3
+  ID: 3101134653
+  TagComponent:
+    Name: Softbox right
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.7
+    - 1.7
+    - 1.4
+    Rotation:
+    - 23.143674
+    - -117.407575
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 3
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.649838
+      - -0.43989
+      - -0.619845
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      Radius: 10
+      Direction:
+      - 0
+      - -1
+      - 0
+      InnerConeAngle: 29
+      OuterConeAngle: 30
+    Area:
+      Color:
+      - 0.92
+      - 0.96
+      - 1
+      Luminance: 3200
+      CastShadows: true
+      Radius: 0.5
+      Range: 12
+      Shape: 0
+      Size:
+      - 1.2
+      - 1.8
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 3
+  ID: 3101142572
+  TagComponent:
+    Name: Softbox above
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 3.3
+    - -0.4
+    Rotation:
+    - 89.131949
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 3
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.649838
+      - -0.43989
+      - -0.619845
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      Radius: 10
+      Direction:
+      - 0
+      - -1
+      - 0
+      InnerConeAngle: 29
+      OuterConeAngle: 30
+    Area:
+      Color:
+      - 1
+      - 1
+      - 1
+      Luminance: 4200
+      CastShadows: true
+      Radius: 0.5
+      Range: 12
+      Shape: 0
+      Size:
+      - 2.4
+      - 1.4
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 6
+  ID: 3101150491
+  TagComponent:
+    Name: Main camera
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 1.05
+    - 4.3
+    Rotation:
+    - -6.632515
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  CameraComponent:
+    Projection: 1
+    Fov: 27
+    Near: 0.1
+    Far: 60000
+    OrthographicHeight: 20
+    Main: true
+    FixedAspect: false
+    Viewport:
+    - 1920
+    - 1080
+    - 0
+    ClearFlags: 2
+    ClearColor:
+    - 0.9
+    - 0.9
+    - 0.9
+    - 1
+    SkyboxBlur: 1
+    DepthOfField:
+      Enabled: false
+      Aperture: 2.8
+      FocalLength: 50
+      FocusDistance: 10
+      MaxBlurPercent: 2.5
+      MaxAperture: 1.4
+      SensorWidth: 36
+      UsePhysicalLens: false
+      BladeCount: 7
+      BladeCurvature: 0.8
+      BladeRotation: 0
+      Focus:
+        Mode: 0
+        Actor: 0
+        Joint: ''
+        Offset:
+        - 0
+        - 0
+        - 0
+        ScreenPoint:
+        - 0.5
+        - 0.5
+        ScreenRadius: 0.02
+        Smoothing: 0.25
+        Delay: 0
+    Vignette:
+      Enabled: false
+      Shape: 0
+      Center:
+      - 0.5
+      - 0.5
+      HalfSize:
+      - 1.1
+      - 1.1
+      Feather: 0.25
+      Strength: 0.4
+      Color:
+      - 0
+      - 0
+      - 0
+      AspectCorrect: true
+    FilmGrain:
+      Amount: 0.01
+      Radius: 0.35
+      RadiusVariation: 0.1
+      FilterSigma: 0.6
+      Chromaticity: 0
+      FrameRate: 24
+      Samples: 8
+      Seed: 1
+    Exposure:
+      Mode: 0
+      Compensation: 0
+      ManualEv: 15
+      ShutterSeconds: 0.008
+      Iso: 100
+      MinimumEv: -2
+      MaximumEv: 16
+      SpeedUp: 3
+      SpeedDown: 1
+      NightAndDay:
+      - -3
+      - -1.8
+      - -0.8
+      - -0.2
+      - 0
+      - 0.4
+      LowPercentile: 0.4
+      HighPercentile: 0.95
+      PerceivedLightness: 0
+      CenterWeighted: false
+      LocalShadows: 0
+      LocalHighlights: 0
+      Scope: 1
+      VolumeEntityID: 0
+  Children: []
+- Type: 0
+  ID: 3101158410
+  TagComponent:
+    Name: Sky light
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0
+    - 0
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SkyLightComponent:
+    Enabled: true
+    Source: 2
+    Intensity: 1
+    OcclusionEnabled: true
+    OcclusionDistance: 50
+    OcclusionSamplesPerFrame: 2
+  Children: []
+Materials:
+- MaterialPath: ../Materials/Paper.mktmtl
+- MaterialPath: ../Materials/Turntable.mktmtl
+- MaterialPath: ../Materials/Ceramic.mktmtl
+- MaterialPath: ../Materials/Copper.mktmtl
+RelativeAssetPaths: true

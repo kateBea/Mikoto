@@ -30,6 +30,7 @@
 #include <EASTL/algorithm.h>
 #include <EASTL/array.h>
 #include <EASTL/hash_map.h>
+#include <EASTL/iterator.h>
 #include <EASTL/utility.h>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -39,7 +40,11 @@
 
 #include <Animation/AnimationWorld.hh>
 
+#include <Application/EditorFolders.hh>
+#include <Application/FileDropDialog.hh>
+#include <Application/ModelImport.hh>
 #include <Application/ProjectCreationDialog.hh>
+#include <Application/ScenePlacement.hh>
 #include <Application/SceneUndo.hh>
 #include <Application/StarterWorld.hh>
 
@@ -55,6 +60,8 @@
 #include <Core/Exception.hh>
 #include <Text/LocalizationService.hh>
 #include <Core/Profiler.hh>
+
+#include <Diagnostics/MemoryOwners.hh>
 
 #include <Filesystem/File.hh>
 #include <Filesystem/FileService.hh>
@@ -97,6 +104,10 @@
 
 #include <Layers/EditorWidgets.hh>
 
+#include <Panels/ContentBrowserPanel.hh>
+#include <Panels/PreferencesPanel.hh>
+#include <Panels/ViewportPanel.hh>
+
 namespace mikoto::editor {
     using namespace mikoto::core;
     using namespace mikoto::scene;
@@ -116,12 +127,188 @@ namespace mikoto::editor {
             return;
         }
 
-        auto &upload{ mContext.mEditorState->mUploadContext };
-        upload.mUploadOnGoing = true;
+        // One thing after the other.
+        if ( mContext.mEditorState->mUploadContext.mUploadOnGoing || ( mDrop && mDrop->mCopy ) ) {
+            return;
+        }
+
+        auto drop{ MakeFileDrop( event ) };
+
+        // The scene viewer has no project that files could be copied to.
+        if ( !mContext.mProject ) {
+            StartImport( drop );
+            return;
+        }
+
+        const auto answer{ mContext.mEditorState->mFileDropAnswer };
+
+        if ( answer == FileDropAnswer::eImport && HasImportableFiles( drop ) ) {
+            StartImport( drop );
+            return;
+        }
+
+        mDrop = eastl::move( drop );
+        MeasureFileDrop( *mDrop );
+
+        if ( answer == FileDropAnswer::eCopy ) {
+            StartCopy();
+        }
+    }
+
+    // The folder of Assets that such files usually go to.
+    static auto GetUsualFolder( const filesystem::Path &assets, const filesystem::Path &file ) -> filesystem::Path {
+        const cstr folder{ asset::IsFileModel( file ) ? "Models" :
+            asset::IsFileImage( file ) ? "Textures" :
+            asset::IsFileAudio( file ) ? "Audio" :
+            asset::IsFileVideo( file ) ? "Videos" :
+            asset::IsFileFont( file ) ? "Fonts" : nullptr };
+        return folder ? filesystem::Path{ assets.GetPathTyped<std::filesystem::path>() / folder } : assets;
+    }
+
+    // The panel at a point of the desktop. ImGui's own search only looks where it last saw the mouse, and it sees none
+    // of its moves while files are dragged from another program.
+    static auto FindPanelAt( const float2 &position ) -> const ImGuiWindow * {
+        const auto &windows{ ImGui::GetCurrentContext()->Windows };
+
+        for ( int index{ windows.Size - 1 }; index >= 0; --index ) {
+            const auto *window{ windows[index] };
+            const bool isShown{ window->WasActive && !window->Hidden && ( window->Flags & ImGuiWindowFlags_NoMouseInputs ) == 0 };
+
+            if ( isShown && window->OuterRectClipped.Contains( { position.x, position.y } ) ) {
+                return window->RootWindow;
+            }
+        }
+
+        return nullptr;
+    }
+
+    auto EditorAssetDrop::MakeFileDrop( const ContentDroppedEvent &event ) const -> FileDrop {
+        FileDrop drop{};
 
         for ( const auto &content: event.GetContents() ) {
-            MKT_CORE_LOGGER_DEBUG( "User dropped {}", content.c_str() );
-            upload.mDroppedPaths.emplace_back( content );
+            drop.mFiles.emplace_back( content );
+        }
+
+        const auto &position{ event.GetPosition() };
+        const auto *panel{ FindPanelAt( position ) };
+        const auto isOver{ [panel]( const eastl::string_view name ) { return panel && ImGui::FindWindowByName( name.data() ) == panel; } };
+        const auto *viewport{ mContext.mPanelRegistry.Get<ViewportPanel>() };
+
+        if ( isOver( viewport->GetHeaderName() ) || isOver( ViewportPanel::kMaximizedWindow ) ) {
+            drop.mPlace = viewport->FindPlaceAt( position );
+        }
+
+        if ( mContext.mProject ) {
+            const auto assets{ mContext.mProject->GetAssetsDirectory() };
+            const auto *browser{ mContext.mPanelRegistry.Get<ContentBrowserPanel>() };
+            const auto &current{ browser->GetCurrentDirectory() };
+            const auto usual{ GetUsualFolder( assets, drop.mFiles.front() ) };
+            const auto isInAssets{ IsInsideFolder( current.GetPathTyped<std::filesystem::path>(), assets.GetPathTyped<std::filesystem::path>() ) };
+            drop.mProject = assets.GetDirectory();
+            drop.mFolders.push_back( usual );
+
+            // The folder that is open in the Content Browser comes first, unless nobody has gone anywhere yet.
+            if ( current != usual && !current.IsEmpty() ) {
+                drop.mFolders.insert( isInAssets || isOver( browser->GetHeaderName() ) ? drop.mFolders.begin() : drop.mFolders.end(), current );
+            }
+
+            if ( assets != usual && assets != current ) {
+                drop.mFolders.push_back( assets );
+            }
+        }
+
+        return drop;
+    }
+
+    auto EditorAssetDrop::StartCopy() -> void {
+        auto &drop{ *mDrop };
+        drop.mError.clear();
+        drop.mCopy = eastl::make_shared<AssetImportPreparation>();
+
+        threading::TaskService::Get()->ExecuteWorkerTask( [copy = drop.mCopy, size = drop.mSize, files = drop.mFiles, project = drop.mProject, folder = drop.mFolders[drop.mFolder]] {
+            eastl::vector<filesystem::Path> copies{};
+            eastl::string error{};
+
+            try {
+                // Measured again: the window may not have waited for it, and the drive may have filled up.
+                FileDrop drop{ .mFiles = files, .mProject = project, .mSize = eastl::make_shared<FileDropSize>() };
+                drop.mSize->mFreeBytes = filesystem::GetFreeDriveSpace( project );
+
+                for ( const auto &file: files ) {
+                    drop.mSize->mBytes += asset::GetAssetCopyBytes( file );
+                }
+
+                if ( const auto missing{ GetMissingBytes( drop ) }; missing != 0 ) {
+                    MKT_THROW_RUNTIME_ERROR( string::Format( fmt::runtime( MKT_LOC( "file_drop_no_space" ).c_str() ), FormatMemory( missing ).c_str() ) );
+                }
+
+                copy->mCopy.mTotal = drop.mSize->mBytes;
+
+                for ( const auto &file: files ) {
+                    copies.push_back( asset::CopyAssetInto( file, folder, copy->mCopy ) );
+                    CopyModelNotices( file, copies.back() );
+                }
+            } catch ( const std::exception &exception ) {
+                error = exception.what();
+            }
+
+            const std::lock_guard lock{ copy->mMutex };
+            copy->mPaths = eastl::move( copies );
+            copy->mError = eastl::move( error );
+            copy->mReady = true;
+        } );
+    }
+
+    auto EditorAssetDrop::FinishCopy() -> void {
+        auto &drop{ *mDrop };
+        const auto copy{ drop.mCopy };
+        const std::lock_guard lock{ copy->mMutex };
+
+        if ( !copy->mReady ) {
+            return;
+        }
+
+        drop.mCopy.reset();
+
+        // What was finished before a file failed stays.
+        if ( !copy->mPaths.empty() ) {
+            mContext.mPanelRegistry.Get<ContentBrowserPanel>()->Show( copy->mPaths.front() );
+        }
+
+        if ( copy->mError.empty() || copy->mCopy.mIsCancelled ) {
+            mDrop.reset();
+            return;
+        }
+
+        drop.mError = copy->mError;
+    }
+
+    auto EditorAssetDrop::StartImport( const FileDrop &drop ) -> void {
+        auto &upload{ mContext.mEditorState->mUploadContext };
+        eastl::copy_if( drop.mFiles.begin(), drop.mFiles.end(), eastl::back_inserter( upload.mDroppedPaths ), IsImportable );
+
+        if ( upload.mDroppedPaths.empty() ) {
+            return;
+        }
+
+        upload.mUploadOnGoing = true;
+        upload.mDropPlace = drop.mPlace;
+        upload.mPlace = drop.mPlace ? ImportPlace::eDrop : ImportPlace::eView;
+
+        // Several pictures are more likely the textures of something.
+        upload.mPlacesPictures = drop.mPlace && upload.mDroppedPaths.size() == 1;
+    }
+
+    auto EditorAssetDrop::GetImportPlace() const -> double3 {
+        const auto &upload{ mContext.mEditorState->mUploadContext };
+
+        switch ( upload.mPlace ) {
+            case ImportPlace::eDrop:
+                return upload.mDropPlace.value_or( double3{} );
+            case ImportPlace::eView:
+                return mContext.mPanelRegistry.Get<ViewportPanel>()->FindPlaceInView();
+            default:
+                return {};
         }
     }
 
@@ -166,6 +353,70 @@ namespace mikoto::editor {
         }
 
         ImGui::EndDisabled();
+    }
+
+    auto EditorAssetDrop::DrawFileDrop() -> void {
+        static constexpr f32 kWidth{ 30.0f }; // In font sizes.
+
+        if ( mDrop && mDrop->mCopy ) {
+            FinishCopy();
+        }
+
+        const auto title{ ( mDrop ? GetFileDropTitle( *mDrop ) : eastl::string{} ) + "###FileDrop" };
+
+        if ( mDrop && !ImGui::IsPopupOpen( title.c_str() ) ) {
+            ImGui::OpenPopup( title.c_str() );
+        }
+
+        if ( !mDrop && !ImGui::IsPopupOpen( title.c_str() ) ) {
+            return;
+        }
+
+        const auto *viewport{ ImGui::GetMainViewport() };
+        ImGui::SetNextWindowViewport( viewport->ID );
+        ImGui::SetNextWindowPos( viewport->GetWorkCenter(), ImGuiCond_Always, { 0.5f, 0.5f } );
+        ImGui::SetNextWindowSize( { ImGui::GetFontSize() * kWidth, 0.0f } );
+        const PopupStyle style{};
+        bool isOpen{ true };
+
+        if ( !ImGui::BeginPopupModal( title.c_str(), mDrop && mDrop->mCopy ? nullptr : &isOpen, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
+            if ( !isOpen ) {
+                mDrop.reset();
+            }
+
+            return;
+        }
+
+        if ( mDrop && mDrop->mCopy ) {
+            DrawCopyProgress( mDrop->mCopy->mCopy );
+        }
+        else if ( mDrop ) {
+            const auto action{ DrawFileDropContents( *mDrop ) };
+
+            const bool isDecided{ action == FileDropAction::eCopy || action == FileDropAction::eImport };
+
+            if ( isDecided && mDrop->mIsRemembered ) {
+                mContext.mEditorState->mFileDropAnswer = action == FileDropAction::eCopy ? FileDropAnswer::eCopy : FileDropAnswer::eImport;
+                mContext.mPanelRegistry.Get<PreferencesPanel>()->SaveChanges();
+            }
+
+            if ( action == FileDropAction::eCopy ) {
+                StartCopy();
+            }
+            else if ( action == FileDropAction::eImport ) {
+                StartImport( *mDrop );
+                mDrop.reset();
+            }
+            else if ( action == FileDropAction::eCancel || !isOpen ) {
+                mDrop.reset();
+            }
+        }
+
+        if ( !mDrop ) {
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::EndPopup();
     }
 
     auto EditorAssetDrop::HandleUploadAsset() -> void {
@@ -273,7 +524,7 @@ namespace mikoto::editor {
         auto &settings{ upload.mSettings };
         // Validate every input before scheduling. Cancel never creates scene entities.
         for ( const auto &path: upload.mDroppedPaths ) {
-            if ( !path.Exists() || ( !asset::IsFileModel( path ) && !asset::IsFileImage( path ) && !asset::IsFileAudio( path ) ) ) {
+            if ( !path.Exists() || !IsImportable( path ) ) {
                 MKT_THROW_RUNTIME_ERROR( string::Format( "Unsupported import: {}", path.GetC_Str() ) );
             }
         }
@@ -288,7 +539,8 @@ namespace mikoto::editor {
                 try {
                     for ( const auto &path: paths ) {
                         const auto type{ asset::IsFileModel( path ) ? asset::AssetType::eModel :
-                            asset::IsFileAudio( path ) ? asset::AssetType::eAudio : asset::AssetType::eTexture };
+                            asset::IsFileAudio( path ) ? asset::AssetType::eAudio :
+                            asset::IsFileVideo( path ) ? asset::AssetType::eVideo : asset::AssetType::eTexture };
                         localPaths.push_back( asset::MakeAssetProjectLocal( path, assetsDirectory, type, {}, &preparation->mCopy ) );
                     }
                 } catch ( const std::exception &exception ) {
@@ -303,9 +555,9 @@ namespace mikoto::editor {
             return;
         }
 
-        while ( !upload.mDroppedPaths.empty() ) {
-            const auto path{ upload.mDroppedPaths.front() };
+        eastl::vector<filesystem::Path> placed{};
 
+        for ( const auto &path: upload.mDroppedPaths ) {
             if ( asset::IsFileModel( path ) ) {
                 auto *assets{ asset::AssetRegistryService::GetPtr() };
                 const auto reference{ asset::AssetRef<asset::Model>{ path } };
@@ -319,16 +571,20 @@ namespace mikoto::editor {
                     mContext.mEditorState->mImpostorQueue.push_back( assets->Load<asset::Model>( reference ) );
                 }
 
-                ( void )PushActor( *mContext.mEditorState, { .mName = eastl::string{ path.GetStem() }, .mModelAsset = reference } );
+                placed.push_back( path );
             }
-            else if ( asset::IsFileAudio( path ) ) {
-                asset::AssetRegistryService::Get()->Load<asset::AudioClip>( asset::AssetRef<asset::AudioClip>{ path } );
-            }
-            else {
+            else if ( asset::IsFileImage( path ) && !upload.mPlacesPictures ) {
                 asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::AssetRef<asset::Texture>{ path }, renderer::rhi::TextureDimension::eTexture2D );
             }
+            else {
+                placed.push_back( path );
+            }
+        }
 
-            upload.mDroppedPaths.erase( upload.mDroppedPaths.begin() );
+        upload.mDroppedPaths.clear();
+
+        if ( !placed.empty() ) {
+            mContext.mScenePlacer->Place( placed, GetImportPlace() );
         }
     }
 }// namespace mikoto::editor

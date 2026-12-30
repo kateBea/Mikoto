@@ -43,6 +43,7 @@ namespace mikoto::platform {
 
         auto SetWidth( core::i32 width ) -> void override;
         auto SetHeight( core::i32 height ) -> void override;
+        auto SetSize( core::i32 width, core::i32 height ) -> void override;
         auto SetTitle( eastl::string_view title ) -> void override;
         auto SetIcon( const core::ubyte* data, core::u32 width, core::u32 height ) -> bool override;
 

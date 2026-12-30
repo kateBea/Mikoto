@@ -1,0 +1,17 @@
+Kind: Games
+Order: 50
+Name:
+  en: Top down
+  es: Vista desde arriba
+  ja: 見下ろし
+  zh: 俯视
+Description:
+  en: A character in an arena, seen from high above, with coins to collect.
+  es: Un personaje en una arena, visto desde muy arriba, con monedas que recoger.
+  ja: 高い所から見下ろすアリーナで、キャラクターがコインを集めます。
+  zh: 从高处俯视竞技场，角色在其中收集金币。
+Contents:
+  en: Player script, high camera, coins that can be collected
+  es: Script del jugador, cámara alta, monedas que se recogen
+  ja: プレイヤーのスクリプト、高い位置のカメラ、集められるコイン
+  zh: 玩家脚本、高处相机、可收集的金币

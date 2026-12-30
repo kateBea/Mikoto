@@ -94,12 +94,12 @@
 #include <Panels/FaceShadowPanel.hh>
 #include <Panels/FracturePanel.hh>
 #include <Panels/FrameGraphPanel.hh>
+#include <Panels/GitPanel.hh>
 #include <Panels/NetworkPanel.hh>
 #include <Panels/GpuProfilerPanel.hh>
 #include <Panels/HierarchyPanel.hh>
 #include <Panels/InspectorPanel.hh>
 #include <Panels/LandscapePanel.hh>
-#include <Panels/LayoutsPanel.hh>
 #include <Panels/LightingPanel.hh>
 #include <Panels/WorldPartitionPanel.hh>
 #include <Panels/HistoryPanel.hh>
@@ -171,6 +171,7 @@ namespace mikoto::editor {
 
         mMenuBar = eastl::make_unique<EditorMenuBar>( mContext );
         mChrome = eastl::make_unique<EditorChrome>( mContext );
+        mLayouts = eastl::make_unique<EditorLayouts>( mContext );
         mWorkspace = eastl::make_unique<EditorWorkspace>( mContext );
         mPlaySession = eastl::make_unique<EditorPlaySession>( mContext );
         mAssetDrop = eastl::make_unique<EditorAssetDrop>( mContext );
@@ -179,6 +180,7 @@ namespace mikoto::editor {
         mContext.mLayer = this;
         mContext.mMenuBar = mMenuBar.get();
         mContext.mChrome = mChrome.get();
+        mContext.mLayouts = mLayouts.get();
         mContext.mWorkspace = mWorkspace.get();
         mContext.mPlaySession = mPlaySession.get();
         mContext.mAssetDrop = mAssetDrop.get();
@@ -197,6 +199,18 @@ namespace mikoto::editor {
 
         InitAssets();
         mContext.mChrome->InitTitleBar();
+        mContext.mBackgroundTasks.SetOnFinished( [this]( const BackgroundTaskResult &result ) -> void {
+            NotifyFinished( result );
+        } );
+
+        mContext.mGit.SetOpenFiles( {
+            .mGet = [this]() -> eastl::vector<std::filesystem::path> {
+                return { mContext.mProject->GetLocation().GetPathTyped<std::filesystem::path>(), mContext.mEditorState->mActiveScenePath.GetPathTyped<std::filesystem::path>() };
+            },
+            .mReload = [this]( const eastl::vector<std::filesystem::path> &files ) -> void {
+                mContext.mWorkspace->ReloadFiles( files );
+            },
+        } );
 
         InitSceneRenderers();
 
@@ -205,6 +219,7 @@ namespace mikoto::editor {
         InitEditorCamera();
         mContext.mWorkspace->InitEmptyScene();
         InitEditorPanels();
+        mContext.mLayouts->Initialize();
 
         // Scripts edited while they run are reloaded with their fields.
         scripting::BehaviourWorldSystem::SetHotReloadEnabled( true );
@@ -227,6 +242,7 @@ namespace mikoto::editor {
             preferences->SaveChanges();
         }
 
+        mContext.mLayouts->Shutdown();
         mContext.mPanelRegistry.Clear();
         mContext.mTitleBarIcon.Reset();
 
@@ -237,6 +253,7 @@ namespace mikoto::editor {
         }
 
         mContext.mPrefabPlacer.reset();
+        mContext.mScenePlacer.reset();
 
         mContext.mEditorState->mGameCamera = nullptr;
         mContext.mEditorState->mGameRenderer = nullptr;
@@ -292,6 +309,7 @@ namespace mikoto::editor {
 
         mContext.mWorkspaceOperation.Update();
         mContext.mBackgroundTasks.Update();
+        mContext.mScenePlacer->Update();
 
         if ( mContext.mWorkspace->IsWorkspaceBusy() || !mContext.mEditorState->HasWorkspace() || ImGui::GetIO().AppFocusLost ) {
             SetCameraCapture( false );
@@ -374,7 +392,11 @@ namespace mikoto::editor {
 
         mContext.mChrome->UpdateDockSpace();
 
-        if ( mContext.mEditorState->HasWorkspace() ) {
+        // From the home screen the project comes up once it is ready.
+        if ( mContext.mChrome->ShowsHome() ) {
+            mContext.mWorkspace->DrawHome();
+        }
+        else if ( mContext.mEditorState->HasWorkspace() ) {
             UpdateDockSpacePanels( timeStep );
         }
 
@@ -384,20 +406,25 @@ namespace mikoto::editor {
         mContext.mWorkspace->DrawWorkspaceProgress();
     }
 
+    auto EditorLayer::NotifyFinished( const BackgroundTaskResult &result ) -> void {
+        if ( !result.mError.empty() ) {
+            mContext.mNotifications.Add( {
+                .mLevel = NoticeLevel::eError,
+                .mTitle = string::Format( fmt::runtime( MKT_LOC( "notifications_task_failed" ).c_str() ), result.mTitle.c_str() ),
+                .mText = result.mError,
+            } );
+        }
+        else if ( !result.mIsCancelled && result.mSeconds >= kNoticedSeconds ) {
+            mContext.mNotifications.Add( { .mLevel = NoticeLevel::eSuccess, .mTitle = string::Format( fmt::runtime( MKT_LOC( "notifications_task_done" ).c_str() ), result.mTitle.c_str() ) } );
+        }
+    }
+
     auto EditorLayer::UpdateEditorServices() -> void {
         MKT_BEGIN_PROFILER();
         mContext.mEditorState->mAnimationAssignments.Update( *mContext.mEditorState, mContext.mEditorState->mHasUnsavedChanges );
         mContext.mPanelRegistry.Get<PreferencesPanel>()->ApplyPending();
 
-        for ( const auto &[name, visible]: mPendingPanelVisibility ) {
-            for ( const auto &panel: mContext.mPanelRegistry | std::ranges::views::values ) {
-                if ( panel->GetName() == name ) {
-                    panel->SetVisible( visible );
-                }
-            }
-        }
-
-        mPendingPanelVisibility.clear();
+        mContext.mLayouts->Update();
 
         // Preferences edits the project value. Apply cache-changing import
         // policy here, before panels record previews or scene rendering.
@@ -417,6 +444,23 @@ namespace mikoto::editor {
         }
 
         UpdateImpostors();
+        UpdateGit();
+        mSystemWatch.Update( mContext.mNotifications, mContext.mDevice, mContext.mProject ? mContext.mProject->GetLocation() : filesystem::Path{} );
+    }
+
+    auto EditorLayer::UpdateGit() -> void {
+        const bool hasProject{ mContext.mProject && !mContext.mEditorState->mViewerMode };
+        const auto folder{ hasProject ? mContext.mProject->GetLocation().GetDirectory().GetPathTyped<std::filesystem::path>() : std::filesystem::path{} };
+        const auto state{ mContext.mGit.GetStatus().mState };
+        mContext.mGit.SetProject( folder );
+        mContext.mGit.Update();
+
+        // Only a project that is a repository misses it.
+        const bool isMissing{ mContext.mGit.GetStatus().mState == GitState::eNotInstalled };
+
+        if ( isMissing && state != GitState::eNotInstalled && std::filesystem::exists( folder / ".git" ) ) {
+            mContext.mNotifications.Add( { .mKey = "git", .mLevel = NoticeLevel::eWarning, .mTitle = MKT_LOC( "git_missing" ), .mText = MKT_LOC( "git_missing_text" ) } );
+        }
     }
 
     auto EditorLayer::UpdateImpostors() -> void {
@@ -488,6 +532,7 @@ namespace mikoto::editor {
             mContext.mWorkspace->DrawProjectLauncher();
         }
 
+        mContext.mAssetDrop->DrawFileDrop();
         mContext.mAssetDrop->HandleUploadAsset();
         UpdateViewportState( timeStep );
     }
@@ -512,6 +557,7 @@ namespace mikoto::editor {
         }
 
         mContext.mWorkspace->DrawWorkspaceProgress();
+        mContext.mWorkspace->DrawSceneRename();
         mMcp->DrawApprovalPrompt();
         mMaterialMerge.Draw( *mContext.mEditorState );
     }
@@ -617,21 +663,26 @@ namespace mikoto::editor {
 
         const auto key{ event.GetKeyCode() };
         const auto shortcutModifiers{ event.GetModifiers() & ( ModKey::eControl | ModKey::eShift | ModKey::eAlt | ModKey::eSuper ) };
-        const bool viewportShortcut{ ( key == KeyCode::Key_F11 || key == KeyCode::Key_F8 ) && shortcutModifiers == ModKey::eNone };
+        const bool isPlain{ shortcutModifiers == ModKey::eNone };
 
-        if ( viewportShortcut && event.IsRepeated() ) {
+        // These work while a game runs, too.
+        const bool viewportShortcut{ isPlain && ( key == KeyCode::Key_F8 || key == KeyCode::Key_F10 || key == KeyCode::Key_F11 ) };
+        const bool playShortcut{ key == KeyCode::Key_F5 && ( isPlain || shortcutModifiers == ModKey::eShift ) };
+        const bool isAlwaysAvailable{ viewportShortcut || playShortcut };
+
+        if ( isAlwaysAvailable && event.IsRepeated() ) {
             return;
         }
 
-        if ( !mContext.mEditorState->HasWorkspace() || ( mContext.mEditorState->mRuntimeActive && !viewportShortcut ) ) {
+        if ( !mContext.mEditorState->HasWorkspace() || ( mContext.mEditorState->mRuntimeActive && !isAlwaysAvailable ) ) {
             return;
         }
 
-        const bool navigationShortcut{ viewportShortcut || key == KeyCode::Key_F4 || key == KeyCode::Key_F5 };
+        const bool navigationShortcut{ isAlwaysAvailable || key == KeyCode::Key_F4 || key == KeyCode::Key_F6 };
 
         // Function keys remain available while a text widget owns editing shortcuts.
         if ( navigationShortcut || !ImGui::GetIO().WantTextInput ) {
-            const auto modifiers{ navigationShortcut ? ModKey::eNone : event.GetModifiers() };
+            const auto modifiers{ playShortcut ? shortcutModifiers : navigationShortcut ? ModKey::eNone : event.GetModifiers() };
             ( void )mContext.mActionManager->Dispatch( key, modifiers );
         }
     }
@@ -745,9 +796,28 @@ namespace mikoto::editor {
             return mContext.mProject ? mContext.mProject->GetAssetsDirectory() : filesystem::Path{};
         };
 
-        mContext.mPrefabPlacer = eastl::make_unique<PrefabPlacer>( *mContext.mEditorState, mContext.mBackgroundTasks );
-        mContext.mEditorState->mCommands.mPlacePrefab = [this]( const filesystem::Path &model ) {
-            mContext.mPrefabPlacer->Place( model );
+        mContext.mScenePlacer = eastl::make_unique<ScenePlacer>( *mContext.mEditorState );
+        mContext.mPrefabPlacer = eastl::make_unique<PrefabPlacer>( *mContext.mEditorState, mContext.mBackgroundTasks, *mContext.mScenePlacer );
+        mContext.mEditorState->mCommands.mToggleImmersive = [this]() {
+            mContext.mChrome->ToggleImmersive();
+        };
+
+        mContext.mEditorState->mCommands.mGetShortcut = [this]( const cstr name ) {
+            return mContext.mMenuBar->GetShortcut( name );
+        };
+
+        mContext.mEditorState->mCommands.mPlaceAsset = [this]( const filesystem::Path &file, const double3 &place ) {
+            // The editor's own models become the project's; the viewer has no project to put them in.
+            if ( IsEditorPrefab( file ) && !mContext.mEditorState->mViewerMode ) {
+                mContext.mPrefabPlacer->Place( file, place );
+            }
+            else {
+                mContext.mScenePlacer->Place( { &file, 1 }, place );
+            }
+        };
+
+        mContext.mEditorState->mCommands.mPreviewAsset = [this]( const filesystem::Path &file, const double3 &place ) {
+            return mContext.mScenePlacer->Preview( file, place );
         };
 
         mContext.mEditorState->mCommands.mOpenParticle = [this]( const filesystem::Path &path ) {
@@ -846,6 +916,10 @@ namespace mikoto::editor {
             if ( mContext.mProject ) {
                 mContext.mProject->SetGameClasses( classes );
             }
+        };
+
+        mContext.mEditorState->mCommands.mShowScriptWorkspace = [this]() {
+            mContext.mLayouts->Select( EditorLayouts::kScriptWorkspace );
         };
 
         mContext.mEditorState->mCommands.mRequestEditorProjection = [this]( scene::ProjectionType projection ) {
@@ -984,6 +1058,13 @@ namespace mikoto::editor {
             .mState = mContext.mEditorState.get(),
             .mBackgroundTasks = &mContext.mBackgroundTasks,
             .mProjectBasePath = ".",
+            .mGroup = kPanelGroupFirst,
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<GitPanel>( GitPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGit = &mContext.mGit,
+            .mDevice = mContext.mDevice,
             .mGroup = kPanelGroupFirst,
             .mIsToggleable = true } );
 
@@ -1183,24 +1264,6 @@ namespace mikoto::editor {
             .mGroup = kPanelGroupLast,
             .mIsToggleable = true } );
 
-        mContext.mPanelRegistry.Register<LayoutsPanel>( LayoutsPanelCreateInfo{
-            .mCaptureVisibility = [this]() {
-                LayoutPanelVisibility visibility{};
-
-                for ( const auto &panel: mContext.mPanelRegistry | std::ranges::views::values ) {
-                    visibility.emplace_back( eastl::string{ panel->GetName() }, panel->IsVisible() );
-                }
-
-                return visibility;
-            },
-            .mRestoreVisibility = [this]( LayoutPanelVisibility visibility ) {
-                mPendingPanelVisibility = eastl::move( visibility );
-            },
-            .mResetLayout = [this]() {
-                mContext.mResetLayoutRequested = true;
-            },
-            .mGroup = kPanelGroupLast } );
-
         // The Edit and Help menus open these.
         mContext.mPanelRegistry.Register<PreferencesPanel>( PreferencesPanelCreateInfo{
             .mState = mContext.mEditorState.get(),
@@ -1389,12 +1452,37 @@ namespace mikoto::editor {
         },
             "shortcut_toggle_game_fullscreen" );
 
+        mContext.mActionManager->Bind( platform::KeyCode::Key_F10, platform::ModKey::eNone, [this]() {
+            mContext.mChrome->ToggleImmersive();
+        },
+            "shortcut_toggle_immersive" );
+
+        mContext.mActionManager->Bind( platform::KeyCode::Key_Page_Up, platform::ModKey::eControl, [this]() {
+            mContext.mLayouts->Step( -1 );
+        },
+            "shortcut_previous_workspace" );
+
+        mContext.mActionManager->Bind( platform::KeyCode::Key_Page_Down, platform::ModKey::eControl, [this]() {
+            mContext.mLayouts->Step( 1 );
+        },
+            "shortcut_next_workspace" );
+
+        mContext.mActionManager->Bind( platform::KeyCode::Key_F5, platform::ModKey::eNone, [this]() {
+            StartPlaying( *mContext.mEditorState );
+        },
+            "shortcut_play" );
+
+        mContext.mActionManager->Bind( platform::KeyCode::Key_F5, platform::ModKey::eShift, [this]() {
+            StopPlaying( *mContext.mEditorState );
+        },
+            "shortcut_stop" );
+
         mContext.mActionManager->Bind( platform::KeyCode::Key_F4, platform::ModKey::eNone, [this]() {
             mDisplayPhysicsPanelLines = !mDisplayPhysicsPanelLines;
         },
             "shortcut_toggle_physics_lines" );
 
-        mContext.mActionManager->Bind( platform::KeyCode::Key_F5, platform::ModKey::eNone, [this]() {
+        mContext.mActionManager->Bind( platform::KeyCode::Key_F6, platform::ModKey::eNone, [this]() {
             mDisplayPhysicsPanelTriangles = !mDisplayPhysicsPanelTriangles;
         },
             "shortcut_toggle_physics_triangles" );
@@ -1403,6 +1491,10 @@ namespace mikoto::editor {
     auto EditorLayer::UpdateDockSpacePanels( float ts ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
         const memory::AllocationScope memoryOwner{ "Editor/Panels" };
+
+        if ( mContext.mChrome->IsGrowing() ) {
+            return;
+        }
 
         for ( const auto &panel: mContext.mPanelRegistry | std::ranges::views::values ) {
             // Viewports remain interactive during Play, including Scene's Stop button.
@@ -1450,6 +1542,7 @@ namespace mikoto::editor {
                 options.mSelection = mContext.mEditorState->mSelectedEntityIDs;
                 options.mOutputForPreview = true;
                 options.mInfiniteGrid = view.mShowGrid;
+                options.mInfiniteGridPlane = mContext.mEditorState->mIsFlatWorkspace ? renderer::InfiniteGridPlane::eFront : renderer::InfiniteGridPlane::eGround;
                 options.mWireframeOverlay = mContext.mShowPolygonComplexity;
                 options.mArmatureDebugMode = view.mArmatureDebugMode;
                 options.mPhysicsDebug.mSelectedEntity = mContext.mEditorState->mSelectedEntityID;

@@ -1,0 +1,1223 @@
+Version: 5
+Scene: Stage
+Atmosphere:
+  PlanetRadius: 6360
+  AtmosphereHeight: 100
+  WorldUnitsPerKilometer: 1000
+  GroundHeight: 0
+  RayleighScale: 1
+  MieScale: 1
+  OzoneScale: 1
+  MieAnisotropy: 0.8
+  GroundAlbedo: 0.1
+  SunElevation: 26
+  SunAzimuth: 135
+  SunAngularRadius: 0.266
+  AerialDistance: 80
+  SunIlluminanceLux: 100000
+  UseDirectionalLight: true
+  SunActor: 0
+  AerialPerspective: true
+ToneMapping: 5
+WorldPartition:
+  Enabled: false
+  CellSize: 256
+  LoadRadius: 384
+  UnloadRadius: 512
+  CellsPerFrame: 2
+  FarCards: true
+  FarRadius: 2000
+Physics:
+  Dimension: 3D
+  Backend: Automatic
+  Required: 0
+  Preferred: 2064380
+  Gravity: 0
+  MostDebris: 512
+Objects:
+- Type: 5
+  ID: 3101007949
+  TagComponent:
+    Name: Boards
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6
+    - -0.2
+    - -5
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1.258792
+    - 0.02098
+    - 1.048993
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.8
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101015868
+  TagComponent:
+    Name: Backdrop
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6
+    - -0.1
+    - -4.25
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1.258792
+    - 0.545476
+    - 0.01049
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101023787
+  TagComponent:
+    Name: Bulb 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.6
+    - 2.873605
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3101031706
+  TagComponent:
+    Name: Bulb 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -4.16
+    - 2.628001
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3101039625
+  TagComponent:
+    Name: Bulb 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.72
+    - 2.392108
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3101047544
+  TagComponent:
+    Name: Bulb 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.28
+    - 2.562798
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3101055463
+  TagComponent:
+    Name: Bulb 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.84
+    - 2.846694
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3101063382
+  TagComponent:
+    Name: Bulb 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.4
+    - 2.726818
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3101071301
+  TagComponent:
+    Name: Bulb 7
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.96
+    - 2.464013
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3101079220
+  TagComponent:
+    Name: Bulb 8
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.52
+    - 2.561161
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3101087139
+  TagComponent:
+    Name: Bulb 9
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.08
+    - 2.88748
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3101095058
+  TagComponent:
+    Name: Bulb 10
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.64
+    - 2.770923
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3101102977
+  TagComponent:
+    Name: Bulb 11
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.2
+    - 2.463746
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3101110896
+  TagComponent:
+    Name: Bulb 12
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.24
+    - 2.452069
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3101118815
+  TagComponent:
+    Name: Bulb 13
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.68
+    - 2.782346
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3101126734
+  TagComponent:
+    Name: Bulb 14
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.12
+    - 2.809572
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3101134653
+  TagComponent:
+    Name: Bulb 15
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.56
+    - 2.484508
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3101142572
+  TagComponent:
+    Name: Bulb 16
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2
+    - 2.474421
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3101150491
+  TagComponent:
+    Name: Bulb 17
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.44
+    - 2.788937
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3101158410
+  TagComponent:
+    Name: Bulb 18
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.88
+    - 2.913994
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3101166329
+  TagComponent:
+    Name: Bulb 19
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.32
+    - 2.60701
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3101174248
+  TagComponent:
+    Name: Bulb 20
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.76
+    - 2.375682
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3101182167
+  TagComponent:
+    Name: Bulb 21
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 4.2
+    - 2.669548
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 5
+  ID: 3101190086
+  TagComponent:
+    Name: Bulb 22
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 4.64
+    - 2.911815
+    - -3.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.0045
+    - 0.0045
+    - 0.0045
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  Children: []
+- Type: 0
+  ID: 3101198005
+  TagComponent:
+    Name: Actor
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0
+    - 0
+    Rotation:
+    - 0
+    - 8
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  Children:
+  - Type: 5
+    ID: 3101205924
+    TagComponent:
+      Name: Player visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - 0
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 1
+      - 1
+      - 1
+      Uniform Scale: false
+      Local Transform:
+      - - 1
+        - 0
+        - 0
+        - 0
+      - - 0
+        - 1
+        - 0
+        - 0
+      - - 0
+        - 0
+        - 1
+        - 0
+      - - 0
+        - 0
+        - 0
+        - 1
+    AnimatorComponent:
+      ID: 1
+      ModelPath: ../Models/Character/PlayerXbot.gltf
+      Clip: Idle
+      Playing: true
+      Blend: 0.2
+      RootMotion: true
+    Children:
+    - Type: 5
+      ID: 3101213843
+      TagComponent:
+        Name: Beta_Joints_Beta_Joints_MAT_0
+        Visibility: true
+        Static: false
+      TransformComponent:
+        Position:
+        - 0
+        - 0.003215
+        - -0.016524
+        Rotation:
+        - 0
+        - 0
+        - 0
+        Scale:
+        - 0.009949
+        - 0.009949
+        - 0.009949
+        Uniform Scale: false
+        Local Transform:
+        - - 0.009949
+          - 0
+          - 0
+          - 0
+        - - 0
+          - 0.009949
+          - 0
+          - 0
+        - - 0
+          - 0
+          - 0.009949
+          - 0
+        - - 0
+          - 0.003215
+          - -0.016524
+          - 1
+      MeshComponent:
+        MeshIndex: 0
+        ModelPath: ../Models/Character/PlayerXbot.gltf
+      MaterialComponent:
+        Reference: 4
+      SkinnedMeshRenderer:
+        AnimatorID: 1
+      Children: []
+    - Type: 5
+      ID: 3101221762
+      TagComponent:
+        Name: Beta_Surface_asdf1:Beta_HighLimbsGeoSG2_0
+        Visibility: true
+        Static: false
+      TransformComponent:
+        Position:
+        - 0
+        - 0.003215
+        - -0.016524
+        Rotation:
+        - 0
+        - 0
+        - 0
+        Scale:
+        - 0.009949
+        - 0.009949
+        - 0.009949
+        Uniform Scale: false
+        Local Transform:
+        - - 0.009949
+          - 0
+          - 0
+          - 0
+        - - 0
+          - 0.009949
+          - 0
+          - 0
+        - - 0
+          - 0
+          - 0.009949
+          - 0
+        - - 0
+          - 0.003215
+          - -0.016524
+          - 1
+      MeshComponent:
+        MeshIndex: 1
+        ModelPath: ../Models/Character/PlayerXbot.gltf
+      MaterialComponent:
+        Reference: 5
+      SkinnedMeshRenderer:
+        AnimatorID: 1
+      Children: []
+- Type: 3
+  ID: 3101229681
+  TagComponent:
+    Name: Key light
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.3
+    - 2.7
+    - 2.3
+    Rotation:
+    - 22.540451
+    - 135
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 3
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.649838
+      - -0.43989
+      - -0.619845
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      Radius: 10
+      Direction:
+      - 0
+      - -1
+      - 0
+      InnerConeAngle: 29
+      OuterConeAngle: 30
+    Area:
+      Color:
+      - 1
+      - 0.86
+      - 0.7
+      Luminance: 9000
+      CastShadows: true
+      Radius: 0.5
+      Range: 14
+      Shape: 0
+      Size:
+      - 1.2
+      - 1.2
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 3
+  ID: 3101237600
+  TagComponent:
+    Name: Fill light
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.9
+    - 1.7
+    - 2.2
+    Rotation:
+    - 7.821236
+    - -127.184706
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 3
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.649838
+      - -0.43989
+      - -0.619845
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      Radius: 10
+      Direction:
+      - 0
+      - -1
+      - 0
+      InnerConeAngle: 29
+      OuterConeAngle: 30
+    Area:
+      Color:
+      - 0.55
+      - 0.7
+      - 1
+      Luminance: 1500
+      CastShadows: true
+      Radius: 0.5
+      Range: 14
+      Shape: 0
+      Size:
+      - 1.6
+      - 1.6
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 3
+  ID: 3101245519
+  TagComponent:
+    Name: Rim light
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.6
+    - 3.4
+    - -1.9
+    Rotation:
+    - 31.843179
+    - -53.841815
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 3
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.649838
+      - -0.43989
+      - -0.619845
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      Radius: 10
+      Direction:
+      - 0
+      - -1
+      - 0
+      InnerConeAngle: 29
+      OuterConeAngle: 30
+    Area:
+      Color:
+      - 0.62
+      - 0.78
+      - 1
+      Luminance: 14000
+      CastShadows: true
+      Radius: 0.5
+      Range: 12
+      Shape: 0
+      Size:
+      - 0.5
+      - 1.6
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 6
+  ID: 3101253438
+  TagComponent:
+    Name: Main camera
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.55
+    - 1.62
+    - 4.6
+    Rotation:
+    - -6.176729
+    - 5.340391
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  CameraComponent:
+    Projection: 1
+    Fov: 32
+    Near: 0.1
+    Far: 60000
+    OrthographicHeight: 20
+    Main: true
+    FixedAspect: false
+    Viewport:
+    - 1920
+    - 1080
+    - 0
+    ClearFlags: 2
+    ClearColor:
+    - 0.01
+    - 0.01
+    - 0.012
+    - 1
+    SkyboxBlur: 1
+    DepthOfField:
+      Enabled: true
+      Aperture: 1.8
+      FocalLength: 50
+      FocusDistance: 4.4
+      MaxBlurPercent: 2.5
+      MaxAperture: 1.4
+      SensorWidth: 36
+      UsePhysicalLens: false
+      BladeCount: 7
+      BladeCurvature: 0.8
+      BladeRotation: 0
+      Focus:
+        Mode: 0
+        Actor: 0
+        Joint: ''
+        Offset:
+        - 0
+        - 0
+        - 0
+        ScreenPoint:
+        - 0.5
+        - 0.5
+        ScreenRadius: 0.02
+        Smoothing: 0.25
+        Delay: 0
+    Vignette:
+      Enabled: false
+      Shape: 0
+      Center:
+      - 0.5
+      - 0.5
+      HalfSize:
+      - 1.1
+      - 1.1
+      Feather: 0.25
+      Strength: 0.4
+      Color:
+      - 0
+      - 0
+      - 0
+      AspectCorrect: true
+    FilmGrain:
+      Amount: 0.01
+      Radius: 0.35
+      RadiusVariation: 0.1
+      FilterSigma: 0.6
+      Chromaticity: 0
+      FrameRate: 24
+      Samples: 8
+      Seed: 1
+    Exposure:
+      Mode: 0
+      Compensation: 0
+      ManualEv: 15
+      ShutterSeconds: 0.008
+      Iso: 100
+      MinimumEv: -2
+      MaximumEv: 16
+      SpeedUp: 3
+      SpeedDown: 1
+      NightAndDay:
+      - -3
+      - -1.8
+      - -0.8
+      - -0.2
+      - 0
+      - 0.4
+      LowPercentile: 0.4
+      HighPercentile: 0.95
+      PerceivedLightness: 0
+      CenterWeighted: false
+      LocalShadows: 0
+      LocalHighlights: 0
+      Scope: 1
+      VolumeEntityID: 0
+  Children: []
+- Type: 0
+  ID: 3101261357
+  TagComponent:
+    Name: Sky light
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0
+    - 0
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SkyLightComponent:
+    Enabled: true
+    Source: 2
+    Intensity: 1
+    OcclusionEnabled: true
+    OcclusionDistance: 50
+    OcclusionSamplesPerFrame: 2
+  Children: []
+Materials:
+- MaterialPath: ../Materials/Backdrop.mktmtl
+- MaterialPath: ../Materials/Boards.mktmtl
+- MaterialPath: ../Materials/Stand.mktmtl
+- MaterialPath: ../Materials/Warm bulbs.mktmtl
+- MaterialPath: ../Materials/Player joints.mktmtl
+- MaterialPath: ../Materials/Player body.mktmtl
+RelativeAssetPaths: true

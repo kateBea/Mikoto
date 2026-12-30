@@ -440,6 +440,11 @@ namespace mikoto::editor {
         const auto &pass{ graph.mPasses[index] };
         auto reads = nlohmann::json::array();
         auto writes = nlohmann::json::array();
+        auto shaders = nlohmann::json::array();
+
+        for ( const auto &shader: pass.mShaders ) {
+            shaders.push_back( ToString( shader.mPath.GetPath() ) );
+        }
 
         for ( usize place{}; place < pass.mReads.size(); ++place ) {
             const auto &resource{ graph.mResources[pass.mReads[place]] };
@@ -473,6 +478,7 @@ namespace mikoto::editor {
             { "queue", GetQueueName( pass.mQueue ) },
             { "file", pass.mFile ? pass.mFile : "" },
             { "line", pass.mLine },
+            { "shaders", std::move( shaders ) },
             { "reads", std::move( reads ) },
             { "writes", std::move( writes ) },
         };

@@ -474,10 +474,10 @@ Missing
 - [x] Dockable panels, also as windows of their own on another screen, and saved layouts
 - [x] Undo and redo for everything: scenes, assets, settings, files and landscapes, with a history panel
 - [x] Themes with an editor for them, among them one for color-blind people
-- [x] Start screen with recent projects and their pictures, and a splash window that shows what is loading
+- [x] Home window with recent projects and their pictures, demos and first steps, and a splash window that shows what is loading
 - [x] Background work with progress and a way to cancel it
 - [x] A question before unsaved work is lost
-- [x] World selector with about 80 demos, each with a guide
+- [x] About 80 demos, each with a guide
 
 Missing
 

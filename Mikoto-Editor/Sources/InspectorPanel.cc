@@ -4765,7 +4765,7 @@ namespace mikoto::editor {
         RegisterComponent<scene::VehicleWheelComponent>( MKT_LOC( "inspector_vehicle_wheel" ).c_str(), &InspectorPanel::DrawVehicleWheelComponentTab, "Physics" );
         RegisterComponent<scene::RigidBodyComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_physics" ).c_str() ), ICON_MD_FITNESS_CENTER ), &InspectorPanel::DrawPhysicsComponentTab, "Physics" );
 
-        RegisterComponent<scene::MeshColliderComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_mesh_collider" ).c_str() ), ICON_MD_PERSON_3 ), &InspectorPanel::DrawMeshColliderComponentTab, "Physics" );
+        RegisterComponent<scene::MeshColliderComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_mesh_collider" ).c_str() ), ICON_MD_POLYLINE ), &InspectorPanel::DrawMeshColliderComponentTab, "Physics" );
 
         RegisterComponent<scene::BoxColliderComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_box_collider" ).c_str() ), ICON_MD_GIF_BOX ), &InspectorPanel::DrawBoxColliderComponentTab, "Physics" );
 

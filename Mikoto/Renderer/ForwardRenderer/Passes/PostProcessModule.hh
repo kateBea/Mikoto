@@ -223,7 +223,7 @@ namespace mikoto::renderer {
 
         /** Editor overlay in display color space; register after tone mapping. */
         auto RegisterInfiniteGrid( FrameGraph& graph ) -> void;
-        auto SetInfiniteGridSettings( const InfiniteGridSettings &settings ) -> void;
+        auto SetInfiniteGridSettings( const InfiniteGridSettings &settings, InfiniteGridPlane plane ) -> void;
 
         /** The exposure an automatic view was last given. Passes before the metering read the last frame's. */
         auto RegisterExposureHistory( FrameGraph &graph ) -> void;
@@ -284,6 +284,7 @@ namespace mikoto::renderer {
 
         // Editor grid appearance; changes update push constants without rebuilding pipelines.
         InfiniteGridSettings mInfiniteGrid{};
+        InfiniteGridPlane mInfiniteGridPlane{ InfiniteGridPlane::eGround };
 
         // Bloom
         BloomSettings mBloomSettings{};

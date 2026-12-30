@@ -130,10 +130,16 @@ auto InitCVariables() -> void {
         gConfiguration.Get<eastl::string>( "application.title", "Mikoto - Engine" ),
         mikoto::core::CVarFlags::eArchive );
 
-    // The start screen shows the splash art while there are no recent projects.
+    mikoto::core::CVarRegistry::Get()->Register<eastl::string>(
+        "editor.home_logo",
+        "The home screen's logo.",
+        gConfiguration.Get<eastl::string>( "visual.home_logo", "" ),
+        mikoto::core::CVarFlags::eReadOnly );
+
+    // The home screen shows the splash art while there are no recent projects.
     mikoto::core::CVarRegistry::Get()->Register<eastl::string>(
         "editor.splash",
-        "The start screen's welcome art.",
+        "The home screen's welcome art.",
         gConfiguration.Get<eastl::string>( "visual.splash", "" ),
         mikoto::core::CVarFlags::eReadOnly );
 

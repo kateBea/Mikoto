@@ -244,7 +244,7 @@ namespace mikoto::editor {
                 &mImagePath );
             ImGui::SameLine();
 
-            if ( ImGui::Button( ICON_MD_FOLDER_OPEN "##BrowseViewerImage", { browseSize, browseSize } ) ) {
+            if ( imgui::widget::IconButton( "##BrowseViewerImage", ICON_MD_FOLDER_OPEN, { browseSize, browseSize } ) ) {
                 const auto image{ filesystem::OpenFileDialog( { { MKT_LOC( "scene_viewer_hdr_image" ).c_str(), kImageFilter } } ) };
 
                 if ( !image.IsEmpty() ) {

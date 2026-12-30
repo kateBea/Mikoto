@@ -36,6 +36,25 @@ namespace mikoto::renderer {
 
     MKT_NODISCARD auto GetCameraLens( const scene::DepthOfFieldSettings &settings, core::f32 focusDistance ) -> CameraLens;
 
+    /** How far a view is blurred: distances in meters along the view, blur in pixels of the picture's width. */
+    struct FocusReading {
+        bool mIsActive{}; /**< false where the camera or the quality blurs nothing */
+
+        core::f32 mDistance{};
+        core::f32 mBlurAtInfinity{}; /**< the radius there, before the limit */
+        core::f32 mLargestBlur{};    /**< the limit */
+
+        // What is sharper than a pixel; the farthest may be infinite.
+        core::f32 mNearestSharp{};
+        core::f32 mFarthestSharp{};
+
+        /** The blur's radius at a distance: negative before the focus, positive behind it. */
+        MKT_NODISCARD auto GetBlur( core::f32 distance ) const -> core::f32;
+    };
+
+    /** @param width The picture's, in pixels. */
+    MKT_NODISCARD auto GetFocusReading( const scene::DepthOfFieldSettings &settings, core::f32 focusDistance, core::f32 width ) -> FocusReading;
+
 }// namespace mikoto::renderer
 
 #endif// MIKOTO_RENDERER_CORE_CAMERA_LENS_HH

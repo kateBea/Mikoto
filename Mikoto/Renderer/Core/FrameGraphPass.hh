@@ -106,6 +106,9 @@ namespace mikoto::renderer {
          */
         ankerl::unordered_dense::set<FGResourceHandle> mUndeclaredUses{};
 
+        /** The graph's pipelines that it bound when it recorded last, for whoever looks at the graph ( FGSnapshotPass::mShaders ). */
+        eastl::vector<FGResourceHandle> mPipelines{};
+
         core::u32 mInDegree{};
     };
 }// namespace mikoto::renderer

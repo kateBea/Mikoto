@@ -32,7 +32,7 @@ struct Parameters {
     Pointer mCamera;
     float2 mViewport;
     float mLineWidth;
-    float mPadding;
+    uint mFirstLine;
 };
 MKT_DECLARE_PUSH_CONSTANT( Parameters, parameters );
 
@@ -50,8 +50,9 @@ VSOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID ) {
 
     VSOutput output;
 
-    DebugVertex start = vertices[instanceID * 2];
-    DebugVertex end = vertices[instanceID * 2 + 1];
+    uint lineIndex = parameters.mFirstLine + instanceID;
+    DebugVertex start = vertices[lineIndex * 2];
+    DebugVertex end = vertices[lineIndex * 2 + 1];
     float4 a = mul( camera.mProjection, mul( camera.mViewMatrix, float4( start.mPosition.xyz, 1 ) ) );
     float4 b = mul( camera.mProjection, mul( camera.mViewMatrix, float4( end.mPosition.xyz, 1 ) ) );
     output.mColor = float4( start.mColor.rgb, 1 );

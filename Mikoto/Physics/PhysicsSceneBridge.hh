@@ -43,6 +43,7 @@
 #include <Physics/PhysicsDebugRenderer.hh>
 #include <Physics/PhysicsEngine.hh>
 #include <Physics/PhysicsTypes.hh>
+#include <Physics/PhysicsVehicleState.hh>
 #include <Physics/PhysicsWorld.hh>
 #include <Physics/PhysicsWorldDescription.hh>
 #include <Physics/RayCast.hh>
@@ -175,6 +176,18 @@ namespace mikoto::physics {
 
         /** @param camera Relative to the world's origin, like the scene's cameras. */
         auto DrawPhysics( IPhysicsDebugRenderer &renderer, const PhysicsDebugDrawSettings &settings, const core::float3 &camera ) -> void;
+
+        /** Only the vehicles, which are drawn over everything else. */
+        auto DrawVehicles( IPhysicsDebugRenderer &renderer, const PhysicsDebugDrawSettings &settings ) const -> void;
+
+        /** Every actor that is a running vehicle. */
+        MKT_NODISCARD auto GetVehicles() const -> eastl::vector<entt::entity>;
+
+        /** What the last step made of a vehicle; nothing for any other actor. */
+        MKT_NODISCARD auto ReadVehicle( entt::entity entity ) const -> eastl::optional<PhysicsVehicleState>;
+
+        /** The vehicle that an actor is, or is a part of; null for neither. */
+        MKT_NODISCARD auto FindVehicle( core::u64 actor ) const -> entt::entity;
 
         // A character by itself, for a game that corrects what it did in the last steps.
 

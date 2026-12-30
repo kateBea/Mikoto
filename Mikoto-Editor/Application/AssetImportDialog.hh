@@ -17,6 +17,7 @@
 
 #include <mutex>
 
+#include <EASTL/optional.h>
 #include <EASTL/shared_ptr.h>
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
@@ -27,6 +28,17 @@
 #include <Filesystem/Path.hh>
 
 namespace mikoto::editor {
+
+    /** Whether the import window takes the file: models, pictures, sounds and videos. */
+    MKT_NODISCARD auto IsImportable( const filesystem::Path &file ) -> bool;
+
+    /** Where an import goes in the scene. */
+    enum class ImportPlace : core::u8 {
+        eDrop,   /**< where the files were dropped */
+        eView,   /**< before the camera */
+        eOrigin, /**< of the world */
+        eCount,
+    };
 
     /** Work done in the background before the dialog can open. */
     struct AssetImportPreparation {
@@ -70,6 +82,10 @@ namespace mikoto::editor {
         eastl::shared_ptr<ModelInspection> mInspection{};
         eastl::vector<ModelInspection::Entry> mModels{};
         bool mIsAdjusted{}; /**< the settings were changed to fit a very large model */
+
+        ImportPlace mPlace{ ImportPlace::eView };
+        eastl::optional<core::double3> mDropPlace{}; /**< empty when they weren't dropped on the scene */
+        bool mPlacesPictures{};                      /**< in the scene as cards, instead of only loading them */
 
         eastl::string mError{};
 

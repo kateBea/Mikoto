@@ -53,6 +53,10 @@ namespace mikoto::imgui {
         const auto *window{ ImGui::FindWindowByName( name ) };
         const bool isBehind{ window && window->DockIsActive && !window->DockTabIsVisible };
         const ImGuiScopedColor text{ ImGuiCol_Text, isBehind ? widget::GetQuietTextColor() : ImGui::GetStyleColorVec4( ImGuiCol_Text ) };
+
+        // The others are only names on the strip.
+        const ImGuiScopedColor tab{ ImGuiCol_Tab, ImGui::GetStyleColorVec4( ImGuiCol_TitleBg ) };
+        const ImGuiScopedColor dimmedTab{ ImGuiCol_TabDimmed, ImGui::GetStyleColorVec4( ImGuiCol_TitleBg ) };
         return ImGui::Begin( name, open, flags );
     }
 

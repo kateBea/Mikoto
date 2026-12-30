@@ -35,6 +35,7 @@
 
 #include <Ui/UiTypes.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/CameraLens.hh>
 #include <Renderer/Core/LightMeter.hh>
 #include <Renderer/Core/InfiniteGrid.hh>
 #include <Renderer/Core/OutlineSet.hh>
@@ -116,6 +117,7 @@ namespace mikoto::renderer {
         bool mInfoOverlay{}; /**< rebuilds the graph: its passes exist only while it is shown */
         OverlayCorner mInfoOverlayCorner{ OverlayCorner::eBottomRight };
         bool mInfiniteGrid{};
+        InfiniteGridPlane mInfiniteGridPlane{ InfiniteGridPlane::eGround };
 
         /** What the frame costs on the graphics card; in any view, built games included. Rebuilds the graph when it is shown or hidden. */
         GpuOverlayDetail mGpuOverlay{ GpuOverlayDetail::eOff };
@@ -198,8 +200,6 @@ namespace mikoto::renderer {
         BloomSettings mBloom{};
         DepthOfFieldQuality mDepthOfFieldQuality{ DepthOfFieldQuality::eHigh };
         FogQuality mFogQuality{ FogQuality::eMedium };
-
-        bool mVisualizeDepthOfField{};
 
         ChromaticAberrationSettings mChromaticAberration{};
 
@@ -406,6 +406,9 @@ namespace mikoto::renderer {
 
         /** What the light meter sees at SceneViewOptions::mLightMeterPoint; empty while it is off or not supported. */
         MKT_NODISCARD virtual auto GetLightMeterReading() const -> eastl::optional<LightMeterReading> { return {}; }
+
+        /** What the view's depth of field does; empty where the renderer blurs nothing by itself, as with a path tracer's lens. */
+        MKT_NODISCARD virtual auto GetFocus() const -> eastl::optional<FocusReading> { return {}; }
 
         virtual ~ISceneDiagnostics() = default;
     };

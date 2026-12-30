@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <SDL3/SDL.h>
+#include <EASTL/algorithm.h>
 #include <EASTL/numeric_limits.h>
 
 #include <Core/Core.hh>
@@ -471,14 +472,6 @@ namespace mikoto::platform {
                 break;
             }
 
-            case SDL_EVENT_DROP_FILE:
-                if ( event.drop.data ) {
-                    // The engine event copies paths before SDL recycles event storage.
-                    core::cstr path{ event.drop.data };
-                    events->Queue<platform::ContentDroppedEvent>( 1, &path );
-                }
-
-                break;
             default:
                 break;
         }
@@ -661,6 +654,28 @@ namespace mikoto::platform {
         if ( height > 0 ) {
             SDL_SetWindowSize( mWindow, width, height );
         }
+    }
+
+    auto MainWindow::SetSize( const core::i32 width, const core::i32 height ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( !mWindow || width <= 0 || height <= 0 ) {
+            return;
+        }
+
+        // A maximized window keeps its size until it is restored, which some systems do later.
+        if ( SDL_GetWindowFlags( mWindow ) & SDL_WINDOW_MAXIMIZED ) {
+            SDL_RestoreWindow( mWindow );
+            SDL_SyncWindow( mWindow );
+        }
+
+        const auto display{ SDL_GetDisplayForWindow( mWindow ) };
+        SDL_Rect room{ .x = 0, .y = 0, .w = width, .h = height };
+        SDL_GetDisplayUsableBounds( display, &room );
+        SDL_SetWindowSize( mWindow, eastl::min( width, room.w ), eastl::min( height, room.h ) );
+
+        const auto centered{ as<core::i32>( SDL_WINDOWPOS_CENTERED_DISPLAY( display ) ) };
+        SDL_SetWindowPosition( mWindow, centered, centered );
     }
 
     auto MainWindow::SetIcon( const core::ubyte* data, core::u32 width, core::u32 height ) -> bool {

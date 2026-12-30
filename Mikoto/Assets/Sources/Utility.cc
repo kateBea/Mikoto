@@ -273,6 +273,10 @@ namespace mikoto::asset {
                ext == "flac";
     }
 
+    auto IsFileVideo( const filesystem::Path& path ) -> bool {
+        return filesystem::InferFileTypeFromPath( path ) == filesystem::FileType::eMp4;
+    }
+
     auto IsFileFont( const filesystem::Path& path ) -> bool {
         MKT_BEGIN_PROFILER();
         const auto& ext{ path.GetNormalizedExtension() };

@@ -36,7 +36,7 @@ namespace mikoto::editor {
     static constexpr const char *kPreviewExtension{ ".png" };
     static constexpr const char *kListFile{ "Recent projects.yaml" };
 
-    // The preview "Save project preview" writes beside a project, which the World selector also reads.
+    // The preview "Save project preview" writes beside a project, which the home screen's demos have too.
     static constexpr const char *kProjectPreviewExtension{ ".preview.png" };
 
     // 64-bit FNV-1a: stable across runs and compilers, unlike std::hash, so a preview keeps its name.

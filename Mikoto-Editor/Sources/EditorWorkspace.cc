@@ -387,16 +387,6 @@ namespace mikoto::editor {
         }
     }
 
-    // What a project keeps on this computer only.
-    static auto WriteGitIgnore( const std::filesystem::path &folder ) -> void {
-        constexpr std::string_view kContents{ "# Rebuilt by Mikoto\n.cache/\n\n# This computer's\n.mikoto/Trash/\n.mikoto/Play/\n.mikoto/Recordings/\n" };
-        const auto path{ folder / ".gitignore" };
-
-        if ( !std::filesystem::exists( path ) ) {
-            std::ofstream{ path, std::ios::binary } << kContents;
-        }
-    }
-
     auto EditorWorkspace::ApplyTextureCompression( bool enabled ) -> void {
         auto *assets{ asset::AssetRegistryService::GetPtr() };
 
@@ -427,8 +417,12 @@ namespace mikoto::editor {
         mContext.mPanelRegistry.Get<ContentBrowserPanel>()->SetProjectDirectory( project->GetAssetsDirectory() );
 
         ActivateScene( scene, project->GetScenePath() );
-        mContext.mWorldSelector.Close();
-        mStartScreen.Close();
+
+        // As the only window it stays until everything is ready.
+        if ( !mContext.mChrome->ShowsHome() ) {
+            mHome.Close();
+        }
+
         mPreviewCaptureTime = kNoPreviewCapture;
 
         mContext.mProject = eastl::move( project );
@@ -453,6 +447,7 @@ namespace mikoto::editor {
         scripting::ExecutionOrderTable::Set( mContext.mProject->GetExecutionOrder() );
         scene::ProjectTagsAndLayers::Set( mContext.mProject->GetTagsAndLayers() );
 
+        mContext.mLayouts->OpenProject( mContext.mProject->GetLocation() );
         mContext.mWorkflowError.clear();
 
         mContext.mEditorState->mScriptSolution = {};
@@ -584,8 +579,34 @@ namespace mikoto::editor {
         else {
             location = filesystem::Path{ std::filesystem::current_path() / "Projects" };
         }
-        mContext.mWorldSelector.Close();
         mContext.mNewProjectDialog.Open( location );
+    }
+
+    auto EditorWorkspace::CopyTemplate( const ProjectTemplate &source, const filesystem::Path &target ) -> project::ProjectHandle {
+        CopyProjectTemplate( source, target );
+        auto project{ mProjectSerializer.Deserialize( target ).As<project::Project>() };
+
+        if ( !project ) {
+            MKT_THROW_RUNTIME_ERROR( MKT_LOC( "editor_layer_could_not_open_project" ).c_str() );
+        }
+
+        return project;
+    }
+
+    // A compressed scene has another file name, so what the template brought goes.
+    static auto SaveNewScene( project::Project &project, scene::World &scene, const bool isCompressed ) -> void {
+        const auto before{ project.GetScenePath().GetPathTyped<std::filesystem::path>() };
+
+        if ( isCompressed ) {
+            project.SetScenePath( filesystem::Path{ std::filesystem::path{ before } += ".zst" } );
+        }
+
+        scene.SetCompressionEnabled( isCompressed );
+        scene.Serialize( project.GetScenePath() );
+
+        if ( isCompressed ) {
+            std::filesystem::remove( before );
+        }
     }
 
     auto EditorWorkspace::CreateProjectFromSettings() -> void {
@@ -596,6 +617,7 @@ namespace mikoto::editor {
             return;
         }
         scene::World *createdScene{};
+        std::filesystem::path createdFolder{};
         const bool previousCompression{ asset::AssetRegistryService::Get()->IsTextureCompressionEnabled() };
         try {
             const auto target{ settings.GetProjectFile() };
@@ -604,31 +626,49 @@ namespace mikoto::editor {
             if ( !std::filesystem::create_directory( folder ) && !std::filesystem::is_empty( folder ) ) {
                 MKT_THROW_RUNTIME_ERROR( MKT_LOC( "project_setup_destination_exists" ).c_str() );
             }
-            auto project{ project::ProjectHandle::New( settings.mName ) };
+            createdFolder = folder;
+            WriteGitIgnore( folder );
+            auto project{ settings.mTemplate.IsBuiltInCode() ? project::ProjectHandle::New( settings.mName ) : CopyTemplate( settings.mTemplate, target ) };
+            project->SetName( settings.mName );
             project->SetLocation( target );
             project->SetCompressTextures( settings.mCompressTextures );
             project->SetSceneRendererSettings( settings.mRenderer );
-            std::filesystem::create_directories( project->GetAssetsDirectory().GetPathTyped<std::filesystem::path>() / "Scenes" );
+            const auto scenes{ project->GetAssetsDirectory().GetPathTyped<std::filesystem::path>() / "Scenes" };
+            std::filesystem::create_directories( scenes );
             std::filesystem::create_directories( project->GetCacheDirectory().GetPathTyped<std::filesystem::path>() );
-            WriteGitIgnore( folder );
             ApplyTextureCompression( settings.mCompressTextures );
             UseProjectCache( *project );
-            createdScene = CreateStarterScene( *project, settings.mTemplate );
-            createdScene->SetCompressionEnabled( settings.mCompressScene );
-            const filesystem::Path scenePath{ project->GetAssetsDirectory().GetPathTyped<std::filesystem::path>() / "Scenes" /
-                ( settings.mCompressScene ? "Starter Scene.mktscn.zst" : "Starter Scene.mktscn" ) };
-            createdScene->Serialize( scenePath );
-            project->SetScenePath( scenePath );
             scene::SceneCamera initialCamera{};
-            SetStarterWorldCamera( initialCamera, settings.mTemplate );
+
+            if ( settings.mTemplate.IsBuiltInCode() ) {
+                createdScene = CreateStarterScene( *project, settings.mTemplate.mStarterScene );
+                project->SetScenePath( filesystem::Path{ scenes / "Starter Scene.mktscn" } );
+                SetStarterWorldCamera( initialCamera, settings.mTemplate.mStarterScene );
+                SaveNewScene( *project, *createdScene, settings.mCompressScene );
+            }
+            else {
+                createdScene = scene::SceneManager::Get()->Load( project->GetScenePath() );
+
+                if ( !createdScene ) {
+                    MKT_THROW_RUNTIME_ERROR( MKT_LOC( "editor_layer_could_not_open_the_project_s_scene" ).c_str() );
+                }
+
+                project->RestoreMainCamera( initialCamera );
+
+                // Its file is there already, unless it has to be another one.
+                if ( settings.mCompressScene ) {
+                    SaveNewScene( *project, *createdScene, true );
+                }
+            }
+
             project->SetMainCamera( &initialCamera );
-            // Persist the starter world and its initial view before replacing the
-            // current workspace. Canceling the form never creates project files.
+            // Saved with its first view before it replaces the open project. Canceling the window never creates files.
             project->Serialize( target );
             ActivateProject( project, createdScene );
-            mStartScreen.GetRecentProjects().MarkOpened( target, settings.mName );
+            mHome.GetRecentProjects().MarkOpened( target, settings.mName );
             SchedulePreviewCapture();
             core::CVarRegistry::Get().SetValue<eastl::string>( "project_name", settings.mName );
+            CreateRepository( settings, folder );
             mContext.mNewProjectDialog.Close();
         } catch ( const std::exception &error ) {
             if ( createdScene && createdScene != mContext.mEditorState->mActiveScene ) {
@@ -636,7 +676,45 @@ namespace mikoto::editor {
             }
             ApplyTextureCompression( mContext.mProject ? mContext.mProject->GetCompressTextures() : previousCompression );
             RestoreProjectCache( mContext.mProject );
+
+            // The folder was empty before, so all that is in it now is half a project.
+            if ( !createdFolder.empty() ) {
+                std::error_code removal{};
+                std::filesystem::remove_all( createdFolder, removal );
+            }
+
             mContext.mNewProjectDialog.SetError( error.what() );
+        }
+    }
+
+    auto EditorWorkspace::CreateRepository( const ProjectCreationSettings &settings, const std::filesystem::path &folder ) -> void {
+        const auto *installation{ mContext.mGit.GetInstallation() };
+
+        if ( !settings.mIsRepository || !installation || !installation->mHasGit ) {
+            return;
+        }
+
+        auto creation{ settings.mRepository };
+        creation.mKeepsLargeFiles &= installation->mHasLargeFiles;
+        mContext.mGit.SetProject( folder );
+        mContext.mGit.Create( creation );
+    }
+
+    auto EditorWorkspace::ReloadFiles( const eastl::vector<std::filesystem::path> &files ) -> void {
+        if ( !mContext.mProject || IsWorkspaceBusy() || mContext.mEditorState->mRuntimeActive ) {
+            return;
+        }
+
+        // What is open was saved before git changed it, so there is nothing to ask.
+        const auto project{ mContext.mProject->GetLocation() };
+        const auto projectFile{ project.GetPathTyped<std::filesystem::path>() };
+        mWorkspaceChangeApproved = true;
+
+        if ( eastl::find( files.begin(), files.end(), projectFile ) != files.end() ) {
+            OpenProject( project );
+        }
+        else {
+            OpenScene( mContext.mEditorState->mActiveScenePath );
         }
     }
 
@@ -699,7 +777,7 @@ namespace mikoto::editor {
                                                                                                                                 } },
                                                                                                                                { MKT_LOC( "editor_layer_applying_project_and_renderer_settings" ).c_str(), [this, state]() {
                                                                                                                                     ActivateProject( state->mProject, state->mScene );
-                                                                                                                                    mStartScreen.GetRecentProjects().MarkOpened( state->mProject->GetLocation(), state->mProject->GetName() );
+                                                                                                                                    mHome.GetRecentProjects().MarkOpened( state->mProject->GetLocation(), state->mProject->GetName() );
                                                                                                                                     SchedulePreviewCapture();
                                                                                                                                 } } } ) };
 
@@ -820,6 +898,11 @@ namespace mikoto::editor {
             return false;
         }
 
+        // What is dragged over the scene isn't a part of it yet.
+        if ( mContext.mEditorState->mDraggedActor != 0 ) {
+            return false;
+        }
+
         const auto *scene{ mContext.mEditorState->mActiveScene };
         const bool compressed{ scene->IsCompressionEnabled() };
         filesystem::Path target{ mContext.mEditorState->mActiveScenePath };
@@ -866,7 +949,7 @@ namespace mikoto::editor {
                         PersistEditorCamera();
                     }
 
-                    // Any save of a project refreshes its entry and preview on the start screen.
+                    // Any save of a project refreshes its entry and preview on the home screen.
                     if ( mContext.mProject ) {
                         RecordProjectSave();
                     }
@@ -900,6 +983,165 @@ namespace mikoto::editor {
         } catch ( const std::exception &error ) {
             mContext.mWorkflowError = error.what();
         }
+    }
+
+    // The scene's file under another name, in the same folder and with the same ending.
+    static auto GetRenamedScene( const filesystem::Path &scene, const eastl::string &name ) -> std::filesystem::path {
+        static constexpr eastl::string_view kCompressed{ ".mktscn.zst" };
+        const eastl::string_view file{ scene.GetFilename() };
+        auto renamed{ scene.GetPathTyped<std::filesystem::path>().parent_path() / filesystem::Path{ name }.GetPathTyped<std::filesystem::path>() };
+        renamed += file.ends_with( kCompressed ) ? kCompressed.data() : ".mktscn";
+        return renamed;
+    }
+
+    // What Windows takes as the name of a file.
+    static auto IsFileName( const eastl::string &name ) -> bool {
+        const bool hasBadEnd{ name.empty() || name.back() == '.' || name.back() == ' ' };
+        return !hasBadEnd && name.find_first_of( "<>:\"/\\|?*" ) == eastl::string::npos;
+    }
+
+    auto EditorWorkspace::SetSceneName( const eastl::string &name ) -> void {
+        // Baked light lies in a folder beside the scene ( ProbeVolumeSystem ).
+        static constexpr cstr kProbes{ ".probes" };
+
+        if ( !IsFileName( name ) ) {
+            MKT_THROW_RUNTIME_ERROR( MKT_LOC( "editor_scene_name_unusable" ).c_str() );
+        }
+
+        auto &state{ *mContext.mEditorState };
+        const auto source{ state.mActiveScenePath.GetPathTyped<std::filesystem::path>() };
+
+        // A scene that was never saved only has a name.
+        if ( !source.empty() ) {
+            const auto target{ GetRenamedScene( state.mActiveScenePath, name ) };
+
+            if ( target != source ) {
+                // Windows takes a name in other letters for the same file.
+                if ( std::filesystem::exists( target ) && !std::filesystem::equivalent( source, target ) ) {
+                    MKT_THROW_RUNTIME_ERROR( MKT_LOC( "content_browser_an_item_with_that_name_already_exists" ).c_str() );
+                }
+
+                std::filesystem::rename( source, target );
+                auto probes{ source };
+                probes += kProbes;
+
+                if ( std::filesystem::exists( probes ) ) {
+                    auto movedProbes{ target };
+                    movedProbes += kProbes;
+                    std::filesystem::rename( probes, movedProbes );
+                }
+
+                // The project opens with this scene, so it has to know the file at once.
+                state.mActiveScenePath = filesystem::Path{ target };
+                state.mActiveScene->SetSourcePath( state.mActiveScenePath );
+
+                if ( mContext.mProject ) {
+                    mContext.mProject->SetScenePath( state.mActiveScenePath );
+                    PersistEditorCamera();
+                }
+            }
+        }
+
+        state.mActiveScene->SetName( name );
+    }
+
+    auto EditorWorkspace::RenameScene() -> void {
+        const auto &state{ *mContext.mEditorState };
+
+        if ( !state.mActiveScene || state.mRuntimeActive || state.mViewerMode ) {
+            return;
+        }
+
+        const auto name{ state.mActiveScene->GetName() };
+        const auto length{ glm::min( name.size(), mSceneName.size() - 1 ) };
+        mSceneName = {};
+        eastl::copy_n( name.begin(), length, mSceneName.begin() );
+        mRenameError.clear();
+        mIsRenaming = true;
+    }
+
+    auto EditorWorkspace::DrawSceneRename() -> void {
+        static constexpr f32 kWidth{ 26.0f }; // In font sizes.
+
+        if ( !mIsRenaming ) {
+            return;
+        }
+
+        const auto title{ imgui::widget::LocalizedLabel( "editor_rename_scene_title", "RenameScene" ) };
+
+        if ( !ImGui::IsPopupOpen( title.c_str() ) ) {
+            ImGui::OpenPopup( title.c_str() );
+        }
+
+        const auto *viewport{ ImGui::GetMainViewport() };
+        const auto unit{ ImGui::GetFontSize() };
+        ImGui::SetNextWindowViewport( viewport->ID );
+        ImGui::SetNextWindowPos( viewport->GetWorkCenter(), ImGuiCond_Always, { 0.5f, 0.5f } );
+        ImGui::SetNextWindowSize( { kWidth * unit, 0.0f } );
+        const PopupStyle style{};
+
+        if ( !ImGui::BeginPopupModal( title.c_str(), &mIsRenaming, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
+            return;
+        }
+
+        if ( ImGui::IsWindowAppearing() ) {
+            ImGui::SetKeyboardFocusHere();
+        }
+
+        ImGui::SetNextItemWidth( -FLT_MIN );
+        bool isConfirmed{ ImGui::InputTextWithHint( "##Name", MKT_LOC( "content_browser_name" ).c_str(), mSceneName.data(), mSceneName.size(),
+            ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue ) };
+        const eastl::string name{ mSceneName.data() };
+        auto &state{ *mContext.mEditorState };
+
+        if ( !mRenameError.empty() ) {
+            ImGui::TextWrapped( "%s", mRenameError.c_str() );
+        }
+        else if ( !state.mActiveScenePath.IsEmpty() && IsFileName( name ) ) {
+            const filesystem::Path file{ GetRenamedScene( state.mActiveScenePath, name ) };
+            ImGui::TextDisabled( "%s", string::Format( fmt::runtime( MKT_LOC( "editor_rename_scene_file" ).c_str() ), eastl::string{ file.GetFilename() }.c_str() ).c_str() );
+        }
+        else {
+            ImGui::TextUnformatted( "" );
+        }
+
+        const auto &cancel{ MKT_LOC( "editor_layer_cancel" ) };
+        const auto &rename{ MKT_LOC( "content_browser_rename" ) };
+        const auto &imguiStyle{ ImGui::GetStyle() };
+        const auto getWidth{ [&]( const eastl::string &text ) { return ImGui::CalcTextSize( text.c_str() ).x + imguiStyle.FramePadding.x * 4.0f; } };
+        ImGui::Spacing();
+        ImGui::SetCursorPosX( ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - getWidth( cancel ) - getWidth( rename ) - imguiStyle.ItemSpacing.x );
+
+        if ( ImGui::Button( cancel.c_str(), { getWidth( cancel ), 0.0f } ) || ImGui::IsKeyPressed( ImGuiKey_Escape ) ) {
+            mIsRenaming = false;
+        }
+
+        ImGui::SameLine();
+        ImGui::BeginDisabled( !IsFileName( name ) );
+        isConfirmed |= imgui::widget::AccentButton( rename.c_str(), { getWidth( rename ), 0.0f } );
+        ImGui::EndDisabled();
+
+        if ( isConfirmed ) {
+            try {
+                const eastl::string before{ state.mActiveScene->GetName() };
+                SetSceneName( name );
+                mIsRenaming = false;
+
+                if ( before != name ) {
+                    state.mUndo.Push( state, MKT_LOC( "undo_rename_scene" ),
+                        eastl::make_unique<UndoSnapshotCommand<eastl::string>>( UndoDocument{ .mKind = UndoDocumentKind::eScene }, before, name,
+                            [this]( EditorState &, const eastl::string &value ) { SetSceneName( value ); }, before.size() + name.size() ) );
+                }
+            } catch ( const std::exception &error ) {
+                mRenameError = error.what();
+            }
+        }
+
+        if ( !mIsRenaming ) {
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::EndPopup();
     }
 
     auto EditorWorkspace::ConfirmWorkspaceChange( WorkspaceAction action, const filesystem::Path &path ) -> bool {
@@ -941,24 +1183,14 @@ namespace mikoto::editor {
         DrawWorkspaceConfirmation();
 
         if ( mContext.mEditorState->mRuntimeActive ) {
-            mContext.mWorldSelector.Close();
-            mStartScreen.Close();
+            mHome.Close();
         }
-        else if ( !mContext.mWorldSelector.IsOpen() && !mContext.mNewProjectDialog.IsOpen() ) {
-            DrawStartScreen();
+        else {
+            DrawHome();
         }
 
         if ( auto startup{ TakeStartupProject() }; !startup.IsEmpty() ) {
             OpenProject( eastl::move( startup ) );
-        }
-
-        auto project{ mContext.mWorldSelector.Draw( mContext.mDevice, mContext.mWorkspacePosition, mContext.mWorkspaceSize, mContext.mEditorState->HasWorkspace() ) };
-        if ( !project.IsEmpty() ) {
-            OpenProject( eastl::move( project ) );
-        }
-
-        if ( mContext.mWorldSelector.ConsumeSceneFileRequest() ) {
-            OpenSceneFile();
         }
 
         if ( mSceneViewerDialog.Draw( mContext.mDevice ) == SceneViewerAction::eOpen &&
@@ -968,13 +1200,88 @@ namespace mikoto::editor {
 
         UpdateSceneViewer();
         UpdatePreviewCapture();
+        UpdateAutoSave();
 
-        const auto creation{ mContext.mNewProjectDialog.Draw( mContext.mDevice, mContext.mNewProjectDialog.IsOpen() ? mContext.mEditorState->GetPrefab( PrefabModelType::eCube ) : asset::ModelHandle{} ) };
+        const auto creation{ mContext.mNewProjectDialog.Draw( mContext.mDevice, mContext.mNewProjectDialog.IsOpen() ? mContext.mEditorState->GetPrefab( PrefabModelType::eCube ) : asset::ModelHandle{}, mContext.mGit ) };
         if ( creation == ProjectCreationAction::eCreate ) {
             CreateProjectFromSettings();
         }
 
         DrawWorkflowError();
+    }
+
+    auto EditorWorkspace::UpdateAutoSave() -> void {
+        MKT_BEGIN_PROFILER();
+        static constexpr f64 kSecondsPerMinute{ 60.0 };
+        static constexpr f64 kSecondsBefore{ 10.0 };
+
+        const auto &state{ *mContext.mEditorState };
+        auto &notifications{ mContext.mNotifications };
+        notifications.SetCountdown( eastl::nullopt );
+
+        if ( mIsAutoSaving && !mContext.mWorkspaceOperation.IsBusy() ) {
+            mIsAutoSaving = false;
+
+            if ( mContext.mWorkflowError.empty() && mContext.mWorkspaceOperation.GetError().empty() ) {
+                notifications.Add( { .mKey = "auto_save", .mLevel = NoticeLevel::eSuccess, .mTitle = MKT_LOC( "notifications_saved" ), .mIsQuiet = true } );
+            }
+        }
+
+        if ( state.mDraggedActor != 0 ) {
+            return;
+        }
+
+        if ( !state.mAutoSave.mIsEnabled || !mContext.mProject || !state.HasWorkspace() || state.mViewerMode || !state.mHasUnsavedChanges ) {
+            mAutoSaveTime.reset();
+            return;
+        }
+
+        const auto now{ ImGui::GetTime() };
+        const auto interval{ state.mAutoSave.mMinutes * kSecondsPerMinute };
+
+        // From the first change on. A shorter interval counts at once.
+        mAutoSaveTime = eastl::min( mAutoSaveTime.value_or( now + interval ), now + interval );
+
+        // What a game changes isn't saved, and neither is what the user is in the middle of.
+        const bool isPlaying{ state.mRuntimeActive || state.mActiveScene->IsSimulating() };
+
+        if ( isPlaying || IsWorkspaceBusy() ) {
+            mAutoSaveTime = eastl::max( *mAutoSaveTime, now + kSecondsBefore );
+            return;
+        }
+
+        const auto left{ *mAutoSaveTime - now };
+
+        if ( left > kSecondsBefore ) {
+            return;
+        }
+
+        // Without a file it would ask where to save, in the middle of the work.
+        if ( state.mActiveScenePath.IsEmpty() ) {
+            mAutoSaveTime = now + interval;
+            notifications.Add( { .mKey = "auto_save_no_file", .mLevel = NoticeLevel::eWarning, .mTitle = MKT_LOC( "notifications_not_saved" ), .mText = MKT_LOC( "notifications_not_saved_text" ) } );
+            return;
+        }
+
+        const auto save{ [this] {
+            mAutoSaveTime.reset();
+            SaveProject();
+            mIsAutoSaving = mContext.mWorkspaceOperation.IsBusy();
+        } };
+
+        if ( left > 0.0 || ImGui::IsAnyItemActive() || ImGui::IsAnyMouseDown() ) {
+            notifications.SetCountdown( NoticeCountdown{
+                .mTitle = string::Format( fmt::runtime( MKT_LOC( "notifications_saving_soon" ).c_str() ), static_cast<i32>( glm::ceil( glm::max( left, 0.0 ) ) ) ),
+                .mText = MKT_LOC( "notifications_saving_soon_text" ),
+                .mChoices = {
+                    { .mLabel = MKT_LOC( "notifications_save_now" ), .mAction = save },
+                    { .mLabel = MKT_LOC( "notifications_save_later" ), .mAction = [this, interval] { mAutoSaveTime = ImGui::GetTime() + interval; } },
+                },
+            } );
+            return;
+        }
+
+        save();
     }
 
     auto EditorWorkspace::DrawWorkspaceConfirmation() -> void {
@@ -1095,7 +1402,7 @@ namespace mikoto::editor {
             return;
         }
 
-        mStartScreen.GetRecentProjects().MarkSaved( location, mContext.mProject->GetName() );
+        mHome.GetRecentProjects().MarkSaved( location, mContext.mProject->GetName() );
         CaptureProjectPreview();
     }
 
@@ -1104,7 +1411,7 @@ namespace mikoto::editor {
             return true;
         }
 
-        // The start screen's preview: the scene view as it is now, kept in the editor's cache.
+        // The home screen's preview: the scene view as it is now, kept in the editor's cache.
         auto *capture{ mContext.mEditorState->mEditorRenderer ? mContext.mEditorState->mEditorRenderer->GetCapture() : nullptr };
         const auto preview{ RecentProjects::GetPreviewPath( mContext.mProject->GetLocation() ) };
         std::error_code error{};
@@ -1145,34 +1452,33 @@ namespace mikoto::editor {
         }
     }
 
-    auto EditorWorkspace::DrawStartScreen() -> void {
+    auto EditorWorkspace::DrawHome() -> void {
         MKT_BEGIN_PROFILER();
 
-        switch ( mStartScreen.Draw( mContext.mDevice, mContext.mWorkspacePosition, mContext.mWorkspaceSize, mContext.mEditorState->HasWorkspace() ) ) {
-            case StartScreenAction::eNewProject:
+        // A project that is being read from the home screen counts as open before it is ready.
+        const bool hasWorkspace{ mContext.mEditorState->HasWorkspace() && !mContext.mChrome->ShowsHome() };
+
+        switch ( mHome.Draw( mContext.mDevice, mContext.mWorkspacePosition, mContext.mWorkspaceSize, hasWorkspace ) ) {
+            case HomeAction::eNewProject:
                 CreateProject();
                 break;
-            case StartScreenAction::eOpenProject:
+            case HomeAction::eOpenProject:
                 OpenProject();
                 break;
-            case StartScreenAction::eOpenRecentProject:
-                OpenProject( mStartScreen.GetChosenProject() );
+            case HomeAction::eOpenChosenProject:
+                OpenProject( mHome.GetChosenProject() );
                 break;
-            case StartScreenAction::eOpenSceneFile:
+            case HomeAction::eOpenSceneFile:
                 OpenSceneFile();
                 break;
-            case StartScreenAction::eDemoProjects:
-                mContext.mWorldSelector.Open();
-                break;
-            case StartScreenAction::eNone:
+            case HomeAction::eNone:
                 break;
         }
     }
 
-    auto EditorWorkspace::OpenStartScreen() -> void {
+    auto EditorWorkspace::OpenHome( const HomePage page ) -> void {
         if ( !mContext.mEditorState->mRuntimeActive ) {
-            mContext.mWorldSelector.Close();
-            mStartScreen.Open();
+            mHome.Open( page );
         }
     }
 
@@ -1296,7 +1602,6 @@ namespace mikoto::editor {
             return;
         }
 
-        mContext.mWorldSelector.Close();
         mSceneViewerDialog.Open( path.ToAbsolute() );
     }
 

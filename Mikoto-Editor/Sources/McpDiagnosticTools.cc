@@ -130,7 +130,7 @@ namespace mikoto::editor::mcp {
             .mName = "get_frame_graph",
             .mTitle = "Frame graph",
             .mDescription = "How a frame is drawn. Without \"pass\": the steps with the names of their passes, the memory, the largest images, and the problems found in the last frame with what each would gain. "
-                            "With it: what that pass reads and writes, at which shader stages, which passes this comes from and goes to, and the line of code that declares it. "
+                            "With it: what that pass reads and writes, at which shader stages, which passes this comes from and goes to, the line of code that declares it, and its shaders. "
                             "Follow \"from\" to find out where an image comes from. get_gpu_profile has the times, by the same names.",
             .mGroup = "Diagnostics",
             .mInputSchema = SchemaBuilder{}

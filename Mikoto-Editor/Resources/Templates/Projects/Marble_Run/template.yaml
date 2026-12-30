@@ -1,0 +1,17 @@
+Kind: Simulation
+Order: 30
+Name:
+  en: Marble run
+  es: Circuito de canicas
+  ja: ビー玉コース
+  zh: 弹珠轨道
+Description:
+  en: Marbles roll down five tracks, from side to side, into a tray.
+  es: Las canicas bajan rodando por cinco pistas, de lado a lado, hasta una bandeja.
+  ja: ビー玉が五段のコースを左右に転がり、受け皿に落ちます。
+  zh: 弹珠沿着五条轨道左右滚下，落入托盘。
+Contents:
+  en: 'Physics only: friction, slopes and glossy marbles'
+  es: 'Solo física: fricción, pendientes y canicas brillantes'
+  ja: 物理だけ。摩擦、傾斜、つややかなビー玉
+  zh: 只用物理：摩擦、斜坡和光亮的弹珠

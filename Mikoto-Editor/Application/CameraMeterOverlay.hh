@@ -33,7 +33,8 @@ namespace mikoto::editor {
     /** What the wheel changes about the editor's camera, for DrawCameraMeter. */
     struct CameraMeter {
         core::cstr mIcon{};
-        eastl::string mText{};
+        eastl::string mNumber{};
+        core::cstr mUnit{};
         imgui::ThemeColor mColor{ imgui::ThemeColor::eAccent };
         core::f32 mShare{}; // How much of the bar is filled.
     };
@@ -45,7 +46,7 @@ namespace mikoto::editor {
     MKT_NODISCARD auto GetDistanceMeter( const scene::SceneCamera &camera ) -> CameraMeter;
 
     /**
-     * Draws a meter in the bottom right corner of a view: a bar with the icon and the number below it.
+     * Draws a meter in the bottom right corner of a view: a narrow bar with the icon, the number and its unit below it.
      * @param minimum The view's top left corner on the screen.
      * @param maximum Its bottom right corner.
      */

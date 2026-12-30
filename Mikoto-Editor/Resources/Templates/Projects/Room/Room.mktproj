@@ -1,0 +1,146 @@
+Version: 1
+Project: Room
+Assets: Assets
+Scene: Assets/Scenes/Room.mktscn
+CompressTextures: true
+PhysicsStepRate: 60
+InputActions:
+- Name: Horizontal
+  Bindings:
+  - Kind: Key
+    Control: 65
+    Scale: -1
+  - Kind: Key
+    Control: 68
+    Scale: 1
+  - Kind: Key
+    Control: 263
+    Scale: -1
+  - Kind: Key
+    Control: 262
+    Scale: 1
+  - Kind: GamepadAxis
+    Control: 0
+    Scale: 1
+- Name: Vertical
+  Bindings:
+  - Kind: Key
+    Control: 83
+    Scale: -1
+  - Kind: Key
+    Control: 87
+    Scale: 1
+  - Kind: Key
+    Control: 264
+    Scale: -1
+  - Kind: Key
+    Control: 265
+    Scale: 1
+  - Kind: GamepadAxis
+    Control: 1
+    Scale: -1
+- Name: LookX
+  Bindings:
+  - Kind: GamepadAxis
+    Control: 2
+    Scale: 1
+- Name: LookY
+  Bindings:
+  - Kind: GamepadAxis
+    Control: 3
+    Scale: -1
+- Name: Jump
+  Bindings:
+  - Kind: Key
+    Control: 32
+    Scale: 1
+  - Kind: GamepadButton
+    Control: 0
+    Scale: 1
+- Name: Fire
+  Bindings:
+  - Kind: MouseButton
+    Control: 0
+    Scale: 1
+  - Kind: GamepadAxis
+    Control: 5
+    Scale: 1
+- Name: Submit
+  Bindings:
+  - Kind: Key
+    Control: 257
+    Scale: 1
+  - Kind: Key
+    Control: 335
+    Scale: 1
+  - Kind: GamepadButton
+    Control: 0
+    Scale: 1
+- Name: Cancel
+  Bindings:
+  - Kind: Key
+    Control: 256
+    Scale: 1
+  - Kind: GamepadButton
+    Control: 1
+    Scale: 1
+- Name: Pause
+  Bindings:
+  - Kind: Key
+    Control: 256
+    Scale: 1
+  - Kind: GamepadButton
+    Control: 6
+    Scale: 1
+ExecutionOrder: []
+TagsAndLayers:
+  Tags:
+  - Player
+  - MainCamera
+  - Respawn
+  - Finish
+  - GameController
+  Layers: {}
+GameClasses:
+  GameInstance:
+    Language: ''
+    Source: ''
+    Class: ''
+  GameMode:
+    Language: ''
+    Source: ''
+    Class: ''
+  GameState:
+    Language: ''
+    Source: ''
+    Class: ''
+EditorCamera:
+  NavigationMode: Fly
+  OrbitDistance: 6.127805
+  Position:
+  - 2.9
+  - 1.55
+  - 3.1
+  Direction:
+  - -0.636443
+  - -0.081595
+  - -0.766996
+  Projection: Perspective
+  FieldOfView: 54
+  OrthographicHeight: 20
+  NearPlane: 0.1
+  FarPlane: 60000
+  MovementSpeed: 5
+  RotationSpeed: 2
+  SmoothTime: 0.13
+  AllowPitch: true
+  AllowYaw: true
+  FilmGrain:
+    Amount: 0.01
+    Radius: 0.35
+    RadiusVariation: 0.1
+    FilterSigma: 0.6
+    Chromaticity: 0
+    FrameRate: 24
+    Samples: 8
+    Seed: 1

@@ -352,8 +352,9 @@ namespace mikoto::renderer {
         mBloomSettings.mEnabled = value;
     }
 
-    auto PostEffectsPass::SetInfiniteGridSettings( const InfiniteGridSettings &settings ) -> void {
+    auto PostEffectsPass::SetInfiniteGridSettings( const InfiniteGridSettings &settings, const InfiniteGridPlane plane ) -> void {
         mInfiniteGrid = settings;
+        mInfiniteGridPlane = plane;
     }
 
     auto PostEffectsPass::RegisterInfiniteGrid( FrameGraph& graph ) -> void {
@@ -405,15 +406,22 @@ namespace mikoto::renderer {
                     core::float4 mZAxisColor{ 0.12f, 0.35f, 0.95f, 1.0f };
                     core::float4 mWidths{};
                     core::float4 mYAxisColor{ 0.12f, 0.8f, 0.22f, 1.0f };
-                    core::float4 mGrid{};// Cell size, opacity, vertical-axis draw, reserved.
+                    core::float4 mGrid{};// Cell size, opacity, vertical-axis draw, on X and Y instead of X and Z.
                 } params{
                     .mCameraBufferID = ctx.GetSRV( cameraData.mCameraData )
                 };
 
                 params.mWidths = { mInfiniteGrid.mLineWidth, mInfiniteGrid.mLineWidth * 1.3f,
                     mInfiniteGrid.mAxisWidth, mInfiniteGrid.mAxisWidth };
-                params.mGrid = { mInfiniteGrid.mCellSize, mInfiniteGrid.mOpacity, 0.0f, 0.0f };
+                const bool isFront{ mInfiniteGridPlane == InfiniteGridPlane::eFront };
+                params.mGrid = { mInfiniteGrid.mCellSize, mInfiniteGrid.mOpacity, 0.0f, isFront ? 1.0f : 0.0f };
                 params.mXAxisColor.a = mInfiniteGrid.mShowXAxis ? 1.0f : 0.0f;
+
+                // The line that runs up the picture is the Y axis there.
+                if ( isFront ) {
+                    params.mZAxisColor = params.mYAxisColor;
+                }
+
                 params.mZAxisColor.a = mInfiniteGrid.mShowZAxis ? 1.0f : 0.0f;
 
                 // The grid is drawn in the world's origin-relative space. Its plane,
@@ -435,7 +443,7 @@ namespace mikoto::renderer {
 
                 // The vertical axis has its own depth. A second draw in the same
                 // pass lets scene geometry occlude it independently of the XZ plane.
-                if ( mInfiniteGrid.mShowYAxis ) {
+                if ( mInfiniteGrid.mShowYAxis && !isFront ) {
                     params.mGrid.z = 1.0f;
                     ctx.SetParameters( params );
                     ctx.Draw( 3 );
@@ -1454,9 +1462,11 @@ namespace mikoto::renderer {
                 task.Writes( info.mExposureHistory );
             }
 
-            // Other modes know their exposure without looking at the picture.
+            // Other modes know their exposure without looking at the picture, and the colors of the
+            // depth of field view have no brightness to measure.
             task.RunsWhen( [&graph] {
-                return graph.GetData<PostProcessModuleInfo>().mExposureSettings.mMode == scene::ExposureMode::eAutomatic;
+                return graph.GetData<PostProcessModuleInfo>().mExposureSettings.mMode == scene::ExposureMode::eAutomatic &&
+                       !graph.GetData<DepthOfFieldModuleInfo>().mVisualized;
             } );
 
             graph.AddTask( task.Executes( [this, stage, pipeline, hdrSource]( ComputeContext &context, core::Blackboard &blackboard ) {

@@ -1,0 +1,17 @@
+Kind: Products
+Order: 10
+Name:
+  en: Studio
+  es: Estudio
+  ja: スタジオ
+  zh: 摄影棚
+Description:
+  en: A product on a turntable, in front of bright paper, under three softboxes.
+  es: Un producto sobre un plato giratorio, ante un papel claro y bajo tres cajas de luz.
+  ja: 明るい背景紙の前、三つのソフトボックスの下で、ターンテーブルに載った製品。
+  zh: 产品放在转台上，背后是明亮的背景纸，由三个柔光箱照明。
+Contents:
+  en: Turning table, seamless paper, soft light
+  es: Plato giratorio, fondo continuo, luz suave
+  ja: 回るターンテーブル、継ぎ目のない背景紙、柔らかい光
+  zh: 旋转转台、无缝背景纸、柔和光线

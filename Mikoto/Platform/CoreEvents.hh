@@ -232,25 +232,26 @@ namespace mikoto::platform {
         eastl::fixed_vector<eastl::string, kMaxContents> mContents{};
     };
 
-    /** Files were dropped on a window. */
+    /** Files and folders were dropped on a window, all of one drop together. */
     class ContentDroppedEvent final : public Event {
     public:
-        explicit ContentDroppedEvent(core::i32 count, const char** contents);
+        /** @param position On the desktop, where they were let go. */
+        ContentDroppedEvent( eastl::vector<eastl::string> contents, const core::float2 &position );
 
         MKT_NODISCARD auto GetType() const -> EventType override;
 
         MKT_NODISCARD auto DisplayData() const -> eastl::string override;
-        MKT_NODISCARD auto GetContents() const -> const eastl::fixed_vector<eastl::string, 15>&;
+        MKT_NODISCARD auto GetContents() const -> const eastl::vector<eastl::string> &;
+        MKT_NODISCARD auto GetPosition() const -> const core::float2 &;
 
         MKT_NODISCARD static auto GetStaticType() -> EventType;
 
     protected:
-        static constexpr core::u32 kMaxContents{ 15 };
-
         MKT_NODISCARD auto ToString() const -> eastl::string_view override;
 
     protected:
-        eastl::fixed_vector<eastl::string, kMaxContents> mContents{};
+        eastl::vector<eastl::string> mContents{};
+        core::float2 mPosition{};
     };
 
     /** The mouse moved; positions are in the window's pixels. */

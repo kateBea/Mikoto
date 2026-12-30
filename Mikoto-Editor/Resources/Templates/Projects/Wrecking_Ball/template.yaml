@@ -1,0 +1,17 @@
+Kind: Simulation
+Order: 20
+Name:
+  en: Wrecking ball
+  es: Bola de demolición
+  ja: 鉄球
+  zh: 破坏球
+Description:
+  en: A heavy ball on a rope swings into a brick wall.
+  es: Una bola pesada colgada de una cuerda golpea un muro de ladrillos.
+  ja: ロープにつるされた重い鉄球が、れんがの壁に突っ込みます。
+  zh: 吊在绳子上的重球撞向一面砖墙。
+Contents:
+  en: Distance joint, a wall of loose bricks, script that draws the rope
+  es: Articulación de distancia, un muro de ladrillos sueltos, script que dibuja la cuerda
+  ja: ディスタンスジョイント、積んだだけのれんがの壁、ロープを描くスクリプト
+  zh: 距离关节、松散砖块堆成的墙、绘制绳子的脚本

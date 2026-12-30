@@ -31,6 +31,7 @@
 #include <Filesystem/FileSystem.hh>
 
 #include <ImGui/IconsFontAwesome6.h>
+#include <ImGui/IconsMaterialDesign.h>
 #include <ImGui/ImGuiService.hh>
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>
@@ -59,7 +60,7 @@ namespace mikoto::editor {
         switch ( tool ) {
             case TerrainTool::eSmooth: return { ICON_FA_WATER, "terrain_tool_smooth" };
             case TerrainTool::eFlatten: return { ICON_FA_RULER_HORIZONTAL, "terrain_tool_flatten" };
-            case TerrainTool::eRamp: return { ICON_FA_ARROW_TREND_UP, "terrain_tool_ramp" };
+            case TerrainTool::eRamp: return { ICON_MD_TRENDING_UP, "terrain_tool_ramp" };
             case TerrainTool::eErosion: return { ICON_FA_MOUNTAIN, "terrain_tool_erosion" };
             case TerrainTool::eHydro: return { ICON_FA_DROPLET, "terrain_tool_hydro" };
             case TerrainTool::eNoise: return { ICON_FA_WAVE_SQUARE, "terrain_tool_noise" };

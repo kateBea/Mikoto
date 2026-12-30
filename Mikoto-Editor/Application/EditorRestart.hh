@@ -38,6 +38,9 @@ namespace mikoto::editor {
 
     /** The project a restart asked for; empty when the editor was started by hand, and from the second call on. */
     MKT_NODISCARD auto TakeStartupProject() -> filesystem::Path;
+
+    /** Whether TakeStartupProject still has one to give. */
+    MKT_NODISCARD auto HasStartupProject() -> bool;
 }// namespace mikoto::editor
 
 #endif// MIKOTO_EDITOR_APPLICATION_EDITOR_RESTART_HH

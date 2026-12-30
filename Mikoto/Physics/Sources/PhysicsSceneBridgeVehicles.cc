@@ -127,4 +127,62 @@ namespace mikoto::physics {
         // The wheels moved: update the hierarchy.
         mScene.UpdateWorldTransformations();
     }
+
+    auto PhysicsSceneBridge::GetVehicles() const -> eastl::vector<entt::entity> {
+        eastl::vector<entt::entity> vehicles{};
+
+        for ( const auto &[entity, state]: mVehicles ) {
+            vehicles.push_back( entity );
+        }
+
+        return vehicles;
+    }
+
+    auto PhysicsSceneBridge::ReadVehicle( const entt::entity entity ) const -> eastl::optional<PhysicsVehicleState> {
+        const auto found{ mVehicles.find( entity ) };
+        PhysicsVehicleState state{};
+
+        if ( found == mVehicles.end() || !mVehicleSimulation || mWorld->IsStepping() || !mVehicleSimulation->ReadVehicleState( found->second.mVehicle, state ) ) {
+            return {};
+        }
+
+        const auto &vehicle{ mScene.GetRegistry().get<scene::VehicleComponent>( entity ) };
+        state.mThrottle = vehicle.mThrottle;
+        state.mSteer = vehicle.mSteer;
+        state.mBrake = vehicle.mBrake;
+        state.mHandBrake = vehicle.mHandBrake;
+        return state;
+    }
+
+    auto PhysicsSceneBridge::FindVehicle( const core::u64 actor ) const -> entt::entity {
+        for ( const auto *part{ mScene.FindByID( actor ) }; part; ) {
+            if ( mVehicles.contains( part->Get() ) ) {
+                return part->Get();
+            }
+
+            const auto &relation{ part->GetComponent<scene::RelationComponent>() };
+            part = relation.HasParent() ? mScene.FindByID( *relation.GetParent() ) : nullptr;
+        }
+
+        return entt::null;
+    }
+
+    auto PhysicsSceneBridge::DrawVehicles( IPhysicsDebugRenderer &renderer, const PhysicsDebugDrawSettings &settings ) const -> void {
+        // A recording has no vehicles, only bodies.
+        if ( !settings.mVehicles.mEnabled || mReplay ) {
+            return;
+        }
+
+        const auto selected{ settings.mSelectedOnly ? FindVehicle( settings.mSelectedEntity ) : entt::entity{ entt::null } };
+
+        for ( const auto entity: GetVehicles() ) {
+            if ( settings.mSelectedOnly && entity != selected ) {
+                continue;
+            }
+
+            if ( const auto vehicle{ ReadVehicle( entity ) } ) {
+                DrawVehicle( renderer, *vehicle, settings.mVehicles );
+            }
+        }
+    }
 }// namespace mikoto::physics

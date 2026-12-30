@@ -107,6 +107,8 @@
 #endif
 #include <Application/RenderOutputViews.hh>
 #include <Layers/EditorLayer.hh>
+#include <Panels/GamePreviewPanel.hh>
+#include <Panels/ViewportPanel.hh>
 
 #include <Layers/EditorWidgets.hh>
 
@@ -117,12 +119,17 @@ namespace mikoto::editor {
     static auto GetGameViewSettings( renderer::SceneRenderSettings settings, const EditorState &state ) -> renderer::SceneRenderSettings {
         settings.mVisualizeFrustum = false;
         settings.mVisualizeCascades = false;
+
+        // A recording is of the game only.
+        const bool showsPhysics{ state.mRuntimeActive && state.mShowsPhysicsInGame && !scripting::GameRecorder::IsRecording() };
+        const auto physicsDebug{ showsPhysics ? settings.mView.mPhysicsDebug : physics::PhysicsDebugDrawSettings{} };
         settings.mView = {
             .mInfoOverlay = state.mShowRendererInfo,
             .mInfoOverlayCorner = state.mRendererInfoCorner,
             .mGpuOverlay = state.mGpuOverlay,
             .mGpuOverlayCorner = state.mGpuOverlayCorner,
             .mOutputForPreview = true,
+            .mPhysicsDebug = physicsDebug,
         };
         return settings;
     }
@@ -144,7 +151,8 @@ namespace mikoto::editor {
             StopPlay();
         }
 
-        if ( mContext.mPlayRequested ) {
+        // What is dragged isn't a part of the scene yet.
+        if ( mContext.mPlayRequested && mContext.mEditorState->mDraggedActor == 0 ) {
             mContext.mPlayRequested = false;
             StartPlay();
         }
@@ -447,10 +455,39 @@ namespace mikoto::editor {
             mContext.mWorkspace->ApplySceneLook( *mRuntimeScene );
             mContext.mEditorCamera->EnableCamera( false );
             mContext.mWindow->SetCursorMode( platform::CursorMode::eNormal );
+            ShowGame();
         } catch ( const std::exception &error ) {
             StopPlay();
             mContext.mWorkflowError = error.what();
         }
+    }
+
+    // Whoever presses Play wants to play: the game comes to the front with the keyboard.
+    auto EditorPlaySession::ShowGame() -> void {
+        const auto &state{ *mContext.mEditorState };
+        mViewBefore = state.mLastView;
+
+        if ( state.mScreenPresentTarget == ScreenPresentTarget::eScene ) {
+            mContext.mChrome->ToggleViewportPresentation( ScreenPresentTarget::eGame );
+        }
+
+        auto *game{ mContext.mPanelRegistry.Get<GamePreviewPanel>() };
+        mContext.mLayouts->ShowForNow( *game );
+        game->Focus();
+    }
+
+    auto EditorPlaySession::ShowViewBefore() -> void {
+        mContext.mLayouts->EndShowForNow();
+
+        if ( eastl::exchange( mViewBefore, ScreenPresentTarget::eGame ) != ScreenPresentTarget::eScene ) {
+            return;
+        }
+
+        if ( mContext.mEditorState->mScreenPresentTarget == ScreenPresentTarget::eGame ) {
+            mContext.mChrome->ToggleViewportPresentation( ScreenPresentTarget::eScene );
+        }
+
+        mContext.mPanelRegistry.Get<ViewportPanel>()->Focus();
     }
 
     auto EditorPlaySession::StopPlay() -> void {
@@ -503,5 +540,6 @@ namespace mikoto::editor {
 
         mEditorAudioPreviews.clear();
         mEditScene = nullptr;
+        ShowViewBefore();
     }
 }// namespace mikoto::editor

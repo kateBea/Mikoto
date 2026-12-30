@@ -1,0 +1,17 @@
+Kind: Architecture
+Order: 10
+Name:
+  en: Room
+  es: Habitación
+  ja: 部屋
+  zh: 房间
+Description:
+  en: A furnished living room, with sunlight falling in through two tall windows.
+  es: Un salón amueblado, con la luz del sol entrando por dos ventanas altas.
+  ja: 背の高い二つの窓から日が差し込む、家具のそろったリビング。
+  zh: 一间布置好的客厅，阳光从两扇高窗照进来。
+Contents:
+  en: Furniture in real sizes, sun and floor lamp, script to walk through
+  es: Muebles a tamaño real, sol y lámpara de pie, script para recorrerla
+  ja: 実寸の家具、太陽とフロアランプ、歩いて見て回るスクリプト
+  zh: 真实尺寸的家具、阳光和落地灯、漫游脚本

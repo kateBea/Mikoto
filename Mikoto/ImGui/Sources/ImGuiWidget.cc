@@ -774,7 +774,7 @@ namespace mikoto::imgui::widget {
 
         auto *draw{ ImGui::GetWindowDrawList() };
         draw->PushClipRect( clip.Min, clip.Max );
-        draw->AddRectFilled( strip.Min, strip.Max, ImGui::GetColorU32( ImGuiCol_Tab ) );
+        draw->AddRectFilled( strip.Min, strip.Max, ImGui::GetColorU32( ImGuiCol_TitleBg ) );
         draw->PopClipRect();
     }
 

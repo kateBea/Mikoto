@@ -18,12 +18,14 @@
 #include <EASTL/unique_ptr.h>
 
 #include <Application/MaterialMerging.hh>
+#include <Application/SystemWatch.hh>
 
 #include <Engine/Layer.hh>
 
 #include <Layers/EditorAssetDrop.hh>
 #include <Layers/EditorChrome.hh>
 #include <Layers/EditorContext.hh>
+#include <Layers/EditorLayouts.hh>
 #include <Layers/EditorMcp.hh>
 #include <Layers/EditorMenuBar.hh>
 #include <Layers/EditorPlaySession.hh>
@@ -57,6 +59,9 @@ namespace mikoto::editor {
 
         /** Photographs imported plants, and loads models again whose pictures are new. */
         auto UpdateImpostors() -> void;
+        auto UpdateGit() -> void;
+        /** A notice for work that failed or took a while. */
+        auto NotifyFinished( const BackgroundTaskResult &result ) -> void;
         auto RenderWorkspace( float timeStep ) -> void;
         auto DrawLoadingWorkspace( float timeStep ) -> void;
         auto UpdateWorkspaceViews( float timeStep ) -> void;
@@ -99,15 +104,16 @@ namespace mikoto::editor {
         // The parts, in construction order.
         eastl::unique_ptr<EditorMenuBar> mMenuBar{};
         eastl::unique_ptr<EditorChrome> mChrome{};
+        eastl::unique_ptr<EditorLayouts> mLayouts{};
         eastl::unique_ptr<EditorWorkspace> mWorkspace{};
         eastl::unique_ptr<EditorPlaySession> mPlaySession{};
         eastl::unique_ptr<EditorAssetDrop> mAssetDrop{};
         eastl::unique_ptr<EditorMcp> mMcp{};
 
         MaterialMergePrompt mMaterialMerge{};
+        SystemWatch mSystemWatch{};
 
         eastl::string mName{};
-        eastl::vector<eastl::pair<eastl::string, bool>> mPendingPanelVisibility{};
         bool mShowRenderingUnavailableNotice{};
         bool mDisplayPhysicsPanelLines{};
         bool mDisplayPhysicsPanelTriangles{};

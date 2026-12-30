@@ -16,6 +16,7 @@
 
 #include <EASTL/numeric_limits.h>
 #include <EASTL/sort.h>
+#include <EASTL/utility.h>
 
 // ImGui needs to go before ImGuizmo
 #include <imgui.h>
@@ -31,11 +32,12 @@
 #include <Animation/SkinningPalette.hh>
 #include <Animation/Utility.hh>
 
+#include <Application/BehaviourFieldsEditor.hh>
 #include <Application/DenoiserWidgets.hh>
 #include <Application/EditorPaths.hh>
-#include <Application/ModelImport.hh>
 #include <Application/PropertyWidgets.hh>
 #include <Application/RendererTools.hh>
+#include <Application/ScenePlacement.hh>
 #include <Application/SettingsForm.hh>
 #include <Application/SkyProperties.hh>
 
@@ -66,6 +68,7 @@
 #include <Application/EditorState.hh>
 #include <Application/LightMeterOverlay.hh>
 #include <Application/CameraMeterOverlay.hh>
+#include <Application/ViewReadouts.hh>
 
 #include <Logging/Logger.hh>
 
@@ -373,7 +376,11 @@ namespace mikoto::editor {
         // Expand scene view to window bounds (no padding)
         imgui::ImGuiScopedStyleVar winPad( ImGuiStyleVar_WindowPadding, ImVec2{ 0.0f, 0.0f } );
 
-        if ( !imgui::BeginWindow( maximized ? "##MaximizedScene" : GetHeaderName().data(),
+        if ( eastl::exchange( mTakesFocus, false ) ) {
+            ImGui::SetNextWindowFocus();
+        }
+
+        if ( !imgui::BeginWindow( maximized ? kMaximizedWindow : GetHeaderName().data(),
                  maximized ? nullptr : MKT_ADDRESSOF( mPanelIsVisible ), windowFlags ) ) {
             SuspendInput();
             ImGui::End();
@@ -394,58 +401,15 @@ namespace mikoto::editor {
         // This acts as a "safety net" to catch mouse hover events over transparent areas.
         ImGui::Dummy( ImGui::GetContentRegionAvail() );
 
+        mDropPlace.reset();
+
         if ( mEditorState->HasWorkspace() && !mEditorState->mRuntimeActive && ImGui::BeginDragDropTarget() ) {
-            if ( const ImGuiPayload *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_MODEL", ImGuiDragDropFlags_AcceptNoDrawDefaultRect ) } ) {
-                // ImGui owns a copy of the UTF-8 payload, never a shallow-copied Path.
-                filesystem::Path path{};
-
-                if ( payload->Data && payload->DataSize > 1 && core::as<core::cstr>( payload->Data )[payload->DataSize - 1] == '\0' ) {
-                    path = filesystem::Path{ eastl::string_view{ core::as<core::cstr>( payload->Data ), core::as<core::usize>( payload->DataSize - 1 ) } };
-                }
-
-                // Prefabs become the project's own; the viewer has no project to put them in.
-                if ( IsEditorPrefab( path ) && !mEditorState->mViewerMode ) {
-                    mEditorState->mCommands.mPlacePrefab( path );
-                }
-                else if ( !path.IsEmpty() ) {
-                    // Scene ownership begins immediately. The streaming request belongs
-                    // to the root entity, so deleting it cancels its demand naturally.
-                    const auto reference{ asset::AssetRef<asset::Model>{ path } };
-
-                    scene::ActorCreateInfo info{};
-
-                    info.mName = path.GetPathTyped<std::filesystem::path>().filename().string().c_str();
-                    info.mModelAsset = reference;
-
-                    ( void )PushActor( *mEditorState, eastl::move( info ) );
-                }
-
-                engine::RuntimeConsole::Get()->Debug( "You dropped a model from the content browser" );
-            }
+            AcceptAssetDrop();
 
             if ( const auto *decalPayload{ ImGui::AcceptDragDropPayload( kDecalDragPayload ) };
                  decalPayload && decalPayload->Data && decalPayload->DataSize > 1 &&
                  core::as<core::cstr>( decalPayload->Data )[decalPayload->DataSize - 1] == '\0' ) {
                 DropDecal( filesystem::Path{ core::as<core::cstr>( decalPayload->Data ) } );
-            }
-
-            if ( const auto *prefabPayload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_PREFAB" ) };
-                 prefabPayload && prefabPayload->Data && prefabPayload->DataSize > 1 &&
-                 core::as<core::cstr>( prefabPayload->Data )[prefabPayload->DataSize - 1] == '\0' &&
-                 mEditorState->mActiveScene && !mEditorState->mRuntimeActive ) {
-                try {
-                    asset::Prefab prefab{};
-                    prefab.Deserialize( filesystem::Path{ core::as<core::cstr>( prefabPayload->Data ) } );
-                    auto *instance{ prefab.Instantiate( *mEditorState->mActiveScene ) };
-
-                    if ( instance ) {
-                        RecordCreatedActor( *mEditorState, *instance );
-                    }
-
-                    mEditorState->SelectEntity( instance );
-                } catch ( const std::exception &error ) {
-                    engine::RuntimeConsole::Get()->Error( error.what() );
-                }
             }
 
             // Scene/project payloads carry owned UTF-8 paths. Route opening
@@ -475,6 +439,11 @@ namespace mikoto::editor {
         ImGui::SetCursorPos( mStartCursorPos );
 
         mPanelIsFocused = ImGui::IsWindowFocused();
+
+        if ( mPanelIsFocused ) {
+            mEditorState->mLastView = ScreenPresentTarget::eScene;
+        }
+
         mPanelIsHovered = ImGui::IsWindowHovered();
 
         ImVec2 viewportMin{ ImGui::GetItemRectMin() };
@@ -498,10 +467,11 @@ namespace mikoto::editor {
         }
 
         DrawFinalImage();
+        DrawDropMarker();
 
         mPickingBlockedByOverlay = false;
 
-        if ( mEditorState->mViewSettings.mShowViewportControls ) {
+        if ( mEditorState->mViewSettings.mShowViewportControls && !mEditorState->mIsImmersive ) {
             DrawSceneButtonsOverlay();
         }
 
@@ -547,13 +517,14 @@ namespace mikoto::editor {
             settings.mView.mLightMeterPoint = mLightMeterPoint;
         } );
 
-        if ( const auto reading{ GetDiagnostics( *mEditorState->mEditorRenderer ).GetLightMeterReading() }; reading && mLightMeterPoint ) {
-            DrawLightMeter( *reading, { mViewport.mX, mViewport.mY }, { mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight },
-                { mViewport.mX + mLightMeterPoint->x * mViewport.mWidth, mViewport.mY + mLightMeterPoint->y * mViewport.mHeight } );
-        }
+        DrawReadouts();
 
         if ( mEditorState->mShowRendererInfo && mEditorState->mEditorRenderer->GetType() == renderer::SceneRendererType::eCompatibility ) {
             DrawPerformanceOverlay( false );
+        }
+
+        if ( mEditorState->mIsFlatWorkspace && mCursorTool != CursorTool::eSelect ) {
+            SetCursorTool( CursorTool::eSelect );
         }
 
         if ( mCursorTool == CursorTool::eLandscape ) {
@@ -577,7 +548,9 @@ namespace mikoto::editor {
 
         if ( mEditorState->mViewSettings.mShowGizmos &&
              ( !mEditorState->mRuntimeActive || mEditorState->mViewSettings.mShowGizmosInPlayMode ) ) {
-            DrawOrientationAxis();
+            if ( !mEditorState->mIsImmersive && !mEditorState->mIsFlatWorkspace ) {
+                DrawOrientationAxis();
+            }
 
             if ( mCursorTool == CursorTool::eSelect ) {
                 UpdateManipulation();
@@ -1920,21 +1893,121 @@ namespace mikoto::editor {
     }
 
     auto ViewportPanel::GetCursorRay( core::float3 &origin, core::float3 &direction ) const -> bool {
+        const auto mouse{ ImGui::GetMousePos() };
+        return GetScreenRay( { mouse.x, mouse.y }, origin, direction );
+    }
+
+    auto ViewportPanel::GetScreenRay( const core::float2 &point, core::float3 &origin, core::float3 &direction ) const -> bool {
         const auto *camera{ mEditorState->mActiveCamera };
 
         if ( !camera || mViewport.mWidth <= 0.0f || mViewport.mHeight <= 0.0f ) {
             return false;
         }
 
-        const auto mouse{ ImGui::GetMousePos() };
         const core::float4 image{ mViewport.mX, mViewport.mY, mViewport.mWidth, mViewport.mHeight };
-        const core::float2 cursor{ mouse.x, mViewport.mY + mViewport.mHeight - ( mouse.y - mViewport.mY ) };
+        const core::float2 cursor{ point.x, mViewport.mY + mViewport.mHeight - ( point.y - mViewport.mY ) };
         const auto nearPoint{ glm::unProjectZO( core::float3{ cursor, 0.0f }, camera->GetViewMatrix(), camera->GetProjection(), image ) };
         const auto farPoint{ glm::unProjectZO( core::float3{ cursor, 1.0f }, camera->GetViewMatrix(), camera->GetProjection(), image ) };
 
         origin = nearPoint;
         direction = farPoint - nearPoint;
         return glm::dot( direction, direction ) > 0.0f;
+    }
+
+    auto ViewportPanel::FindPlaceAt( const core::float2 &point ) const -> core::double3 {
+        ViewRay ray{ .mIsParallel = mEditorState->mActiveCamera && mEditorState->mActiveCamera->IsOrthographic() };
+
+        if ( !mEditorState->mActiveScene || !GetScreenRay( point, ray.mOrigin, ray.mDirection ) ) {
+            return {};
+        }
+
+        // What is dragged stands under the mouse itself.
+        const auto dragged{ mEditorState->mDraggedActor };
+        return FindPlace( *mEditorState->mActiveScene, ray, dragged != 0 ? CollectActorTree( *mEditorState->mActiveScene, dragged ) : eastl::vector<core::u64>{} );
+    }
+
+    auto ViewportPanel::FindPlaceInView() const -> core::double3 {
+        return FindPlaceAt( { mViewport.mX + mViewport.mWidth * 0.5f, mViewport.mY + mViewport.mHeight * 0.5f } );
+    }
+
+    // What the Content Browser can drop into the scene, at the place under the mouse; with Shift at the world's origin.
+    auto ViewportPanel::AcceptAssetDrop() -> void {
+        static constexpr eastl::array<core::cstr, 4> kPayloads{ "CONTENT_BROWSER_TEXT_MODEL", "CONTENT_BROWSER_TEXT_PREFAB", "CONTENT_BROWSER_VIDEO", kAudioDragPayload };
+
+        // The thing itself replaces its picture at the mouse.
+        const ImGuiDragDropFlags flags{ ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect |
+                                        ( mIsDropShown ? ImGuiDragDropFlags_AcceptNoPreviewTooltip : ImGuiDragDropFlags_None ) };
+
+        for ( const auto type: kPayloads ) {
+            const auto *payload{ ImGui::AcceptDragDropPayload( type, flags ) };
+
+            if ( !payload || !payload->Data || payload->DataSize <= 1 || core::as<core::cstr>( payload->Data )[payload->DataSize - 1] != '\0' ) {
+                continue;
+            }
+
+            const auto &io{ ImGui::GetIO() };
+
+            // Finding the surface goes through the scene's triangles, so only when the mouse has moved.
+            if ( !mDropPlaceBefore || payload->IsDelivery() || io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f ) {
+                mDropPlaceBefore = FindPlaceAt( { io.MousePos.x, io.MousePos.y } );
+            }
+
+            mDropPlace = io.KeyShift ? core::double3{} : *mDropPlaceBefore;
+
+            const filesystem::Path file{ core::as<core::cstr>( payload->Data ) };
+
+            if ( payload->IsDelivery() ) {
+                mEditorState->mCommands.mPlaceAsset( file, *mDropPlace );
+            }
+            else {
+                mIsDropShown = mEditorState->mCommands.mPreviewAsset( file, *mDropPlace );
+            }
+        }
+    }
+
+    // A ring on the ground where the dragged thing would land, until it is to be seen itself.
+    auto ViewportPanel::DrawDropMarker() -> void {
+        static constexpr core::usize kSegments{ 48 };
+        static constexpr core::f32 kRadiusShare{ 0.03f }; /**< of the distance, so that it always looks as large */
+        static constexpr core::f32 kThickness{ 2.0f };
+
+        if ( !mDropPlace || !mEditorState->mActiveScene || !mEditorState->mActiveCamera ) {
+            mDropPlaceBefore.reset();
+            mIsDropShown = false;
+            return;
+        }
+
+        if ( mIsDropShown ) {
+            return;
+        }
+
+        const auto view{ GetModalTransformView() };
+        const core::float3 center{ *mDropPlace - mEditorState->mActiveScene->GetOrigin() };
+        const auto &camera{ *mEditorState->mActiveCamera };
+        const auto radius{ kRadiusShare * ( camera.IsOrthographic() ? camera.GetOrthographicHeight() : glm::distance( camera.GetPosition(), center ) ) };
+        eastl::array<ImVec2, kSegments> ring{};
+
+        for ( core::usize index{}; index < kSegments; ++index ) {
+            const auto angle{ glm::two_pi<core::f32>() * core::as<core::f32>( index ) / core::as<core::f32>( kSegments ) };
+            core::float2 point{};
+
+            if ( !ProjectToScreen( view, center + core::float3{ glm::cos( angle ), 0.0f, glm::sin( angle ) } * radius, point ) ) {
+                return;
+            }
+
+            ring[index] = { point.x, point.y };
+        }
+
+        const auto color{ imgui::GetColorU32( imgui::ThemeColor::eSnapSource ) };
+        auto &draw{ *ImGui::GetWindowDrawList() };
+        draw.PushClipRect( { mViewport.mX, mViewport.mY }, { mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight }, true );
+        draw.AddPolyline( ring.data(), core::as<int>( ring.size() ), color, kThickness, ImDrawFlags_Closed );
+
+        if ( core::float2 point{}; ProjectToScreen( view, center, point ) ) {
+            draw.AddCircleFilled( { point.x, point.y }, kThickness * 1.5f, color );
+        }
+
+        draw.PopClipRect();
     }
 
     // Moves a decal onto a surface: centred on the hit, projecting into it, its image upright as the
@@ -3321,13 +3394,24 @@ namespace mikoto::editor {
         const auto &io{ ImGui::GetIO() };
 
         if ( io.MouseWheel != 0.0f ) {
-            if ( IsCameraNavigating() ) {
+            if ( IsCameraNavigating() && !camera.IsPlanar() ) {
                 camera.SetMovementSpeed( camera.GetMovementSpeed() * glm::pow( kSpeedPerStep, io.MouseWheel ) );
                 mShowsOrbitDistance = false;
                 mCameraMeterSeconds = kShownSeconds;
             }
             else if ( mSceneImageHovered && !mPickingBlockedByOverlay && ImGui::IsWindowHovered() && !IsViewportWidgetActive() ) {
+                const auto heightBefore{ camera.GetOrthographicHeight() };
                 camera.Dolly( io.MouseWheel );
+
+                // What is under the mouse stays there.
+                if ( camera.IsOrthographic() ) {
+                    const auto change{ ( heightBefore - camera.GetOrthographicHeight() ) / mViewport.mHeight };
+                    const auto right{ io.MousePos.x - ( mViewport.mX + mViewport.mWidth * 0.5f ) };
+                    const auto up{ mViewport.mY + mViewport.mHeight * 0.5f - io.MousePos.y };
+                    camera.TranslateView( ( camera.GetScreenRight() * right + camera.GetScreenUp() * up ) * change );
+                    mCameraMeterSeconds = 0.0f;
+                    return;
+                }
 
                 // Flying, there is no point to be near to or far from.
                 if ( camera.GetNavigationMode() == scene::CameraNavigationMode::eOrbit ) {
@@ -3552,6 +3636,10 @@ namespace mikoto::editor {
         }
     }
 
+    auto ViewportPanel::IsSnapping() const -> bool {
+        return ImGui::GetIO().KeyCtrl != mEditorState->mViewSettings.mSnapsAlways;
+    }
+
     auto ViewportPanel::IsOrthographic() const -> bool {
         return mEditorState->mActiveCamera && mEditorState->mActiveCamera->IsOrthographic();
     }
@@ -3559,6 +3647,24 @@ namespace mikoto::editor {
     auto ViewportPanel::GetPivotTooltipKey() const -> core::cstr {
         return mEditorState->mCenterPivot ? "viewport_center_pivot_manipulate_around_the_object_s_bounds_click_for"
                                           : "viewport_pivot_manipulate_around_the_entity_origin_click_for_center";
+    }
+
+    auto ViewportPanel::AddSpatialTools( Toolbar &toolbar ) -> void {
+        toolbar.Add( {
+            .mId = "SceneLandscape",
+            .mIcon = ICON_MD_TERRAIN,
+            .mTooltip = MKT_LOC( "terrain_brush_tooltip" ),
+            .mClick = [this] { ToggleCursorTool( CursorTool::eLandscape ); },
+            .mIsActive = mCursorTool == CursorTool::eLandscape,
+        } );
+
+        toolbar.Add( {
+            .mId = "SceneGrabSoftBody",
+            .mIcon = ICON_FA_HAND_BACK_FIST,
+            .mTooltip = MKT_LOC( "viewport_tool_grab_soft_body" ),
+            .mClick = [this] { ToggleCursorTool( CursorTool::eGrabSoftBody ); },
+            .mIsActive = mCursorTool == CursorTool::eGrabSoftBody,
+        } );
     }
 
     auto ViewportPanel::AddTransformTools( Toolbar &toolbar ) -> void {
@@ -3592,23 +3698,10 @@ namespace mikoto::editor {
 
         toolbar.AddDivider();
 
-        toolbar.Add( {
-            .mId = "SceneLandscape",
-            .mIcon = ICON_MD_TERRAIN,
-            .mTooltip = MKT_LOC( "terrain_brush_tooltip" ),
-            .mClick = [this] { ToggleCursorTool( CursorTool::eLandscape ); },
-            .mIsActive = mCursorTool == CursorTool::eLandscape,
-        } );
-
-        toolbar.Add( {
-            .mId = "SceneGrabSoftBody",
-            .mIcon = ICON_FA_HAND_BACK_FIST,
-            .mTooltip = MKT_LOC( "viewport_tool_grab_soft_body" ),
-            .mClick = [this] { ToggleCursorTool( CursorTool::eGrabSoftBody ); },
-            .mIsActive = mCursorTool == CursorTool::eGrabSoftBody,
-        } );
-
-        toolbar.AddDivider();
+        if ( !mEditorState->mIsFlatWorkspace ) {
+            AddSpatialTools( toolbar );
+            toolbar.AddDivider();
+        }
 
         toolbar.Add( {
             .mId = "GizmoPivot",
@@ -3640,6 +3733,11 @@ namespace mikoto::editor {
     }
 
     auto ViewportPanel::AddProjectionTool( Toolbar &toolbar ) -> void {
+        // There it is always flat.
+        if ( mEditorState->mIsFlatWorkspace ) {
+            return;
+        }
+
         const bool orthographic{ IsOrthographic() };
 
         toolbar.Add( {
@@ -3714,7 +3812,7 @@ namespace mikoto::editor {
             },
             .mMenu = [this] { DrawSettingsMenu( "viewport_physics_settings", &ViewportPanel::DrawPhysicsSettings ); },
             .mMenuWidth = kToolbarMenuWidth,
-            .mIsActive = sceneRenderer && sceneRenderer->GetSettings().mView.mPhysicsDebug.mEnabled,
+            .mIsActive = sceneRenderer && ( sceneRenderer->GetSettings().mView.mPhysicsDebug.mEnabled || sceneRenderer->GetSettings().mView.mPhysicsDebug.mVehicles.mEnabled ),
             .mIsEnabled = sceneRenderer != nullptr,
         } );
 
@@ -3756,6 +3854,12 @@ namespace mikoto::editor {
 
     auto ViewportPanel::DrawToolbars() -> void {
         MKT_BEGIN_PROFILER();
+
+        if ( mEditorState->mIsImmersive ) {
+            mToolbarsBottom = 0.0f;
+            return;
+        }
+
         const auto cursor{ ImGui::GetCursorPos() };
         const core::f32 scale{ ImGui::GetFontSize() / 17.0f };
         const core::f32 margin{ kToolbarMargin * scale };
@@ -4065,7 +4169,7 @@ namespace mikoto::editor {
         // Moves land on the world grid where its handles are world axes; otherwise they also step.
         const bool scaling{ !rotating && ( mGizmoType == imgui::GizmoType::eScale || ( universal && mUniversalScaling ) ) };
         const auto &snap{ mEditorState->mViewSettings.mSnap };
-        const bool snapping{ ImGui::GetIO().KeyCtrl };
+        const bool snapping{ IsSnapping() };
         const bool gridMove{ snapping && !rotating && !scaling && snap.mWorldGrid && mode == ImGuizmo::WORLD && !screenText };
         const core::float3 steps{ rotating ? snap.mRotate : scaling ? snap.mScale : snap.mMove };
 
@@ -4293,7 +4397,7 @@ namespace mikoto::editor {
         } };
 
         const auto view{ GetModalTransformView() };
-        const auto state{ mModalTransform.Update( view, { mouse.x, mouse.y }, ImGui::GetIO().KeyCtrl, mEditorState->mViewSettings.mSnap, probe ) };
+        const auto state{ mModalTransform.Update( view, { mouse.x, mouse.y }, IsSnapping(), mEditorState->mViewSettings.mSnap, probe ) };
         mGizmoUndoLabel = kModalUndoLabels[static_cast<core::usize>( mModalTransform.GetKind() )];
 
         if ( state == ModalTransform::State::eCancelled ) {
@@ -4662,6 +4766,7 @@ namespace mikoto::editor {
         ( void )form.Slider( "viewport_snap_move", snap.mMove, standard.mMove, kMoveRange );
         ( void )form.Slider( "viewport_snap_rotate", snap.mRotate, standard.mRotate, kRotateRange );
         ( void )form.Slider( "viewport_snap_scale", snap.mScale, standard.mScale, kScaleRange );
+        ( void )form.Switch( "viewport_snap_always", mEditorState->mViewSettings.mSnapsAlways, false, "viewport_snap_always_help" );
         bool stepsFromStart{ !snap.mWorldGrid };
 
         if ( form.List( "viewport_snap_moves", stepsFromStart, !standard.mWorldGrid, "viewport_snap_moves_options", "viewport_snap_moves_help" ) ) {
@@ -4743,6 +4848,23 @@ namespace mikoto::editor {
         bool isEdited{ form.Switch( "viewport_show_physics_colliders", physics.mEnabled, false ) };
         isEdited |= form.List( "viewport_physics_collider_mode", physics.mSelectedOnly, false, "viewport_all_entities_selected_entity" );
 
+        auto &vehicles{ physics.mVehicles };
+        const physics::VehicleDebugDrawSettings standard{};
+        form.Heading( "physics_debug_vehicles" );
+        isEdited |= form.Switch( "physics_debug_vehicles_show", vehicles.mEnabled, false, "physics_debug_vehicles_help" );
+
+        if ( vehicles.mEnabled ) {
+            isEdited |= form.Switch( "physics_debug_vehicle_wheels", vehicles.mWheels, standard.mWheels );
+            isEdited |= form.Switch( "physics_debug_vehicle_suspension", vehicles.mSuspension, standard.mSuspension, "physics_debug_vehicle_suspension_help" );
+            isEdited |= form.Switch( "physics_debug_vehicle_contacts", vehicles.mContacts, standard.mContacts );
+            isEdited |= form.Switch( "physics_debug_vehicle_forces", vehicles.mForces, standard.mForces, "physics_debug_vehicle_forces_help" );
+            isEdited |= form.Switch( "physics_debug_vehicle_motion", vehicles.mMotion, standard.mMotion );
+            isEdited |= form.Switch( "physics_debug_vehicle_numbers", vehicles.mNumbers, standard.mNumbers, "physics_debug_vehicle_numbers_help" );
+        }
+
+        form.Heading( "game_preview_title" );
+        ( void )form.Switch( "physics_debug_in_game", mEditorState->mShowsPhysicsInGame, true, "physics_debug_in_game_help" );
+
         if ( isEdited ) {
             mEditorState->mEditorRenderer->ApplySettings( settings );
         }
@@ -4821,6 +4943,54 @@ namespace mikoto::editor {
         }
 
         draw->PopClipRect();
+    }
+
+    auto ViewportPanel::FindFocusPoint() const -> eastl::optional<FocusPoint> {
+        const auto *camera{ mEditorState->mActiveCamera };
+        core::float3 origin{};
+        core::float3 direction{};
+
+        if ( !mPanelIsHovered || !camera || !mEditorState->mActiveScene || !GetCursorRay( origin, direction ) ) {
+            return {};
+        }
+
+        const auto hit{ PickSurface( *mEditorState->mActiveScene, origin, direction, glm::length( direction ) ) };
+
+        if ( !hit ) {
+            return {};
+        }
+
+        // The view looks along -Z.
+        const auto distance{ -( camera->GetViewMatrix() * core::float4{ hit->mPosition, 1.0f } ).z };
+        return FocusPoint{ .mPosition = ImGui::GetMousePos(), .mDistance = distance };
+    }
+
+    // Each stands above the one before.
+    auto ViewportPanel::DrawReadouts() -> void {
+        const ImVec2 minimum{ mViewport.mX, mViewport.mY };
+        const ImVec2 end{ mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight };
+        const auto &renderer{ *mEditorState->mEditorRenderer };
+        const auto &diagnostics{ GetDiagnostics( renderer ) };
+        const auto view{ renderer.GetSettings().mView };
+        const auto *camera{ mEditorState->mActiveCamera };
+        auto bottom{ end.y };
+
+        if ( const auto reading{ diagnostics.GetLightMeterReading() }; reading && mLightMeterPoint ) {
+            bottom = DrawLightMeter( *reading, minimum, end,
+                { minimum.x + mLightMeterPoint->x * mViewport.mWidth, minimum.y + mLightMeterPoint->y * mViewport.mHeight } );
+        }
+
+        if ( !camera ) {
+            return;
+        }
+
+        if ( view.mFinalImage == renderer::FinalImageType::eDepthOfField ) {
+            bottom = DrawFocusReadout( diagnostics.GetFocus(), camera->GetDepthOfFieldSettings(), FindFocusPoint(), minimum, { end.x, bottom } );
+        }
+
+        if ( mEditorState->mActiveScene ) {
+            ( void )DrawVehicleReadout( *mEditorState->mActiveScene, view.mPhysicsDebug, *camera, minimum, end, bottom );
+        }
     }
 
     auto ViewportPanel::DrawSceneAnnotations() -> void {

@@ -21,6 +21,7 @@
 #include <Core/Types.hh>
 
 #include <Renderer/Rhi/Types.hh>
+#include <Renderer/Core/CameraLens.hh>
 #include <Renderer/Core/FrameGraph.hh>
 
 #include <Scene/Camera.hh>
@@ -67,10 +68,14 @@ namespace mikoto::renderer {
         /** The distance in focus this frame ( CameraFocusTracker ). */
         auto SetFocusDistance( core::f32 meters ) -> void;
         auto RegisterPasses( FrameGraph &graph, bool enabled ) -> void;
+        /** @param visualize Shows how much each pixel is blurred instead ( FinalImageType::eDepthOfField ). */
         auto SetQuality( DepthOfFieldQuality quality, bool visualize ) -> void;
+        auto SetExposure( core::f32 exposure ) -> void;
 
         /** Whether this frame's camera blurs anything. */
         MKT_NODISCARD auto IsActive() const -> bool;
+
+        MKT_NODISCARD auto GetReading() const -> FocusReading;
 
     private:
         // [Internal types]
@@ -113,6 +118,7 @@ namespace mikoto::renderer {
         core::uint2 mSize{};
         core::uint2 mHalfSize{};
         bool mVisualize{};
+        core::f32 mExposure{ 1.0f };
         DepthOfFieldQuality mQuality{ DepthOfFieldQuality::eHigh };
         Resources mResources{};
     };

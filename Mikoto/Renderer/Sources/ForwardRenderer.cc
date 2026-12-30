@@ -1274,9 +1274,10 @@ namespace mikoto::renderer {
         mFocus.Update( mInputs.mWorld, mInputs.mCamera, state.mFrameGraph ? state.mFocusMeter.GetDistance( *state.mFrameGraph ) : eastl::nullopt,
             core::TimeService::Get()->GetTime() );
         state.mDepthOfFieldModule.SetFocusDistance( mFocus.GetDistance() );
-        state.mDepthOfFieldModule.SetQuality( mSettings.mDepthOfFieldQuality, mSettings.mVisualizeDepthOfField );
+        state.mDepthOfFieldModule.SetQuality( mSettings.mDepthOfFieldQuality, mSettings.mView.mFinalImage == FinalImageType::eDepthOfField );
+        state.mDepthOfFieldModule.SetExposure( mExposure );
         state.mPostEffectsPasses.GetBloomSettings() = mSettings.mBloom;
-        state.mPostEffectsPasses.SetInfiniteGridSettings( mSettings.mInfiniteGrid );
+        state.mPostEffectsPasses.SetInfiniteGridSettings( mSettings.mInfiniteGrid, mSettings.mView.mInfiniteGridPlane );
         const auto &occlusion{ mSettings.mAmbientOcclusion };
         state.mPostEffectsPasses.SetGtaoSettings( occlusion.mGtao );
         state.mPostEffectsPasses.SetCortaoSettings( occlusion.mCortao );
@@ -1898,6 +1899,14 @@ namespace mikoto::renderer {
 
     auto ForwardRenderer::GetLightMeterReading() const -> eastl::optional<LightMeterReading> {
         return mState && mState->mFrameGraph ? mState->mLightMeter.GetReading( *mState->mFrameGraph ) : eastl::nullopt;
+    }
+
+    auto ForwardRenderer::GetFocus() const -> eastl::optional<FocusReading> {
+        if ( !mState || !mState->mFrameGraph || !mState->mKey.mDepthOfField ) {
+            return {};
+        }
+
+        return mState->mDepthOfFieldModule.GetReading();
     }
 
     auto ForwardRenderer::GetStatisticsRows() const -> eastl::vector<InfoOverlayRow> {

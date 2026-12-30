@@ -44,6 +44,7 @@
 
 #include <Application/AudioWidgets.hh>
 #include <Application/EditorState.hh>
+#include <Application/ScenePlacement.hh>
 #include <Application/SceneUndo.hh>
 #include <Application/SettingsForm.hh>
 
@@ -136,20 +137,14 @@ namespace mikoto::editor {
 
     // A source of the scene with the same clip and settings.
     auto AudioPanel::AddToScene() const -> void {
-        const auto clip{ asset::AssetRegistryService::Get()->LoadNow<asset::AudioClip>( mPath ).GetResource() };
-        auto *actor{ clip ? mState->mActiveScene->CreateActor( scene::ActorCreateInfo{
-            .mName = eastl::string{ mPath.GetStem() },
-            .mEntityType = scene::ActorType::eSound,
-        } ) : nullptr };
+        auto *actor{ CreateSoundActor( *mState->mActiveScene, mPath ) };
 
         if ( !actor ) {
             MKT_CORE_LOGGER_ERROR( "Audio preview: '{}' cannot be added to the scene", mPath.GetC_Str() );
             return;
         }
 
-        auto &component{ actor->AddComponent<scene::AudioSourceComponent>() };
-        component.SetClip( clip );
-        component.SetSettings( mSettings );
+        actor->GetComponent<scene::AudioSourceComponent>().SetSettings( mSettings );
         RecordCreatedActor( *mState, *actor );
         mState->SelectEntity( actor );
     }

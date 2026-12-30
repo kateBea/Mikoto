@@ -19,6 +19,12 @@
 
 namespace mikoto::renderer {
 
+    /** Where the viewport's grid lies. */
+    enum class InfiniteGridPlane : core::u8 {
+        eGround, /**< X and Z */
+        eFront,  /**< X and Y, for flat games */
+    };
+
     /** How the viewport's grid looks. */
     struct InfiniteGridSettings {
         core::f32 mCellSize{ 1.0f };

@@ -28,7 +28,10 @@
 #include <Application/AnimationAssignment.hh>
 #include <Application/AssetImportDialog.hh>
 #include <Application/BackgroundTasks.hh>
+#include <Application/GitRepository.hh>
 #include <Application/ModelImport.hh>
+#include <Application/ScenePlacement.hh>
+#include <Application/Notifications.hh>
 #include <Application/ProjectCreationDialog.hh>
 #include <Application/TerrainTools.hh>
 #include <Application/WorkspaceOperation.hh>
@@ -44,7 +47,6 @@
 #include <Core/Registry.hh>
 
 #include <Panels/Panel.hh>
-#include <Panels/WorldSelector.hh>
 
 #include <Platform/ActionManager.hh>
 #include <Platform/Event.hh>
@@ -70,6 +72,7 @@ namespace mikoto::editor {
     class EditorLayer;
     class EditorMenuBar;
     class EditorChrome;
+    class EditorLayouts;
     class EditorWorkspace;
     class EditorPlaySession;
     class EditorAssetDrop;
@@ -114,6 +117,9 @@ namespace mikoto::editor {
         // Work in progress.
         WorkspaceOperation mWorkspaceOperation{};
         BackgroundTasks mBackgroundTasks{}; /**< non-modal work, shown in the status bar */
+        Notifications mNotifications{};     /**< the bell of the status bar */
+        GitRepository mGit{ mBackgroundTasks, mNotifications };
+        eastl::unique_ptr<ScenePlacer> mScenePlacer{};
         eastl::unique_ptr<PrefabPlacer> mPrefabPlacer{};
 
         /** Dock area, and the message of the last failed workflow. */
@@ -122,7 +128,6 @@ namespace mikoto::editor {
         eastl::string mWorkflowError{};
 
         // Dialogs.
-        WorldSelector mWorldSelector{};
         ProjectCreationDialog mNewProjectDialog{};
 
         // Requests, handled between frames.
@@ -130,7 +135,6 @@ namespace mikoto::editor {
         WorkspaceAction mPendingWorkspaceAction{ WorkspaceAction::eNone };
         bool mPlayRequested{};
         bool mStopRequested{};
-        bool mResetLayoutRequested{};
 
         renderer::rhi::TextureHandle mTitleBarIcon{};
         // Renderer display settings
@@ -142,6 +146,7 @@ namespace mikoto::editor {
 
         EditorMenuBar *mMenuBar{};
         EditorChrome *mChrome{};
+        EditorLayouts *mLayouts{};
         EditorWorkspace *mWorkspace{};
         EditorPlaySession *mPlaySession{};
         EditorAssetDrop *mAssetDrop{};

@@ -1,0 +1,17 @@
+Kind: Games
+Order: 60
+Name:
+  en: Platformer
+  es: Plataformas
+  ja: プラットフォーマー
+  zh: 平台跳跃
+Description:
+  en: Islands in the sky, with platforms that move between them, coins and a flag at the end.
+  es: Islas en el cielo, con plataformas que se mueven entre ellas, monedas y una bandera al final.
+  ja: 空に浮かぶ島々を、動く足場で渡ります。コインと、ゴールの旗があります。
+  zh: 漂浮在空中的岛屿，之间有移动平台，还有金币和终点的旗子。
+Contents:
+  en: Player script, moving platforms, coins that can be collected
+  es: Script del jugador, plataformas móviles, monedas que se recogen
+  ja: プレイヤーのスクリプト、動く足場、集められるコイン
+  zh: 玩家脚本、移动平台、可收集的金币

@@ -46,6 +46,7 @@
 #include <Application/EditorPaths.hh>
 #include <Application/EditorState.hh>
 #include <Application/RendererTools.hh>
+#include <Application/ScenePlacement.hh>
 #include <Application/SceneUndo.hh>
 #include <Application/SettingsForm.hh>
 #include <Application/VideoMaterialProperties.hh>
@@ -534,43 +535,12 @@ namespace mikoto::editor {
     // Scene
 
     auto VideoViewerPanel::AddToScene() -> void {
-        auto *video{ GetVideo() };
-        auto &scene{ *mState->mActiveScene };
-
         try {
-            // Meshes that existed before, so the screen's own mesh node can be found after.
-            ankerl::unordered_dense::set<entt::entity> existing{};
-
-            for ( const auto entity: scene.GetRegistry().view<scene::MeshComponent>() ) {
-                existing.insert( entity );
-            }
-
-            const auto model{ asset::AssetRegistryService::Get()->LoadNow<asset::Model>( filesystem::Path{ GetEditorPaths().mPreviews / kScreenModel } ).Get() };
-            auto *actor{ scene.CreateActor( scene::ActorCreateInfo{
-                .mName = string::Format( "Screen ({})", eastl::string{ mClip.GetStem() }.c_str() ),
-                .mModel = model,
-                .mEntityType = scene::ActorType::eMesh,
-            } ) };
+            auto *actor{ CreateScreenActor( *mState->mActiveScene, mClip, GetVideo()->GetMaterialAsset() ) };
 
             if ( !actor ) {
                 return;
             }
-
-            // The video goes on the mesh node, whether the model made it the root or a child.
-            auto target{ actor->Get() };
-
-            if ( !scene.GetRegistry().all_of<scene::MeshComponent>( target ) ) {
-                for ( const auto entity: scene.GetRegistry().view<scene::MeshComponent>() ) {
-                    if ( !existing.contains( entity ) ) {
-                        target = entity;
-                        break;
-                    }
-                }
-            }
-
-            auto &component{ scene.GetRegistry().emplace_or_replace<scene::VideoComponent>( target ) };
-            component.SetClip( asset::AssetRef<asset::VideoClip>{ mClip } );
-            component.SetMaterialAsset( video->GetMaterialAsset() );
 
             RecordCreatedActor( *mState, *actor );
             mState->SelectEntity( actor );

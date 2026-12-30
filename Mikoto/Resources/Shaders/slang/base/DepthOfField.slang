@@ -63,9 +63,9 @@ struct DofFrame {
     float mBladeRotation;
     uint mSpriteCapacity;// per layer; zero draws no sprites
     uint mVisualize;
+    float mExposure;     // for the shapes in the visualized picture
     uint mPadding0;
     uint mPadding1;
-    uint mPadding2;
 };
 
 static const uint kDofKernelOffset = sizeof( DofFrame );

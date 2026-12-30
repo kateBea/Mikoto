@@ -1,0 +1,2984 @@
+Version: 5
+Scene: Night Street
+Atmosphere:
+  PlanetRadius: 6360
+  AtmosphereHeight: 100
+  WorldUnitsPerKilometer: 1000
+  GroundHeight: 0
+  RayleighScale: 1
+  MieScale: 1
+  OzoneScale: 1
+  MieAnisotropy: 0.8
+  GroundAlbedo: 0.1
+  SunElevation: 46.027755
+  SunAzimuth: 30.256437
+  SunAngularRadius: 0.266
+  AerialDistance: 80
+  SunIlluminanceLux: 100000
+  UseDirectionalLight: true
+  SunActor: 0
+  AerialPerspective: true
+ToneMapping: 5
+WorldPartition:
+  Enabled: false
+  CellSize: 256
+  LoadRadius: 384
+  UnloadRadius: 512
+  CellsPerFrame: 2
+  FarCards: true
+  FarRadius: 2000
+Physics:
+  Dimension: 3D
+  Backend: Automatic
+  Required: 0
+  Preferred: 2064380
+  Gravity: 0
+  MostDebris: 512
+Objects:
+- Type: 5
+  ID: 3102007979
+  TagComponent:
+    Name: Street
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.5
+    - -1
+    - -28
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.734295
+    - 0.104899
+    - 4.61557
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.9
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102015898
+  TagComponent:
+    Name: Sidewalk west
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.5
+    - -0.98
+    - -28
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.314698
+    - 0.115389
+    - 4.61557
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102023817
+  TagComponent:
+    Name: Sidewalk east
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.5
+    - -0.98
+    - -28
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.314698
+    - 0.115389
+    - 4.61557
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102031736
+  TagComponent:
+    Name: House west 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -12.3
+    - 0
+    - 3.05
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.608416
+    - 0.839194
+    - 0.723805
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102039655
+  TagComponent:
+    Name: Window west 1.1.1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.51
+    - 3.55
+    - 6.025
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102047574
+  TagComponent:
+    Name: Window west 1.1.2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.51
+    - 3.55
+    - 8.125
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102055493
+  TagComponent:
+    Name: Window west 1.2.1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.51
+    - 6.15
+    - 6.025
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102063412
+  TagComponent:
+    Name: Window west 1.2.2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.51
+    - 6.15
+    - 8.125
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102071331
+  TagComponent:
+    Name: House west 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -12.3
+    - 0
+    - -4.15
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.608416
+    - 0.996543
+    - 0.723805
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102079250
+  TagComponent:
+    Name: Window west 2.1.0
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.51
+    - 3.55
+    - -3.275
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102087169
+  TagComponent:
+    Name: Window west 2.2.0
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.51
+    - 6.15
+    - -3.275
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102095088
+  TagComponent:
+    Name: Window west 2.2.1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.51
+    - 6.15
+    - -1.175
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102103007
+  TagComponent:
+    Name: House west 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -12.3
+    - 0
+    - -11.35
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.608416
+    - 0.839194
+    - 0.723805
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102110926
+  TagComponent:
+    Name: Window west 3.1.1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.51
+    - 3.55
+    - -8.375
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102118845
+  TagComponent:
+    Name: Window west 3.1.2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.51
+    - 3.55
+    - -6.275
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102126764
+  TagComponent:
+    Name: Window west 3.2.0
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.51
+    - 6.15
+    - -10.475
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102134683
+  TagComponent:
+    Name: Window west 3.2.1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.51
+    - 6.15
+    - -8.375
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102142602
+  TagComponent:
+    Name: House west 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -12.3
+    - 0
+    - -18.55
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.608416
+    - 0.996543
+    - 0.723805
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102150521
+  TagComponent:
+    Name: Window west 4.1.0
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.51
+    - 3.55
+    - -17.675
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102158440
+  TagComponent:
+    Name: Window west 4.2.2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.51
+    - 6.15
+    - -13.475
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102166359
+  TagComponent:
+    Name: House west 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -12.3
+    - 0
+    - -25.75
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.608416
+    - 0.681845
+    - 0.723805
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102174278
+  TagComponent:
+    Name: Window west 5.1.1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.51
+    - 3.55
+    - -22.775
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102182197
+  TagComponent:
+    Name: Window west 5.1.2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.51
+    - 3.55
+    - -20.675
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102190116
+  TagComponent:
+    Name: House east 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.5
+    - 0
+    - 3.05
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.608416
+    - 0.839194
+    - 0.723805
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102198035
+  TagComponent:
+    Name: Window east 1.1.1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.45
+    - 3.55
+    - 6.025
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102205954
+  TagComponent:
+    Name: Window east 1.1.2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.45
+    - 3.55
+    - 8.125
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102213873
+  TagComponent:
+    Name: Window east 1.2.0
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.45
+    - 6.15
+    - 3.925
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102221792
+  TagComponent:
+    Name: Window east 1.2.2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.45
+    - 6.15
+    - 8.125
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102229711
+  TagComponent:
+    Name: House east 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.5
+    - 0
+    - -4.15
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.608416
+    - 0.839194
+    - 0.723805
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102237630
+  TagComponent:
+    Name: Window east 2.1.0
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.45
+    - 3.55
+    - -3.275
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102245549
+  TagComponent:
+    Name: Window east 2.1.1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.45
+    - 3.55
+    - -1.175
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102253468
+  TagComponent:
+    Name: Window east 2.1.2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.45
+    - 3.55
+    - 0.925
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102261387
+  TagComponent:
+    Name: Window east 2.2.0
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.45
+    - 6.15
+    - -3.275
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102269306
+  TagComponent:
+    Name: Window east 2.2.1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.45
+    - 6.15
+    - -1.175
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102277225
+  TagComponent:
+    Name: House east 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.5
+    - 0
+    - -11.35
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.608416
+    - 0.681845
+    - 0.723805
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102285144
+  TagComponent:
+    Name: Window east 3.1.1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.45
+    - 3.55
+    - -8.375
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102293063
+  TagComponent:
+    Name: House east 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.5
+    - 0
+    - -18.55
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.608416
+    - 0.681845
+    - 0.723805
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102300982
+  TagComponent:
+    Name: Window east 4.1.1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.45
+    - 3.55
+    - -15.575
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102308901
+  TagComponent:
+    Name: Window east 4.1.2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.45
+    - 3.55
+    - -13.475
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102316820
+  TagComponent:
+    Name: House east 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.5
+    - 0
+    - -25.75
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.608416
+    - 0.681845
+    - 0.723805
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102324739
+  TagComponent:
+    Name: Window east 5.1.0
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.45
+    - 3.55
+    - -24.875
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102332658
+  TagComponent:
+    Name: Window east 5.1.2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.45
+    - 3.55
+    - -20.675
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.136369
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3102340577
+  TagComponent:
+    Name: Lamp post 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.8
+    - 2.1
+    - 4.6
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.04
+    - 1.05
+    - 0.04
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102348496
+  TagComponent:
+    Name: Lamp arm 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.85
+    - 4.16
+    - 4.56
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.104899
+    - 0.008392
+    - 0.008392
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  Children: []
+- Type: 5
+  ID: 3102356415
+  TagComponent:
+    Name: Lamp glass 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.12
+    - 4.085
+    - 4.5
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.035666
+    - 0.007343
+    - 0.02098
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 3
+  ID: 3102364334
+  TagComponent:
+    Name: Street lamp 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.95
+    - 4.02
+    - 4.6
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 2
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.649838
+      - -0.43989
+      - -0.619845
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 0.74
+      - 0.42
+      LuminousPower: 5200
+      CastShadows: true
+      Radius: 12
+      Direction:
+      - 0.062069
+      - -0.998072
+      - 0
+      InnerConeAngle: 38
+      OuterConeAngle: 68
+    Area:
+      Color:
+      - 1
+      - 1
+      - 1
+      Luminance: 10000
+      CastShadows: false
+      Radius: 0.5
+      Range: 10
+      Shape: 0
+      Size:
+      - 1
+      - 1
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 5
+  ID: 3102372253
+  TagComponent:
+    Name: Lamp post 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.8
+    - 2.1
+    - -0.6
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.04
+    - 1.05
+    - 0.04
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102380172
+  TagComponent:
+    Name: Lamp arm 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.85
+    - 4.16
+    - -0.64
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.104899
+    - 0.008392
+    - 0.008392
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  Children: []
+- Type: 5
+  ID: 3102388091
+  TagComponent:
+    Name: Lamp glass 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.78
+    - 4.085
+    - -0.7
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.035666
+    - 0.007343
+    - 0.02098
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 3
+  ID: 3102396010
+  TagComponent:
+    Name: Street lamp 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.95
+    - 4.02
+    - -0.6
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 2
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.649838
+      - -0.43989
+      - -0.619845
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 0.74
+      - 0.42
+      LuminousPower: 5200
+      CastShadows: true
+      Radius: 12
+      Direction:
+      - -0.062069
+      - -0.998072
+      - 0
+      InnerConeAngle: 38
+      OuterConeAngle: 68
+    Area:
+      Color:
+      - 1
+      - 1
+      - 1
+      Luminance: 10000
+      CastShadows: false
+      Radius: 0.5
+      Range: 10
+      Shape: 0
+      Size:
+      - 1
+      - 1
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 5
+  ID: 3102403929
+  TagComponent:
+    Name: Lamp post 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.8
+    - 2.1
+    - -5.8
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.04
+    - 1.05
+    - 0.04
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102411848
+  TagComponent:
+    Name: Lamp arm 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.85
+    - 4.16
+    - -5.84
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.104899
+    - 0.008392
+    - 0.008392
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  Children: []
+- Type: 5
+  ID: 3102419767
+  TagComponent:
+    Name: Lamp glass 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.12
+    - 4.085
+    - -5.9
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.035666
+    - 0.007343
+    - 0.02098
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 3
+  ID: 3102427686
+  TagComponent:
+    Name: Street lamp 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.95
+    - 4.02
+    - -5.8
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 2
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.649838
+      - -0.43989
+      - -0.619845
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 0.74
+      - 0.42
+      LuminousPower: 5200
+      CastShadows: true
+      Radius: 12
+      Direction:
+      - 0.062069
+      - -0.998072
+      - 0
+      InnerConeAngle: 38
+      OuterConeAngle: 68
+    Area:
+      Color:
+      - 1
+      - 1
+      - 1
+      Luminance: 10000
+      CastShadows: false
+      Radius: 0.5
+      Range: 10
+      Shape: 0
+      Size:
+      - 1
+      - 1
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 5
+  ID: 3102435605
+  TagComponent:
+    Name: Lamp post 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.8
+    - 2.1
+    - -11
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.04
+    - 1.05
+    - 0.04
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102443524
+  TagComponent:
+    Name: Lamp arm 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.85
+    - 4.16
+    - -11.04
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.104899
+    - 0.008392
+    - 0.008392
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  Children: []
+- Type: 5
+  ID: 3102451443
+  TagComponent:
+    Name: Lamp glass 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.78
+    - 4.085
+    - -11.1
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.035666
+    - 0.007343
+    - 0.02098
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 3
+  ID: 3102459362
+  TagComponent:
+    Name: Street lamp 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.95
+    - 4.02
+    - -11
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 2
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.649838
+      - -0.43989
+      - -0.619845
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 0.74
+      - 0.42
+      LuminousPower: 5200
+      CastShadows: true
+      Radius: 12
+      Direction:
+      - -0.062069
+      - -0.998072
+      - 0
+      InnerConeAngle: 38
+      OuterConeAngle: 68
+    Area:
+      Color:
+      - 1
+      - 1
+      - 1
+      Luminance: 10000
+      CastShadows: false
+      Radius: 0.5
+      Range: 10
+      Shape: 0
+      Size:
+      - 1
+      - 1
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 5
+  ID: 3102467281
+  TagComponent:
+    Name: Lamp post 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.8
+    - 2.1
+    - -16.2
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.04
+    - 1.05
+    - 0.04
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102475200
+  TagComponent:
+    Name: Lamp arm 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.85
+    - 4.16
+    - -16.24
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.104899
+    - 0.008392
+    - 0.008392
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  Children: []
+- Type: 5
+  ID: 3102483119
+  TagComponent:
+    Name: Lamp glass 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.12
+    - 4.085
+    - -16.3
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.035666
+    - 0.007343
+    - 0.02098
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 3
+  ID: 3102491038
+  TagComponent:
+    Name: Street lamp 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.95
+    - 4.02
+    - -16.2
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 2
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.649838
+      - -0.43989
+      - -0.619845
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 0.74
+      - 0.42
+      LuminousPower: 5200
+      CastShadows: true
+      Radius: 12
+      Direction:
+      - 0.062069
+      - -0.998072
+      - 0
+      InnerConeAngle: 38
+      OuterConeAngle: 68
+    Area:
+      Color:
+      - 1
+      - 1
+      - 1
+      Luminance: 10000
+      CastShadows: false
+      Radius: 0.5
+      Range: 10
+      Shape: 0
+      Size:
+      - 1
+      - 1
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 5
+  ID: 3102498957
+  TagComponent:
+    Name: Lamp post 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.8
+    - 2.1
+    - -21.4
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.04
+    - 1.05
+    - 0.04
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3102506876
+  TagComponent:
+    Name: Lamp arm 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.85
+    - 4.16
+    - -21.44
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.104899
+    - 0.008392
+    - 0.008392
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  Children: []
+- Type: 5
+  ID: 3102514795
+  TagComponent:
+    Name: Lamp glass 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.78
+    - 4.085
+    - -21.5
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.035666
+    - 0.007343
+    - 0.02098
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 3
+  ID: 3102522714
+  TagComponent:
+    Name: Street lamp 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.95
+    - 4.02
+    - -21.4
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 2
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.649838
+      - -0.43989
+      - -0.619845
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 0.74
+      - 0.42
+      LuminousPower: 5200
+      CastShadows: true
+      Radius: 12
+      Direction:
+      - -0.062069
+      - -0.998072
+      - 0
+      InnerConeAngle: 38
+      OuterConeAngle: 68
+    Area:
+      Color:
+      - 1
+      - 1
+      - 1
+      Luminance: 10000
+      CastShadows: false
+      Radius: 0.5
+      Range: 10
+      Shape: 0
+      Size:
+      - 1
+      - 1
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 5
+  ID: 3102530633
+  TagComponent:
+    Name: Pink sign
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.39
+    - 2.65
+    - 0.955
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.008392
+    - 0.094409
+    - 0.009441
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  Children: []
+- Type: 5
+  ID: 3102538552
+  TagComponent:
+    Name: Pink sign, long
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -6.39
+    - 2.555
+    - -1.7
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.008392
+    - 0.009441
+    - 0.272738
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  Children: []
+- Type: 3
+  ID: 3102546471
+  TagComponent:
+    Name: Pink light
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -5.7
+    - 2.6
+    - -0.2
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 1
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.649838
+      - -0.43989
+      - -0.619845
+    Point:
+      Color:
+      - 1
+      - 0.1
+      - 0.42
+      LuminousPower: 1500
+      CastShadows: true
+      SourceRadius: 0.1
+      Radius: 8
+    Spot:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      Radius: 10
+      Direction:
+      - 0
+      - -1
+      - 0
+      InnerConeAngle: 29
+      OuterConeAngle: 30
+    Area:
+      Color:
+      - 1
+      - 1
+      - 1
+      Luminance: 10000
+      CastShadows: false
+      Radius: 0.5
+      Range: 10
+      Shape: 0
+      Size:
+      - 1
+      - 1
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 5
+  ID: 3102554390
+  TagComponent:
+    Name: Blue sign
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.31
+    - 2.955
+    - -6
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.008392
+    - 0.009441
+    - 0.293718
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3102562309
+  TagComponent:
+    Name: Blue sign, lower
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 6.31
+    - 2.555
+    - -5.5
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.008392
+    - 0.009441
+    - 0.188819
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 3
+  ID: 3102570228
+  TagComponent:
+    Name: Blue light
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 5.7
+    - 2.7
+    - -4.6
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 1
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.649838
+      - -0.43989
+      - -0.619845
+    Point:
+      Color:
+      - 0.08
+      - 0.5
+      - 1
+      LuminousPower: 1700
+      CastShadows: true
+      SourceRadius: 0.1
+      Radius: 8
+    Spot:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      Radius: 10
+      Direction:
+      - 0
+      - -1
+      - 0
+      InnerConeAngle: 29
+      OuterConeAngle: 30
+    Area:
+      Color:
+      - 1
+      - 1
+      - 1
+      Luminance: 10000
+      CastShadows: false
+      Radius: 0.5
+      Range: 10
+      Shape: 0
+      Size:
+      - 1
+      - 1
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 0
+  ID: 3102578147
+  TagComponent:
+    Name: Actor
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.8
+    - 0
+    - 2
+    Rotation:
+    - 0
+    - 14
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  Children:
+  - Type: 5
+    ID: 3102586066
+    TagComponent:
+      Name: Player visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - 0
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 1
+      - 1
+      - 1
+      Uniform Scale: false
+      Local Transform:
+      - - 1
+        - 0
+        - 0
+        - 0
+      - - 0
+        - 1
+        - 0
+        - 0
+      - - 0
+        - 0
+        - 1
+        - 0
+      - - 0
+        - 0
+        - 0
+        - 1
+    AnimatorComponent:
+      ID: 1
+      ModelPath: ../Models/Character/PlayerXbot.gltf
+      Clip: Walking
+      Playing: true
+      Blend: 0.2
+      RootMotion: true
+    Children:
+    - Type: 5
+      ID: 3102593985
+      TagComponent:
+        Name: Beta_Joints_Beta_Joints_MAT_0
+        Visibility: true
+        Static: false
+      TransformComponent:
+        Position:
+        - 0
+        - 0.003215
+        - -0.016524
+        Rotation:
+        - 0
+        - 0
+        - 0
+        Scale:
+        - 0.009949
+        - 0.009949
+        - 0.009949
+        Uniform Scale: false
+        Local Transform:
+        - - 0.009949
+          - 0
+          - 0
+          - 0
+        - - 0
+          - 0.009949
+          - 0
+          - 0
+        - - 0
+          - 0
+          - 0.009949
+          - 0
+        - - 0
+          - 0.003215
+          - -0.016524
+          - 1
+      MeshComponent:
+        MeshIndex: 0
+        ModelPath: ../Models/Character/PlayerXbot.gltf
+      MaterialComponent:
+        Reference: 9
+      SkinnedMeshRenderer:
+        AnimatorID: 1
+      Children: []
+    - Type: 5
+      ID: 3102601904
+      TagComponent:
+        Name: Beta_Surface_asdf1:Beta_HighLimbsGeoSG2_0
+        Visibility: true
+        Static: false
+      TransformComponent:
+        Position:
+        - 0
+        - 0.003215
+        - -0.016524
+        Rotation:
+        - 0
+        - 0
+        - 0
+        Scale:
+        - 0.009949
+        - 0.009949
+        - 0.009949
+        Uniform Scale: false
+        Local Transform:
+        - - 0.009949
+          - 0
+          - 0
+          - 0
+        - - 0
+          - 0.009949
+          - 0
+          - 0
+        - - 0
+          - 0
+          - 0.009949
+          - 0
+        - - 0
+          - 0.003215
+          - -0.016524
+          - 1
+      MeshComponent:
+        MeshIndex: 1
+        ModelPath: ../Models/Character/PlayerXbot.gltf
+      MaterialComponent:
+        Reference: 10
+      SkinnedMeshRenderer:
+        AnimatorID: 1
+      Children: []
+- Type: 6
+  ID: 3102609823
+  TagComponent:
+    Name: Main camera
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.5
+    - 1.75
+    - 8.6
+    Rotation:
+    - 0.899736
+    - 8.352794
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  CameraComponent:
+    Projection: 1
+    Fov: 46
+    Near: 0.1
+    Far: 60000
+    OrthographicHeight: 20
+    Main: true
+    FixedAspect: false
+    Viewport:
+    - 1920
+    - 1080
+    - 0
+    ClearFlags: 2
+    ClearColor:
+    - 0.004
+    - 0.006
+    - 0.014
+    - 1
+    SkyboxBlur: 1
+    DepthOfField:
+      Enabled: false
+      Aperture: 2.8
+      FocalLength: 50
+      FocusDistance: 10
+      MaxBlurPercent: 2.5
+      MaxAperture: 1.4
+      SensorWidth: 36
+      UsePhysicalLens: false
+      BladeCount: 7
+      BladeCurvature: 0.8
+      BladeRotation: 0
+      Focus:
+        Mode: 0
+        Actor: 0
+        Joint: ''
+        Offset:
+        - 0
+        - 0
+        - 0
+        ScreenPoint:
+        - 0.5
+        - 0.5
+        ScreenRadius: 0.02
+        Smoothing: 0.25
+        Delay: 0
+    Vignette:
+      Enabled: false
+      Shape: 0
+      Center:
+      - 0.5
+      - 0.5
+      HalfSize:
+      - 1.1
+      - 1.1
+      Feather: 0.25
+      Strength: 0.4
+      Color:
+      - 0
+      - 0
+      - 0
+      AspectCorrect: true
+    FilmGrain:
+      Amount: 0.01
+      Radius: 0.35
+      RadiusVariation: 0.1
+      FilterSigma: 0.6
+      Chromaticity: 0
+      FrameRate: 24
+      Samples: 8
+      Seed: 1
+    Exposure:
+      Mode: 0
+      Compensation: 0
+      ManualEv: 15
+      ShutterSeconds: 0.008
+      Iso: 100
+      MinimumEv: -2
+      MaximumEv: 16
+      SpeedUp: 3
+      SpeedDown: 1
+      NightAndDay:
+      - -3
+      - -1.8
+      - -0.8
+      - -0.2
+      - 0
+      - 0.4
+      LowPercentile: 0.4
+      HighPercentile: 0.95
+      PerceivedLightness: 0
+      CenterWeighted: false
+      LocalShadows: 0
+      LocalHighlights: 0
+      Scope: 1
+      VolumeEntityID: 0
+  Children: []
+- Type: 3
+  ID: 3102617742
+  TagComponent:
+    Name: Moon
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0
+    - 0
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 0
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 0.25
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.349843
+      - -0.719676
+      - -0.59973
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      Radius: 10
+      Direction:
+      - 0
+      - -1
+      - 0
+      InnerConeAngle: 29
+      OuterConeAngle: 30
+    Area:
+      Color:
+      - 1
+      - 1
+      - 1
+      Luminance: 10000
+      CastShadows: false
+      Radius: 0.5
+      Range: 10
+      Shape: 0
+      Size:
+      - 1
+      - 1
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 0
+  ID: 3102625661
+  TagComponent:
+    Name: Sky light
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0
+    - 0
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SkyLightComponent:
+    Enabled: true
+    Source: 2
+    Intensity: 1
+    OcclusionEnabled: true
+    OcclusionDistance: 50
+    OcclusionSamplesPerFrame: 2
+  Children: []
+Materials:
+- MaterialPath: ../Materials/Wet asphalt.mktmtl
+- MaterialPath: ../Materials/Sidewalk.mktmtl
+- MaterialPath: ../Materials/Dark houses.mktmtl
+- MaterialPath: ../Materials/Brick houses.mktmtl
+- MaterialPath: ../Materials/Metal.mktmtl
+- MaterialPath: ../Materials/Lit windows.mktmtl
+- MaterialPath: ../Materials/Lamp glass.mktmtl
+- MaterialPath: ../Materials/Pink neon.mktmtl
+- MaterialPath: ../Materials/Blue neon.mktmtl
+- MaterialPath: ../Materials/Player joints.mktmtl
+- MaterialPath: ../Materials/Player body.mktmtl
+RelativeAssetPaths: true

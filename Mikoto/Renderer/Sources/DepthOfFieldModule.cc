@@ -38,9 +38,6 @@ namespace mikoto::renderer {
     static constexpr u32 kKernelGroupSize{ 64 };
     static constexpr u32 kGroupSize{ 8 };// both sides of an image group
 
-    static constexpr f32 kMetersPerMillimeter{ 0.001f };
-    static constexpr f32 kPercent{ 0.01f };
-
     // One highlight for this many half-resolution pixels, in each layer. Any more stay in the gather.
     static constexpr u32 kPixelsPerSprite{ 16 };
     static constexpr u32 kSpriteVertices{ 6 };
@@ -72,7 +69,8 @@ namespace mikoto::renderer {
         f32 mBladeRotation{};
         u32 mSpriteCapacity{};
         u32 mVisualize{};
-        eastl::array<u32, 3> mPadding{};
+        f32 mExposure{};// for the shapes in the visualized picture
+        eastl::array<u32, 2> mPadding{};
     };
 
     // Mirrors DofSprite ( base/DepthOfField.slang ).
@@ -160,13 +158,9 @@ namespace mikoto::renderer {
     static auto GetFrame( const scene::Camera &camera, const f32 focusDistance, const DepthOfFieldQuality quality, const uint2 size ) -> DepthOfFieldFrame {
         const auto &settings{ camera.GetDepthOfFieldSettings() };
         const auto lens{ GetCameraLens( settings, focusDistance ) };
+        const auto focus{ GetFocusReading( settings, focusDistance, as<f32>( size.x ) ) };
         const auto rings{ GetRingCount( quality ) };
         const auto halfSize{ GetHalf( size ) };
-        const auto sensorWidth{ settings.mSensorWidth * kMetersPerMillimeter };
-
-        // The disk of a point infinitely far away has the radius R f / ( focus - f ) on the sensor, for
-        // the aperture radius R and focal length f; then from metres of sensor to pixels.
-        const auto infinityRadius{ lens.mApertureRadius * lens.mFocalLength / ( lens.mFocusDistance - lens.mFocalLength ) };
 
         return DepthOfFieldFrame{
             .mWidth = size.x,
@@ -176,8 +170,8 @@ namespace mikoto::renderer {
             .mNearPlane = camera.GetNearPlane(),
             .mFarPlane = camera.GetFarPlane(),
             .mFocusDistance = lens.mFocusDistance,
-            .mCoCScale = infinityRadius * as<f32>( size.x ) / sensorWidth,
-            .mMaxRadius = settings.mMaxBlurPercent * kPercent * as<f32>( size.x ),
+            .mCoCScale = focus.mBlurAtInfinity,
+            .mMaxRadius = focus.mLargestBlur,
             .mRingCount = rings,
             .mSampleCount = 3 * rings * ( rings + 1 ),
             .mBladeCount = lens.mBladeCount,
@@ -199,6 +193,10 @@ namespace mikoto::renderer {
 
     auto DepthOfFieldModule::SetFocusDistance( const f32 meters ) -> void {
         mFocusDistance = meters;
+    }
+
+    auto DepthOfFieldModule::SetExposure( const f32 exposure ) -> void {
+        mExposure = exposure;
     }
 
     auto DepthOfFieldModule::SetQuality( const DepthOfFieldQuality quality, const bool visualize ) -> void {
@@ -241,6 +239,16 @@ namespace mikoto::renderer {
         return settings.mEnabled && settings.mMaxBlurPercent > 0.0f;
     }
 
+    auto DepthOfFieldModule::GetReading() const -> FocusReading {
+        if ( !mCamera ) {
+            return {};
+        }
+
+        auto reading{ GetFocusReading( mCamera->GetDepthOfFieldSettings(), mFocusDistance, as<f32>( mSize.x ) ) };
+        reading.mIsActive = IsActive();
+        return reading;
+    }
+
     auto DepthOfFieldModule::CreateResources( FrameGraph &graph ) -> void {
         auto &resources{ mResources };
 
@@ -280,6 +288,7 @@ namespace mikoto::renderer {
                 if ( IsActive() ) {
                     frame = GetFrame( *mCamera, mFocusDistance, mQuality, mSize );
                     frame.mVisualize = mVisualize ? 1 : 0;
+                    frame.mExposure = mExposure;
                 }
 
                 SpriteArguments arguments{};

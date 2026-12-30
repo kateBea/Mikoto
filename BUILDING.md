@@ -289,7 +289,7 @@ again; settings start from their defaults.
 
 | What | Windows | Linux |
 |---|---|---|
-| Window layout ( `imgui.ini` ), saved layouts ( `Layouts/` ), recent projects ( `Recent projects.yaml` ), the scene viewer's settings ( `Scene viewer.yaml` ) | `%APPDATA%\Mikoto\Editor` | `~/.local/share/Mikoto/Editor` |
+| Window layout ( `imgui.ini` ), workspaces ( `Layouts/` ), recent projects ( `Recent projects.yaml` ), the scene viewer's settings ( `Scene viewer.yaml` ) | `%APPDATA%\Mikoto\Editor` | `~/.local/share/Mikoto/Editor` |
 | Preferences ( `preferences.toml` ) and your own themes ( `Editor/Themes/` ) | `%APPDATA%\Mikoto` | `~/.config/Mikoto` |
 | A game's settings, one folder per project: `Settings.yaml`, or `Settings ( Editor Play ).yaml` in the editor's Play mode | `%APPDATA%\Mikoto\<project folder>` | `~/.local/share/Mikoto/<project folder>` |
 | Caches: compiled shaders ( `Shaders/` ), pipelines ( `Pipelines/` ), files shared by projects ( `Shared/` ), the demos' caches ( `Projects/` ) | `%LOCALAPPDATA%\Mikoto\Cache` | `~/.cache/Mikoto` |

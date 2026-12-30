@@ -26,6 +26,12 @@ namespace mikoto::editor {
         bool mStop{ true };
     };
 
+    /** Starts the game, unless one runs or the scene is simulated. */
+    auto StartPlaying( EditorState &state ) -> void;
+
+    /** Ends the game or the simulation. */
+    auto StopPlaying( EditorState &state ) -> void;
+
     /** Width of visible playback buttons using the current style; zero when all are hidden. */
     auto GetSceneControlsWidth( const SceneControlVisibility& visibility ) -> float;
     /** Draws visible play, simulate and stop actions at the current cursor. */

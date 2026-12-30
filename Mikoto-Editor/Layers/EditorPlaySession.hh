@@ -51,9 +51,16 @@ namespace mikoto::editor {
         auto StopGuests() -> void;
         auto RenderGuests( renderer::SceneRenderSettings settings ) -> void;
 
+        /** Shows the game, and after it the view from before. */
+        auto ShowGame() -> void;
+        auto ShowViewBefore() -> void;
+
     private:
         EditorContext &mContext;
         scene::World *mEditScene{};
+
+        /** The view that had the focus when the game started. */
+        ScreenPresentTarget mViewBefore{ ScreenPresentTarget::eGame };
         ankerl::unordered_dense::map<core::u64, bool> mEditorAnimatorSuspensions{};
         eastl::vector<audio::AudioSourceHandle> mEditorAudioPreviews{};
         scene::SceneCamera mGameCamera{};

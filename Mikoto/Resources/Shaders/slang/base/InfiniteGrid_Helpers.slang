@@ -30,8 +30,14 @@ struct GridDrawParams {
 
     float4 mWidths;// minor, major, X axis, Z axis, in pixels
     float4 mYAxisColor;
-    float4 mGrid;// cell size, opacity, vertical-axis draw, reserved
+    float4 mGrid;// cell size, opacity, vertical-axis draw, on X and Y instead of X and Z
 };
+
+// The grid is computed on the plane of X and Z. One on X and Y is the same with Y and Z swapped,
+// before and after.
+float3 ToGridSpace( float3 value, GridDrawParams parameters ) {
+    return parameters.mGrid.w > 0.5 ? value.xzy : value;
+}
 
 // Unnormalized view ray of a pixel, reconstructed in camera space before rotating into the
 // world: two unprojected world points near the eye lose their small difference at kilometre
@@ -197,7 +203,7 @@ float4 InfiniteGridColor( float2 world, float2 footprint, GridDrawParams paramet
     float spacing = cellSize * pow( 10.0, floor( lod ) );
     float blend = frac( lod );
 
-    float2 origin = GetGridWorldOrigin( parameters ).xz;
+    float2 origin = ToGridSpace( GetGridWorldOrigin( parameters ), parameters ).xz;
     float fine = GridCoverage( world, origin, footprint, spacing, parameters.mWidths.x );
     float medium = GridCoverage( world, origin, footprint, spacing * 10.0, lerp( parameters.mWidths.y, parameters.mWidths.x, blend ) );
     float coarse = GridCoverage( world, origin, footprint, spacing * 100.0, parameters.mWidths.y );

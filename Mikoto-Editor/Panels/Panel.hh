@@ -74,6 +74,9 @@ namespace mikoto::editor {
          * */
         auto SetVisible( const bool value ) -> void;
 
+        /** Opens the panel and brings it to the front with the keyboard, when it is drawn next. */
+        auto Focus() -> void;
+
         /**
          * Sets where the Window menu lists this panel.
          * @param group kPanelGroupFirst, kPanelGroupLast, or the localization key of a submenu; empty leaves it out.
@@ -154,6 +157,7 @@ namespace mikoto::editor {
         bool mPanelIsHovered{};
         bool mPanelIsFocused{};
         bool mPanelIsVisible{};
+        bool mTakesFocus{};
         bool mIsToggleable{ true };
 
         ViewportInfo mViewport{};

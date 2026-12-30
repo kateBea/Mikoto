@@ -333,47 +333,68 @@ namespace mikoto::asset {
         }
     }
 
+    // What is copied for an asset: itself first, then what it needs. Without a common root the files come from several drives.
+    struct AssetFiles {
+        std::vector<std::filesystem::path> mFiles{};
+        std::filesystem::path mRoot{};
+    };
+
+    static auto CollectAssetFiles( const filesystem::Path &path ) -> AssetFiles {
+        const auto source{ std::filesystem::canonical( path.GetPathTyped<std::filesystem::path>() ) };
+        AssetFiles found{ .mFiles = { source }, .mRoot = source.parent_path() };
+
+        for ( const auto &dependency: GetAssetDependencies( path ) ) {
+            found.mFiles.push_back( dependency.GetPathTyped<std::filesystem::path>() );
+        }
+
+        // Copy only the dependency closure, never the source's entire parent
+        // folder (which may be Desktop or contain the destination project itself).
+        for ( const auto &file: found.mFiles ) {
+            while ( !found.mRoot.empty() && !IsInsideAssetDirectory( file, found.mRoot ) ) {
+                const auto parent{ found.mRoot.parent_path() };
+                found.mRoot = parent == found.mRoot ? std::filesystem::path{} : parent;
+            }
+        }
+
+        return found;
+    }
+
+    static auto CopyAssetFiles( const filesystem::Path &path, const AssetFiles &found, const std::filesystem::path &bundle, AssetCopyProgress *progress ) -> filesystem::Path;
+
     auto MakeAssetProjectLocal( const filesystem::Path &path, const filesystem::Path &assetsDirectory, AssetType type, eastl::string_view name, AssetCopyProgress *progress ) -> filesystem::Path {
         if ( assetsDirectory.IsEmpty() ) {
             MKT_THROW_INVALID_ARGUMENT( "Project-local imports require an Assets directory." );
         }
-        const auto dependencies{ GetAssetDependencies( path ) };
-        const auto source{ std::filesystem::canonical( path.GetPathTyped<std::filesystem::path>() ) };
+        const auto found{ CollectAssetFiles( path ) };
+        const auto &source{ found.mFiles.front() };
         const auto assets{ std::filesystem::weakly_canonical( assetsDirectory.GetPathTyped<std::filesystem::path>() ) };
-        bool alreadyLocal{ IsInsideAssetDirectory( source, assets ) };
-        std::vector<std::filesystem::path> files{ source };
-        for ( const auto &dependency: dependencies ) {
-            files.push_back( dependency.GetPathTyped<std::filesystem::path>() );
-            alreadyLocal &= IsInsideAssetDirectory( files.back(), assets );
-        }
-        if ( alreadyLocal ) {
+        if ( std::ranges::all_of( found.mFiles, [&]( const auto &file ) { return IsInsideAssetDirectory( file, assets ); } ) ) {
             return filesystem::Path{ source };
-        }
-        // Copy only the dependency closure, never the source's entire parent
-        // folder (which may be Desktop or contain the destination project itself).
-        auto root{ source.parent_path() };
-        for ( const auto &file: files ) {
-            while ( !root.empty() && !IsInsideAssetDirectory( file, root ) ) {
-                const auto parent{ root.parent_path() };
-                root = parent == root ? std::filesystem::path{} : parent;
-            }
         }
         const auto category{ assets / GetAssetTypeDirectory( type ) };
         std::filesystem::create_directories( category );
         const auto folder{ name.empty() ? source.stem() : filesystem::Path{ name }.GetPathTyped<std::filesystem::path>() };
         auto bundle{ category / folder };
         for ( core::u32 suffix{ 1 }; !std::filesystem::create_directory( bundle ); ++suffix ) {
-            if ( IsCopyCurrent( files, root, bundle ) ) {
-                return filesystem::Path{ bundle / GetCopyPath( files, 0, root ) };
+            if ( IsCopyCurrent( found.mFiles, found.mRoot, bundle ) ) {
+                return filesystem::Path{ bundle / GetCopyPath( found.mFiles, 0, found.mRoot ) };
             }
             bundle = category / folder;
             bundle += "_" + std::to_string( suffix );
         }
         if ( progress != nullptr ) {
-            for ( const auto &file: files ) {
+            for ( const auto &file: found.mFiles ) {
                 progress->mTotal += std::filesystem::file_size( file );
             }
         }
+        return CopyAssetFiles( path, found, bundle, progress );
+    }
+
+    // Copies into the new folder @p bundle, which goes again if that fails.
+    static auto CopyAssetFiles( const filesystem::Path &path, const AssetFiles &found, const std::filesystem::path &bundle, AssetCopyProgress *progress ) -> filesystem::Path {
+        const auto &files{ found.mFiles };
+        const auto &root{ found.mRoot };
+        const auto &source{ files.front() };
         try {
             std::map<std::filesystem::path, std::filesystem::path> copies{};
             for ( core::usize index{}; index < files.size(); ++index ) {
@@ -435,5 +456,104 @@ namespace mikoto::asset {
             std::filesystem::remove_all( bundle, cleanupError );
             throw;
         }
+    }
+
+    // The first name in @p folder that nothing has yet.
+    static auto GetFreeName( const std::filesystem::path &folder, const std::filesystem::path &name ) -> std::filesystem::path {
+        auto target{ folder / name };
+
+        for ( core::u32 suffix{ 1 }; std::filesystem::exists( target ); ++suffix ) {
+            target = folder / name.stem();
+            target += "_" + std::to_string( suffix );
+            target += name.extension();
+        }
+
+        return target;
+    }
+
+    static auto CopyFolder( const std::filesystem::path &source, const std::filesystem::path &folder, AssetCopyProgress &progress ) -> filesystem::Path {
+        if ( IsInsideAssetDirectory( folder / ".", source ) ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "'{}' can't be copied into itself.", filesystem::Path{ source }.GetC_Str() ) );
+        }
+
+        const auto target{ GetFreeName( folder, source.filename() ) };
+
+        try {
+            std::filesystem::create_directories( target );
+
+            for ( const auto &entry: std::filesystem::recursive_directory_iterator{ source, std::filesystem::directory_options::skip_permission_denied } ) {
+                const auto copy{ target / entry.path().lexically_relative( source ) };
+
+                if ( entry.is_directory() ) {
+                    std::filesystem::create_directories( copy );
+                }
+                else if ( entry.is_regular_file() ) {
+                    CopyWithProgress( entry.path(), copy, progress );
+                }
+            }
+        } catch ( ... ) {
+            std::error_code cleanupError{};
+            std::filesystem::remove_all( target, cleanupError );
+            throw;
+        }
+
+        return filesystem::Path{ target };
+    }
+
+    auto GetAssetCopyBytes( const filesystem::Path &path ) -> core::u64 {
+        const auto source{ path.GetPathTyped<std::filesystem::path>() };
+        core::u64 bytes{};
+
+        if ( std::filesystem::is_directory( source ) ) {
+            for ( const auto &entry: std::filesystem::recursive_directory_iterator{ source, std::filesystem::directory_options::skip_permission_denied } ) {
+                bytes += entry.is_regular_file() ? entry.file_size() : 0;
+            }
+
+            return bytes;
+        }
+
+        for ( const auto &file: CollectAssetFiles( path ).mFiles ) {
+            bytes += std::filesystem::file_size( file );
+        }
+
+        return bytes;
+    }
+
+    auto CopyAssetInto( const filesystem::Path &path, const filesystem::Path &folder, AssetCopyProgress &progress ) -> filesystem::Path {
+        // Exporters often call the model "scene"; its folder then says what it is.
+        static constexpr std::string_view kGenericStem{ "scene" };
+
+        const auto target{ std::filesystem::weakly_canonical( folder.GetPathTyped<std::filesystem::path>() ) };
+        const auto source{ std::filesystem::canonical( path.GetPathTyped<std::filesystem::path>() ) };
+
+        if ( source.parent_path() == target ) {
+            return filesystem::Path{ source };
+        }
+
+        std::filesystem::create_directories( target );
+
+        if ( std::filesystem::is_directory( source ) ) {
+            return CopyFolder( source, target, progress );
+        }
+
+        const auto found{ CollectAssetFiles( path ) };
+
+        if ( found.mFiles.size() == 1 ) {
+            const auto copy{ GetFreeName( target, source.filename() ) };
+
+            try {
+                CopyWithProgress( source, copy, progress );
+            } catch ( ... ) {
+                std::error_code cleanupError{};
+                std::filesystem::remove( copy, cleanupError );
+                throw;
+            }
+
+            return filesystem::Path{ copy };
+        }
+
+        const auto bundle{ GetFreeName( target, source.stem() == kGenericStem ? source.parent_path().filename() : source.stem() ) };
+        std::filesystem::create_directories( bundle );
+        return CopyAssetFiles( path, found, bundle, &progress );
     }
 }

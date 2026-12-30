@@ -537,9 +537,13 @@ namespace mikoto::editor {
         mState->mTransformChildren = true;
         mState->mTransformEditRejected = false;
         mState->mExternalEditor = filesystem::Path{};
+        mState->mOpensScriptWorkspace = false;
         mState->mMcpSettings = {};
         mState->mCacheLimitGigabytes = EditorState::kDefaultCacheLimitGigabytes;
         mState->mImportMemoryGigabytes = 0;
+        mState->mFileDropAnswer = FileDropAnswer::eAsk;
+        mState->mAutoSave = {};
+        mState->mShowsNotices = true;
         mState->mTextureResidency = {};
         mIsPending = true;
     }

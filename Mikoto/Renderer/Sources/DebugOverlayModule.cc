@@ -155,13 +155,13 @@ namespace mikoto::renderer {
                     SPointer mCamera;
                     core::float2 mViewport;
                     float mLineWidth;
-                    float mPadding;
+                    core::u32 mFirstLine;
                 } params{
                     .mLines = ctx.GetAddress( mVolumeLinesBuffer ),
                     .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
                     .mViewport = core::float2{ width, height },
                     .mLineWidth = mSceneVolumeSettings.mLineWidth,
-                    .mPadding = 0,
+                    .mFirstLine = 0,
                 };
                 ctx.SetParameters( params );
                 ctx.BeginRender( RenderBeginDescription{}
@@ -606,7 +606,7 @@ namespace mikoto::renderer {
     // A recording that is played back is all lines, so it is drawn whether or not the debug view is on.
     auto DebugOverlayModule::IsPhysicsDrawn() const -> bool {
         const auto *physics{ mScene ? mScene->GetPhysics() : nullptr };
-        return physics && ( mPhysicsSettings.mEnabled || physics->GetReplay() );
+        return physics && ( mPhysicsSettings.mEnabled || mPhysicsSettings.mVehicles.mEnabled || physics->GetReplay() );
     }
 
     auto DebugOverlayModule::RegisterPhysicsDebugger( FrameGraph &graph ) -> void {
@@ -639,6 +639,7 @@ namespace mikoto::renderer {
             .CopyDestination( mPhysicsLines )
             .Executes( [this]( TransferContext &ctx, core::Blackboard & ) {
                 mPhysicsLineCount = 0;
+                mVehicleLineCount = 0;
                 mDroppedPhysicsLines = 0;
                 auto *renderer{ RenderSystem::Get().GetPhysicsDebugRenderer() };
 
@@ -661,6 +662,10 @@ namespace mikoto::renderer {
                 physics->DrawPhysics( *renderer, mPhysicsSettings, mCamera->GetPosition() );
                 const auto &lines{ renderer->GetLines() };
                 mPhysicsLineCount = core::as<core::u32>( lines.size() );
+
+                // Behind them in the buffer, because they are drawn in another way.
+                physics->DrawVehicles( *renderer, mPhysicsSettings );
+                mVehicleLineCount = core::as<core::u32>( lines.size() ) - mPhysicsLineCount;
                 mDroppedPhysicsLines = renderer->GetDroppedLineCount();
 
                 if ( !lines.empty() ) {
@@ -675,7 +680,7 @@ namespace mikoto::renderer {
             .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
             .RunsWhen( [this] { return IsPhysicsDrawn(); } )
             .Executes( [this, depthPipeline, overlayPipeline]( RasterContext &ctx, core::Blackboard &b ) {
-                if ( mPhysicsLineCount == 0 ) {
+                if ( mPhysicsLineCount + mVehicleLineCount == 0 ) {
                     return;
                 }
 
@@ -684,15 +689,14 @@ namespace mikoto::renderer {
                     SPointer mCamera;
                     core::float2 mViewport;
                     float mLineWidth;
-                    float mPadding;
+                    core::u32 mFirstLine;
                 } params{
                     .mLines = ctx.GetAddress( mPhysicsLines ),
                     .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
                     .mViewport = core::float2{ InferDimensions( mResolution ).first, InferDimensions( mResolution ).second },
                     .mLineWidth = mPhysicsSettings.mLineWidth,
-                    .mPadding = 0,
+                    .mFirstLine = 0,
                 };
-                ctx.SetParameters( params );
                 const auto [width, height]{ InferDimensions( mResolution ) };
                 ctx.BeginRender( RenderBeginDescription{}
                     .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
@@ -701,8 +705,21 @@ namespace mikoto::renderer {
                 ctx
                     .SetViewport( renderer::rhi::ViewportState{}
                             .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<float>( width ), core::as<float>( height ) ) ) );
-                ctx.Bind( mPhysicsSettings.mShowThroughGeometry ? overlayPipeline : depthPipeline );
-                ctx.Draw( 6, mPhysicsLineCount );
+
+                const auto draw{ [&]( const FGPipelineHandle pipeline, const core::u32 first, const core::u32 count ) {
+                    if ( count == 0 ) {
+                        return;
+                    }
+
+                    params.mFirstLine = first;
+                    ctx.Bind( pipeline );
+                    ctx.SetParameters( params );
+                    ctx.Draw( kLineVertices, count );
+                } };
+
+                // The body of a vehicle would hide its suspension and most of its wheels.
+                draw( mPhysicsSettings.mShowThroughGeometry ? overlayPipeline : depthPipeline, 0, mPhysicsLineCount );
+                draw( overlayPipeline, mPhysicsLineCount, mVehicleLineCount );
                 ctx.EndRender();
             } ) );
     }

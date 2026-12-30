@@ -396,14 +396,10 @@ namespace mikoto::platform {
     }
 
 
-    ContentDroppedEvent::ContentDroppedEvent( core::i32 count, const char** contents )
-        : Event{ GetStaticType(), GetCategoryFromType( GetStaticType() ) } {
-        MKT_BEGIN_PROFILER();
-        mContents.reserve( count );
-
-        for ( core::i32 i{}; i < count; ++i ) {
-            mContents.emplace_back( contents[i] );
-        }
+    ContentDroppedEvent::ContentDroppedEvent( eastl::vector<eastl::string> contents, const core::float2 &position )
+        : Event{ GetStaticType(), GetCategoryFromType( GetStaticType() ) },
+          mContents{ eastl::move( contents ) },
+          mPosition{ position } {
     }
 
 
@@ -413,9 +409,13 @@ namespace mikoto::platform {
     }
 
 
-    auto ContentDroppedEvent::GetContents() const -> const eastl::fixed_vector<eastl::string, 15>& {
-        MKT_BEGIN_PROFILER();
+    auto ContentDroppedEvent::GetContents() const -> const eastl::vector<eastl::string> & {
         return mContents;
+    }
+
+
+    auto ContentDroppedEvent::GetPosition() const -> const core::float2 & {
+        return mPosition;
     }
 
 

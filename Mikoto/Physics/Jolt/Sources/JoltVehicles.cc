@@ -13,6 +13,10 @@
 // limitations under the License.
 
 #include <Jolt/Jolt.h>
+#include <Jolt/Physics/Body/BodyFilter.h>
+#include <Jolt/Physics/Body/BodyLock.h>
+#include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/CylinderShape.h>
 #include <Jolt/Physics/Vehicle/TrackedVehicleController.h>
 #include <Jolt/Physics/Vehicle/WheeledVehicleController.h>
@@ -44,6 +48,11 @@ namespace mikoto::physics::jolt {
     static constexpr core::f32 kTrackSteerRatio{ 0.4f };
     static constexpr core::f32 kPivotTurnSpeed{ 1.0f };
 
+    // Debug views: slip means little below this speed, in meters per second; and how far below its rim a
+    // six-DOF wheel still touches the ground, as a share of its radius.
+    static constexpr core::f32 kSlowestSlip{ 0.5f };
+    static constexpr core::f32 kSixDofReach{ 1.1f };
+
     JoltVehicleSimulation::JoltVehicleSimulation( JoltPhysicsWorld &world )
         : mWorld{ world } {
     }
@@ -67,6 +76,9 @@ namespace mikoto::physics::jolt {
         VehicleRecord record{};
         record.mChassis = chassis->GetID();
         record.mOriginalCollisionGroup = chassis->GetCollisionGroup();
+        record.mWheels = GetVehicleWheels( settings );
+        record.mIsTracked = settings.GetVehicleType() == scene::VehicleType::eTracked;
+        record.mDriveGripScale = settings.mLongitudinalImpulseScale;
 
         if ( settings.GetVehicleType() != scene::VehicleType::eSixDof ) {
             record.mConstraint = CreateVehicleConstraint( *chassis, settings );
@@ -323,5 +335,204 @@ namespace mikoto::physics::jolt {
         }
 
         return true;
+    }
+
+    // How the tire moves over the ground: @p velocity is the wheel's against what it stands on.
+    static auto ReadSlip( const core::float3 &velocity, const core::f32 spin, PhysicsWheelState &wheel ) -> void {
+        const auto forward{ glm::dot( velocity, wheel.mContactForward ) };
+        const auto side{ glm::dot( velocity, wheel.mContactSide ) };
+        const auto rolling{ spin * wheel.mRadius };
+        const auto fastest{ glm::max( glm::abs( forward ), glm::abs( rolling ) ) };
+
+        // Backward, a tire that turns faster still spins.
+        const auto direction{ glm::abs( forward ) > kSlowestSlip ? glm::sign( forward ) : glm::sign( rolling ) };
+        wheel.mSlip = fastest > kSlowestSlip ? glm::clamp( direction * ( rolling - forward ) / fastest, -1.0f, 1.0f ) : 0.0f;
+        wheel.mSlipAngle = glm::length( core::float2{ forward, side } ) > kSlowestSlip ? glm::atan( glm::abs( side ), glm::abs( forward ) ) : 0.0f;
+    }
+
+    static auto ReadDrive( const JPH::VehicleEngine &engine, const JPH::VehicleTransmission &transmission, PhysicsVehicleState &state ) -> void {
+        state.mHasEngine = true;
+        state.mEngineSpeed = engine.GetCurrentRPM();
+        state.mFastestEngineSpeed = engine.mMaxRPM;
+        state.mGear = transmission.GetCurrentGear();
+    }
+
+    auto JoltVehicleSimulation::ReadVehicleState( const PhysicsVehicleID vehicle, PhysicsVehicleState &state ) const -> bool {
+        const auto found{ mVehicles.find( vehicle.mValue ) };
+        const auto *chassis{ found == mVehicles.end() ? nullptr : mWorld.GetBody( JoltPhysicsWorld::ToActorID( found->second.mChassis ) ) };
+
+        if ( !chassis ) {
+            return false;
+        }
+
+        MKT_BEGIN_PROFILER();
+
+        const auto &record{ found->second };
+        const auto velocity{ chassis->GetLinearVelocity() };
+        const auto gravity{ mWorld.GetSystem().GetGravity().Length() };
+        const auto step{ mWorld.GetLastStep() };
+        const auto inverseStep{ step > 0.0f ? 1.0f / step : 0.0f };
+
+        state.mCenterOfMass = ToDouble3( chassis->GetCenterOfMassPosition() );
+        state.mVelocity = ToFloat3( velocity );
+        state.mSpeed = velocity.Dot( chassis->GetRotation().RotateAxisZ() );
+        state.mWeight = gravity / chassis->GetMotionProperties()->GetInverseMass();
+        state.mIsAsleep = !chassis->IsActive();
+        state.mHasEngine = false;
+        state.mWheels.clear();
+
+        if ( !record.mConstraint ) {
+            ReadSixDofWheels( record, *chassis, inverseStep, state );
+            return true;
+        }
+
+        const auto *controller{ record.mConstraint->GetController() };
+
+        if ( record.mIsTracked ) {
+            const auto &tracked{ static_cast<const JPH::TrackedVehicleController &>( *controller ) };
+            ReadDrive( tracked.GetEngine(), tracked.GetTransmission(), state );
+        }
+        else {
+            const auto &wheeled{ static_cast<const JPH::WheeledVehicleController &>( *controller ) };
+            ReadDrive( wheeled.GetEngine(), wheeled.GetTransmission(), state );
+        }
+
+        ReadConstraintWheels( record, *chassis, inverseStep, state );
+        return true;
+    }
+
+    auto JoltVehicleSimulation::ReadConstraintWheels( const VehicleRecord &record, const JPH::Body &chassis, const core::f32 inverseStep, PhysicsVehicleState &state ) -> void {
+        const auto pose{ chassis.GetWorldTransform() };
+        const auto &wheels{ record.mConstraint->GetWheels() };
+
+        for ( JPH::uint index{}; index < wheels.size(); ++index ) {
+            const auto &source{ *wheels[index] };
+            const auto &settings{ *source.GetSettings() };
+            const auto rolling{ record.mConstraint->GetWheelWorldTransform( index, JPH::Vec3::sAxisX(), JPH::Vec3::sAxisY() ) };
+
+            JPH::Vec3 forward{};
+            JPH::Vec3 up{};
+            JPH::Vec3 right{};
+            record.mConstraint->GetWheelLocalBasis( &source, forward, up, right );
+
+            auto &wheel{ state.mWheels.push_back() };
+            wheel.mCenter = ToDouble3( rolling.GetTranslation() );
+            wheel.mForward = ToFloat3( pose.Multiply3x3( forward ) );
+            wheel.mUp = ToFloat3( pose.Multiply3x3( up ) );
+            wheel.mAxle = ToFloat3( pose.Multiply3x3( right ) );
+            wheel.mSpoke = ToFloat3( rolling.GetAxisY() );
+            wheel.mRadius = settings.mRadius;
+            wheel.mWidth = settings.mWidth;
+            wheel.mSteerAngle = source.GetSteerAngle();
+
+            wheel.mAttachment = ToDouble3( pose * settings.mPosition );
+            wheel.mSuspensionDirection = ToFloat3( pose.Multiply3x3( settings.mSuspensionDirection ) );
+            wheel.mSuspensionLength = source.GetSuspensionLength();
+            wheel.mShortestSuspension = settings.mSuspensionMinLength;
+            wheel.mLongestSuspension = settings.mSuspensionMaxLength;
+            wheel.mIsTouching = source.HasContact();
+
+            if ( !wheel.mIsTouching ) {
+                continue;
+            }
+
+            wheel.mContact = ToDouble3( source.GetContactPosition() );
+            wheel.mContactNormal = ToFloat3( source.GetContactNormal() );
+            wheel.mContactForward = ToFloat3( source.GetContactLongitudinal() );
+            wheel.mContactSide = ToFloat3( source.GetContactLateral() );
+            wheel.mLoad = source.GetSuspensionLambda() * inverseStep;
+            wheel.mDriveForce = source.GetLongitudinalLambda() * inverseStep;
+            wheel.mSideForce = source.GetLateralLambda() * inverseStep;
+
+            // The limits that CreateVehicleConstraint gives the solver.
+            if ( record.mIsTracked ) {
+                const auto &tire{ static_cast<const JPH::WheelTV &>( source ) };
+                wheel.mDriveGrip = tire.mCombinedLongitudinalFriction * wheel.mLoad;
+                wheel.mSideGrip = tire.mCombinedLateralFriction * wheel.mLoad;
+            }
+            else {
+                const auto &tire{ static_cast<const JPH::WheelWV &>( source ) };
+                wheel.mDriveGrip = tire.mCombinedLongitudinalFriction * wheel.mLoad * record.mDriveGripScale;
+                wheel.mSideGrip = tire.mCombinedLateralFriction * wheel.mLoad;
+            }
+
+            ReadSlip( ToFloat3( chassis.GetPointVelocity( source.GetContactPosition() ) - source.GetContactPointVelocity() ), source.GetAngularVelocity(), wheel );
+        }
+    }
+
+    // Six-DOF wheels are bodies of their own, so the ground is looked for below each, and what their tires
+    // pass on isn't known.
+    auto JoltVehicleSimulation::ReadSixDofWheels( const VehicleRecord &record, const JPH::Body &chassis, const core::f32 inverseStep, PhysicsVehicleState &state ) const -> void {
+        JPH::IgnoreMultipleBodiesFilter others{};
+        others.Reserve( static_cast<JPH::uint>( record.mWheelBodies.size() + 1 ) );
+        others.IgnoreBody( record.mChassis );
+
+        for ( const auto id: record.mWheelBodies ) {
+            others.IgnoreBody( id );
+        }
+
+        const auto pose{ chassis.GetWorldTransform() };
+        const auto up{ chassis.GetRotation().RotateAxisY() };
+
+        for ( core::usize index{}; index < record.mWheelBodies.size() && index < record.mWheels.size(); ++index ) {
+            const auto *body{ mWorld.GetBody( JoltPhysicsWorld::ToActorID( record.mWheelBodies[index] ) ) };
+
+            if ( !body ) {
+                continue;
+            }
+
+            // The cylinder's own axis is its axle; it is steered with the body.
+            const auto &description{ record.mWheels[index] };
+            const auto center{ body->GetCenterOfMassPosition() };
+            const auto axle{ body->GetRotation().RotateAxisY() };
+            const auto forward{ axle.Cross( up ).NormalizedOr( chassis.GetRotation().RotateAxisZ() ) };
+            const auto facing{ forward.Dot( chassis.GetRotation().RotateAxisZ() ) < 0.0f ? -forward : forward };
+            const auto attachment{ pose * ToJolt( description.mPosition ) };
+            const auto travel{ 0.5f * ( description.mSuspensionMax - description.mSuspensionMin ) };
+
+            auto &wheel{ state.mWheels.push_back() };
+            wheel.mCenter = ToDouble3( center );
+            wheel.mForward = ToFloat3( facing );
+            wheel.mUp = ToFloat3( up );
+            wheel.mAxle = ToFloat3( axle );
+            wheel.mSpoke = ToFloat3( body->GetRotation().RotateAxisX() );
+            wheel.mRadius = description.mRadius;
+            wheel.mWidth = description.mWidth;
+            wheel.mSteerAngle = glm::asin( glm::clamp( facing.Dot( chassis.GetRotation().RotateAxisX() ), -1.0f, 1.0f ) );
+
+            // It moves up and down around its attachment.
+            wheel.mAttachment = ToDouble3( attachment );
+            wheel.mSuspensionDirection = ToFloat3( -up );
+            wheel.mSuspensionLength = -up.Dot( JPH::Vec3{ center - attachment } );
+            wheel.mShortestSuspension = -travel;
+            wheel.mLongestSuspension = travel;
+            wheel.mLoad = glm::abs( record.mWheelConstraints[index]->GetTotalLambdaMotorTranslation().GetY() + record.mWheelConstraints[index]->GetTotalLambdaPosition().GetY() ) * inverseStep;
+
+            const JPH::RRayCast ray{ center, -up * description.mRadius * kSixDofReach };
+            JPH::RayCastResult hit{};
+
+            if ( !mWorld.GetSystem().GetNarrowPhaseQuery().CastRay( ray, hit, {}, {}, others ) ) {
+                continue;
+            }
+
+            const JPH::BodyLockRead ground{ mWorld.GetSystem().GetBodyLockInterface(), hit.mBodyID };
+
+            if ( !ground.Succeeded() ) {
+                continue;
+            }
+
+            const auto contact{ ray.GetPointOnRay( hit.mFraction ) };
+            const auto normal{ ground.GetBody().GetWorldSpaceSurfaceNormal( hit.mSubShapeID2, contact ) };
+            const auto along{ ( facing - normal * facing.Dot( normal ) ).NormalizedOr( facing ) };
+            wheel.mIsTouching = true;
+            wheel.mContact = ToDouble3( contact );
+            wheel.mContactNormal = ToFloat3( normal );
+            wheel.mContactForward = ToFloat3( along );
+            wheel.mContactSide = ToFloat3( along.Cross( normal ) );
+
+            // Turning around the axle moves the lowest point against the way the wheel goes.
+            const auto spin{ body->GetAngularVelocity().Dot( up.Cross( facing ) ) };
+            ReadSlip( ToFloat3( body->GetLinearVelocity() - ground.GetBody().GetPointVelocity( contact ) ), spin, wheel );
+        }
     }
 }// namespace mikoto::physics::jolt

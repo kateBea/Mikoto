@@ -215,7 +215,7 @@ types:
   - name: RenderView
     kind: enum
     doc: The picture, or one of the views that show how it is made.
-    values: [ Picture, Triangles, LevelsOfDetail, Clusters, ClusterLevels, TriangleSize, ShadowPages, Lights, BouncedLight, Noise, Motion, ShadowTexels, KeptShadows, LampShadows, ExposureColors ]
+    values: [ Picture, Triangles, LevelsOfDetail, Clusters, ClusterLevels, TriangleSize, ShadowPages, Lights, BouncedLight, Noise, Motion, ShadowTexels, KeptShadows, LampShadows, ExposureColors, DepthOfField ]
   - name: ForceMode
     kind: enum
     doc: How AddForce applies ( Unity's ForceMode ). Force and Acceleration act over a physics step, Impulse and VelocityChange at once; Acceleration and VelocityChange ignore mass.

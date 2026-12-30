@@ -164,6 +164,7 @@ namespace mikoto::imgui {
         // Neutral gray surfaces, with brighter shades for selection and keyboard focus.
         constexpr ImVec4 panel{ 0.19f, 0.19f, 0.19f, 1.0f };
         constexpr ImVec4 toolbar{ 0.15f, 0.15f, 0.15f, 1.0f };
+        constexpr ImVec4 tabStrip{ 0.11f, 0.11f, 0.11f, 1.0f };
         constexpr ImVec4 field{ 0.13f, 0.13f, 0.13f, 1.0f };
         constexpr ImVec4 selection{ 0.28f, 0.28f, 0.28f, 1.0f };
         constexpr ImVec4 selectionHovered{ 0.34f, 0.34f, 0.34f, 1.0f };
@@ -175,9 +176,9 @@ namespace mikoto::imgui {
         colors[ImGuiCol_ChildBg] = { 0, 0, 0, 0 };
         colors[ImGuiCol_PopupBg] = { 0.17f, 0.17f, 0.17f, 0.98f };
         colors[ImGuiCol_MenuBarBg] = toolbar;
-        colors[ImGuiCol_TitleBg] = toolbar;
-        colors[ImGuiCol_TitleBgActive] = toolbar;
-        colors[ImGuiCol_TitleBgCollapsed] = toolbar;
+        colors[ImGuiCol_TitleBg] = tabStrip;
+        colors[ImGuiCol_TitleBgActive] = tabStrip;
+        colors[ImGuiCol_TitleBgCollapsed] = tabStrip;
         colors[ImGuiCol_Border] = { 0.0f, 0.0f, 0.0f, 1.0f };
         colors[ImGuiCol_BorderShadow] = { 0, 0, 0, 0 };
 

@@ -359,6 +359,7 @@ namespace mikoto::physics::jolt {
         jobs->WaitForJobs( mStepBarrier );
         jobs->DestroyBarrier( mStepBarrier );
         mStepBarrier = nullptr;
+        mLastStep = mStepDelta;
         mStepDelta = 0.0f;
 
         ReportUpdateErrors( mStepErrors );
@@ -368,6 +369,10 @@ namespace mikoto::physics::jolt {
         }
 
         mSimulation->mContactListener.FinishStep();
+    }
+
+    auto JoltPhysicsWorld::GetLastStep() const -> core::f32 {
+        return mLastStep;
     }
 
     auto JoltPhysicsWorld::IsStepping() const -> bool {

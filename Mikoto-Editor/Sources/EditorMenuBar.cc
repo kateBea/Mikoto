@@ -40,6 +40,7 @@
 
 #include <Animation/AnimationWorld.hh>
 
+#include <Application/DemoCatalog.hh>
 #include <Application/ProjectCreationDialog.hh>
 #include <Application/StarterWorld.hh>
 
@@ -213,14 +214,14 @@ namespace mikoto::editor {
                 mContext.mWorkspace->OpenProject();
             }
 
-            if ( imgui::widget::MenuItem( MKT_LOC( "start_screen_menu" ).c_str(), nullptr, false,
+            if ( imgui::widget::MenuItem( MKT_LOC( "home_page_home" ).c_str(), nullptr, false,
                      !mContext.mEditorState->mRuntimeActive && !mContext.mWorkspace->IsWorkspaceBusy() ) ) {
-                mContext.mWorkspace->OpenStartScreen();
+                mContext.mWorkspace->OpenHome( HomePage::eHome );
             }
 
-            if ( imgui::widget::MenuItem( MKT_LOC( "world_selector_button" ).c_str(), nullptr, false,
+            if ( imgui::widget::MenuItem( MKT_LOC( "home_page_demos" ).c_str(), nullptr, false,
                      !mContext.mEditorState->mRuntimeActive && !mContext.mWorkspace->IsWorkspaceBusy() ) ) {
-                mContext.mWorldSelector.Open();
+                mContext.mWorkspace->OpenHome( HomePage::eDemos );
             }
 
             DrawDefaultProjectsMenu();
@@ -229,7 +230,7 @@ namespace mikoto::editor {
                 mContext.mWorkspace->SaveProject();
             }
 
-            // The World Selector shows <project>.preview.png beside the project file.
+            // The home screen shows <project>.preview.png beside the project file.
             auto *capture{ mContext.mEditorState->mEditorRenderer ? mContext.mEditorState->mEditorRenderer->GetCapture() : nullptr };
 
             if ( imgui::widget::MenuItem( MKT_LOC( "editor_layer_save_project_preview" ).c_str(), nullptr, false,
@@ -256,7 +257,7 @@ namespace mikoto::editor {
         MKT_BEGIN_PROFILER();
 
         if ( imgui::widget::BeginMenu( imgui::widget::LocalizedLabel( "editor_layer_default_projects" ).c_str() ) ) {
-            for ( const auto &path: WorldSelector::FindDemoProjects() ) {
+            for ( const auto &path: DemoCatalog::FindProjects() ) {
                 const eastl::string name{ path.GetStem() };
 
                 if ( imgui::widget::MenuItem( name.c_str() ) ) {
@@ -333,6 +334,12 @@ namespace mikoto::editor {
 
             ImGui::Separator();
 
+            if ( imgui::widget::MenuItem( imgui::widget::LocalizedLabel( "editor_rename_scene" ).c_str(), nullptr, false, canEdit && !state.mViewerMode ) ) {
+                mContext.mWorkspace->RenameScene();
+            }
+
+            ImGui::Separator();
+
             if ( imgui::widget::MenuItem( imgui::widget::LocalizedLabel( "editor_layer_preferences" ).c_str() ) ) {
                 mContext.mPanelRegistry.Get<PreferencesPanel>()->SetVisible( true );
             }
@@ -379,6 +386,10 @@ namespace mikoto::editor {
             } catch ( const std::exception &error ) {
                 MKT_CORE_LOGGER_ERROR( "Error while changing screen modes: {}", error.what() );
             }
+        }
+
+        if ( imgui::widget::MenuItem( MKT_LOC( "editor_immersive" ).c_str(), GetShortcut( "shortcut_toggle_immersive" ).c_str() ) ) {
+            mContext.mChrome->ToggleImmersive();
         }
 
         ImGui::EndMenu();
@@ -443,8 +454,9 @@ namespace mikoto::editor {
         DrawPanels( kPanelGroupLast );
         ImGui::Separator();
 
-        if ( imgui::widget::MenuItem( imgui::widget::LocalizedLabel( "editor_layer_reset_layout" ).c_str() ) ) {
-            mContext.mResetLayoutRequested = true;
+        if ( imgui::widget::BeginMenu( imgui::widget::LocalizedLabel( "workspaces_title" ).c_str() ) ) {
+            mContext.mLayouts->DrawMenu();
+            ImGui::EndMenu();
         }
 
         ImGui::EndMenu();
@@ -478,8 +490,34 @@ namespace mikoto::editor {
             imgui::widget::MenuItem( imgui::widget::LocalizedLabel( "editor_layer_contact_points" ).c_str(), nullptr, &debug.mContactPoints );
             ImGui::EndDisabled();
             
+            if ( imgui::widget::BeginMenu( imgui::widget::LocalizedLabel( "physics_debug_vehicles" ).c_str() ) ) {
+                auto &vehicles{ debug.mVehicles };
+
+                const auto item{ []( const core::cstr key, const core::cstr helpKey, bool &value ) {
+                    imgui::widget::MenuItem( imgui::widget::LocalizedLabel( key ).c_str(), nullptr, &value );
+
+                    if ( helpKey ) {
+                        imgui::widget::ItemTooltip( "%s", MKT_LOC( helpKey ).c_str() );
+                    }
+                } };
+
+                item( "physics_debug_vehicles_show", "physics_debug_vehicles_help", vehicles.mEnabled );
+                ImGui::Separator();
+                ImGui::BeginDisabled( !vehicles.mEnabled );
+                item( "physics_debug_vehicle_wheels", nullptr, vehicles.mWheels );
+                item( "physics_debug_vehicle_suspension", "physics_debug_vehicle_suspension_help", vehicles.mSuspension );
+                item( "physics_debug_vehicle_contacts", nullptr, vehicles.mContacts );
+                item( "physics_debug_vehicle_forces", "physics_debug_vehicle_forces_help", vehicles.mForces );
+                item( "physics_debug_vehicle_motion", nullptr, vehicles.mMotion );
+                item( "physics_debug_vehicle_numbers", "physics_debug_vehicle_numbers_help", vehicles.mNumbers );
+                ImGui::EndDisabled();
+                ImGui::EndMenu();
+            }
+
             ImGui::Separator();
             
+            imgui::widget::MenuItem( imgui::widget::LocalizedLabel( "physics_debug_in_game" ).c_str(), nullptr, &mContext.mEditorState->mShowsPhysicsInGame );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "physics_debug_in_game_help" ).c_str() );
             imgui::widget::MenuItem( imgui::widget::LocalizedLabel( "editor_layer_show_through_geometry" ).c_str(), nullptr, &debug.mShowThroughGeometry );
             
             mContext.mEditorRenderer->ApplySettings( settings );

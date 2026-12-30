@@ -82,6 +82,7 @@ namespace mikoto::editor {
         { renderer::FinalImageType::eLightness, "renderer_output_lightness", "Perceived lightness", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eLightnessDifference, "renderer_output_lightness_difference", "Lightness difference", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eExposureColors, "renderer_output_exposure_colors", "Exposure in false colors", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eDepthOfField, "renderer_output_depth_of_field", "Depth of field", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eTonemap_Output, "editor_layer_default", "Default", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eClusterHeatmap, "editor_layer_light_clusters_heatmap", "Light clusters: Heatmap", RenderOutputGroup::eLightClusters },
         { renderer::FinalImageType::eClusterGrid, "editor_layer_light_clusters_grid", "Light clusters: Grid", RenderOutputGroup::eLightClusters },
@@ -159,6 +160,7 @@ namespace mikoto::editor {
         const bool visibilityBuffer{ !settings.mRayTracing.mPathTracingEnabled };
         const bool motion{ !settings.mRayTracing.mPathTracingEnabled && ( settings.mAntiAliasing == renderer::AntiAliasing::eTemporal ||
                                                                           settings.mAntiAliasing == renderer::AntiAliasing::eDlaa || settings.mMotionBlur.mEnabled ) };
+        const bool depthOfField{ GetDiagnostics( renderer ).GetFocus().has_value() };
         const bool ambientLight{ visibilityBuffer && settings.mRayTracing.mIndirectLighting != renderer::IndirectLighting::eEnvironment };
         const bool radianceCache{ visibilityBuffer && rayTracing && ( settings.mRayTracing.mReflectionsEnabled ||
                                                                       settings.mRayTracing.mIndirectLighting == renderer::IndirectLighting::eRayTraced ) };
@@ -196,6 +198,7 @@ namespace mikoto::editor {
                                   ( choice.mType != renderer::FinalImageType::eAmbientLight || ambientLight ) &&
                                   ( !isCacheView( choice.mType ) || radianceCache ) &&
                                   ( choice.mType != renderer::FinalImageType::eMotion || motion ) &&
+                                  ( choice.mType != renderer::FinalImageType::eDepthOfField || depthOfField ) &&
                                   ( choice.mType != renderer::FinalImageType::eRayTracedAmbientOcclusion || rayTracing ) };
             // Normals/Depth occur both in the GBuffer and RR guide sections. Use
             // the output enum as the ID in every popup, independently of its label.
@@ -266,6 +269,9 @@ namespace mikoto::editor {
             }
             else if ( choice.mType == renderer::FinalImageType::eExposureColors ) {
                 imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_exposure_colors_help" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eDepthOfField ) {
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_depth_of_field_help" ).c_str() );
             }
             else if ( choice.mType == renderer::FinalImageType::eOverdraw ) {
                 imgui::widget::ItemTooltip( MKT_LOC( "editor_layer_overdraw_help" ).c_str() );

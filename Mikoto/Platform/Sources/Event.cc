@@ -19,7 +19,10 @@
 #include <SDL3/SDL.h>
 #include <imgui_impl_sdl3.h>
 
+#include <EASTL/string.h>
 #include <EASTL/string_view.h>
+#include <EASTL/utility.h>
+#include <EASTL/vector.h>
 
 #include <Platform/Utility.hh>
 #include <Platform/MainWindow.hh>
@@ -33,11 +36,37 @@ namespace mikoto::platform {
     using namespace mikoto::core;
 
 #if MIKOTO_MODULE_RENDERER
+    // SDL sends each file of a drop by itself, between a begin and a complete. Any window can get them, also one that
+    // ImGui made for a panel outside of the main window.
+    // https://wiki.libsdl.org/SDL3/SDL_DropEvent
+    static auto CollectDrop( const SDL_Event &event, eastl::vector<eastl::string> &files ) -> void {
+        if ( event.type == SDL_EVENT_DROP_BEGIN ) {
+            files.clear();
+        }
+        else if ( event.type == SDL_EVENT_DROP_FILE && event.drop.data ) {
+            files.emplace_back( event.drop.data );
+        }
+        else if ( event.type == SDL_EVENT_DROP_COMPLETE && !files.empty() && platform::EventSystem::HasInstance() ) {
+            int x{};
+            int y{};
+
+            if ( auto *window{ SDL_GetWindowFromID( event.drop.windowID ) } ) {
+                SDL_GetWindowPosition( window, &x, &y );
+            }
+
+            const core::float2 position{ static_cast<core::f32>( x ) + event.drop.x, static_cast<core::f32>( y ) + event.drop.y };
+            platform::EventSystem::Get()->Queue<platform::ContentDroppedEvent>( eastl::exchange( files, {} ), position );
+        }
+    }
+
     auto PollWindowEvents() -> void {
         MKT_BEGIN_PROFILER();
         SDL_Event event{};
+        static eastl::vector<eastl::string> sDroppedFiles{};
 
         while ( SDL_PollEvent( &event ) ) {
+            CollectDrop( event, sDroppedFiles );
+
             // Feed SDL-backed ImGui contexts events for detached viewports too.
             // https://github.com/ocornut/imgui/blob/v1.92.9b-docking/backends/imgui_impl_sdl3.cpp
             if ( ImGui::GetCurrentContext() ) {

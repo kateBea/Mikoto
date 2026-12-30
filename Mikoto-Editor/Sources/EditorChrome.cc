@@ -39,6 +39,9 @@
 
 #include <Animation/AnimationWorld.hh>
 
+#include <Application/EditorRestart.hh>
+#include <Application/GitWidgets.hh>
+#include <Application/HomeScreen.hh>
 #include <Application/ProjectCreationDialog.hh>
 #include <Application/RendererTools.hh>
 #include <Application/StarterWorld.hh>
@@ -77,9 +80,9 @@
 #include <Panels/AssetsBrowser.hh>
 #include <Panels/AssistantPanel.hh>
 #include <Panels/GamePreviewPanel.hh>
+#include <Panels/GitPanel.hh>
 #include <Panels/HierarchyPanel.hh>
 #include <Panels/InspectorPanel.hh>
-#include <Panels/LayoutsPanel.hh>
 #include <Panels/PreferencesPanel.hh>
 #include <Panels/RendererPanel.hh>
 #include <Panels/EditorCameraPanel.hh>
@@ -108,6 +111,7 @@
 #endif
 #include <Application/RenderOutputViews.hh>
 #include <Layers/EditorLayer.hh>
+#include <Layers/EditorLayouts.hh>
 
 #include <Panels/ContentBrowserPanel.hh>
 #include <Panels/RuntimeConsolePanel.hh>
@@ -198,7 +202,57 @@ namespace mikoto::editor {
         return string::Format( fmt::runtime( MKT_LOC( "editor_status_elapsed_left" ).c_str() ), FormatClock( import.mSeconds ).c_str(), FormatClock( left ).c_str() );
     }
 
+    auto EditorChrome::ShowsHome() const -> bool {
+        return mShowsHome;
+    }
+
+    auto EditorChrome::IsGrowing() const -> bool {
+        return mGrowingFrames > 0;
+    }
+
+    auto EditorChrome::ShrinkToHome() -> void {
+        mShowsHome = true;
+        mEditorWidth = mContext.mWindow->GetWidth();
+        mEditorHeight = mContext.mWindow->GetHeight();
+        mIsEditorMaximized = mContext.mWindow->IsMaximized();
+        mContext.mWindow->SetSize( kHomeWindowWidth, kHomeWindowHeight );
+    }
+
+    auto EditorChrome::UpdateWindowSize() -> void {
+        // The frame of the change still has the old size.
+        static constexpr u32 kFramesToGrow{ 2 };
+
+        if ( mGrowingFrames > 0 ) {
+            --mGrowingFrames;
+        }
+
+        // Everything stays as it is until a project is read, so that the window changes only once.
+        if ( mContext.mWorkspaceOperation.IsVisible() ) {
+            return;
+        }
+
+        const bool showsHome{ !mContext.mEditorState->HasWorkspace() && !HasStartupProject() };
+
+        if ( showsHome && !mShowsHome ) {
+            ShrinkToHome();
+        }
+        else if ( !showsHome && mShowsHome ) {
+            mShowsHome = false;
+            mGrowingFrames = kFramesToGrow;
+            mContext.mWindow->SetSize( mEditorWidth, mEditorHeight );
+
+            if ( mIsEditorMaximized ) {
+                mContext.mWindow->ToggleMaximized();
+            }
+        }
+    }
+
     auto EditorChrome::InitTitleBar() -> void {
+        // Before the window shows for the first time.
+        if ( !HasStartupProject() ) {
+            ShrinkToHome();
+        }
+
         // The logo comes from the editor configuration ( [visual] in app-config.toml ).
         const auto logo{ CVarRegistry::Get()->GetValue<eastl::string>( "visual.logo" ) };
 
@@ -231,7 +285,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto EditorChrome::ToggleViewportPresentation( ScreenPresentTarget target ) -> void {
+    auto EditorChrome::PresentView( const ScreenPresentTarget target ) -> void {
         MKT_BEGIN_PROFILER();
 
         mContext.mLayer->SetCameraCapture( false );
@@ -248,21 +302,111 @@ namespace mikoto::editor {
         scripting::ScriptingService::Get()->SetInputFocus( false, false );
 
         // Visibility and docking belong to the normal windows; maximized copies use separate ImGui IDs.
-        mContext.mEditorState->mScreenPresentTarget = mContext.mEditorState->mScreenPresentTarget == target ? ScreenPresentTarget::ePanels : target;
+        mContext.mEditorState->mScreenPresentTarget = target;
+    }
+
+    auto EditorChrome::ToggleViewportPresentation( const ScreenPresentTarget target ) -> void {
+        const auto &state{ *mContext.mEditorState };
+
+        if ( state.mScreenPresentTarget != target ) {
+            PresentView( target );
+        }
+        else if ( state.mIsImmersive ) {
+            ToggleImmersive();
+        }
+        else {
+            PresentView( ScreenPresentTarget::ePanels );
+        }
+    }
+
+    auto EditorChrome::ToggleImmersive() -> void {
+        MKT_BEGIN_PROFILER();
+        auto &state{ *mContext.mEditorState };
+        const bool isEntering{ !state.mIsImmersive };
+
+        if ( isEntering ) {
+            mTargetBefore = state.mScreenPresentTarget;
+            mScreenModeBefore = mContext.mWindow->GetScreenMode();
+            mImmersiveStart = ImGui::GetTime();
+
+            if ( mTargetBefore == ScreenPresentTarget::ePanels ) {
+                // The Game panel may have been closed since.
+                const auto *game{ mContext.mPanelRegistry.Get<GamePreviewPanel>() };
+                PresentView( state.mLastView == ScreenPresentTarget::eGame && game->IsVisible() ? ScreenPresentTarget::eGame : ScreenPresentTarget::eScene );
+            }
+        }
+        else {
+            PresentView( mTargetBefore );
+        }
+
+        state.mIsImmersive = isEntering;
+
+        // Without it the view still fills the window.
+        try {
+            mContext.mWindow->SetScreenMode( isEntering ? platform::ScreenMode::eBorderless : mScreenModeBefore );
+        } catch ( const std::exception &error ) {
+            MKT_CORE_LOGGER_ERROR( "The screen mode did not change: {}", error.what() );
+        }
+    }
+
+    auto EditorChrome::DrawImmersiveHint() const -> void {
+        static constexpr f64 kShown{ 2.5 };// Seconds, and then it fades.
+        static constexpr f64 kFade{ 0.5 };
+
+        // In font sizes.
+        static constexpr f32 kInset{ 0.8f };
+        static constexpr f32 kTop{ 2.5f };
+        static constexpr f32 kRounding{ 0.4f };
+
+        const auto opacity{ static_cast<f32>( glm::clamp( ( kShown + kFade - ( ImGui::GetTime() - mImmersiveStart ) ) / kFade, 0.0, 1.0 ) ) };
+
+        if ( opacity <= 0.0f ) {
+            return;
+        }
+
+        const auto *viewport{ ImGui::GetMainViewport() };
+        const auto unit{ ImGui::GetFontSize() };
+        const auto text{ string::Format( fmt::runtime( MKT_LOC( "editor_immersive_leave" ).c_str() ), mContext.mMenuBar->GetShortcut( "shortcut_toggle_immersive" ).c_str() ) };
+        const auto textSize{ ImGui::CalcTextSize( text.c_str() ) };
+        const ImVec2 position{ viewport->GetCenter().x - textSize.x * 0.5f, viewport->Pos.y + kTop * unit };
+        const auto inset{ kInset * unit };
+        auto *draw{ ImGui::GetForegroundDrawList( ImGui::GetMainViewport() ) };
+        draw->AddRectFilled( { position.x - inset, position.y - inset * 0.5f }, { position.x + textSize.x + inset, position.y + textSize.y + inset * 0.5f },
+            ImGui::GetColorU32( ImGuiCol_PopupBg, opacity ), kRounding * unit );
+        draw->AddText( position, ImGui::GetColorU32( ImGuiCol_Text, opacity ), text.c_str() );
+    }
+
+    auto EditorChrome::DrawHomeTitleBar() -> f32 {
+        if ( !mContext.mWindow->HasCustomTitleBar() ) {
+            return 0.0f;
+        }
+
+        const auto corner{ ImGui::GetWindowPos() };
+        const auto height{ ImGui::GetFontSize() + kTitleBarVerticalPadding * 2.0f };
+        ImGui::GetWindowDrawList()->AddRectFilled( corner, { corner.x + ImGui::GetWindowSize().x, corner.y + height }, ImGui::GetColorU32( ImGuiCol_TitleBg ) );
+        ImGui::SetCursorScreenPos( corner );
+        DrawTitleBarIcon();
+        ImGui::SameLine( 0.0f, 0.0f );
+        DrawTitleBarControls();
+        return height;
     }
 
     auto EditorChrome::UpdateDockSpace() -> void {
         MKT_BEGIN_PROFILER_NAMED();
+        UpdateWindowSize();
 
-        constexpr ImGuiWindowFlags windowFlags{
-            ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoDocking |
+        const ImGuiWindowFlags windowFlags{
+            ( mShowsHome ? ImGuiWindowFlags_None : ImGuiWindowFlags_MenuBar ) | ImGuiWindowFlags_NoDocking |
             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse |
             ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
             ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus
         };
 
+        // The panels stay docked behind the one view that shows.
+        const bool isImmersive{ mContext.mEditorState->mIsImmersive && mContext.mEditorState->HasWorkspace() };
+        const bool hidesBars{ isImmersive || mShowsHome };
         const auto *viewport{ ImGui::GetMainViewport() };
-        const float statusHeight{ ImGui::GetTextLineHeight() + 12.0f };
+        const float statusHeight{ hidesBars ? 0.0f : ImGui::GetTextLineHeight() + 12.0f };
         ImGui::SetNextWindowPos( viewport->WorkPos );
         ImGui::SetNextWindowSize( { viewport->WorkSize.x, glm::max( 1.0f, viewport->WorkSize.y - statusHeight ) } );
         ImGui::SetNextWindowViewport( viewport->ID );
@@ -283,22 +427,26 @@ namespace mikoto::editor {
 
         ImGui::PopStyleVar( 3 );
 
-        DrawUtilityBar();
+        if ( !hidesBars ) {
+            DrawUtilityBar();
+        }
+
+        const auto homeTitle{ mShowsHome ? DrawHomeTitleBar() : 0.0f };
 
         // Keep startup windows within the area between the utility bar and status bar.
-        mContext.mWorkspacePosition = { viewport->WorkPos.x, ImGui::GetCursorScreenPos().y };
+        mContext.mWorkspacePosition = { viewport->WorkPos.x, hidesBars ? viewport->WorkPos.y + homeTitle : ImGui::GetCursorScreenPos().y };
         mContext.mWorkspaceSize = { viewport->WorkSize.x, viewport->WorkPos.y + viewport->WorkSize.y - statusHeight - mContext.mWorkspacePosition.y };
 
         // Panels share this minimum width, including those opened by a menu.
         ImGui::GetStyle().WindowMinSize.x = 300.0f;
 
         if ( ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_DockingEnable ) {
-            if ( mContext.mResetLayoutRequested ) {
-                ResetPanelLayout();
-                mContext.mResetLayoutRequested = false;
+            // In the room that the panels will have.
+            if ( !mShowsHome && !IsGrowing() ) {
+                mContext.mLayouts->BuildStandard( ImGui::GetID( "MikotoDockEditor" ) );
             }
 
-            const ImGuiDockNodeFlags flags{ mContext.mEditorState->HasWorkspace() && mContext.mEditorState->mScreenPresentTarget == ScreenPresentTarget::ePanels
+            const ImGuiDockNodeFlags flags{ !mShowsHome && !IsGrowing() && mContext.mEditorState->HasWorkspace() && mContext.mEditorState->mScreenPresentTarget == ScreenPresentTarget::ePanels
                                                 ? ImGuiDockNodeFlags_None
                                                 : ImGuiDockNodeFlags_KeepAliveOnly };
 
@@ -307,11 +455,28 @@ namespace mikoto::editor {
             ImGui::DockSpace( ImGui::GetID( "MikotoDockEditor" ), { 0.0f, 0.0f }, flags );
         }
 
-        mContext.mMenuBar->DrawMainMenuBar();
+        if ( !hidesBars ) {
+            mContext.mMenuBar->DrawMainMenuBar();
+        }
 
         ImGui::End();
 
-        DrawStatusBar();
+        if ( isImmersive ) {
+            DrawImmersiveHint();
+        }
+
+        if ( !hidesBars ) {
+            DrawStatusBar();
+        }
+
+        DrawNoticeCorner( statusHeight );
+    }
+
+    auto EditorChrome::DrawNoticeCorner( const f32 statusHeight ) -> void {
+        const auto *viewport{ ImGui::GetMainViewport() };
+        const auto &state{ *mContext.mEditorState };
+        mContext.mNotifications.DrawCorner( { viewport->WorkPos.x + viewport->WorkSize.x, viewport->WorkPos.y + viewport->WorkSize.y - statusHeight },
+            state.mShowsNotices && !state.mIsImmersive );
     }
 
     auto EditorChrome::DrawStatusBar() -> void {
@@ -492,13 +657,16 @@ namespace mikoto::editor {
             ImGui::SameLine();
 
             const auto rowStart{ ImGui::GetCursorPos() };
-            const float remaining{ glm::max( 0.0f, ImGui::GetContentRegionAvail().x ) };
+            const float gitWidth{ GetGitFooterWidth( mContext.mGit ) };
+            const float gitSpace{ gitWidth > 0.0f ? gitWidth + spacing : 0.0f };
+            const float bellSpace{ mContext.mNotifications.GetBellWidth() + spacing + gitSpace };
+            const float remaining{ glm::max( 0.0f, ImGui::GetContentRegionAvail().x - bellSpace ) };
             const bool showApi{ remaining >= apiWidth };
             const float apiSpace{ showApi ? apiWidth + spacing : 0.0f };
             const bool showVersion{ remaining >= statusWidth + apiSpace + versionWidth + spacing * 2.0f };
             const float versionSpace{ showVersion ? versionWidth + spacing : 0.0f };
             const float trailingSpace{ versionSpace + apiSpace };
-            const float activityWidth{ DrawBackgroundActivity( statusWidth + trailingSpace ) };
+            const float activityWidth{ DrawBackgroundActivity( statusWidth + trailingSpace + bellSpace ) };
             const float statusSpace{ glm::max( 0.0f, remaining - activityWidth - trailingSpace ) };
 
             if ( statusSpace >= statusWidth ) {
@@ -520,6 +688,15 @@ namespace mikoto::editor {
                 ImGui::TextDisabled( "%s", api.c_str() );
                 imgui::widget::ItemTooltip( "%s", MKT_LOC( "stats_graphics_api" ).c_str() );
             }
+
+            ImGui::SetCursorPos( { rowStart.x + remaining + spacing, rowStart.y } );
+
+            if ( DrawGitFooter( mContext.mGit, *mContext.mEditorState ) ) {
+                mContext.mPanelRegistry.Get<GitPanel>()->ShowChanges();
+            }
+
+            ImGui::SetCursorPos( { rowStart.x + remaining + spacing + gitSpace, rowStart.y } );
+            mContext.mNotifications.DrawBell();
         }
 
         ImGui::End();
@@ -547,6 +724,11 @@ namespace mikoto::editor {
             mStatusExpansions = scene ? scene->GetModelExpansions() : eastl::vector<scene::ModelExpansion>{};
 
             const bool buildsShaders{ mContext.mEditorRenderer && GetDiagnostics( *mContext.mEditorRenderer ).GetPathShaderState() == renderer::PathShaderState::eBuilding };
+
+            if ( !buildsShaders && mStatusShaderStart >= 0.0 && now - mStatusShaderStart >= kNoticedSeconds ) {
+                mContext.mNotifications.Add( { .mKey = "shaders", .mLevel = NoticeLevel::eSuccess, .mTitle = MKT_LOC( "notifications_shaders_ready" ) } );
+            }
+
             mStatusShaderStart = !buildsShaders ? -1.0 : mStatusShaderStart < 0.0 ? now : mStatusShaderStart;
 
             mStatusWorkRefresh = now + 0.15;
@@ -856,41 +1038,6 @@ namespace mikoto::editor {
         ImGui::PopTextWrapPos();
     }
 
-    auto EditorChrome::ResetPanelLayout() -> void {
-        const ImGuiID dock{ ImGui::GetID( "MikotoDockEditor" ) };
-        ImGui::DockBuilderRemoveNode( dock );
-        ImGui::DockBuilderAddNode( dock, ImGuiDockNodeFlags_DockSpace );
-        ImGui::DockBuilderSetNodeSize( dock, ImGui::GetContentRegionAvail() );
-        ImGuiID center{ dock };
-        const ImGuiID left{ ImGui::DockBuilderSplitNode( center, ImGuiDir_Left, 0.18f, nullptr, &center ) };
-        const ImGuiID right{ ImGui::DockBuilderSplitNode( center, ImGuiDir_Right, 0.25f, nullptr, &center ) };
-        const ImGuiID bottom{ ImGui::DockBuilderSplitNode( center, ImGuiDir_Down, 0.25f, nullptr, &center ) };
-
-        for ( const auto &panel: mContext.mPanelRegistry | std::ranges::views::values ) {
-            if ( panel->IsToggleable() ) {
-                panel->SetVisible( false );
-            }
-        }
-
-        const auto place{ []( Panel *panel, ImGuiID node ) {
-            panel->SetVisible( true );
-            ImGui::DockBuilderDockWindow( panel->GetHeaderName().data(), node );
-        } };
-
-        place( mContext.mPanelRegistry.Get<HierarchyPanel>(), left );
-        place( mContext.mPanelRegistry.Get<ViewportPanel>(), center );
-        place( mContext.mPanelRegistry.Get<GamePreviewPanel>(), center );
-        place( mContext.mPanelRegistry.Get<InspectorPanel>(), right );
-        place( mContext.mPanelRegistry.Get<RendererPanel>(), right );
-        place( mContext.mPanelRegistry.Get<EditorCameraPanel>(), right );
-        place( mContext.mPanelRegistry.Get<LayoutsPanel>(), right );
-        place( mContext.mPanelRegistry.Get<ContentBrowserPanel>(), bottom );
-        place( mContext.mPanelRegistry.Get<MaterialsBrowserPanel>(), bottom );
-        place( mContext.mPanelRegistry.Get<RuntimeConsolePanel>(), bottom );
-
-        ImGui::DockBuilderFinish( dock );
-    }
-
     auto EditorChrome::DrawTitleBarIcon() -> void {
         if ( !mContext.mWindow->HasCustomTitleBar() ) {
             return;
@@ -946,7 +1093,11 @@ namespace mikoto::editor {
         constexpr auto name{ "Mikoto [DEBUG]" };
 #endif
         // Sample the caption twice a second so the FPS readout stays readable.
-        if ( mTitleBarText.empty() || ImGui::GetTime() >= mNextTitleBarRefresh ) {
+        if ( mShowsHome ) {
+            mTitleBarText = "Mikoto";
+            mNextTitleBarRefresh = 0.0;
+        }
+        else if ( mTitleBarText.empty() || ImGui::GetTime() >= mNextTitleBarRefresh ) {
             mTitleBarText = string::Format( "{} | FPS: {:.0f}", name, ImGui::GetIO().Framerate );
             mNextTitleBarRefresh = ImGui::GetTime() + 0.5;
         }
@@ -1030,6 +1181,39 @@ namespace mikoto::editor {
                 }
             }
         }
+    }
+
+    // At the right end of the bar: the playback buttons, and the workspaces after a gap, so that nobody switches while stopping a game.
+    auto EditorChrome::DrawPlayAndWorkspaces() -> void {
+        // In font sizes.
+        static constexpr float kGap{ 2.0f };
+        static constexpr float kSmallestGap{ 0.75f };
+
+        const auto &toolbar{ mContext.mEditorState->mToolbarSettings };
+        const SceneControlVisibility controls{ toolbar.mPlay, toolbar.mSimulate, toolbar.mStop };
+        const auto unit{ ImGui::GetFontSize() };
+        const auto start{ ImGui::GetCursorPosX() + kSmallestGap * unit };
+        const auto end{ ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x };
+        float controlsWidth{};
+
+        {
+            const imgui::ImGuiScopedStyleVar controlSpacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ 8.0f, 4.0f } };
+            controlsWidth = GetSceneControlsWidth( controls );
+        }
+
+        const auto gap{ controlsWidth > 0.0f ? kGap * unit : 0.0f };
+        const auto room{ end - start - controlsWidth - gap };
+        const auto workspacesStart{ end - mContext.mLayouts->GetBarWidth( room ) };
+
+        if ( controlsWidth > 0.0f ) {
+            const imgui::ImGuiScopedStyleVar controlSpacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ 8.0f, 4.0f } };
+            ImGui::SetCursorPosX( glm::max( start, workspacesStart - gap - controlsWidth ) );
+            DrawSceneControls( *mContext.mEditorState, controls );
+            ImGui::SameLine();
+        }
+
+        ImGui::SetCursorPosX( glm::max( start + controlsWidth + gap, workspacesStart ) );
+        mContext.mLayouts->DrawBar( room );
     }
 
     auto EditorChrome::DrawUtilityBar() -> void {
@@ -1123,18 +1307,8 @@ namespace mikoto::editor {
                 DrawMcpIndicator( *mContext.mMcp );
             }
 
-            if ( mContext.mEditorState->HasWorkspace() && ( toolbar.mPlay || toolbar.mSimulate || toolbar.mStop ) ) {
-                imgui::ImGuiScopedStyleVar controlSpacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ 8.0f, 4.0f } };
-                const SceneControlVisibility controls{ toolbar.mPlay, toolbar.mSimulate, toolbar.mStop };
-
-                const float controlsWidth{ GetSceneControlsWidth( controls ) };
-                const float centeredX{ ( ImGui::GetWindowSize().x - controlsWidth ) * 0.5f };
-
-                // Utilities stay anchored left. Keep playback centered where it fits,
-                // shifting right on narrow windows so the two groups never overlap.
-                ImGui::SetCursorPosX( glm::max( centeredX, ImGui::GetCursorPosX() + 12.0f ) );
-
-                DrawSceneControls( *mContext.mEditorState, controls );
+            if ( mContext.mEditorState->HasWorkspace() ) {
+                DrawPlayAndWorkspaces();
             }
         }
 
@@ -1143,6 +1317,4 @@ namespace mikoto::editor {
         ImGui::PopStyleColor();
         ImGui::PopStyleVar( 4 );
     }
-
-    // Viewport and rendering updates.
 }// namespace mikoto::editor

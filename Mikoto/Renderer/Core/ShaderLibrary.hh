@@ -136,6 +136,9 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto GetRootPath() const -> const filesystem::Path & { return mRootPath; }
 
+        /** The file of a shader: below the shader folder, unless @p uri is absolute. Then it is a project's. */
+        MKT_NODISCARD auto Resolve( eastl::string_view uri ) const -> filesystem::Path;
+
         ~ShaderLibrary();
 
     private:
@@ -152,9 +155,6 @@ namespace mikoto::renderer {
 
     private:
         // [Internal usage]
-
-        // Below the shader folder, unless it is absolute: then it is a project's.
-        MKT_NODISCARD auto Resolve( eastl::string_view uri ) const -> filesystem::Path;
 
         // How a file is compiled. A project's files change while the editor runs, and include each other by project path.
         MKT_NODISCARD auto MakeRequest( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint,

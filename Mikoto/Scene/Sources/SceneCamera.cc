@@ -38,6 +38,11 @@ namespace mikoto::scene {
     // Roll while Z or C is held, degrees per second; X levels the view.
     static constexpr core::f32 kRollDegreesPerSecond{ 60.0f };
 
+    // The wheel without perspective: how much more or less it shows with each step, and between which heights.
+    static constexpr core::f32 kZoomPerStep{ 1.15f };
+    static constexpr core::f32 kSmallestHeight{ 0.01f };
+    static constexpr core::f32 kLargestHeight{ 100000.0f };
+
     using namespace mikoto::core;
     using namespace mikoto::platform;
 
@@ -452,6 +457,12 @@ namespace mikoto::scene {
             return;
         }
 
+        if ( mIsPlanar ) {
+            const float unitsPerPixel{ mOrthographicHeight / glm::max( mViewportHeight, 1.0f ) };
+            TranslateView( ( GetScreenUp() * delta.y - GetScreenRight() * delta.x ) * unitsPerPixel );
+            return;
+        }
+
         const float sensitivity{ mRotationFactor * mRotationSpeed };
 
         if ( mWantCameraRotationY ) {
@@ -469,6 +480,12 @@ namespace mikoto::scene {
     auto SceneCamera::Dolly( const core::f32 steps ) -> void {
         MKT_BEGIN_PROFILER();
 
+        // Nearer looks the same without perspective, so it shows less instead.
+        if ( IsOrthographic() ) {
+            SetOrthographicHeight( glm::clamp( mOrthographicHeight * glm::pow( kZoomPerStep, -steps ), kSmallestHeight, kLargestHeight ) );
+            return;
+        }
+
         // A wheel's turns are a distance already, so they are not multiplied by the frame's time.
         // https://wiki.libsdl.org/SDL3/SDL_MouseWheelEvent
         const f32 distance{ steps * mMovementSpeed * 0.1f };
@@ -484,6 +501,16 @@ namespace mikoto::scene {
 
     auto SceneCamera::ProcessKeyboardInput( const double timeStep ) -> void {
         MKT_BEGIN_PROFILER();
+
+        if ( mIsPlanar ) {
+            // The height of the picture in a second, however much it shows.
+            const float step{ mOrthographicHeight * static_cast<float>( timeStep ) };
+            const auto getAxis{ [this]( const platform::KeyCode negative, const platform::KeyCode positive ) -> float {
+                return ( mWindow->IsKeyPressed( positive ) ? 1.0f : 0.0f ) - ( mWindow->IsKeyPressed( negative ) ? 1.0f : 0.0f );
+            } };
+            TranslateView( ( GetScreenRight() * getAxis( platform::Key_A, platform::Key_D ) + GetScreenUp() * getAxis( platform::Key_S, platform::Key_W ) ) * step );
+            return;
+        }
 
         const float speed{ mMovementSpeed * static_cast<float>( timeStep ) };
 
@@ -602,6 +629,22 @@ namespace mikoto::scene {
             mPosition = math::SmoothDamp( mPosition, mTargetPosition, mPositionVelocity, mSmoothTime, dt );
             mOrbitTarget = mTargetOrbitTarget = mPosition + mForward * mOrbitDistance;
         }
+    }
+
+    auto SceneCamera::SetPlanar( const bool isPlanar ) -> void {
+        mIsPlanar = isPlanar;
+    }
+
+    auto SceneCamera::IsPlanar() const -> bool {
+        return mIsPlanar;
+    }
+
+    auto SceneCamera::GetScreenUp() const -> core::float3 {
+        return glm::cross( mRightVector, mForward );
+    }
+
+    auto SceneCamera::GetScreenRight() const -> const core::float3 & {
+        return mRightVector;
     }
 
     auto SceneCamera::TranslateView( const core::float3& delta ) -> void {

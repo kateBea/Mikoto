@@ -20,6 +20,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <Physics/PhysicsVehicleState.hh>
 #include <Physics/PhysicsWorld.hh>
 
 #include <Scene/Components/PhysicsComponents.hh>
@@ -47,6 +48,11 @@ namespace mikoto::physics {
          * @return False for a wheel the vehicle does not have.
          */
         MKT_NODISCARD virtual auto ReadWheelLocalTransform( PhysicsVehicleID vehicle, core::u32 wheel, bool followSpin, core::float4x4 &transform ) const -> bool = 0;
+
+        /** What the last step made of a vehicle, for debug views; its inputs stay as they are in @p state.
+         * @return False for a vehicle the world does not have.
+         */
+        MKT_NODISCARD virtual auto ReadVehicleState( PhysicsVehicleID vehicle, PhysicsVehicleState &state ) const -> bool = 0;
     };
 }// namespace mikoto::physics
 

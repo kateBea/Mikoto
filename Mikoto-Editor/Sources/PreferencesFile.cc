@@ -263,6 +263,7 @@ namespace mikoto::editor {
         snap.mRotate = table["viewport"]["snap_rotate"].value_or( defaults.mRotate );
         snap.mScale = table["viewport"]["snap_scale"].value_or( defaults.mScale );
         snap.mWorldGrid = table["viewport"]["snap_world_grid"].value_or( defaults.mWorldGrid );
+        mState->mViewSettings.mSnapsAlways = table["viewport"]["snap_always"].value_or( false );
 
         using ToolsLayout = EditorState::ViewSettings::ToolsLayout;
         using OrientationAnchor = EditorState::ViewSettings::OrientationAnchor;
@@ -297,6 +298,7 @@ namespace mikoto::editor {
         };
 
         mState->mExternalEditor = filesystem::Path{ table["scripting"]["editor"].value_or( std::string{} ) };
+        mState->mOpensScriptWorkspace = table["scripting"]["opens_workspace"].value_or( false );
 
         using ScriptEditorSettings = EditorState::ScriptEditorSettings;
         constexpr ScriptEditorSettings kDefaultScriptEditor{};
@@ -315,6 +317,16 @@ namespace mikoto::editor {
         const auto cacheLimit{ table["cache"]["limit_gigabytes"].value_or( static_cast<i32>( EditorState::kDefaultCacheLimitGigabytes ) ) };
         mState->mCacheLimitGigabytes = static_cast<u32>( glm::max( cacheLimit, 0 ) );
         mState->mImportMemoryGigabytes = static_cast<u32>( glm::max( table["cache"]["import_memory_gigabytes"].value_or( 0 ), 0 ) );
+
+        const auto saving{ table["saving"] };
+        mState->mAutoSave = {
+            .mIsEnabled = saving["automatic"].value_or( EditorState::AutoSaveSettings{}.mIsEnabled ),
+            .mMinutes = glm::clamp( saving["minutes"].value_or( EditorState::AutoSaveSettings{}.mMinutes ), EditorState::AutoSaveSettings::kFewestMinutes, EditorState::AutoSaveSettings::kMostMinutes ),
+        };
+        mState->mShowsNotices = table["appearance"]["show_notices"].value_or( true );
+
+        const auto fileDropAnswer{ table["assets"]["dropped_files"].value_or( 0 ) };
+        mState->mFileDropAnswer = static_cast<FileDropAnswer>( glm::clamp( fileDropAnswer, 0, static_cast<i32>( FileDropAnswer::eCount ) - 1 ) );
 
         const auto textures{ table["textures"] };
         mState->mTextureResidency = {
@@ -346,6 +358,7 @@ namespace mikoto::editor {
             { "snap_rotate", view.mSnap.mRotate },
             { "snap_scale", view.mSnap.mScale },
             { "snap_world_grid", view.mSnap.mWorldGrid },
+            { "snap_always", view.mSnapsAlways },
             { "line_width", view.mLineWidth },
             { "lens_picture", as<i32>( view.mLensPicture ) },
             { "guide_thirds", view.mGuides.mThirds },
@@ -371,10 +384,11 @@ namespace mikoto::editor {
                                 { "tooltip_delay", mTooltipDelay },
                                 { "compact", mCompact },
                                 { "show_status_date_time", mState->mShowStatusDateTime },
+                                { "show_notices", mState->mShowsNotices },
                                 { "header_gradient_color", toml::array{ color.r, color.g, color.b, color.a } },
                                 { "toolbar_buttons", std::move( toolbarButtons ) } } },
             { "viewport", std::move( viewport ) },
-            { "scripting", toml::table{ { "editor", mState->mExternalEditor.GetC_Str() } } },
+            { "scripting", toml::table{ { "editor", mState->mExternalEditor.GetC_Str() }, { "opens_workspace", mState->mOpensScriptWorkspace } } },
             { "script_editor", toml::table{
                                    { "minimap", scriptEditor.mMinimap },
                                    { "word_wrap", scriptEditor.mWordWrap },
@@ -385,6 +399,8 @@ namespace mikoto::editor {
             { "mcp", CaptureMcpSettings( mState->mMcpSettings ) },
             { "cache", toml::table{ { "limit_gigabytes", static_cast<i32>( mState->mCacheLimitGigabytes ) },
                                     { "import_memory_gigabytes", static_cast<i32>( mState->mImportMemoryGigabytes ) } } },
+            { "saving", toml::table{ { "automatic", mState->mAutoSave.mIsEnabled }, { "minutes", mState->mAutoSave.mMinutes } } },
+            { "assets", toml::table{ { "dropped_files", static_cast<i32>( mState->mFileDropAnswer ) } } },
             { "textures", toml::table{
                               { "stream", mState->mTextureResidency.mStreamTextures },
                               { "limit_megabytes", static_cast<i32>( mState->mTextureResidency.mTextureLimitBytes / kBytesPerMegabyte ) } } }

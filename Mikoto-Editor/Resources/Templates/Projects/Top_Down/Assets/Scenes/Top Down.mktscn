@@ -1,0 +1,1707 @@
+Version: 5
+Scene: Top Down
+Atmosphere:
+  PlanetRadius: 6360
+  AtmosphereHeight: 100
+  WorldUnitsPerKilometer: 1000
+  GroundHeight: 0
+  RayleighScale: 1
+  MieScale: 1
+  OzoneScale: 1
+  MieAnisotropy: 0.8
+  GroundAlbedo: 0.1
+  SunElevation: 48.955296
+  SunAzimuth: 49.969741
+  SunAngularRadius: 0.266
+  AerialDistance: 80
+  SunIlluminanceLux: 100000
+  UseDirectionalLight: true
+  SunActor: 0
+  AerialPerspective: true
+ToneMapping: 5
+WorldPartition:
+  Enabled: false
+  CellSize: 256
+  LoadRadius: 384
+  UnloadRadius: 512
+  CellsPerFrame: 2
+  FarCards: true
+  FarRadius: 2000
+Physics:
+  Dimension: 3D
+  Backend: Automatic
+  Required: 0
+  Preferred: 2064380
+  Gravity: 0
+  MostDebris: 512
+Objects:
+- Type: 5
+  ID: 3105008069
+  TagComponent:
+    Name: Floor
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -13
+    - -1
+    - -10
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 2.727382
+    - 0.104899
+    - 2.097986
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.9
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3105015988
+  TagComponent:
+    Name: Wall north
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -12
+    - 0
+    - -9.3
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 2.517583
+    - 0.125879
+    - 0.06294
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3105023907
+  TagComponent:
+    Name: Wall south
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -12
+    - 0
+    - 8.7
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 2.517583
+    - 0.125879
+    - 0.06294
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3105031826
+  TagComponent:
+    Name: Wall west
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -12
+    - 0
+    - -9
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.06294
+    - 0.125879
+    - 1.888188
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3105039745
+  TagComponent:
+    Name: Wall east
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 11.4
+    - 0
+    - -9
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.06294
+    - 0.125879
+    - 1.888188
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3105047664
+  TagComponent:
+    Name: Inner wall 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -8.5
+    - 0
+    - -3.9
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.524497
+    - 0.125879
+    - 0.06294
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3105055583
+  TagComponent:
+    Name: Inner wall 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -8.5
+    - 0
+    - -3.9
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.06294
+    - 0.125879
+    - 0.524497
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3105063502
+  TagComponent:
+    Name: Inner wall 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.5
+    - 0
+    - 3.3
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.524497
+    - 0.125879
+    - 0.06294
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3105071421
+  TagComponent:
+    Name: Inner wall 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 7.9
+    - 0
+    - -1.1
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.06294
+    - 0.125879
+    - 0.524497
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3105079340
+  TagComponent:
+    Name: Inner wall 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.3
+    - 0
+    - -6.4
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.06294
+    - 0.125879
+    - 0.419597
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3105087259
+  TagComponent:
+    Name: Inner wall 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.9
+    - 0
+    - 2.4
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.06294
+    - 0.125879
+    - 0.419597
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3105095178
+  TagComponent:
+    Name: Pillar 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.2
+    - 0.8
+    - -2.2
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.3
+    - 0.4
+    - 0.3
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3105103097
+  TagComponent:
+    Name: Pillar 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.2
+    - 0.8
+    - -2.2
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.3
+    - 0.4
+    - 0.3
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3105111016
+  TagComponent:
+    Name: Pillar 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.2
+    - 0.8
+    - 2.2
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.3
+    - 0.4
+    - 0.3
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3105118935
+  TagComponent:
+    Name: Pillar 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.2
+    - 0.8
+    - 2.2
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.3
+    - 0.4
+    - 0.3
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 1.5
+    - 2
+    - 1.5
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3105126854
+  TagComponent:
+    Name: Pad 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -9.6
+    - 0.02
+    - -7
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.6
+    - 0.01
+    - 0.6
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  Children: []
+- Type: 5
+  ID: 3105134773
+  TagComponent:
+    Name: Pad 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 9.6
+    - 0.02
+    - 7
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.6
+    - 0.01
+    - 0.6
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  Children: []
+- Type: 5
+  ID: 3105142692
+  TagComponent:
+    Name: Pad 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 9.6
+    - 0.02
+    - -7
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.6
+    - 0.01
+    - 0.6
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  Children: []
+- Type: 5
+  ID: 3105150611
+  TagComponent:
+    Name: Pad 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -9.6
+    - 0.02
+    - 7
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.6
+    - 0.01
+    - 0.6
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  Children: []
+- Type: 0
+  ID: 3105158530
+  TagComponent:
+    Name: Coin 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -9.6
+    - 0.7
+    - -7
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.45
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: true
+  RigidBodyComponent:
+    BodyType: 1
+    Mass: 1
+    UseGravity: false
+    Friction: 0.8
+    Restitution: 0
+  Behaviours:
+  - Id: 1
+    Language: CSharp
+    Source: Assets/Scripts/CSharp/Mikoto.Scripts.csproj
+    Class: Collectible
+    Enabled: true
+    Fields: '{}'
+  Children:
+  - Type: 5
+    ID: 3105166449
+    TagComponent:
+      Name: Coin visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - 0
+      Rotation:
+      - 90
+      - 25
+      - 0
+      Scale:
+      - 0.2
+      - 0.0225
+      - 0.2
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/cylinder/scene.gltf
+    MaterialComponent:
+      Reference: 3
+    Children: []
+- Type: 0
+  ID: 3105174368
+  TagComponent:
+    Name: Coin 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 9.6
+    - 0.7
+    - 7
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.45
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: true
+  RigidBodyComponent:
+    BodyType: 1
+    Mass: 1
+    UseGravity: false
+    Friction: 0.8
+    Restitution: 0
+  Behaviours:
+  - Id: 1
+    Language: CSharp
+    Source: Assets/Scripts/CSharp/Mikoto.Scripts.csproj
+    Class: Collectible
+    Enabled: true
+    Fields: '{}'
+  Children:
+  - Type: 5
+    ID: 3105182287
+    TagComponent:
+      Name: Coin visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - 0
+      Rotation:
+      - 90
+      - 25
+      - 0
+      Scale:
+      - 0.2
+      - 0.0225
+      - 0.2
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/cylinder/scene.gltf
+    MaterialComponent:
+      Reference: 3
+    Children: []
+- Type: 0
+  ID: 3105190206
+  TagComponent:
+    Name: Coin 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 9.6
+    - 0.7
+    - -7
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.45
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: true
+  RigidBodyComponent:
+    BodyType: 1
+    Mass: 1
+    UseGravity: false
+    Friction: 0.8
+    Restitution: 0
+  Behaviours:
+  - Id: 1
+    Language: CSharp
+    Source: Assets/Scripts/CSharp/Mikoto.Scripts.csproj
+    Class: Collectible
+    Enabled: true
+    Fields: '{}'
+  Children:
+  - Type: 5
+    ID: 3105198125
+    TagComponent:
+      Name: Coin visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - 0
+      Rotation:
+      - 90
+      - 25
+      - 0
+      Scale:
+      - 0.2
+      - 0.0225
+      - 0.2
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/cylinder/scene.gltf
+    MaterialComponent:
+      Reference: 3
+    Children: []
+- Type: 0
+  ID: 3105206044
+  TagComponent:
+    Name: Coin 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -9.6
+    - 0.7
+    - 7
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.45
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: true
+  RigidBodyComponent:
+    BodyType: 1
+    Mass: 1
+    UseGravity: false
+    Friction: 0.8
+    Restitution: 0
+  Behaviours:
+  - Id: 1
+    Language: CSharp
+    Source: Assets/Scripts/CSharp/Mikoto.Scripts.csproj
+    Class: Collectible
+    Enabled: true
+    Fields: '{}'
+  Children:
+  - Type: 5
+    ID: 3105213963
+    TagComponent:
+      Name: Coin visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - 0
+      Rotation:
+      - 90
+      - 25
+      - 0
+      Scale:
+      - 0.2
+      - 0.0225
+      - 0.2
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/cylinder/scene.gltf
+    MaterialComponent:
+      Reference: 3
+    Children: []
+- Type: 0
+  ID: 3105221882
+  TagComponent:
+    Name: Coin 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0.7
+    - -5.6
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.45
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: true
+  RigidBodyComponent:
+    BodyType: 1
+    Mass: 1
+    UseGravity: false
+    Friction: 0.8
+    Restitution: 0
+  Behaviours:
+  - Id: 1
+    Language: CSharp
+    Source: Assets/Scripts/CSharp/Mikoto.Scripts.csproj
+    Class: Collectible
+    Enabled: true
+    Fields: '{}'
+  Children:
+  - Type: 5
+    ID: 3105229801
+    TagComponent:
+      Name: Coin visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - 0
+      Rotation:
+      - 90
+      - 25
+      - 0
+      Scale:
+      - 0.2
+      - 0.0225
+      - 0.2
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/cylinder/scene.gltf
+    MaterialComponent:
+      Reference: 3
+    Children: []
+- Type: 0
+  ID: 3105237720
+  TagComponent:
+    Name: Coin 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0.7
+    - 5.6
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.45
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: true
+  RigidBodyComponent:
+    BodyType: 1
+    Mass: 1
+    UseGravity: false
+    Friction: 0.8
+    Restitution: 0
+  Behaviours:
+  - Id: 1
+    Language: CSharp
+    Source: Assets/Scripts/CSharp/Mikoto.Scripts.csproj
+    Class: Collectible
+    Enabled: true
+    Fields: '{}'
+  Children:
+  - Type: 5
+    ID: 3105245639
+    TagComponent:
+      Name: Coin visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - 0
+      Rotation:
+      - 90
+      - 25
+      - 0
+      Scale:
+      - 0.2
+      - 0.0225
+      - 0.2
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/cylinder/scene.gltf
+    MaterialComponent:
+      Reference: 3
+    Children: []
+- Type: 0
+  ID: 3105253558
+  TagComponent:
+    Name: Coin 7
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -5.5
+    - 0.7
+    - 0
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.45
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: true
+  RigidBodyComponent:
+    BodyType: 1
+    Mass: 1
+    UseGravity: false
+    Friction: 0.8
+    Restitution: 0
+  Behaviours:
+  - Id: 1
+    Language: CSharp
+    Source: Assets/Scripts/CSharp/Mikoto.Scripts.csproj
+    Class: Collectible
+    Enabled: true
+    Fields: '{}'
+  Children:
+  - Type: 5
+    ID: 3105261477
+    TagComponent:
+      Name: Coin visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - 0
+      Rotation:
+      - 90
+      - 25
+      - 0
+      Scale:
+      - 0.2
+      - 0.0225
+      - 0.2
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/cylinder/scene.gltf
+    MaterialComponent:
+      Reference: 3
+    Children: []
+- Type: 0
+  ID: 3105269396
+  TagComponent:
+    Name: Coin 8
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 5.5
+    - 0.7
+    - 0
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.45
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: true
+  RigidBodyComponent:
+    BodyType: 1
+    Mass: 1
+    UseGravity: false
+    Friction: 0.8
+    Restitution: 0
+  Behaviours:
+  - Id: 1
+    Language: CSharp
+    Source: Assets/Scripts/CSharp/Mikoto.Scripts.csproj
+    Class: Collectible
+    Enabled: true
+    Fields: '{}'
+  Children:
+  - Type: 5
+    ID: 3105277315
+    TagComponent:
+      Name: Coin visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - 0
+      Rotation:
+      - 90
+      - 25
+      - 0
+      Scale:
+      - 0.2
+      - 0.0225
+      - 0.2
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/cylinder/scene.gltf
+    MaterialComponent:
+      Reference: 3
+    Children: []
+- Type: 0
+  ID: 3105285234
+  TagComponent:
+    Name: Player
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0.15
+    - 0
+    Rotation:
+    - 0
+    - 150
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  Children:
+  - Type: 5
+    ID: 3105293153
+    TagComponent:
+      Name: Player visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - 0
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 1
+      - 1
+      - 1
+      Uniform Scale: false
+      Local Transform:
+      - - 1
+        - 0
+        - 0
+        - 0
+      - - 0
+        - 1
+        - 0
+        - 0
+      - - 0
+        - 0
+        - 1
+        - 0
+      - - 0
+        - 0
+        - 0
+        - 1
+    AnimatorComponent:
+      ID: 1
+      ModelPath: ../Models/Character/PlayerXbot.gltf
+      Clip: Running
+      Playing: true
+      Blend: 0.2
+      RootMotion: true
+    Children:
+    - Type: 5
+      ID: 3105301072
+      TagComponent:
+        Name: Beta_Joints_Beta_Joints_MAT_0
+        Visibility: true
+        Static: false
+      TransformComponent:
+        Position:
+        - 0
+        - 0.003215
+        - -0.016524
+        Rotation:
+        - 0
+        - 0
+        - 0
+        Scale:
+        - 0.009949
+        - 0.009949
+        - 0.009949
+        Uniform Scale: false
+        Local Transform:
+        - - 0.009949
+          - 0
+          - 0
+          - 0
+        - - 0
+          - 0.009949
+          - 0
+          - 0
+        - - 0
+          - 0
+          - 0.009949
+          - 0
+        - - 0
+          - 0.003215
+          - -0.016524
+          - 1
+      MeshComponent:
+        MeshIndex: 0
+        ModelPath: ../Models/Character/PlayerXbot.gltf
+      MaterialComponent:
+        Reference: 5
+      SkinnedMeshRenderer:
+        AnimatorID: 1
+      Children: []
+    - Type: 5
+      ID: 3105308991
+      TagComponent:
+        Name: Beta_Surface_asdf1:Beta_HighLimbsGeoSG2_0
+        Visibility: true
+        Static: false
+      TransformComponent:
+        Position:
+        - 0
+        - 0.003215
+        - -0.016524
+        Rotation:
+        - 0
+        - 0
+        - 0
+        Scale:
+        - 0.009949
+        - 0.009949
+        - 0.009949
+        Uniform Scale: false
+        Local Transform:
+        - - 0.009949
+          - 0
+          - 0
+          - 0
+        - - 0
+          - 0.009949
+          - 0
+          - 0
+        - - 0
+          - 0
+          - 0.009949
+          - 0
+        - - 0
+          - 0.003215
+          - -0.016524
+          - 1
+      MeshComponent:
+        MeshIndex: 1
+        ModelPath: ../Models/Character/PlayerXbot.gltf
+      MaterialComponent:
+        Reference: 6
+      SkinnedMeshRenderer:
+        AnimatorID: 1
+      Children: []
+  Behaviours:
+  - Id: 1
+    Language: CSharp
+    Source: Assets/Scripts/CSharp/Mikoto.Scripts.csproj
+    Class: ThirdPersonPlayer
+    Enabled: true
+    Fields: '{"Pitch":-58,"Distance":14,"MinDistance":8,"MaxDistance":20,"RunSpeed":5}'
+  CharacterControllerComponent:
+    ControllerType: 0
+    Radius: 0.26
+    HalfHeight: 0.62
+    MaxSlopeAngle: 0.85
+    MaxStepHeight: 0.3
+    MaxStrength: 120
+    GravityFactor: 1
+    StickToFloor: true
+    Enabled: true
+- Type: 6
+  ID: 3105316910
+  TagComponent:
+    Name: Orbit camera
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 15.5
+    - 10.5
+    Rotation:
+    - -56.911215
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  CameraComponent:
+    Projection: 1
+    Fov: 40
+    Near: 0.1
+    Far: 60000
+    OrthographicHeight: 20
+    Main: true
+    FixedAspect: false
+    Viewport:
+    - 1920
+    - 1080
+    - 0
+    ClearFlags: 1
+    ClearColor:
+    - 0.16
+    - 0.19
+    - 0.24
+    - 1
+    SkyboxBlur: 1
+    DepthOfField:
+      Enabled: false
+      Aperture: 2.8
+      FocalLength: 50
+      FocusDistance: 10
+      MaxBlurPercent: 2.5
+      MaxAperture: 1.4
+      SensorWidth: 36
+      UsePhysicalLens: false
+      BladeCount: 7
+      BladeCurvature: 0.8
+      BladeRotation: 0
+      Focus:
+        Mode: 0
+        Actor: 0
+        Joint: ''
+        Offset:
+        - 0
+        - 0
+        - 0
+        ScreenPoint:
+        - 0.5
+        - 0.5
+        ScreenRadius: 0.02
+        Smoothing: 0.25
+        Delay: 0
+    Vignette:
+      Enabled: false
+      Shape: 0
+      Center:
+      - 0.5
+      - 0.5
+      HalfSize:
+      - 1.1
+      - 1.1
+      Feather: 0.25
+      Strength: 0.4
+      Color:
+      - 0
+      - 0
+      - 0
+      AspectCorrect: true
+    FilmGrain:
+      Amount: 0.01
+      Radius: 0.35
+      RadiusVariation: 0.1
+      FilterSigma: 0.6
+      Chromaticity: 0
+      FrameRate: 24
+      Samples: 8
+      Seed: 1
+    Exposure:
+      Mode: 0
+      Compensation: 0
+      ManualEv: 15
+      ShutterSeconds: 0.008
+      Iso: 100
+      MinimumEv: -2
+      MaximumEv: 16
+      SpeedUp: 3
+      SpeedDown: 1
+      NightAndDay:
+      - -3
+      - -1.8
+      - -0.8
+      - -0.2
+      - 0
+      - 0.4
+      LowPercentile: 0.4
+      HighPercentile: 0.95
+      PerceivedLightness: 0
+      CenterWeighted: false
+      LocalShadows: 0
+      LocalHighlights: 0
+      Scope: 1
+      VolumeEntityID: 0
+  Children: []
+- Type: 3
+  ID: 3105324829
+  TagComponent:
+    Name: Sun
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0
+    - 0
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 0
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.502798
+      - -0.754197
+      - -0.422351
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      Radius: 10
+      Direction:
+      - 0
+      - -1
+      - 0
+      InnerConeAngle: 29
+      OuterConeAngle: 30
+    Area:
+      Color:
+      - 1
+      - 1
+      - 1
+      Luminance: 10000
+      CastShadows: false
+      Radius: 0.5
+      Range: 10
+      Shape: 0
+      Size:
+      - 1
+      - 1
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 0
+  ID: 3105332748
+  TagComponent:
+    Name: Sky light
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0
+    - 0
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SkyLightComponent:
+    Enabled: true
+    Source: 0
+    Intensity: 1
+    OcclusionEnabled: true
+    OcclusionDistance: 50
+    OcclusionSamplesPerFrame: 2
+  Children: []
+Materials:
+- MaterialPath: ../Materials/Floor.mktmtl
+- MaterialPath: ../Materials/Walls.mktmtl
+- MaterialPath: ../Materials/Pillars.mktmtl
+- MaterialPath: ../Materials/Coin.mktmtl
+- MaterialPath: ../Materials/Pads.mktmtl
+- MaterialPath: ../Materials/Player joints.mktmtl
+- MaterialPath: ../Materials/Player body.mktmtl
+RelativeAssetPaths: true

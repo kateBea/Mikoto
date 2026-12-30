@@ -74,13 +74,18 @@ namespace mikoto::editor {
             return work( *report );
         } ) };
 
-        mTasks.push_back( Task{ .mKey = eastl::move( key ), .mTitle = eastl::move( title ), .mProgress = eastl::move( progress ), .mWorker = eastl::move( worker ) } );
+        mTasks.push_back( Task{ .mKey = eastl::move( key ), .mTitle = eastl::move( title ), .mProgress = eastl::move( progress ), .mWorker = eastl::move( worker ),
+            .mStart = std::chrono::steady_clock::now() } );
         return true;
+    }
+
+    auto BackgroundTasks::SetOnFinished( eastl::function<void( const BackgroundTaskResult & )> listener ) -> void {
+        mOnFinished = eastl::move( listener );
     }
 
     auto BackgroundTasks::Update() -> void {
         // Finishers may start new tasks, so collect the finished ones before running any.
-        eastl::vector<eastl::pair<eastl::string, Finisher>> finished{};
+        eastl::vector<eastl::pair<BackgroundTaskResult, Finisher>> finished{};
 
         for ( auto it{ mTasks.begin() }; it != mTasks.end(); ) {
             if ( it->mWorker.wait_for( std::chrono::seconds{ 0 } ) != std::future_status::ready ) {
@@ -88,26 +93,39 @@ namespace mikoto::editor {
                 continue;
             }
 
+            BackgroundTaskResult result{
+                .mTitle = it->mTitle,
+                .mSeconds = std::chrono::duration<core::f64>( std::chrono::steady_clock::now() - it->mStart ).count(),
+                .mIsCancelled = it->mProgress->IsCancelled(),
+            };
+            Finisher finisher{};
+
             try {
-                finished.emplace_back( it->mTitle, it->mWorker.get() );
+                finisher = it->mWorker.get();
             } catch ( const std::exception &error ) {
+                result.mError = error.what();
                 MKT_CORE_LOGGER_ERROR( "{} failed: {}", it->mTitle.c_str(), error.what() );
             } catch ( ... ) {
+                result.mError = "Unknown error.";
                 MKT_CORE_LOGGER_ERROR( "{} failed with an unknown error.", it->mTitle.c_str() );
             }
 
+            finished.emplace_back( eastl::move( result ), eastl::move( finisher ) );
             it = mTasks.erase( it );
         }
 
-        for ( auto &[title, finisher]: finished ) {
-            if ( !finisher ) {
-                continue;
+        for ( auto &[result, finisher]: finished ) {
+            if ( finisher ) {
+                try {
+                    finisher();
+                } catch ( const std::exception &error ) {
+                    result.mError = error.what();
+                    MKT_CORE_LOGGER_ERROR( "{} could not finish: {}", result.mTitle.c_str(), error.what() );
+                }
             }
 
-            try {
-                finisher();
-            } catch ( const std::exception &error ) {
-                MKT_CORE_LOGGER_ERROR( "{} could not finish: {}", title.c_str(), error.what() );
+            if ( mOnFinished ) {
+                mOnFinished( result );
             }
         }
     }

@@ -59,12 +59,12 @@ namespace mikoto::editor {
 
         auto DrawHelpMenu() -> void;
 
+        /** The keys bound under a name, such as "Ctrl+S"; empty without any. */
+        MKT_NODISCARD auto GetShortcut( core::cstr name ) const -> eastl::string;
+
     private:
         /** The entries of the panels of a group, in the order they were registered in. */
         auto DrawPanels( eastl::string_view group ) -> void;
-
-        /** The keys bound under a name, such as "Ctrl+S"; empty without any. */
-        MKT_NODISCARD auto GetShortcut( core::cstr name ) const -> eastl::string;
 
     private:
         EditorContext &mContext;

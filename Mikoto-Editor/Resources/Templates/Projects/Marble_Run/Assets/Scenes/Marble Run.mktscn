@@ -1,0 +1,2228 @@
+Version: 5
+Scene: Marble Run
+Atmosphere:
+  PlanetRadius: 6360
+  AtmosphereHeight: 100
+  WorldUnitsPerKilometer: 1000
+  GroundHeight: 0
+  RayleighScale: 1
+  MieScale: 1
+  OzoneScale: 1
+  MieAnisotropy: 0.8
+  GroundAlbedo: 0.1
+  SunElevation: 26.096866
+  SunAzimuth: 46.353192
+  SunAngularRadius: 0.266
+  AerialDistance: 80
+  SunIlluminanceLux: 100000
+  UseDirectionalLight: true
+  SunActor: 0
+  AerialPerspective: true
+ToneMapping: 5
+WorldPartition:
+  Enabled: false
+  CellSize: 256
+  LoadRadius: 384
+  UnloadRadius: 512
+  CellsPerFrame: 2
+  FarCards: true
+  FarRadius: 2000
+Physics:
+  Dimension: 3D
+  Backend: Automatic
+  Required: 0
+  Preferred: 2064380
+  Gravity: 0
+  MostDebris: 512
+Objects:
+- Type: 5
+  ID: 3103008009
+  TagComponent:
+    Name: Floor
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -12
+    - -1
+    - -12
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 2.517583
+    - 0.104899
+    - 2.517583
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.9
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103015928
+  TagComponent:
+    Name: Back wall
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.8
+    - 0
+    - -0.68
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.587436
+    - 0.440577
+    - 0.012588
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103023847
+  TagComponent:
+    Name: Track 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.28225
+    - 4.01554
+    - -0.5
+    Rotation:
+    - 0
+    - 0
+    - -9
+    Scale:
+    - 0.409107
+    - 0.008392
+    - 0.104899
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.4
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103031766
+  TagComponent:
+    Name: Rail 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.271299
+    - 4.084678
+    - 0.445
+    Rotation:
+    - 0
+    - 0
+    - -9
+    Scale:
+    - 0.409107
+    - 0.027274
+    - 0.005245
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103039685
+  TagComponent:
+    Name: Stop 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.3
+    - 2.775
+    - -0.5
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.008392
+    - 0.131124
+    - 0.104899
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103047604
+  TagComponent:
+    Name: Track 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.569735
+    - 2.685445
+    - -0.5
+    Rotation:
+    - 0
+    - 0
+    - 9
+    Scale:
+    - 0.409107
+    - 0.008392
+    - 0.104899
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.4
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103055523
+  TagComponent:
+    Name: Rail 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.580685
+    - 2.754583
+    - 0.445
+    Rotation:
+    - 0
+    - 0
+    - 9
+    Scale:
+    - 0.409107
+    - 0.027274
+    - 0.005245
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103063442
+  TagComponent:
+    Name: Stop 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.38
+    - 2.055
+    - -0.5
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.008392
+    - 0.131124
+    - 0.104899
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103071361
+  TagComponent:
+    Name: Track 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.28225
+    - 2.57554
+    - -0.5
+    Rotation:
+    - 0
+    - 0
+    - -9
+    Scale:
+    - 0.409107
+    - 0.008392
+    - 0.104899
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.4
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103079280
+  TagComponent:
+    Name: Rail 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.271299
+    - 2.644678
+    - 0.445
+    Rotation:
+    - 0
+    - 0
+    - -9
+    Scale:
+    - 0.409107
+    - 0.027274
+    - 0.005245
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103087199
+  TagComponent:
+    Name: Stop 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.3
+    - 1.335
+    - -0.5
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.008392
+    - 0.131124
+    - 0.104899
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103095118
+  TagComponent:
+    Name: Track 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.569735
+    - 1.245445
+    - -0.5
+    Rotation:
+    - 0
+    - 0
+    - 9
+    Scale:
+    - 0.409107
+    - 0.008392
+    - 0.104899
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.4
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103103037
+  TagComponent:
+    Name: Rail 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.580685
+    - 1.314583
+    - 0.445
+    Rotation:
+    - 0
+    - 0
+    - 9
+    Scale:
+    - 0.409107
+    - 0.027274
+    - 0.005245
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103110956
+  TagComponent:
+    Name: Stop 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.38
+    - 0.615
+    - -0.5
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.008392
+    - 0.131124
+    - 0.104899
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103118875
+  TagComponent:
+    Name: Track 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.28225
+    - 1.13554
+    - -0.5
+    Rotation:
+    - 0
+    - 0
+    - -9
+    Scale:
+    - 0.409107
+    - 0.008392
+    - 0.104899
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.4
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103126794
+  TagComponent:
+    Name: Rail 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.271299
+    - 1.204678
+    - 0.445
+    Rotation:
+    - 0
+    - 0
+    - -9
+    Scale:
+    - 0.409107
+    - 0.027274
+    - 0.005245
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103134713
+  TagComponent:
+    Name: Stop 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.3
+    - -0.105
+    - -0.5
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.008392
+    - 0.131124
+    - 0.104899
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103142632
+  TagComponent:
+    Name: Tray
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.8
+    - 0
+    - -0.65
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.587436
+    - 0.01049
+    - 0.136369
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103150551
+  TagComponent:
+    Name: Tray edge
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.8
+    - 0.03
+    - 0.63
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.587436
+    - 0.035666
+    - 0.006294
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103158470
+  TagComponent:
+    Name: Tray end left
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.81
+    - 0.03
+    - -0.65
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.035666
+    - 0.136369
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3103166389
+  TagComponent:
+    Name: Tray end right
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.75
+    - 0.03
+    - -0.65
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.006294
+    - 0.035666
+    - 0.136369
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 0
+  ID: 3103174308
+  TagComponent:
+    Name: Marble 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2
+    - 4.32
+    - -0.3
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.115
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.5
+    UseGravity: true
+    Friction: 0.3
+    Restitution: 0.25
+  Children:
+  - Type: 5
+    ID: 3103182227
+    TagComponent:
+      Name: Marble 1 visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - -0.115
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.0115
+      - 0.0115
+      - 0.0115
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/sphere/scene.gltf
+    MaterialComponent:
+      Reference: 7
+    Children: []
+- Type: 0
+  ID: 3103190146
+  TagComponent:
+    Name: Marble 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2
+    - 4.34
+    - -0.01
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.115
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.5
+    UseGravity: true
+    Friction: 0.3
+    Restitution: 0.25
+  Children:
+  - Type: 5
+    ID: 3103198065
+    TagComponent:
+      Name: Marble 2 visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - -0.115
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.0115
+      - 0.0115
+      - 0.0115
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/sphere/scene.gltf
+    MaterialComponent:
+      Reference: 5
+    Children: []
+- Type: 0
+  ID: 3103205984
+  TagComponent:
+    Name: Marble 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2
+    - 4.32
+    - 0.28
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.115
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.5
+    UseGravity: true
+    Friction: 0.3
+    Restitution: 0.25
+  Children:
+  - Type: 5
+    ID: 3103213903
+    TagComponent:
+      Name: Marble 3 visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - -0.115
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.0115
+      - 0.0115
+      - 0.0115
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/sphere/scene.gltf
+    MaterialComponent:
+      Reference: 8
+    Children: []
+- Type: 0
+  ID: 3103221822
+  TagComponent:
+    Name: Marble 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.73
+    - 4.275
+    - -0.3
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.115
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.5
+    UseGravity: true
+    Friction: 0.3
+    Restitution: 0.25
+  Children:
+  - Type: 5
+    ID: 3103229741
+    TagComponent:
+      Name: Marble 4 visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - -0.115
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.0115
+      - 0.0115
+      - 0.0115
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/sphere/scene.gltf
+    MaterialComponent:
+      Reference: 6
+    Children: []
+- Type: 0
+  ID: 3103237660
+  TagComponent:
+    Name: Marble 5
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.73
+    - 4.295
+    - -0.01
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.115
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.5
+    UseGravity: true
+    Friction: 0.3
+    Restitution: 0.25
+  Children:
+  - Type: 5
+    ID: 3103245579
+    TagComponent:
+      Name: Marble 5 visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - -0.115
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.0115
+      - 0.0115
+      - 0.0115
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/sphere/scene.gltf
+    MaterialComponent:
+      Reference: 4
+    Children: []
+- Type: 0
+  ID: 3103253498
+  TagComponent:
+    Name: Marble 6
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.73
+    - 4.275
+    - 0.28
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.115
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.5
+    UseGravity: true
+    Friction: 0.3
+    Restitution: 0.25
+  Children:
+  - Type: 5
+    ID: 3103261417
+    TagComponent:
+      Name: Marble 6 visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - -0.115
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.0115
+      - 0.0115
+      - 0.0115
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/sphere/scene.gltf
+    MaterialComponent:
+      Reference: 7
+    Children: []
+- Type: 0
+  ID: 3103269336
+  TagComponent:
+    Name: Marble 7
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.46
+    - 4.23
+    - -0.3
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.115
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.5
+    UseGravity: true
+    Friction: 0.3
+    Restitution: 0.25
+  Children:
+  - Type: 5
+    ID: 3103277255
+    TagComponent:
+      Name: Marble 7 visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - -0.115
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.0115
+      - 0.0115
+      - 0.0115
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/sphere/scene.gltf
+    MaterialComponent:
+      Reference: 5
+    Children: []
+- Type: 0
+  ID: 3103285174
+  TagComponent:
+    Name: Marble 8
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.46
+    - 4.25
+    - -0.01
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.115
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.5
+    UseGravity: true
+    Friction: 0.3
+    Restitution: 0.25
+  Children:
+  - Type: 5
+    ID: 3103293093
+    TagComponent:
+      Name: Marble 8 visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - -0.115
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.0115
+      - 0.0115
+      - 0.0115
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/sphere/scene.gltf
+    MaterialComponent:
+      Reference: 8
+    Children: []
+- Type: 0
+  ID: 3103301012
+  TagComponent:
+    Name: Marble 9
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.46
+    - 4.23
+    - 0.28
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.115
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.5
+    UseGravity: true
+    Friction: 0.3
+    Restitution: 0.25
+  Children:
+  - Type: 5
+    ID: 3103308931
+    TagComponent:
+      Name: Marble 9 visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - -0.115
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.0115
+      - 0.0115
+      - 0.0115
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/sphere/scene.gltf
+    MaterialComponent:
+      Reference: 6
+    Children: []
+- Type: 0
+  ID: 3103316850
+  TagComponent:
+    Name: Marble 10
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.19
+    - 4.185
+    - -0.3
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.115
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.5
+    UseGravity: true
+    Friction: 0.3
+    Restitution: 0.25
+  Children:
+  - Type: 5
+    ID: 3103324769
+    TagComponent:
+      Name: Marble 10 visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - -0.115
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.0115
+      - 0.0115
+      - 0.0115
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/sphere/scene.gltf
+    MaterialComponent:
+      Reference: 4
+    Children: []
+- Type: 0
+  ID: 3103332688
+  TagComponent:
+    Name: Marble 11
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.19
+    - 4.205
+    - -0.01
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.115
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.5
+    UseGravity: true
+    Friction: 0.3
+    Restitution: 0.25
+  Children:
+  - Type: 5
+    ID: 3103340607
+    TagComponent:
+      Name: Marble 11 visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - -0.115
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.0115
+      - 0.0115
+      - 0.0115
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/sphere/scene.gltf
+    MaterialComponent:
+      Reference: 7
+    Children: []
+- Type: 0
+  ID: 3103348526
+  TagComponent:
+    Name: Marble 12
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.19
+    - 4.185
+    - 0.28
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.115
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.5
+    UseGravity: true
+    Friction: 0.3
+    Restitution: 0.25
+  Children:
+  - Type: 5
+    ID: 3103356445
+    TagComponent:
+      Name: Marble 12 visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - -0.115
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.0115
+      - 0.0115
+      - 0.0115
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/sphere/scene.gltf
+    MaterialComponent:
+      Reference: 5
+    Children: []
+- Type: 0
+  ID: 3103364364
+  TagComponent:
+    Name: Marble 13
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.92
+    - 4.14
+    - -0.3
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.115
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.5
+    UseGravity: true
+    Friction: 0.3
+    Restitution: 0.25
+  Children:
+  - Type: 5
+    ID: 3103372283
+    TagComponent:
+      Name: Marble 13 visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - -0.115
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.0115
+      - 0.0115
+      - 0.0115
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/sphere/scene.gltf
+    MaterialComponent:
+      Reference: 8
+    Children: []
+- Type: 0
+  ID: 3103380202
+  TagComponent:
+    Name: Marble 14
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.92
+    - 4.16
+    - -0.01
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.115
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.5
+    UseGravity: true
+    Friction: 0.3
+    Restitution: 0.25
+  Children:
+  - Type: 5
+    ID: 3103388121
+    TagComponent:
+      Name: Marble 14 visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - -0.115
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.0115
+      - 0.0115
+      - 0.0115
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/sphere/scene.gltf
+    MaterialComponent:
+      Reference: 6
+    Children: []
+- Type: 0
+  ID: 3103396040
+  TagComponent:
+    Name: Marble 15
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.92
+    - 4.14
+    - 0.28
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.115
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.5
+    UseGravity: true
+    Friction: 0.3
+    Restitution: 0.25
+  Children:
+  - Type: 5
+    ID: 3103403959
+    TagComponent:
+      Name: Marble 15 visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - -0.115
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.0115
+      - 0.0115
+      - 0.0115
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/sphere/scene.gltf
+    MaterialComponent:
+      Reference: 4
+    Children: []
+- Type: 0
+  ID: 3103411878
+  TagComponent:
+    Name: Marble 16
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.65
+    - 4.095
+    - -0.3
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.115
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.5
+    UseGravity: true
+    Friction: 0.3
+    Restitution: 0.25
+  Children:
+  - Type: 5
+    ID: 3103419797
+    TagComponent:
+      Name: Marble 16 visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - -0.115
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.0115
+      - 0.0115
+      - 0.0115
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/sphere/scene.gltf
+    MaterialComponent:
+      Reference: 7
+    Children: []
+- Type: 0
+  ID: 3103427716
+  TagComponent:
+    Name: Marble 17
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.65
+    - 4.115
+    - -0.01
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.115
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.5
+    UseGravity: true
+    Friction: 0.3
+    Restitution: 0.25
+  Children:
+  - Type: 5
+    ID: 3103435635
+    TagComponent:
+      Name: Marble 17 visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - -0.115
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.0115
+      - 0.0115
+      - 0.0115
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/sphere/scene.gltf
+    MaterialComponent:
+      Reference: 5
+    Children: []
+- Type: 0
+  ID: 3103443554
+  TagComponent:
+    Name: Marble 18
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.65
+    - 4.095
+    - 0.28
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SphereColliderComponent:
+    Radius: 0.115
+    Offset:
+    - 0
+    - 0
+    - 0
+    Trigger: false
+  RigidBodyComponent:
+    BodyType: 2
+    Mass: 0.5
+    UseGravity: true
+    Friction: 0.3
+    Restitution: 0.25
+  Children:
+  - Type: 5
+    ID: 3103451473
+    TagComponent:
+      Name: Marble 18 visual
+      Visibility: true
+      Static: false
+    TransformComponent:
+      Position:
+      - 0
+      - 0
+      - -0.115
+      Rotation:
+      - 0
+      - 0
+      - 0
+      Scale:
+      - 0.0115
+      - 0.0115
+      - 0.0115
+      Uniform Scale: false
+    MeshComponent:
+      MeshIndex: 0
+      ModelPath: engine:/Shapes/sphere/scene.gltf
+    MaterialComponent:
+      Reference: 8
+    Children: []
+- Type: 6
+  ID: 3103459392
+  TagComponent:
+    Name: Main camera
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 5.6
+    - 4.6
+    - 7.4
+    Rotation:
+    - -17.072205
+    - 37.116861
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  CameraComponent:
+    Projection: 1
+    Fov: 38
+    Near: 0.1
+    Far: 60000
+    OrthographicHeight: 20
+    Main: true
+    FixedAspect: false
+    Viewport:
+    - 1920
+    - 1080
+    - 0
+    ClearFlags: 1
+    ClearColor:
+    - 0.16
+    - 0.19
+    - 0.24
+    - 1
+    SkyboxBlur: 1
+    DepthOfField:
+      Enabled: false
+      Aperture: 2.8
+      FocalLength: 50
+      FocusDistance: 10
+      MaxBlurPercent: 2.5
+      MaxAperture: 1.4
+      SensorWidth: 36
+      UsePhysicalLens: false
+      BladeCount: 7
+      BladeCurvature: 0.8
+      BladeRotation: 0
+      Focus:
+        Mode: 0
+        Actor: 0
+        Joint: ''
+        Offset:
+        - 0
+        - 0
+        - 0
+        ScreenPoint:
+        - 0.5
+        - 0.5
+        ScreenRadius: 0.02
+        Smoothing: 0.25
+        Delay: 0
+    Vignette:
+      Enabled: false
+      Shape: 0
+      Center:
+      - 0.5
+      - 0.5
+      HalfSize:
+      - 1.1
+      - 1.1
+      Feather: 0.25
+      Strength: 0.4
+      Color:
+      - 0
+      - 0
+      - 0
+      AspectCorrect: true
+    FilmGrain:
+      Amount: 0.01
+      Radius: 0.35
+      RadiusVariation: 0.1
+      FilterSigma: 0.6
+      Chromaticity: 0
+      FrameRate: 24
+      Samples: 8
+      Seed: 1
+    Exposure:
+      Mode: 0
+      Compensation: 0
+      ManualEv: 15
+      ShutterSeconds: 0.008
+      Iso: 100
+      MinimumEv: -2
+      MaximumEv: 16
+      SpeedUp: 3
+      SpeedDown: 1
+      NightAndDay:
+      - -3
+      - -1.8
+      - -0.8
+      - -0.2
+      - 0
+      - 0.4
+      LowPercentile: 0.4
+      HighPercentile: 0.95
+      PerceivedLightness: 0
+      CenterWeighted: false
+      LocalShadows: 0
+      LocalHighlights: 0
+      Scope: 1
+      VolumeEntityID: 0
+  Children: []
+- Type: 3
+  ID: 3103467311
+  TagComponent:
+    Name: Sun
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0
+    - 0
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 0
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.649838
+      - -0.43989
+      - -0.619845
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      Radius: 10
+      Direction:
+      - 0
+      - -1
+      - 0
+      InnerConeAngle: 29
+      OuterConeAngle: 30
+    Area:
+      Color:
+      - 1
+      - 1
+      - 1
+      Luminance: 10000
+      CastShadows: false
+      Radius: 0.5
+      Range: 10
+      Shape: 0
+      Size:
+      - 1
+      - 1
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 0
+  ID: 3103475230
+  TagComponent:
+    Name: Sky light
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0
+    - 0
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SkyLightComponent:
+    Enabled: true
+    Source: 0
+    Intensity: 1
+    OcclusionEnabled: true
+    OcclusionDistance: 50
+    OcclusionSamplesPerFrame: 2
+  Children: []
+Materials:
+- MaterialPath: ../Materials/Floor.mktmtl
+- MaterialPath: ../Materials/Frame.mktmtl
+- MaterialPath: ../Materials/Tracks.mktmtl
+- MaterialPath: ../Materials/Rails.mktmtl
+- MaterialPath: ../Materials/Marble 1.mktmtl
+- MaterialPath: ../Materials/Marble 2.mktmtl
+- MaterialPath: ../Materials/Marble 3.mktmtl
+- MaterialPath: ../Materials/Marble 4.mktmtl
+- MaterialPath: ../Materials/Marble 5.mktmtl
+RelativeAssetPaths: true

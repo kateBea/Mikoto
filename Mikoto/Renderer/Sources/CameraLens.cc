@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <algorithm>
+#include <limits>
 
 #include <glm/glm.hpp>
 
@@ -21,6 +22,10 @@
 namespace mikoto::renderer {
 
     static constexpr core::f32 kMetersPerMillimeter{ 0.001f };
+    static constexpr core::f32 kPercent{ 0.01f };
+
+    // A blur of this radius or less is a sharp pixel.
+    static constexpr core::f32 kSharpRadius{ 1.0f };
 
     // The ranges a lens is held to, whatever the settings hold.
     static constexpr core::f32 kMinFocalLength{ 1.0f };// millimetres
@@ -45,6 +50,31 @@ namespace mikoto::renderer {
             .mBladeCount = static_cast<core::f32>( std::clamp( settings.mBladeCount, kMinBladeCount, kMaxBladeCount ) ),
             .mBladeCurvature = std::clamp( settings.mBladeCurvature, 0.0f, 1.0f ) * opening * opening,
             .mBladeRotation = glm::radians( settings.mBladeRotation ),
+        };
+    }
+
+    auto FocusReading::GetBlur( const core::f32 distance ) const -> core::f32 {
+        return distance > 0.0f ? std::clamp( mBlurAtInfinity * ( 1.0f - mDistance / distance ), -mLargestBlur, mLargestBlur ) : 0.0f;
+    }
+
+    auto GetFocusReading( const scene::DepthOfFieldSettings &settings, const core::f32 focusDistance, const core::f32 width ) -> FocusReading {
+        const auto lens{ GetCameraLens( settings, focusDistance ) };
+
+        // The disk of a point infinitely far away has the radius R f / ( focus - f ) on the sensor, for
+        // the aperture radius R and focal length f; then from metres of sensor to pixels.
+        const auto radius{ lens.mApertureRadius * lens.mFocalLength / ( lens.mFocusDistance - lens.mFocalLength ) };
+        const auto infinity{ radius * width / ( settings.mSensorWidth * kMetersPerMillimeter ) };
+
+        // GetBlur solved for the distance.
+        const auto sharp{ kSharpRadius / infinity };
+
+        return FocusReading{
+            .mIsActive = settings.mEnabled && settings.mMaxBlurPercent > 0.0f,
+            .mDistance = lens.mFocusDistance,
+            .mBlurAtInfinity = infinity,
+            .mLargestBlur = settings.mMaxBlurPercent * kPercent * width,
+            .mNearestSharp = lens.mFocusDistance / ( 1.0f + sharp ),
+            .mFarthestSharp = sharp < 1.0f ? lens.mFocusDistance / ( 1.0f - sharp ) : std::numeric_limits<core::f32>::infinity(),
         };
     }
 

@@ -1,0 +1,17 @@
+Kind: Games
+Order: 70
+Name:
+  en: Driving
+  es: Conducción
+  ja: ドライブ
+  zh: 驾驶
+Description:
+  en: A car on a road, with cones to swerve around and ramps to jump over.
+  es: Un coche en una carretera, con conos que esquivar y rampas para saltar.
+  ja: 道路を走る車。よけるコーンと、跳べるジャンプ台があります。
+  zh: 公路上的一辆汽车，有要绕开的锥筒和可以飞跃的坡道。
+Contents:
+  en: Vehicle with suspension, driving script, camera that follows
+  es: Vehículo con suspensión, script de conducción, cámara que sigue al coche
+  ja: サスペンション付きの車、運転スクリプト、追いかけるカメラ
+  zh: 带悬挂的车辆、驾驶脚本、跟随相机

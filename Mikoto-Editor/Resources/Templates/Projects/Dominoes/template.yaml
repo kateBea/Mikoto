@@ -1,0 +1,17 @@
+Kind: Simulation
+Order: 10
+Name:
+  en: Dominoes
+  es: Dominó
+  ja: ドミノ
+  zh: 多米诺骨牌
+Description:
+  en: A ball rolls into a long spiral of dominoes.
+  es: Una bola rueda hasta una larga espiral de fichas de dominó.
+  ja: ボールが転がり、長い渦巻きのドミノを倒します。
+  zh: 一个球滚入长长的螺旋形多米诺骨牌。
+Contents:
+  en: 'Physics only: nothing here has a script'
+  es: 'Solo física: aquí nada tiene un script'
+  ja: 物理だけで動きます。スクリプトはありません
+  zh: 只用物理：这里没有任何脚本

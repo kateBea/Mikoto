@@ -21,6 +21,7 @@
 #include <ankerl/unordered_dense.h>
 
 #include <Core/Core.hh>
+#include <Core/Types.hh>
 
 #include <Filesystem/Path.hh>
 
@@ -31,6 +32,7 @@ namespace mikoto::scene {
 namespace mikoto::editor {
 
     class BackgroundTasks;
+    class ScenePlacer;
     struct EditorState;
 
     /** Whether the model is one of the prefabs that come with the editor ( EditorPaths::mPrefabs ). */
@@ -49,14 +51,24 @@ namespace mikoto::editor {
      */
     MKT_NODISCARD auto ImportEditorModel( const filesystem::Path &model, const filesystem::Path &assets ) -> filesystem::Path;
 
+    /** Copies the license files that lie beside a model to its copy, if that has a folder of its own. */
+    auto CopyModelNotices( const filesystem::Path &model, const filesystem::Path &copy ) -> void;
+
     /** Puts prefabs into the scene, each as soon as the project has its copy. */
     class PrefabPlacer final {
     public:
-        /** Both outlive it. */
-        PrefabPlacer( EditorState &state, BackgroundTasks &tasks );
+        /** All of them outlive it. */
+        PrefabPlacer( EditorState &state, BackgroundTasks &tasks, ScenePlacer &placer );
 
         /** Adds the prefab to the active scene, importing it first in the background. */
-        auto Place( const filesystem::Path &model ) -> void;
+        auto Place( const filesystem::Path &model, const core::double3 &place ) -> void;
+
+    private:
+        /** Where a prefab goes once it is copied. */
+        struct Destination {
+            const scene::World *mScene{};
+            core::double3 mPlace{};
+        };
 
     private:
         auto Finish( const eastl::string &key, const filesystem::Path &imported ) -> void;
@@ -64,9 +76,10 @@ namespace mikoto::editor {
     private:
         EditorState &mState;
         BackgroundTasks &mTasks;
+        ScenePlacer &mPlacer;
 
-        // The scenes waiting for each prefab: one placed twice while it is copied goes in twice.
-        ankerl::unordered_dense::map<eastl::string, eastl::vector<const scene::World *>> mWaiting{};
+        // One placed twice while it is copied goes in twice.
+        ankerl::unordered_dense::map<eastl::string, eastl::vector<Destination>> mWaiting{};
     };
 }// namespace mikoto::editor
 

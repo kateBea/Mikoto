@@ -509,6 +509,9 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto CreateResource( FGResourceType type, const FGNodeResource &node, rhi::PipelineHandle pipeline = {} ) -> core::Ref<core::Resource>;
         MKT_NODISCARD auto CreatePipeline( const FGPipelineDescription &description ) -> rhi::PipelineHandle;
 
+        // The shaders of the pipelines that a pass bound, each once.
+        MKT_NODISCARD auto ListShaders( const FrameGraphPass &pass ) const -> eastl::vector<FGSnapshotShader>;
+
         // Pipeline layout and vertex input of a fixed-slot pipeline (graphs without bindless tables).
         MKT_NODISCARD auto CreateExplicitLayout( const FGPipelineDescription &description ) -> rhi::PipelineLayoutHandle;
         MKT_NODISCARD auto CreateInputLayout( const FGPipelineDescription &description, const rhi::ShaderModuleHandle &vertex ) -> rhi::InputLayoutHandle;

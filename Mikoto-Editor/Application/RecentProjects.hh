@@ -26,7 +26,7 @@
 
 namespace mikoto::editor {
 
-    /** A project in the start screen's list. */
+    /** A project in the home screen's list. */
     struct RecentProject {
         /** The project file, absolute. */
         filesystem::Path mPath{};

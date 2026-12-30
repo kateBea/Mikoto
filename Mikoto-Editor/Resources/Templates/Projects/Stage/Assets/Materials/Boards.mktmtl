@@ -1,0 +1,172 @@
+Version: 3
+Type: SurfaceMaterial
+Name: Boards
+Material:
+  Name: Boards
+  Model: OpenPBR
+  OpenPBR:
+    Base:
+      Weight: 1
+      Color:
+      - 0.2
+      - 0.12
+      - 0.075
+      DiffuseRoughness: 0
+      Metalness: 0
+    Specular:
+      Weight: 1
+      Color:
+      - 1
+      - 1
+      - 1
+      Roughness: 0.45
+      RoughnessAnisotropy: 0
+      AnisotropyRotation: 0
+      IOR: 1.5
+    Transmission:
+      Weight: 0
+      Color:
+      - 1
+      - 1
+      - 1
+      Depth: 0
+      Scatter:
+      - 0
+      - 0
+      - 0
+      ScatterAnisotropy: 0
+      DispersionScale: 0
+      DispersionAbbeNumber: 20
+    Subsurface:
+      Weight: 0
+      Color:
+      - 1
+      - 1
+      - 1
+      Radius: 1
+      RadiusScale:
+      - 1
+      - 0.5
+      - 0.25
+      ScatterAnisotropy: 0
+      Textured: true
+    Coat:
+      Weight: 0
+      Color:
+      - 1
+      - 1
+      - 1
+      Roughness: 0.03
+      RoughnessAnisotropy: 0
+      AnisotropyRotation: 0
+      IOR: 1.5
+      Darkening: 0
+    Fuzz:
+      Weight: 0
+      Color:
+      - 1
+      - 1
+      - 1
+      Roughness: 0.5
+    ThinFilm:
+      Weight: 0
+      Thickness: 0.4
+      IOR: 1.3
+    Emission:
+      Luminance: 0
+      Color:
+      - 0.2
+      - 0.12
+      - 0.075
+    Geometry:
+      Opacity: 1
+      ThinWalled: false
+  Conductor:
+    Measured: false
+    Eta:
+    - 0.15
+    - 0.15
+    - 0.15
+    K:
+    - 3.5
+    - 3.5
+    - 3.5
+  Surface:
+    AlphaMode: Opaque
+    AlphaCutoff: 0.5
+    DoubleSided: false
+    DrawnAfterDepthOfField: false
+    NormalScale: 1
+    CoatNormalScale: 1
+    OcclusionStrength: 1
+    DecalChannels: 63
+    ReceivesWeather: true
+    Porosity: 2
+    Bloom: false
+    HeightMapping:
+      Mode: 0
+      Scale: 0.05
+      Midlevel: 0.5
+      Steps: 32
+    Checkerboard:
+      Enabled: false
+      CellSize: 1
+      ColorA:
+      - 0.039216
+      - 0.043137
+      - 0.043137
+      ColorB:
+      - 0.411765
+      - 0.458824
+      - 0.490196
+      Offset:
+      - 0
+      - 0
+      - 0
+      LineWidth: 0
+    FoliageWind:
+      Enabled: false
+      Height: 10
+      RootHeight: 0
+      TrunkBend: 0.035
+      BranchMotion: 0.12
+      LeafFlutter: 0.025
+      Frequency: 1
+    UvTransform:
+    - 1
+    - 1
+    - 0
+    - 0
+  Raster:
+    ToonThreshold: 0.5
+    ToonSoftness: 0.05
+    CellBands: 4
+    ContourColor:
+    - 0.015
+    - 0.015
+    - 0.015
+    ContourWidth: 2
+    Subsurface:
+      Strength: 1
+      LightThrough: 1
+      ThicknessMetres: 0
+  ColorGradient:
+    Enabled: false
+    Source: 0
+    Repeat: false
+    Minimum: 0
+    Maximum: 1
+    Strength: 1
+    Stops:
+    - Position: 0
+      Color:
+      - 0
+      - 0
+      - 0
+      - 1
+    - Position: 1
+      Color:
+      - 1
+      - 1
+      - 1
+      - 1

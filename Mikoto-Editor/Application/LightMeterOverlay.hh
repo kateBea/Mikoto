@@ -18,6 +18,7 @@
 #include <imgui.h>
 
 #include <Core/Core.hh>
+#include <Core/Types.hh>
 
 #include <Renderer/Core/LightMeter.hh>
 
@@ -28,8 +29,9 @@ namespace mikoto::editor {
      * @param minimum The view's top left corner on the screen.
      * @param maximum Its bottom right corner.
      * @param point The meter's point on the screen.
+     * @return The top of the panel, above which another one fits.
      */
-    auto DrawLightMeter( const renderer::LightMeterReading &reading, const ImVec2 &minimum, const ImVec2 &maximum, const ImVec2 &point ) -> void;
+    auto DrawLightMeter( const renderer::LightMeterReading &reading, const ImVec2 &minimum, const ImVec2 &maximum, const ImVec2 &point ) -> core::f32;
 
 }// namespace mikoto::editor
 

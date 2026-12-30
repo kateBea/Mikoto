@@ -1,0 +1,1860 @@
+Version: 5
+Scene: Room
+Atmosphere:
+  PlanetRadius: 6360
+  AtmosphereHeight: 100
+  WorldUnitsPerKilometer: 1000
+  GroundHeight: 0
+  RayleighScale: 1
+  MieScale: 1
+  OzoneScale: 1
+  MieAnisotropy: 0.8
+  GroundAlbedo: 0.1
+  SunElevation: 33.58945
+  SunAzimuth: 286.990823
+  SunAngularRadius: 0.266
+  AerialDistance: 80
+  SunIlluminanceLux: 100000
+  UseDirectionalLight: true
+  SunActor: 0
+  AerialPerspective: true
+ToneMapping: 5
+WorldPartition:
+  Enabled: false
+  CellSize: 256
+  LoadRadius: 384
+  UnloadRadius: 512
+  CellsPerFrame: 2
+  FarCards: true
+  FarRadius: 2000
+Physics:
+  Dimension: 3D
+  Backend: Automatic
+  Required: 0
+  Preferred: 2064380
+  Gravity: 0
+  MostDebris: 512
+Objects:
+- Type: 5
+  ID: 3101007949
+  TagComponent:
+    Name: Garden
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -30
+    - -1.12
+    - -30
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 6.293958
+    - 0.104899
+    - 6.293958
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 9
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101015868
+  TagComponent:
+    Name: Floor
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.6
+    - -0.2
+    - -3.4
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.755275
+    - 0.02098
+    - 0.713315
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 1
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.8
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101023787
+  TagComponent:
+    Name: Ceiling
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.8
+    - 2.9
+    - -3.6
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.797235
+    - 0.02098
+    - 0.755275
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101031706
+  TagComponent:
+    Name: Wall north
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.8
+    - 0
+    - -3.6
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.797235
+    - 0.304208
+    - 0.02098
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101039625
+  TagComponent:
+    Name: Wall south
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.8
+    - 0
+    - 3.4
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.797235
+    - 0.304208
+    - 0.02098
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101047544
+  TagComponent:
+    Name: Wall east
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 3.6
+    - 0
+    - -3.4
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.02098
+    - 0.304208
+    - 0.713315
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101055463
+  TagComponent:
+    Name: Wall west, left
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.8
+    - 0
+    - -3.4
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.02098
+    - 0.304208
+    - 0.115389
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101063382
+  TagComponent:
+    Name: Wall west, middle
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.8
+    - 0
+    - -0.45
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.02098
+    - 0.304208
+    - 0.094409
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101071301
+  TagComponent:
+    Name: Wall west, right
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.8
+    - 0
+    - 2.3
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.02098
+    - 0.304208
+    - 0.115389
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101079220
+  TagComponent:
+    Name: Below window 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.8
+    - 0
+    - -2.3
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.02098
+    - 0.04196
+    - 0.194064
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101087139
+  TagComponent:
+    Name: Above window 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.8
+    - 2.6
+    - -2.3
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.02098
+    - 0.03147
+    - 0.194064
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101095058
+  TagComponent:
+    Name: Window 1 bar 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.735
+    - 0.4
+    - -2.305
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.007343
+    - 0.230778
+    - 0.006294
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3101102977
+  TagComponent:
+    Name: Window 1 bar 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.735
+    - 0.4
+    - -1.4
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.007343
+    - 0.230778
+    - 0.005245
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3101110896
+  TagComponent:
+    Name: Window 1 bar 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.735
+    - 0.4
+    - -0.505
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.007343
+    - 0.230778
+    - 0.006294
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3101118815
+  TagComponent:
+    Name: Window 1 rail 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.735
+    - 0.405
+    - -2.3
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.007343
+    - 0.005245
+    - 0.194064
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3101126734
+  TagComponent:
+    Name: Window 1 rail 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.735
+    - 1.725
+    - -2.3
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.007343
+    - 0.005245
+    - 0.194064
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3101134653
+  TagComponent:
+    Name: Window 1 rail 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.735
+    - 2.545
+    - -2.3
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.007343
+    - 0.005245
+    - 0.194064
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3101142572
+  TagComponent:
+    Name: Below window 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.8
+    - 0
+    - 0.45
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.02098
+    - 0.04196
+    - 0.194064
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101150491
+  TagComponent:
+    Name: Above window 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.8
+    - 2.6
+    - 0.45
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.02098
+    - 0.03147
+    - 0.194064
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 0
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101158410
+  TagComponent:
+    Name: Window 2 bar 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.735
+    - 0.4
+    - 0.445
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.007343
+    - 0.230778
+    - 0.006294
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3101166329
+  TagComponent:
+    Name: Window 2 bar 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.735
+    - 0.4
+    - 1.35
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.007343
+    - 0.230778
+    - 0.005245
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3101174248
+  TagComponent:
+    Name: Window 2 bar 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.735
+    - 0.4
+    - 2.245
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.007343
+    - 0.230778
+    - 0.006294
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3101182167
+  TagComponent:
+    Name: Window 2 rail 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.735
+    - 0.405
+    - 0.45
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.007343
+    - 0.005245
+    - 0.194064
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3101190086
+  TagComponent:
+    Name: Window 2 rail 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.735
+    - 1.725
+    - 0.45
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.007343
+    - 0.005245
+    - 0.194064
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3101198005
+  TagComponent:
+    Name: Window 2 rail 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -3.735
+    - 2.545
+    - 0.45
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.007343
+    - 0.005245
+    - 0.194064
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3101205924
+  TagComponent:
+    Name: Rug
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -2.2
+    - 0
+    - -1.9
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.356658
+    - 0.002098
+    - 0.251758
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 7
+  Children: []
+- Type: 5
+  ID: 3101213843
+  TagComponent:
+    Name: Sofa seat
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.7
+    - 0.12
+    - -2.975
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.251758
+    - 0.033568
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101221762
+  TagComponent:
+    Name: Sofa back
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.7
+    - 0.345
+    - -3.04
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.251758
+    - 0.057695
+    - 0.023078
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101229681
+  TagComponent:
+    Name: Sofa arm left
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.9
+    - 0.125
+    - -2.975
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.02098
+    - 0.057695
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101237600
+  TagComponent:
+    Name: Sofa arm right
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.7
+    - 0.125
+    - -2.975
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.02098
+    - 0.057695
+    - 0.099654
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 2
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101245519
+  TagComponent:
+    Name: Cushion 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.480047
+    - 0.427181
+    - -2.656048
+    Rotation:
+    - -14
+    - 12
+    - 0
+    Scale:
+    - 0.048254
+    - 0.046156
+    - 0.016784
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  Children: []
+- Type: 5
+  ID: 3101253438
+  TagComponent:
+    Name: Cushion 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.026649
+    - 0.427181
+    - -2.74008
+    Rotation:
+    - -14
+    - -9
+    - 0
+    Scale:
+    - 0.048254
+    - 0.046156
+    - 0.016784
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  Children: []
+- Type: 5
+  ID: 3101261357
+  TagComponent:
+    Name: Table top
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.1
+    - 0.375
+    - -1.175
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.125879
+    - 0.005245
+    - 0.068185
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101269276
+  TagComponent:
+    Name: Table leg 1
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.055
+    - 0
+    - -1.125
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.005245
+    - 0.039862
+    - 0.005245
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101277195
+  TagComponent:
+    Name: Table leg 2
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.005
+    - 0
+    - -1.125
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.005245
+    - 0.039862
+    - 0.005245
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101285114
+  TagComponent:
+    Name: Table leg 3
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -1.055
+    - 0
+    - -0.625
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.005245
+    - 0.039862
+    - 0.005245
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101293033
+  TagComponent:
+    Name: Table leg 4
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0.005
+    - 0
+    - -0.625
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.005245
+    - 0.039862
+    - 0.005245
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101300952
+  TagComponent:
+    Name: Teapot
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - -0.62
+    - 0.425
+    - -0.85
+    Rotation:
+    - 0
+    - 30
+    - 0
+    Scale:
+    - 0.002658
+    - 0.002658
+    - 0.002658
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: ../Models/Teapot/Teapot.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 5
+  ID: 3101308871
+  TagComponent:
+    Name: Sideboard
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.4
+    - 0.1
+    - -3.275
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.199309
+    - 0.067136
+    - 0.047205
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 3
+  RigidBodyComponent:
+    BodyType: 0
+    Mass: 1
+    UseGravity: false
+    Friction: 0.65
+    Restitution: 0.1
+  BoxColliderComponent:
+    HalfExtents:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Offset:
+    - 4.766476
+    - 4.766477
+    - 4.766476
+    Trigger: false
+  Children: []
+- Type: 5
+  ID: 3101316790
+  TagComponent:
+    Name: Picture
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.7
+    - 1.25
+    - -3.395
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.136369
+    - 0.094409
+    - 0.003147
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cube/scene.gltf
+  MaterialComponent:
+    Reference: 8
+  Children: []
+- Type: 5
+  ID: 3101324709
+  TagComponent:
+    Name: Vase
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 1.85
+    - 0.92
+    - -3.05
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.06
+    - 0.09
+    - 0.06
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 6
+  Children: []
+- Type: 5
+  ID: 3101332628
+  TagComponent:
+    Name: Bowl
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.75
+    - 0.88
+    - -3.19
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.014
+    - 0.014
+    - 0.014
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/sphere/scene.gltf
+  MaterialComponent:
+    Reference: 4
+  Children: []
+- Type: 3
+  ID: 3101340547
+  TagComponent:
+    Name: Floor lamp
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.9
+    - 1.75
+    - -1.9
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 1
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 50000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - -0.649838
+      - -0.43989
+      - -0.619845
+    Point:
+      Color:
+      - 1
+      - 0.76
+      - 0.5
+      LuminousPower: 1100
+      CastShadows: true
+      SourceRadius: 0.1
+      Radius: 8
+    Spot:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      Radius: 10
+      Direction:
+      - 0
+      - -1
+      - 0
+      InnerConeAngle: 29
+      OuterConeAngle: 30
+    Area:
+      Color:
+      - 1
+      - 1
+      - 1
+      Luminance: 10000
+      CastShadows: false
+      Radius: 0.5
+      Range: 10
+      Shape: 0
+      Size:
+      - 1
+      - 1
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 5
+  ID: 3101348466
+  TagComponent:
+    Name: Floor lamp stand
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.9
+    - 0.75
+    - -1.9
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.013333
+    - 0.375
+    - 0.013333
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 5
+  ID: 3101356385
+  TagComponent:
+    Name: Floor lamp foot
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.9
+    - 0.015
+    - -1.9
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 0.1
+    - 0.0075
+    - 0.1
+    Uniform Scale: false
+  MeshComponent:
+    MeshIndex: 0
+    ModelPath: engine:/Shapes/cylinder/scene.gltf
+  MaterialComponent:
+    Reference: 5
+  Children: []
+- Type: 6
+  ID: 3101364304
+  TagComponent:
+    Name: Walking camera
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 2.9
+    - 1.55
+    - 3.1
+    Rotation:
+    - -4.680268
+    - 39.685454
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  CameraComponent:
+    Projection: 1
+    Fov: 54
+    Near: 0.1
+    Far: 60000
+    OrthographicHeight: 20
+    Main: true
+    FixedAspect: false
+    Viewport:
+    - 1920
+    - 1080
+    - 0
+    ClearFlags: 1
+    ClearColor:
+    - 0.16
+    - 0.19
+    - 0.24
+    - 1
+    SkyboxBlur: 1
+    DepthOfField:
+      Enabled: false
+      Aperture: 2.8
+      FocalLength: 50
+      FocusDistance: 10
+      MaxBlurPercent: 2.5
+      MaxAperture: 1.4
+      SensorWidth: 36
+      UsePhysicalLens: false
+      BladeCount: 7
+      BladeCurvature: 0.8
+      BladeRotation: 0
+      Focus:
+        Mode: 0
+        Actor: 0
+        Joint: ''
+        Offset:
+        - 0
+        - 0
+        - 0
+        ScreenPoint:
+        - 0.5
+        - 0.5
+        ScreenRadius: 0.02
+        Smoothing: 0.25
+        Delay: 0
+    Vignette:
+      Enabled: false
+      Shape: 0
+      Center:
+      - 0.5
+      - 0.5
+      HalfSize:
+      - 1.1
+      - 1.1
+      Feather: 0.25
+      Strength: 0.4
+      Color:
+      - 0
+      - 0
+      - 0
+      AspectCorrect: true
+    FilmGrain:
+      Amount: 0.01
+      Radius: 0.35
+      RadiusVariation: 0.1
+      FilterSigma: 0.6
+      Chromaticity: 0
+      FrameRate: 24
+      Samples: 8
+      Seed: 1
+    Exposure:
+      Mode: 0
+      Compensation: 0
+      ManualEv: 15
+      ShutterSeconds: 0.008
+      Iso: 100
+      MinimumEv: -2
+      MaximumEv: 16
+      SpeedUp: 3
+      SpeedDown: 1
+      NightAndDay:
+      - -3
+      - -1.8
+      - -0.8
+      - -0.2
+      - 0
+      - 0.4
+      LowPercentile: 0.4
+      HighPercentile: 0.95
+      PerceivedLightness: 0
+      CenterWeighted: false
+      LocalShadows: 0
+      LocalHighlights: 0
+      Scope: 1
+      VolumeEntityID: 0
+  Children: []
+  Behaviours:
+  - Id: 1
+    Language: CSharp
+    Source: Assets/Scripts/CSharp/Mikoto.Scripts.csproj
+    Class: FirstPersonCamera
+    Enabled: true
+    Fields: '{}'
+- Type: 3
+  ID: 3101372223
+  TagComponent:
+    Name: Sun
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0
+    - 0
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  LightComponent:
+    Type: 0
+    Directional:
+      Color:
+      - 1
+      - 0.95
+      - 0.85
+      Illuminance: 70000
+      CastShadows: true
+      AngularRadius: 0.266
+      Direction:
+      - 0.796663
+      - -0.553238
+      - -0.243425
+    Point:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      SourceRadius: 0.1
+      Radius: 10
+    Spot:
+      Color:
+      - 1
+      - 1
+      - 1
+      LuminousPower: 800
+      CastShadows: false
+      Radius: 10
+      Direction:
+      - 0
+      - -1
+      - 0
+      InnerConeAngle: 29
+      OuterConeAngle: 30
+    Area:
+      Color:
+      - 1
+      - 1
+      - 1
+      Luminance: 10000
+      CastShadows: false
+      Radius: 0.5
+      Range: 10
+      Shape: 0
+      Size:
+      - 1
+      - 1
+      TwoSided: false
+      UseMaterialEmission: true
+      EmissionSource: 0
+  Children: []
+- Type: 0
+  ID: 3101380142
+  TagComponent:
+    Name: Sky light
+    Visibility: true
+    Static: false
+  TransformComponent:
+    Position:
+    - 0
+    - 0
+    - 0
+    Rotation:
+    - 0
+    - 0
+    - 0
+    Scale:
+    - 1
+    - 1
+    - 1
+    Uniform Scale: false
+  SkyLightComponent:
+    Enabled: true
+    Source: 0
+    Intensity: 1
+    OcclusionEnabled: true
+    OcclusionDistance: 50
+    OcclusionSamplesPerFrame: 2
+  Children: []
+Materials:
+- MaterialPath: ../Materials/Plaster.mktmtl
+- MaterialPath: ../Materials/Oak floor.mktmtl
+- MaterialPath: ../Materials/Sofa.mktmtl
+- MaterialPath: ../Materials/Walnut.mktmtl
+- MaterialPath: ../Materials/Linen.mktmtl
+- MaterialPath: ../Materials/Window frames.mktmtl
+- MaterialPath: ../Materials/Ceramic.mktmtl
+- MaterialPath: ../Materials/Rug.mktmtl
+- MaterialPath: ../Materials/Picture.mktmtl
+- MaterialPath: ../Materials/Garden.mktmtl
+RelativeAssetPaths: true

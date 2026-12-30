@@ -31,6 +31,7 @@
 #include <Application/SurfacePick.hh>
 #include <Application/TerrainPaths.hh>
 #include <Application/Toolbar.hh>
+#include <Application/ViewReadouts.hh>
 
 #include <Assets/AssetLoadRegistry.hh>
 #include <Assets/AssetMaterial.hh>
@@ -72,7 +73,16 @@ namespace mikoto::editor {
     /** The scene as the editor's camera sees it, with gizmos, picking and tools. */
     class ViewportPanel final : public Panel {
     public:
+        /** The window of the view while it fills the editor. */
+        static constexpr core::cstr kMaximizedWindow{ "##MaximizedScene" };
+
         explicit ViewportPanel( const ViewportPanelCreateInfo &createInfo );
+
+        /** The place in the scene that shows at a point of the desktop, for putting something there ( FindPlace ). */
+        MKT_NODISCARD auto FindPlaceAt( const core::float2 &point ) const -> core::double3;
+
+        /** The same for the middle of the picture. */
+        MKT_NODISCARD auto FindPlaceInView() const -> core::double3;
 
         auto OnRender( float ts ) -> void override;
 
@@ -259,6 +269,8 @@ namespace mikoto::editor {
         auto UpdateCameraWheel() -> void;
         auto SetCursorTool( CursorTool tool ) -> void;
         auto DropDecal( const filesystem::Path &asset ) -> void;
+        auto AcceptAssetDrop() -> void;
+        auto DrawDropMarker() -> void;
         auto DrawSoftBodyVertices( entt::entity hovered, core::u32 hoveredParticle ) -> void;
 
         // The toolbars over the scene, or the vertical tools of the classic layout.
@@ -282,6 +294,8 @@ namespace mikoto::editor {
         auto DrawCameraLightSettings( SettingsForm &form ) -> void;
 
         MKT_NODISCARD auto IsOrthographic() const -> bool;
+        /** Ctrl is held, or it isn't while the steps always count. */
+        MKT_NODISCARD auto IsSnapping() const -> bool;
         MKT_NODISCARD auto GetPivotTooltipKey() const -> core::cstr;
         MKT_NODISCARD auto GetViewTools() -> Toolbar;
 
@@ -289,6 +303,8 @@ namespace mikoto::editor {
         auto AddGridTool( Toolbar &toolbar ) -> void;
         auto AddTransformTools( Toolbar &toolbar ) -> void;
         auto AddProjectionTool( Toolbar &toolbar ) -> void;
+        /** What has no use in a flat game. */
+        auto AddSpatialTools( Toolbar &toolbar ) -> void;
         auto AddViewSettingsTool( Toolbar &toolbar ) -> void;
 
         /** The landscape tool's own toolbar: tool, brush, falloff and the numbers that change most. */
@@ -296,6 +312,11 @@ namespace mikoto::editor {
         auto DrawSceneAnnotations() -> void;
         /** Tells what each arrow and line of the audio listener view is. */
         auto DrawAudioListenerNames() -> void;
+
+        /** The panels of numbers over the picture: light meter, depth of field, vehicle. */
+        auto DrawReadouts() -> void;
+        /** The surface under the mouse, for the depth of field view. */
+        MKT_NODISCARD auto FindFocusPoint() const -> eastl::optional<FocusPoint>;
         auto DrawActorIcon( const scene::Actor &actor, ImVec2 center ) -> void;
         auto DrawSceneButtonsOverlay() -> void;
         auto DrawPerformanceOverlay( bool showOnlyFps ) -> void;
@@ -333,6 +354,7 @@ namespace mikoto::editor {
 
         /** The world-space ray under the mouse; false without a camera or image. Its length reaches the far plane. */
         MKT_NODISCARD auto GetCursorRay( core::float3 &origin, core::float3 &direction ) const -> bool;
+        MKT_NODISCARD auto GetScreenRay( const core::float2 &point, core::float3 &origin, core::float3 &direction ) const -> bool;
         MKT_NODISCARD auto UpdateDecalPlacement() -> bool;
         MKT_NODISCARD auto UpdateFocusPick() -> bool;
 
@@ -390,6 +412,11 @@ namespace mikoto::editor {
         ImGuiViewport *mPanelViewport{};
         ImVec2 mStartWindowPos{ 0.0f, 0.0f };
         ImVec2 mStartCursorPos{ 0.0f, 0.0f };
+
+        // Where something dragged over the view would land, and what the last look for it found.
+        eastl::optional<core::double3> mDropPlace{};
+        eastl::optional<core::double3> mDropPlaceBefore{};
+        bool mIsDropShown{}; /**< itself, in the scene */
         ImVec2 mStartWindowSize{ 0.0f, 0.0f };
 
         bool mEnableUtilityOverlay{ true };

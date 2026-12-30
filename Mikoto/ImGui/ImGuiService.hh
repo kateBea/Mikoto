@@ -80,9 +80,12 @@ namespace mikoto::imgui {
         auto PrepareFrame() -> void;
         auto EndFrame() const -> void;
 
+        /** Where every window is, docked or floating, as text for QueueLayoutRestore. What tables remember isn't part of it. */
+        MKT_NODISCARD static auto CaptureLayout() -> eastl::string;
+
         /**
-         * Queues saved ImGui window and docking settings for the next frame.
-         * @param settings Owned INI document to apply before any windows begin rendering.
+         * Queues saved window places for the next frame.
+         * @param settings From CaptureLayout; applied before any windows begin rendering.
          */
         auto QueueLayoutRestore( eastl::string settings ) -> void;
 
@@ -133,7 +136,8 @@ namespace mikoto::imgui {
         auto AddLanguageFont() -> void;
 
         auto AddFont( const filesystem::Path& path ) -> void;
-        auto AddIconFont( const filesystem::Path& path, eastl::span<const ImWchar> iconRanges, ImFont* target ) -> void;
+        /** @param excluded Characters to leave to the fonts after it: pairs of the first and last one, then a zero. */
+        auto AddIconFont( const filesystem::Path& path, ImFont* target, eastl::span<const ImWchar> excluded = {} ) -> void;
 
         MKT_NODISCARD auto GetFontPath( core::cstr file ) const -> filesystem::Path;
         MKT_NODISCARD auto AddInterfaceFont( const filesystem::Path &path, core::u32 faceIndex ) -> ImFont*;

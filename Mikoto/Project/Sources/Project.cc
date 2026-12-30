@@ -780,8 +780,6 @@ namespace mikoto::project {
         out << yaml::kKey << "Assets" << yaml::kValue << relative( mAssetsRootDirectory );
         out << yaml::kKey << "Scene" << yaml::kValue << relative( mScenePath );
         out << yaml::kKey << "CompressTextures" << yaml::kValue << mCompressTextures;
-        out << yaml::kKey << "AutoSave" << yaml::kValue << mIsAutoSaveEnabled;
-        out << yaml::kKey << "AutoSaveIntervalMs" << yaml::kValue << mAutoSaveInterval;
         out << yaml::kKey << "PhysicsStepRate" << yaml::kValue << mPhysicsStepRate;
         out << yaml::kKey << "InputActions" << yaml::kValue;
         mInputActions.Serialize( out );
@@ -856,8 +854,6 @@ namespace mikoto::project {
         }
 
         loaded.mCompressTextures = document["CompressTextures"].as<bool>( true );
-        loaded.mIsAutoSaveEnabled = document["AutoSave"].as<bool>( false );
-        loaded.SetAutoSaveInterval( document["AutoSaveIntervalMs"].as<core::f32>( 2000 ) );
         loaded.SetPhysicsStepRate( document["PhysicsStepRate"].as<core::u32>( physics::kDefaultFixedStepRate ) );
 
         // A project saved before input actions existed gets the default set.
@@ -904,8 +900,6 @@ namespace mikoto::project {
         project.mCacheDirectory = eastl::move( loaded.mCacheDirectory );
         project.mScenePath = eastl::move( loaded.mScenePath );
         project.mCompressTextures = loaded.mCompressTextures;
-        project.mIsAutoSaveEnabled = loaded.mIsAutoSaveEnabled;
-        project.mAutoSaveInterval = loaded.mAutoSaveInterval;
         project.mPhysicsStepRate = loaded.mPhysicsStepRate;
         project.mInputActions = eastl::move( loaded.mInputActions );
         project.mExecutionOrder = eastl::move( loaded.mExecutionOrder );
@@ -956,15 +950,6 @@ namespace mikoto::project {
 
         if ( !name.empty() && mName != name ) {
             mName = name;
-            BumpRevision();
-        }
-    }
-
-    auto Project::SetAutoSaveInterval( core::f32 milliseconds ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( milliseconds >= 1000.0f && mAutoSaveInterval != milliseconds ) {
-            mAutoSaveInterval = milliseconds;
             BumpRevision();
         }
     }
@@ -1027,15 +1012,6 @@ namespace mikoto::project {
 
     auto Project::GetTagsAndLayers() const -> const scene::TagsAndLayers & {
         return mTagsAndLayers;
-    }
-
-    auto Project::SetEnableSaveInterval( bool enable ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( mIsAutoSaveEnabled != enable ) {
-            mIsAutoSaveEnabled = enable;
-            BumpRevision();
-        }
     }
 
     auto Project::GetName() const -> eastl::string_view {

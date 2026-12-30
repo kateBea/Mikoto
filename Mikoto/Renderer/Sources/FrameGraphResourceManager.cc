@@ -54,13 +54,11 @@ namespace mikoto::renderer {
     }
 
     auto FGResourceManager::Get( FGResourceHandle handle ) -> FGResource & {
-        MKT_BEGIN_PROFILER();
         MKT_ASSERT( mResources.contains( handle ), "Resource with ID does not exist" );
         return *mResources.at( handle );
     }
 
     auto FGResourceManager::Get( FGResourceHandle handle ) const -> const FGResource & {
-        MKT_BEGIN_PROFILER();
         MKT_ASSERT( mResources.contains( handle ), "Resource with ID does not exist" );
         return *mResources.at( handle );
     }

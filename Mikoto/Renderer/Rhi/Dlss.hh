@@ -66,7 +66,7 @@ namespace mikoto::renderer::rhi {
         // The library. The folder is where it keeps its files; the runtimes lie beside the program.
         std::function<core::u32( const std::filesystem::path &cache, const std::filesystem::path &runtimes )> mInitialize{};
         std::function<core::u32()> mShutdown{};
-        /** Whether the graphics card and its driver can do it. */
+        /** Whether the GPU Device and its driver can do it. */
         std::function<bool( DlssKind kind, const std::filesystem::path &runtimes )> mIsSupported{};
 
         core::u32 ( *mGetCapabilityParameters )( NVSDK_NGX_Parameter ** ){};
@@ -123,7 +123,7 @@ namespace mikoto::renderer::rhi {
 
         DlssFeature();
 
-        /** The caller lets go of its feature once the graphics card is done with it; a worker releases it. */
+        /** The caller lets go of its feature once the GPU Device is done with it; a worker releases it. */
         auto Shutdown() -> void;
         auto Initialize( DlssContext &context, const DlssFeatureDescription &description, const Creation &create ) -> bool;
 

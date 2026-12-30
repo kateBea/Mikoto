@@ -21,7 +21,7 @@ namespace mikoto::renderer {
 
     using namespace core;
 
-    // By MemoryUser, of all the graphics card has.
+    // By MemoryUser, of all the GPU Device has.
     static constexpr eastl::array<f64, static_cast<usize>( MemoryUser::eCount )> kShares{ 0.2, 0.25 };
 
     // Stays free for what comes and goes: one part in this many.

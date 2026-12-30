@@ -553,11 +553,13 @@ namespace mikoto::editor {
                 ImGui::TextWrapped( "%s", MKT_LOC( "asset_import_texture_help" ).c_str() );
             }
 
-            DrawPlaceOptions( upload, textureCount > 0, modelCount + audioCount + videoCount > 0 );
+            if ( !upload.mIsReimport ) {
+                DrawPlaceOptions( upload, textureCount > 0, modelCount + audioCount + videoCount > 0 );
 
-            ImGui::BeginDisabled( upload.mProjectAssets.IsEmpty() );
-            DrawProjectLocalImportOption( upload.mMakeProjectLocal );
-            ImGui::EndDisabled();
+                ImGui::BeginDisabled( upload.mProjectAssets.IsEmpty() );
+                DrawProjectLocalImportOption( upload.mMakeProjectLocal );
+                ImGui::EndDisabled();
+            }
 
             ImGui::EndChild();
             ImGui::EndTable();

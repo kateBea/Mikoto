@@ -20,6 +20,7 @@
 #include <Jolt/Physics/Constraints/SwingTwistConstraint.h>
 
 #include <Core/Profiler.hh>
+#include <Core/String.hh>
 
 namespace mikoto::physics::jolt {
 
@@ -101,7 +102,7 @@ namespace mikoto::physics::jolt {
 
         for ( usize index{}; index < description.mParts.size(); ++index ) {
             const auto &source{ description.mParts[index] };
-            settings->mSkeleton->AddJoint( std::to_string( index ), source.mParent );
+            settings->mSkeleton->AddJoint( string::Format( "{}", index ).c_str(), source.mParent );
 
             auto &part{ settings->mParts[index] };
             part.SetShape( CreatePartShape( source ) );

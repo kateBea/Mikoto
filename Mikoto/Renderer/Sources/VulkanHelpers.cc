@@ -17,9 +17,9 @@
 #include <volk.h>
 
 #include <Core/Core.hh>
-#include <Core/Types.hh>
-#include <Core/Profiler.hh>
 #include <Core/Exception.hh>
+#include <Core/Profiler.hh>
+#include <Core/Types.hh>
 
 #include <Logging/Assert.hh>
 
@@ -32,8 +32,6 @@ namespace mikoto::renderer::vulkan {
     using namespace mikoto::renderer::rhi;
 
     auto GetBlendFactor( rhi::BlendFactor factor ) -> VkBlendFactor {
-        MKT_BEGIN_PROFILER();
-
         switch ( factor ) {
             case rhi::BlendFactor::eZero:
                 return VK_BLEND_FACTOR_ZERO;
@@ -63,8 +61,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetBlendOp( rhi::BlendOperation operation ) -> VkBlendOp {
-        MKT_BEGIN_PROFILER();
-
         switch ( operation ) {
             case rhi::BlendOperation::eAdd:
                 return VK_BLEND_OP_ADD;
@@ -82,7 +78,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetColorWriteMask( rhi::ColorWriteMask writeMask ) -> VkColorComponentFlags {
-        MKT_BEGIN_PROFILER();
         const auto bits{ static_cast<core::u8>( writeMask ) };
 
         if ( bits > 0x0F ) {
@@ -111,8 +106,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetGpuDeviceType( renderer::rhi::GpuDeviceType type ) -> VkPhysicalDeviceType {
-        MKT_BEGIN_PROFILER();
-
         switch ( type ) {
             case renderer::rhi::GpuDeviceType::eDiscrete:
                 return VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
@@ -126,8 +119,8 @@ namespace mikoto::renderer::vulkan {
         return VK_PHYSICAL_DEVICE_TYPE_OTHER;
     }
 
-    auto GetResultString( VkResult result ) -> const char* {
-        MKT_BEGIN_PROFILER();
+    auto GetResultString( VkResult result ) -> const char * {
+
 
         switch ( result ) {
 #define MKT_CASE( x ) \
@@ -159,7 +152,7 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetFormat( renderer::rhi::Format format ) -> VkFormat {
-        MKT_BEGIN_PROFILER();
+
 
         switch ( format ) {
             case renderer::rhi::Format::eUnknown:
@@ -335,8 +328,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetAspectMask( VkFormat format ) -> VkImageAspectFlags {
-        MKT_BEGIN_PROFILER();
-
         switch ( format ) {
             // Color formats
             case VK_FORMAT_R8_UNORM:
@@ -366,7 +357,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetStageMask( renderer::rhi::PipelineStageFlags stages ) -> VkPipelineStageFlags2 {
-        MKT_BEGIN_PROFILER();
         // All means all queue commands, not every optional extension stage bit.
         if ( stages == renderer::rhi::PipelineStageFlagsBits::All ) {
             return VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
@@ -490,7 +480,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetAccessMask( renderer::rhi::BarrierAccessFlags accesses ) -> VkAccessFlags2 {
-        MKT_BEGIN_PROFILER();
         VkAccessFlags2 result{ VK_ACCESS_2_NONE };
 
         if ( accesses & rhi::BarrierAccessFlagsBits::VideoDecodeRead ) {
@@ -601,8 +590,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetMipmapMode( rhi::SamplerMipmapMode mode ) -> VkSamplerMipmapMode {
-        MKT_BEGIN_PROFILER();
-
         if ( mode == rhi::SamplerMipmapMode::eNearest ) {
             return VK_SAMPLER_MIPMAP_MODE_NEAREST;
         }
@@ -615,8 +602,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetIndexType( renderer::rhi::Format format ) -> VkIndexType {
-        MKT_BEGIN_PROFILER();
-
         switch ( format ) {
             case renderer::rhi::Format::eR16_UINT:
                 return VK_INDEX_TYPE_UINT16;
@@ -637,8 +622,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetPolygonMode( renderer::rhi::PolygonMode mode ) -> VkPolygonMode {
-        MKT_BEGIN_PROFILER();
-
         switch ( mode ) {
             case renderer::rhi::PolygonMode::eLines:
                 return VK_POLYGON_MODE_LINE;
@@ -653,8 +636,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetAspectMask( renderer::rhi::Format format ) -> VkImageAspectFlags {
-        MKT_BEGIN_PROFILER();
-
         switch ( format ) {
             case renderer::rhi::Format::eD16:
             case renderer::rhi::Format::eD32:
@@ -674,8 +655,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetShaderModuleStage( renderer::rhi::ShaderType stage ) -> VkShaderStageFlagBits {
-        MKT_BEGIN_PROFILER();
-
         switch ( stage ) {
             case renderer::rhi::ShaderType::eVertex:
                 return VK_SHADER_STAGE_VERTEX_BIT;
@@ -714,8 +693,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetShaderModuleStage( VkShaderStageFlagBits stage ) -> renderer::rhi::ShaderType {
-        MKT_BEGIN_PROFILER();
-
         switch ( stage ) {
             case VK_SHADER_STAGE_VERTEX_BIT:
                 return renderer::rhi::ShaderType::eVertex;
@@ -754,8 +731,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetCompareOp( renderer::rhi::CompareOp op ) -> VkCompareOp {
-        MKT_BEGIN_PROFILER();
-
         switch ( op ) {
             case renderer::rhi::CompareOp::eNever:
                 return VK_COMPARE_OP_NEVER;
@@ -787,8 +762,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetInputRate( renderer::rhi::InputRate rate ) -> VkVertexInputRate {
-        MKT_BEGIN_PROFILER();
-
         switch ( rate ) {
             case renderer::rhi::InputRate::ePerVertex:
                 return VK_VERTEX_INPUT_RATE_VERTEX;
@@ -800,8 +773,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetCullMode( renderer::rhi::CullMode mode ) -> VkCullModeFlags {
-        MKT_BEGIN_PROFILER();
-
         switch ( mode ) {
             case renderer::rhi::CullMode::eNone:
                 return VK_CULL_MODE_NONE;
@@ -816,8 +787,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetWindingOrder( renderer::rhi::WindingOrder order ) -> VkFrontFace {
-        MKT_BEGIN_PROFILER();
-
         switch ( order ) {
             case renderer::rhi::WindingOrder::eClockwise:
                 return VK_FRONT_FACE_CLOCKWISE;
@@ -829,8 +798,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetSampleCount( renderer::rhi::Multisampling msaa ) -> VkSampleCountFlagBits {
-        MKT_BEGIN_PROFILER();
-
         switch ( msaa ) {
             case renderer::rhi::Multisampling::eMsaaX1:
                 return VK_SAMPLE_COUNT_1_BIT;
@@ -853,8 +820,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetTopology( renderer::rhi::PrimitiveTopology topology ) -> VkPrimitiveTopology {
-        MKT_BEGIN_PROFILER();
-
         switch ( topology ) {
             case renderer::rhi::PrimitiveTopology::ePointList:
                 return VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
@@ -880,8 +845,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetDescriptorType( renderer::rhi::ResourceType type ) -> VkDescriptorType {
-        MKT_BEGIN_PROFILER();
-
         switch ( type ) {
             case renderer::rhi::ResourceType::eTexture_SRV:
                 return VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
@@ -923,8 +886,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetArraLayerCount( renderer::rhi::TextureDimension dimension, core::u32 requestedLayers ) -> core::u32 {
-        MKT_BEGIN_PROFILER();
-
         switch ( dimension ) {
             case renderer::rhi::TextureDimension::eTexture1D:
             case renderer::rhi::TextureDimension::eTexture2D:
@@ -951,7 +912,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetImageUsage( renderer::rhi::TextureUsageFlags flags ) -> VkImageUsageFlags {
-        MKT_BEGIN_PROFILER();
         VkImageUsageFlags result{};
 
         if ( flags & renderer::rhi::TextureUsageFlagsBits::UnorderedAccess ) {
@@ -988,8 +948,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetSamplerFilter( renderer::rhi::SamplerFilter filter ) -> VkFilter {
-        MKT_BEGIN_PROFILER();
-
         switch ( filter ) {
             case renderer::rhi::SamplerFilter::eNearest:
                 return VK_FILTER_NEAREST;
@@ -1004,8 +962,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetSamplerWrap( renderer::rhi::SamplerWrapMode wrap ) -> VkSamplerAddressMode {
-        MKT_BEGIN_PROFILER();
-
         switch ( wrap ) {
             case renderer::rhi::SamplerWrapMode::eClampToEdge:
                 return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
@@ -1022,8 +978,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetQueueName( renderer::rhi::QueueType type ) -> eastl::string_view {
-        MKT_BEGIN_PROFILER();
-
         switch ( type ) {
             case renderer::rhi::QueueType::eGraphics:
                 return "Graphics";
@@ -1044,8 +998,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetViewType( renderer::rhi::TextureDimension dimensions ) -> VkImageViewType {
-        MKT_BEGIN_PROFILER();
-
         switch ( dimensions ) {
             case renderer::rhi::TextureDimension::eTexture1D:
                 return VK_IMAGE_VIEW_TYPE_1D;
@@ -1075,8 +1027,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetTextureType( renderer::rhi::TextureDimension dimensions ) -> VkImageType {
-        MKT_BEGIN_PROFILER();
-
         switch ( dimensions ) {
             case renderer::rhi::TextureDimension::eTexture1D:
             case renderer::rhi::TextureDimension::eTexture1DArray:
@@ -1098,7 +1048,8 @@ namespace mikoto::renderer::vulkan {
         return VK_IMAGE_TYPE_2D;
     }
 
-    // One value for the process, as there is one device: descriptors and barriers must agree on it.
+    // One value for the process, as there is one device: 
+    // descriptors and barriers must agree on it.
     static bool gUsesGeneralLayout{};
 
     auto SetGeneralLayoutEnabled( bool enabled ) -> void {
@@ -1162,8 +1113,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GetShaderStageFlags( renderer::rhi::ShaderFlags visibility ) -> VkShaderStageFlags {
-        MKT_BEGIN_PROFILER();
-        // Fast path
         if ( visibility == renderer::rhi::ShaderFlagsBits::All ) {
             return VK_SHADER_STAGE_ALL;
         }
@@ -1219,116 +1168,97 @@ namespace mikoto::renderer::vulkan {
     // ==================================================================================================================
 
     auto initializers::ApplicationInfo() -> VkApplicationInfo {
-        MKT_BEGIN_PROFILER();
         VkApplicationInfo ret{ VK_STRUCTURE_TYPE_APPLICATION_INFO };
 
         return ret;
     }
 
     auto initializers::DebugUtilsMessengerCreateInfoEXT() -> VkDebugUtilsMessengerCreateInfoEXT {
-        MKT_BEGIN_PROFILER();
         VkDebugUtilsMessengerCreateInfoEXT ret{ VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT };
         return ret;
     }
 
     auto initializers::DynamicRenderingFeature() -> VkPhysicalDeviceDynamicRenderingFeatures {
-        MKT_BEGIN_PROFILER();
         VkPhysicalDeviceDynamicRenderingFeatures ret{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES };
         return ret;
     }
 
     auto initializers::PhysicalDeviceFeatures2() -> VkPhysicalDeviceFeatures2 {
-        MKT_BEGIN_PROFILER();
         VkPhysicalDeviceFeatures2 ret{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
         return ret;
     }
 
     auto initializers::DeviceCreateInfo() -> VkDeviceCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkDeviceCreateInfo ret{ VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
         return ret;
     }
 
     auto initializers::PhysicalDeviceVulkan13Features() -> VkPhysicalDeviceVulkan13Features {
-        MKT_BEGIN_PROFILER();
         VkPhysicalDeviceVulkan13Features ret{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES };
         return ret;
     }
 
     auto initializers::PhysicalDeviceVulkan12Features() -> VkPhysicalDeviceVulkan12Features {
-        MKT_BEGIN_PROFILER();
         VkPhysicalDeviceVulkan12Features ret{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES };
         return ret;
     }
 
     auto initializers::PhysicalDeviceVulkan11Features() -> VkPhysicalDeviceVulkan11Features {
-        MKT_BEGIN_PROFILER();
         VkPhysicalDeviceVulkan11Features ret{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES };
         return ret;
     }
 
     auto initializers::DeviceQueueCreateInfo() -> VkDeviceQueueCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkDeviceQueueCreateInfo ret{ VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO };
         return ret;
     }
 
     auto initializers::DescriptorPoolCreateInfo() -> VkDescriptorPoolCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkDescriptorPoolCreateInfo ret{ VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
         return ret;
     }
 
     auto initializers::SwapchainCreateInfoKHR() -> VkSwapchainCreateInfoKHR {
-        MKT_BEGIN_PROFILER();
         VkSwapchainCreateInfoKHR ret{ VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR };
         return ret;
     }
 
     auto initializers::ImageViewCreateInfo() -> VkImageViewCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkImageViewCreateInfo ret{ VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
         return ret;
     }
 
     auto initializers::RenderingAttachmentInfo() -> VkRenderingAttachmentInfo {
-        MKT_BEGIN_PROFILER();
         VkRenderingAttachmentInfo ret{ VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
         return ret;
     }
 
     auto initializers::PresentInfoKHR() -> VkPresentInfoKHR {
-        MKT_BEGIN_PROFILER();
         VkPresentInfoKHR ret{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
         return ret;
     }
 
     auto initializers::SamplerCreateInfo() -> VkSamplerCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkSamplerCreateInfo ret{ VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
         return ret;
     }
 
     auto initializers::ImageCreateInfo() -> VkImageCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkImageCreateInfo ret{ VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
         return ret;
     }
 
     auto initializers::RenderingInfo() -> VkRenderingInfo {
-        MKT_BEGIN_PROFILER();
         VkRenderingInfo ret{ VK_STRUCTURE_TYPE_RENDERING_INFO };
         return ret;
     }
 
     auto initializers::CommandBufferBeginInfo() -> VkCommandBufferBeginInfo {
-        MKT_BEGIN_PROFILER();
         VkCommandBufferBeginInfo ret{ VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
         return ret;
     }
 
     auto initializers::SemaphoreTypeCreateInfo() -> VkSemaphoreTypeCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkSemaphoreTypeCreateInfo ret{
             .sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO,
             .semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE,
@@ -1337,91 +1267,76 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto initializers::ImageBlit2() -> VkImageBlit2 {
-        MKT_BEGIN_PROFILER();
         VkImageBlit2 ret{ VK_STRUCTURE_TYPE_IMAGE_BLIT_2 };
         return ret;
     }
 
     auto initializers::ImageCopy2() -> VkImageCopy2 {
-        MKT_BEGIN_PROFILER();
         VkImageCopy2 ret{ VK_STRUCTURE_TYPE_IMAGE_COPY_2 };
         return ret;
     }
 
     auto initializers::ShaderModuleCreateInfo() -> VkShaderModuleCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkShaderModuleCreateInfo ret{ VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
         return ret;
     }
 
     auto initializers::PipelineShaderStageCreateInfo() -> VkPipelineShaderStageCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkPipelineShaderStageCreateInfo ret{ VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO };
         return ret;
     }
 
     auto initializers::FramebufferCreateInfo() -> VkFramebufferCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkFramebufferCreateInfo ret{ VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO };
         return ret;
     }
 
     auto initializers::PipelineRenderingCreateInfo() -> VkPipelineRenderingCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkPipelineRenderingCreateInfo ret{ VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO };
         return ret;
     }
 
     auto initializers::GraphicsPipelineCreateInfo() -> VkGraphicsPipelineCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkGraphicsPipelineCreateInfo ret{ VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO };
         return ret;
     }
 
     auto initializers::PipelineVertexInputStateCreateInfo() -> VkPipelineVertexInputStateCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkPipelineVertexInputStateCreateInfo ret{ VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
         return ret;
     }
 
     auto initializers::PipelineLayoutCreateInfo() -> VkPipelineLayoutCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkPipelineLayoutCreateInfo ret{ VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
         return ret;
     }
 
     auto initializers::ComputePipelineCreateInfo() -> VkComputePipelineCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkComputePipelineCreateInfo ret{ VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO };
         return ret;
     }
 
     auto initializers::BufferCreateInfo() -> VkBufferCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkBufferCreateInfo ret{ VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
         return ret;
     }
 
     auto initializers::WriteDescriptorSet() -> VkWriteDescriptorSet {
-        MKT_BEGIN_PROFILER();
         VkWriteDescriptorSet ret{ VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
         return ret;
     }
 
     auto initializers::PipelineCacheCreateInfo() -> VkPipelineCacheCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkPipelineCacheCreateInfo ret{ VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO };
         return ret;
     }
 
     auto initializers::CommandPoolCreateInfo() -> VkCommandPoolCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkCommandPoolCreateInfo ret{ VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
         return ret;
     }
 
     auto initializers::FenceCreateInfo( VkFenceCreateFlags flags ) -> VkFenceCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkFenceCreateInfo ret{
             .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO,
             .flags = flags,
@@ -1431,21 +1346,18 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto initializers::CommandBufferAllocateInfo() -> VkCommandBufferAllocateInfo {
-        MKT_BEGIN_PROFILER();
         VkCommandBufferAllocateInfo ret{ VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
 
         return ret;
     }
 
     auto initializers::InstanceCreateInfo() -> VkInstanceCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkInstanceCreateInfo ret{ VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
 
         return ret;
     }
 
     auto initializers::SemaphoreCreateInfo() -> VkSemaphoreCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkSemaphoreCreateInfo ret{ VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
 
         return ret;
@@ -1453,173 +1365,150 @@ namespace mikoto::renderer::vulkan {
 
     // Allocate image memory and describe compatible views.
     auto initializers::ImageFormatListCreateInfo() -> VkImageFormatListCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkImageFormatListCreateInfo ret{ VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO };
         return ret;
     }
 
     auto initializers::MemoryDedicatedAllocateInfo() -> VkMemoryDedicatedAllocateInfo {
-        MKT_BEGIN_PROFILER();
         VkMemoryDedicatedAllocateInfo ret{ VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO };
         return ret;
     }
 
     auto initializers::MemoryAllocateInfo() -> VkMemoryAllocateInfo {
-        MKT_BEGIN_PROFILER();
         VkMemoryAllocateInfo ret{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
         return ret;
     }
 
     auto initializers::ImageViewUsageCreateInfo() -> VkImageViewUsageCreateInfo {
-        MKT_BEGIN_PROFILER();
         VkImageViewUsageCreateInfo ret{ VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO };
         return ret;
     }
 
     // Describe video profiles and query device support.
     auto initializers::QueueFamilyProperties2() -> VkQueueFamilyProperties2 {
-        MKT_BEGIN_PROFILER();
         VkQueueFamilyProperties2 ret{ VK_STRUCTURE_TYPE_QUEUE_FAMILY_PROPERTIES_2 };
         return ret;
     }
 
     auto initializers::QueueFamilyVideoPropertiesKHR() -> VkQueueFamilyVideoPropertiesKHR {
-        MKT_BEGIN_PROFILER();
         VkQueueFamilyVideoPropertiesKHR ret{ VK_STRUCTURE_TYPE_QUEUE_FAMILY_VIDEO_PROPERTIES_KHR };
         return ret;
     }
 
     auto initializers::VideoProfileListInfoKHR() -> VkVideoProfileListInfoKHR {
-        MKT_BEGIN_PROFILER();
         VkVideoProfileListInfoKHR ret{ VK_STRUCTURE_TYPE_VIDEO_PROFILE_LIST_INFO_KHR };
         return ret;
     }
 
     auto initializers::PhysicalDeviceVideoFormatInfoKHR() -> VkPhysicalDeviceVideoFormatInfoKHR {
-        MKT_BEGIN_PROFILER();
         VkPhysicalDeviceVideoFormatInfoKHR ret{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VIDEO_FORMAT_INFO_KHR };
         return ret;
     }
 
     auto initializers::VideoFormatPropertiesKHR() -> VkVideoFormatPropertiesKHR {
-        MKT_BEGIN_PROFILER();
         VkVideoFormatPropertiesKHR ret{ VK_STRUCTURE_TYPE_VIDEO_FORMAT_PROPERTIES_KHR };
         return ret;
     }
 
     auto initializers::VideoDecodeH264ProfileInfoKHR() -> VkVideoDecodeH264ProfileInfoKHR {
-        MKT_BEGIN_PROFILER();
         VkVideoDecodeH264ProfileInfoKHR ret{ VK_STRUCTURE_TYPE_VIDEO_DECODE_H264_PROFILE_INFO_KHR };
         return ret;
     }
 
     auto initializers::VideoProfileInfoKHR() -> VkVideoProfileInfoKHR {
-        MKT_BEGIN_PROFILER();
         VkVideoProfileInfoKHR ret{ VK_STRUCTURE_TYPE_VIDEO_PROFILE_INFO_KHR };
         return ret;
     }
 
     auto initializers::VideoDecodeH264CapabilitiesKHR() -> VkVideoDecodeH264CapabilitiesKHR {
-        MKT_BEGIN_PROFILER();
         VkVideoDecodeH264CapabilitiesKHR ret{ VK_STRUCTURE_TYPE_VIDEO_DECODE_H264_CAPABILITIES_KHR };
         return ret;
     }
 
     auto initializers::VideoDecodeCapabilitiesKHR() -> VkVideoDecodeCapabilitiesKHR {
-        MKT_BEGIN_PROFILER();
         VkVideoDecodeCapabilitiesKHR ret{ VK_STRUCTURE_TYPE_VIDEO_DECODE_CAPABILITIES_KHR };
         return ret;
     }
 
     auto initializers::VideoCapabilitiesKHR() -> VkVideoCapabilitiesKHR {
-        MKT_BEGIN_PROFILER();
         VkVideoCapabilitiesKHR ret{ VK_STRUCTURE_TYPE_VIDEO_CAPABILITIES_KHR };
         return ret;
     }
 
     // Create video sessions and their parameter bindings.
     auto initializers::VideoSessionCreateInfoKHR() -> VkVideoSessionCreateInfoKHR {
-        MKT_BEGIN_PROFILER();
         VkVideoSessionCreateInfoKHR ret{ VK_STRUCTURE_TYPE_VIDEO_SESSION_CREATE_INFO_KHR };
         return ret;
     }
 
     auto initializers::VideoSessionMemoryRequirementsKHR() -> VkVideoSessionMemoryRequirementsKHR {
-        MKT_BEGIN_PROFILER();
         VkVideoSessionMemoryRequirementsKHR ret{ VK_STRUCTURE_TYPE_VIDEO_SESSION_MEMORY_REQUIREMENTS_KHR };
         return ret;
     }
 
     auto initializers::BindVideoSessionMemoryInfoKHR() -> VkBindVideoSessionMemoryInfoKHR {
-        MKT_BEGIN_PROFILER();
         VkBindVideoSessionMemoryInfoKHR ret{ VK_STRUCTURE_TYPE_BIND_VIDEO_SESSION_MEMORY_INFO_KHR };
         return ret;
     }
 
     auto initializers::VideoDecodeH264SessionParametersAddInfoKHR() -> VkVideoDecodeH264SessionParametersAddInfoKHR {
-        MKT_BEGIN_PROFILER();
         VkVideoDecodeH264SessionParametersAddInfoKHR ret{ VK_STRUCTURE_TYPE_VIDEO_DECODE_H264_SESSION_PARAMETERS_ADD_INFO_KHR };
         return ret;
     }
 
     auto initializers::VideoDecodeH264SessionParametersCreateInfoKHR() -> VkVideoDecodeH264SessionParametersCreateInfoKHR {
-        MKT_BEGIN_PROFILER();
         VkVideoDecodeH264SessionParametersCreateInfoKHR ret{ VK_STRUCTURE_TYPE_VIDEO_DECODE_H264_SESSION_PARAMETERS_CREATE_INFO_KHR };
         return ret;
     }
 
     auto initializers::VideoSessionParametersCreateInfoKHR() -> VkVideoSessionParametersCreateInfoKHR {
-        MKT_BEGIN_PROFILER();
         VkVideoSessionParametersCreateInfoKHR ret{ VK_STRUCTURE_TYPE_VIDEO_SESSION_PARAMETERS_CREATE_INFO_KHR };
         return ret;
     }
 
     // Record video pictures and coding scopes.
     auto initializers::VideoPictureResourceInfoKHR() -> VkVideoPictureResourceInfoKHR {
-        MKT_BEGIN_PROFILER();
         VkVideoPictureResourceInfoKHR ret{ VK_STRUCTURE_TYPE_VIDEO_PICTURE_RESOURCE_INFO_KHR };
         return ret;
     }
 
     auto initializers::VideoDecodeH264DpbSlotInfoKHR() -> VkVideoDecodeH264DpbSlotInfoKHR {
-        MKT_BEGIN_PROFILER();
         VkVideoDecodeH264DpbSlotInfoKHR ret{ VK_STRUCTURE_TYPE_VIDEO_DECODE_H264_DPB_SLOT_INFO_KHR };
         return ret;
     }
 
     auto initializers::VideoReferenceSlotInfoKHR() -> VkVideoReferenceSlotInfoKHR {
-        MKT_BEGIN_PROFILER();
         VkVideoReferenceSlotInfoKHR ret{ VK_STRUCTURE_TYPE_VIDEO_REFERENCE_SLOT_INFO_KHR };
         return ret;
     }
 
     auto initializers::VideoBeginCodingInfoKHR() -> VkVideoBeginCodingInfoKHR {
-        MKT_BEGIN_PROFILER();
         VkVideoBeginCodingInfoKHR ret{ VK_STRUCTURE_TYPE_VIDEO_BEGIN_CODING_INFO_KHR };
         return ret;
     }
 
     auto initializers::VideoCodingControlInfoKHR() -> VkVideoCodingControlInfoKHR {
-        MKT_BEGIN_PROFILER();
         VkVideoCodingControlInfoKHR ret{ VK_STRUCTURE_TYPE_VIDEO_CODING_CONTROL_INFO_KHR };
         return ret;
     }
 
     auto initializers::VideoDecodeH264PictureInfoKHR() -> VkVideoDecodeH264PictureInfoKHR {
-        MKT_BEGIN_PROFILER();
         VkVideoDecodeH264PictureInfoKHR ret{ VK_STRUCTURE_TYPE_VIDEO_DECODE_H264_PICTURE_INFO_KHR };
         return ret;
     }
 
     auto initializers::VideoDecodeInfoKHR() -> VkVideoDecodeInfoKHR {
-        MKT_BEGIN_PROFILER();
         VkVideoDecodeInfoKHR ret{ VK_STRUCTURE_TYPE_VIDEO_DECODE_INFO_KHR };
         return ret;
     }
 
     auto initializers::VideoEndCodingInfoKHR() -> VkVideoEndCodingInfoKHR {
-        MKT_BEGIN_PROFILER();
         VkVideoEndCodingInfoKHR ret{ VK_STRUCTURE_TYPE_VIDEO_END_CODING_INFO_KHR };
+        return ret;
+    }
+
+    auto initializers::PhysicalDeviceClusterAccelerationStructurePropertiesNV() -> VkPhysicalDeviceClusterAccelerationStructurePropertiesNV {
+        VkPhysicalDeviceClusterAccelerationStructurePropertiesNV ret{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CLUSTER_ACCELERATION_STRUCTURE_PROPERTIES_NV };
         return ret;
     }
 

@@ -122,6 +122,10 @@ namespace mikoto::scripting::api {
         return RequireTilemap( self ).GetHeight();
     }
 
+    auto Tilemap::GetFirstCell( scene::Actor &self ) -> core::float2 {
+        return core::float2{ RequireTilemap( self ).mFirstCell };
+    }
+
     auto Tilemap::GetCellSize( scene::Actor &self ) -> core::f32 {
         return RequireTilemap( self ).mCellSize;
     }

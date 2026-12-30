@@ -501,6 +501,19 @@ namespace mikoto::scene {
         return { mContactEvents.data(), mContactEvents.size() };
     }
 
+    auto World::SetContactListeners( physics::ContactListeners listeners ) -> void {
+        mContactListeners = eastl::move( listeners );
+        ++mContactListenersRevision;
+    }
+
+    auto World::GetContactListeners() const -> const physics::ContactListeners & {
+        return mContactListeners;
+    }
+
+    auto World::GetContactListenersRevision() const -> core::u64 {
+        return mContactListenersRevision;
+    }
+
     auto World::IsLoadingActorArchive() const -> bool {
         return mLoadingActorArchive;
     }
@@ -805,8 +818,6 @@ namespace mikoto::scene {
     }
 
     auto World::FindByID( const core::u64 uniqueID ) -> Actor * {
-        MKT_BEGIN_PROFILER();
-
         const auto it{ mEntities.find( uniqueID ) };
         return it != mEntities.end() ? it->second.get() : nullptr;
     }
@@ -1309,7 +1320,6 @@ namespace mikoto::scene {
     }
 
     auto World::FindByID( const core::u64 uniqueID ) const -> const Actor * {
-        MKT_BEGIN_PROFILER();
         const auto it{ mEntities.find( uniqueID ) };
         return it != mEntities.end() ? it->second.get() : nullptr;
     }

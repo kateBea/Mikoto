@@ -37,6 +37,8 @@
 #include <Animation/Skeleton.hh>
 #include <Animation/SkinnedAnimation.hh>
 
+#include <Application/AddButton.hh>
+#include <Application/CanvasTools.hh>
 #include <Application/FogInspector.hh>
 #include <Application/LightSourceWidgets.hh>
 #include <Application/MaterialProperties.hh>
@@ -443,20 +445,9 @@ namespace mikoto::editor {
             return;
         }
 
-        imgui::ImGuiScopedStyleVar popupBorder{ ImGuiStyleVar_PopupBorderSize, 1.0f };
-        imgui::ImGuiScopedStyleVar itemSpacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ 11.0f, 11.0f } };
-        imgui::ImGuiScopedStyleVar windowPadding{ ImGuiStyleVar_WindowPadding, ImVec2{ 12.0f, 12.0f } };
-
-        const ImVec2 buttonSize{ ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeight() + 8.0f };
-
-        if ( ImGui::Button( imgui::widget::LocalizedLabel( "inspector_add_component", "Add component" ).c_str(), buttonSize ) ) {
-            ImGui::OpenPopup( "AddComponentButtonPopup" );
-        }
-
-        if ( ImGui::BeginPopup( "AddComponentButtonPopup" ) ) {
+        DrawAddButton( imgui::widget::LocalizedLabel( "inspector_add_component", "Add component" ).c_str(), [&state, entity] {
             DrawAddComponentMenu( state, entity );
-            ImGui::EndPopup();
-        }
+        } );
     }
 
     // A label, the explanation shown when the label is hovered, and the value right-aligned.
@@ -3608,6 +3599,11 @@ namespace mikoto::editor {
     }
 
     auto InspectorPanel::DrawTilemapComponentTab( scene::Actor &entity ) -> void {
+        if ( ImGui::Button( MKT_LOC( "tiles_paint" ).c_str(), { -FLT_MIN, 0.0f } ) ) {
+            mState->mOpen.mTilePalette.Request( true );
+            mState->mTileTool.mEnabled = !mState->mRuntimeActive;
+        }
+
         if ( SpriteInspector::DrawTilemap( entity.GetComponent<scene::TilemapComponent>() ) ) {
             mState->mHasUnsavedChanges = true;
         }
@@ -5228,6 +5224,10 @@ namespace mikoto::editor {
     }
 
     auto InspectorPanel::DrawCanvasComponentTab( scene::Actor &entity ) -> void {
+        if ( ImGui::Button( MKT_LOC( "canvas_editor_open" ).c_str(), { -FLT_MIN, 0.0f } ) ) {
+            mState->mOpen.mCanvasEditor.Request( true );
+        }
+
         auto &canvas = entity.GetComponent<scene::CanvasComponent>().GetCanvas();
         bool overlay = canvas.IsOverlay();
 
@@ -5255,21 +5255,13 @@ namespace mikoto::editor {
             canvas.SetSortOrder( order );
         }
 
-        const auto entityId{ entity.GetComponent<scene::TagComponent>().GetGuid() };
+        // The Canvas Editor shows the same element.
+        auto &pickedElement{ mState->mCanvasElement };
 
-        if ( mCanvasScene != mState->mActiveScene || mCanvasEntity != entityId ) {
-            mCanvasScene = mState->mActiveScene;
-            mCanvasEntity = entityId;
-            mCanvasElement = 0;
+        if ( !canvas.FindElement( pickedElement ) ) {
+            pickedElement = renderer::kInvalidCanvasElement;
         }
 
-        if ( !canvas.FindElement( mCanvasElement ) ) {
-            mCanvasElement = 0;
-        }
-
-        const char *names[]{ MKT_LOC( "inspector_panel" ).c_str(), MKT_LOC( "inspector_rectangle_outline" ).c_str(), MKT_LOC( "inspector_image" ).c_str(), MKT_LOC( "inspector_text" ).c_str(), MKT_LOC( "inspector_line" ).c_str(), MKT_LOC( "inspector_button" ).c_str(), MKT_LOC( "inspector_toggle" ).c_str(), MKT_LOC( "inspector_slider" ).c_str(),
-            MKT_LOC( "inspector_dropdown" ).c_str(), MKT_LOC( "inspector_list" ).c_str() };
-        constexpr core::i32 kWidgetTypeCount{ static_cast<core::i32>( renderer::CanvasCommandType::eList ) + 1 };
         ImGui::TextDisabled( MKT_LOC( "inspector_widgets_belong_to_this_canvas_they_are_not_scene_entities" ).c_str() );
 
         if ( ImGui::Button( imgui::widget::LocalizedLabel( "inspector_add_widget", "Add widget" ).c_str() ) ) {
@@ -5277,7 +5269,7 @@ namespace mikoto::editor {
         }
 
         ImGui::SameLine();
-        ImGui::BeginDisabled( !mCanvasElement );
+        ImGui::BeginDisabled( !pickedElement );
 
         if ( ImGui::Button( imgui::widget::LocalizedLabel( "inspector_add_child", "Add child" ).c_str() ) ) {
             ImGui::OpenPopup( "CanvasAddChild" );
@@ -5286,42 +5278,15 @@ namespace mikoto::editor {
         ImGui::EndDisabled();
         const auto addMenu = [&]( const char *popup, renderer::CanvasElementId parent ) {
             if ( ImGui::BeginPopup( popup ) ) {
-                for ( core::i32 type{}; type < kWidgetTypeCount; ++type ) {
-                    if ( ImGui::MenuItem( names[type] ) ) {
-                        renderer::CanvasCommand command{};
-                        command.mType = static_cast<renderer::CanvasCommandType>( type );
-                        command.mName = names[type];
-                        command.mTransform.mAnchoredPosition = parent ? core::float2{ 12, 12 } : core::float2{ 40, 40 };
-                        command.mTransform.mSizeDelta = { 240, 64 };
-                        command.mColor = { 0.25f, 0.45f, 0.8f, 1 };
-
-                        if ( command.mType == renderer::CanvasCommandType::eText || command.mType == renderer::CanvasCommandType::eSprite ) {
-                            command.mColor = { 1, 1, 1, 1 };
-                        }
-
-                        command.mEnd = { 240, 0 };
-                        command.mThickness = 2;
-                        command.mRounding = 6;
-
-                        if ( command.mType == renderer::CanvasCommandType::eText || command.mType >= renderer::CanvasCommandType::eButton ) {
-                            command.mText = names[type];
-                        }
-
-                        // A choice starts with three options to rename.
-                        if ( command.mType == renderer::CanvasCommandType::eDropdown || command.mType == renderer::CanvasCommandType::eList ) {
-                            command.mText = "Option 1\nOption 2\nOption 3";
-                            command.mTransform.mSizeDelta.y = command.mType == renderer::CanvasCommandType::eList ? 160.0f : 48.0f;
-                        }
-
-                        mCanvasElement = canvas.AddElement( eastl::move( command ), parent );
-                    }
+                if ( const auto added{ DrawAddCanvasElementMenu( canvas, parent, parent ? core::float2{ 12, 12 } : core::float2{ 40, 40 } ) } ) {
+                    pickedElement = added;
                 }
 
                 ImGui::EndPopup();
             }
         };
         addMenu( "CanvasAddRoot", 0 );
-        addMenu( "CanvasAddChild", mCanvasElement );
+        addMenu( "CanvasAddChild", pickedElement );
 
         // Preorder follows the renderer's painter order. Indented selectable rows
         // expose ownership without manufacturing scene entities for UI controls.
@@ -5334,10 +5299,10 @@ namespace mikoto::editor {
                 ImGui::PushID( id.c_str() );
                 const core::f32 indent{ glm::min( element.mDepth, 16u ) * 14.0f };
                 ImGui::Indent( indent + 1 );
-                const auto label{ string::Format( "{} ({})", command.mName.empty() ? names[static_cast<core::u32>( command.mType )] : command.mName.c_str(), command.mId ) };
+                const auto label{ string::Format( "{} ({})", GetCanvasElementName( command ), command.mId ) };
 
-                if ( ImGui::Selectable( label.c_str(), command.mId == mCanvasElement ) ) {
-                    mCanvasElement = command.mId;
+                if ( ImGui::Selectable( label.c_str(), command.mId == pickedElement ) ) {
+                    pickedElement = command.mId;
                 }
 
                 ImGui::Unindent( indent + 1 );
@@ -5346,7 +5311,7 @@ namespace mikoto::editor {
         }
 
         ImGui::EndChild();
-        auto *selected{ canvas.FindElement( mCanvasElement ) };
+        auto *selected{ canvas.FindElement( pickedElement ) };
 
         if ( !selected ) {
             ImGui::TextDisabled( MKT_LOC( "inspector_select_a_widget_to_edit_its_properties" ).c_str() );
@@ -5613,19 +5578,19 @@ namespace mikoto::editor {
         }
 
         if ( ImGui::Button( imgui::widget::LocalizedLabel( "inspector_remove_widget_and_children", "Remove widget and children" ).c_str() ) ) {
-            canvas.RemoveElement( mCanvasElement );
-            mCanvasElement = 0;
+            canvas.RemoveElement( pickedElement );
+            pickedElement = 0;
             return;
         }
 
         if ( ImGui::Button( imgui::widget::LocalizedLabel( "inspector_move_earlier", "Move earlier" ).c_str() ) ) {
-            canvas.MoveElement( mCanvasElement, -1 );
+            canvas.MoveElement( pickedElement, -1 );
         }
 
         ImGui::SameLine();
 
         if ( ImGui::Button( imgui::widget::LocalizedLabel( "inspector_move_later", "Move later" ).c_str() ) ) {
-            canvas.MoveElement( mCanvasElement, 1 );
+            canvas.MoveElement( pickedElement, 1 );
         }
     }
 }// namespace mikoto::editor

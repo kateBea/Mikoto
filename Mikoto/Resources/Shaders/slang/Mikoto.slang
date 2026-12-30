@@ -325,7 +325,7 @@ MeshVertex GetMeshVertex( uint vertex ) {
     return result;
 }
 
-// Rays. In passes of a view, with a parameter that is set to the view's scene, where the graphics card can trace.
+// Rays. In passes of a view, with a parameter that is set to the view's scene, where the GPU Device can trace.
 
 struct RayHit {
     bool hit;

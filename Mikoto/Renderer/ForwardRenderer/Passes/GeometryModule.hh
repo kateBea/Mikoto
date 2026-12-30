@@ -18,6 +18,7 @@
 #include <EASTL/array.h>
 #include <EASTL/fixed_vector.h>
 #include <EASTL/functional.h>
+#include <EASTL/optional.h>
 #include <EASTL/span.h>
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
@@ -391,7 +392,7 @@ namespace mikoto::renderer {
         auto SetMaskClustersEnabled( bool enabled ) -> void;
         /** Whether a compute shader draws this view's small clusters; before registering. */
         auto SetComputeClustersEnabled( bool enabled ) -> void;
-        /** Of the graphics card's memory, for the clusters of this view's world. */
+        /** Of the GPU Device's memory, for the clusters of this view's world. */
         auto SetClusterMemoryShare( core::f32 share ) -> void;
         /** Whether this view draws cards for far models; before registering. */
         auto SetImpostorsEnabled( bool enabled ) -> void;
@@ -406,6 +407,8 @@ namespace mikoto::renderer {
          * @param frozen Keeps the levels of the moment it was set, to look at them from close by.
          */
         auto SetLevelsOfDetail( core::f32 maximumError, core::uint2 size, bool frozen ) -> void;
+        /** Has all of them take one level, whatever its error; empty lets them choose again. */
+        auto SetForcedLevel( eastl::optional<core::u32> level ) -> void;
         auto SetMeshesVisible( bool visible ) -> void;
         auto SetMeshShadersAllowed( bool allowed ) -> void;
         auto SetAccelerationBuildInputEnabled( bool enabled ) -> void;
@@ -551,6 +554,7 @@ namespace mikoto::renderer {
         core::f32 mLodError{};
         core::uint2 mLodSize{};
         bool mLodsFrozen{};
+        eastl::optional<core::u32> mForcedLevel{};
         core::float4x4 mFrozenViewProjection{ 1.0f };
 
         // What to draw.

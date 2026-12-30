@@ -86,7 +86,7 @@ namespace mikoto::editor::mcp {
     /** The graph of a view that was drawn, and the names of all that have one. */
     struct ViewGraph {
         eastl::optional<renderer::FrameGraphSnapshot> mGraph{};
-        eastl::vector<FrameGraphPassNumbers> mNumbers{}; /**< Without the times of the graphics card. */
+        eastl::vector<FrameGraphPassNumbers> mNumbers{}; /**< Without the times of the GPU Device. */
         std::string mNames{};
     };
 

@@ -80,7 +80,7 @@ namespace mikoto::renderer {
         core::float2 mUv{};
     };
 
-    /** Memory on the graphics card that shaders read and write. Starts as zeros. */
+    /** Memory on the GPU Device that shaders read and write. Starts as zeros. */
     struct UserBuffer {
         eastl::string mName{};
         core::u32 mCount{};

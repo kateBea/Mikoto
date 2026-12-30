@@ -37,7 +37,7 @@
 #                   the script runtimes make such references and no member takes or returns one.
 #                   inheritable: true marks the class scripts derive from ( an instanced
 #                   component ); it lists messages.
-#     kind: resource  something on the graphics card that a script makes or loads and holds by a
+#     kind: resource  something on the GPU Device that a script makes or loads and holds by a
 #                   number. Its static members make one; C#'s Dispose, C++'s last copy and Lua's
 #                   garbage collector let go of it, and Play's end lets go of the rest.
 #   internal: true on a type or member hides it from scripts: the languages' own layers use it.
@@ -163,7 +163,7 @@ types:
 
   - name: GpuOverlayDetail
     kind: enum
-    doc: How much the overlay about the graphics card's work tells ( GameSettings.GpuOverlay ).
+    doc: How much the overlay about the GPU Device's work tells ( GameSettings.GpuOverlay ).
     values: [ Off, Time, Groups, Passes ]
 
   - name: CanvasElementType
@@ -505,7 +505,7 @@ types:
         doc: How finely ray-traced bounced light and reflections are traced. Without them it changes nothing; whether a game has them is its project's setting.
       - property: GpuOverlay
         type: GpuOverlayDetail
-        doc: "Shows over the game what each frame costs on the graphics card: the time against its budget, the steps, or also their costliest passes. Off until a game or its settings menu turns it on."
+        doc: "Shows over the game what each frame costs on the GPU Device: the time against its budget, the steps, or also their costliest passes. Off until a game or its settings menu turns it on."
       - property: IsRayTracingSupported
         type: bool
         readonly: true
@@ -567,7 +567,7 @@ types:
         doc: How many paths a path-traced frame follows for each pixel, 1 or more.
       - property: Denoiser
         type: Denoiser
-        doc: What cleans the noise of traced light. One that the graphics card can't run is replaced by one it can.
+        doc: What cleans the noise of traced light. One that the GPU Device can't run is replaced by one it can.
       - property: TemporalQuality
         type: TemporalQuality
         doc: How much temporal anti-aliasing spends, while GameSettings.AntiAliasing is Temporal.
@@ -1779,7 +1779,7 @@ types:
   - name: Tilemap
     kind: object
     component: true
-    doc: A grid of tiles from one sprite sheet ( Unity's Tilemap ), typed as rows of characters with a legend. Cells count from the bottom left.
+    doc: A grid of tiles from one sprite sheet ( Unity's Tilemap ), typed as rows of characters with a legend. Cells count from the actor, to the right and up.
     members:
       - property: Width
         type: i32
@@ -1789,6 +1789,10 @@ types:
         type: i32
         readonly: true
         doc: Cells up.
+      - property: FirstCell
+        type: Vector2
+        readonly: true
+        doc: The grid's bottom left cell. Below zero where tiles are left of the actor or below it, so the cells go from here to here plus Width and Height.
       - property: CellSize
         type: f32
         readonly: true
@@ -2772,7 +2776,7 @@ types:
 
   - name: GraphicsBuffer
     kind: resource
-    doc: Memory on the graphics card that shaders read and write, as elements of one size. It starts as zeros.
+    doc: Memory on the GPU Device that shaders read and write, as elements of one size. It starts as zeros.
     members:
       - method: Create
         static: true
@@ -2796,7 +2800,7 @@ types:
 
   - name: GraphicsReadback
     kind: resource
-    doc: A buffer on its way back from the graphics card.
+    doc: A buffer on its way back from the GPU Device.
     members:
       - property: IsDone
         type: bool

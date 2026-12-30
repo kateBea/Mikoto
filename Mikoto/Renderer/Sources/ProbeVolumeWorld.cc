@@ -53,7 +53,7 @@ namespace mikoto::renderer {
     auto ProbeVolumeWorld::Publish( const u64 volume, BakedProbeVolume baked ) -> void {
         const auto textures{ CreateProbeVolumeTextures( *RenderSystem::Get().GetGpuDevice(), baked ) };
 
-        // The graphics card has the texels now.
+        // The GPU Device has the texels now.
         baked.mIndex = {};
         baked.mColors = {};
         baked.mSky = {};

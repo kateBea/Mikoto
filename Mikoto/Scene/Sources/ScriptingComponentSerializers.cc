@@ -19,8 +19,8 @@
 
 #include <Scene/Component.hh>
 #include <Scene/ComponentSerializer.hh>
+#include <Scene/SerializationHelpers.hh>
 #include <Scene/World.hh>
-#include <Scene/YamlTypes.hh>
 
 #include <Scripting/Behaviour/ProjectScripts.hh>
 #include <Scripting/Script.hh>

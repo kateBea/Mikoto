@@ -38,7 +38,7 @@ namespace mikoto::asset {
         /** Off keeps every texture whole, whatever the memory says. */
         bool mStreamTextures{ true };
 
-        /** Zero leaves it to the memory the graphics card has free. */
+        /** Zero leaves it to the memory the GPU Device has free. */
         core::usize mTextureLimitBytes{};
 
         auto operator==( const ResidencySettings &other ) const -> bool = default;

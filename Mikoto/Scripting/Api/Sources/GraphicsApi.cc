@@ -57,7 +57,7 @@ namespace mikoto::scripting::api {
 
     // [Resources]
 
-    // A buffer the script made. Without a graphics card that runs shaders only its size is kept.
+    // A buffer the script made. Without a GPU Device that runs shaders only its size is kept.
     struct BufferResource {
         core::i32 mCount{};
         core::i32 mStride{};
@@ -573,7 +573,7 @@ namespace mikoto::scripting::api {
     auto GraphicsReadback::GetIsDone( core::u64 self ) -> bool {
         const auto &readback{ Require<eastl::shared_ptr<UserReadback>>( self, "GraphicsReadback" ) };
 
-        // Without a graphics card there is nothing to wait for: zeros.
+        // Without a GPU Device there is nothing to wait for: zeros.
         return !readback->mBuffer || readback->IsReady();
     }
 

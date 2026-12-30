@@ -51,6 +51,7 @@ namespace mikoto::scripting {
     // The contact messages follow ContactEvent's callback order: three collision messages,
     // then three trigger messages.
     static constexpr auto kFirstContactMessage{ BehaviourMessage::eOnCollisionEnter };
+    static constexpr core::usize kContactMessageCount{ 6 };
 
     // Engine-thread state: one system per world.
     static ankerl::unordered_dense::map<const scene::World *, BehaviourWorldSystem *> sSystems{};
@@ -418,6 +419,7 @@ namespace mikoto::scripting {
         CheckHotReload( world );
         Synchronize( world );
         UpdateActivation( world );
+        UpdateContactListeners( world );
         DispatchContacts( world );
 
         if ( mSession == Session::ePlay ) {
@@ -849,7 +851,37 @@ namespace mikoto::scripting {
         SendTo( actor, BehaviourMessage::eOnControllerColliderHit, &hit );
     }
 
+    // The messages that DispatchContacts sends.
+    static auto HearsContacts( const BehaviourClassInfo &info ) -> bool {
+        const auto first{ static_cast<core::usize>( kFirstContactMessage ) };
+        bool hears{ info.mMessages.test( static_cast<core::usize>( BehaviourMessage::eOnControllerColliderHit ) ) };
+
+        for ( core::usize index{}; index < kContactMessageCount; ++index ) {
+            hears |= info.mMessages.test( first + index );
+        }
+
+        return hears;
+    }
+
+    auto BehaviourWorldSystem::UpdateContactListeners( scene::World &world ) -> void {
+        if ( !eastl::exchange( mHasNewContactListeners, false ) ) {
+            return;
+        }
+
+        physics::ContactListeners listeners{};
+
+        for ( const auto &[actor, entry]: mActors ) {
+            if ( eastl::any_of( entry.mInstances.begin(), entry.mInstances.end(), []( const Instance *instance ) { return HearsContacts( instance->mInfo ); } ) ) {
+                listeners.insert( actor );
+            }
+        }
+
+        world.SetContactListeners( eastl::move( listeners ) );
+    }
+
     auto BehaviourWorldSystem::CountListeners( const Instance &instance, const bool added ) -> void {
+        mHasNewContactListeners |= HearsContacts( instance.mInfo );
+
         for ( core::usize index{}; index < mListeners.size(); ++index ) {
             if ( instance.mInfo.mMessages.test( index ) ) {
                 mListeners[index] += added ? 1 : -1;

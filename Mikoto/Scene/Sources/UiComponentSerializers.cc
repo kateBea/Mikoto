@@ -26,8 +26,8 @@
 
 #include <Scene/Component.hh>
 #include <Scene/ComponentSerializer.hh>
+#include <Scene/SerializationHelpers.hh>
 #include <Scene/World.hh>
-#include <Scene/YamlTypes.hh>
 
 #include <Text/Utility.hh>
 
@@ -391,6 +391,12 @@ namespace mikoto::scene {
         emitter << yaml::kKey << "Color" << yaml::kValue;
         EmitFloats( emitter, { tilemap.mColor.r, tilemap.mColor.g, tilemap.mColor.b, tilemap.mColor.a } );
         emitter << yaml::kKey << "SortingOrder" << yaml::kValue << tilemap.mSortingOrder;
+
+        if ( tilemap.mFirstCell != core::int2{} ) {
+            emitter << yaml::kKey << "FirstCellX" << yaml::kValue << tilemap.mFirstCell.x;
+            emitter << yaml::kKey << "FirstCellY" << yaml::kValue << tilemap.mFirstCell.y;
+        }
+
         emitter << yaml::kKey << "Legend" << yaml::kValue << yaml::kBeginSequence;
 
         for ( const auto &entry: tilemap.mLegend ) {
@@ -418,6 +424,7 @@ namespace mikoto::scene {
         tilemap.mCellSize = std::max( node["CellSize"].as<core::f32>( 1.0f ), 0.001f );
         tilemap.mColor = ReadFloat4( node["Color"], core::float4{ 1.0f } );
         tilemap.mSortingOrder = node["SortingOrder"].as<core::i32>( 0 );
+        tilemap.mFirstCell = { node["FirstCellX"].as<core::i32>( 0 ), node["FirstCellY"].as<core::i32>( 0 ) };
 
         if ( const auto legend{ node["Legend"] }; legend && legend.IsSequence() ) {
             for ( const auto &entry: legend ) {

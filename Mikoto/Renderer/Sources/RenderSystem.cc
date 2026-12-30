@@ -412,7 +412,7 @@ namespace mikoto::renderer {
         rhi::GpuFeatureSupportFlags optional{ Bits::None };
 
         for ( const auto &[key, feature, isForGames]: kFeatures ) {
-            // A game sets none of them: it takes what the player's graphics card has.
+            // A game sets none of them: it takes what the player's GPU Device has.
             if ( !settings.Contains( key ) && isForGames ) {
                 requested |= feature;
                 optional |= feature;

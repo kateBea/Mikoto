@@ -116,7 +116,7 @@ namespace mikoto::filesystem {
         MKT_NODISCARD static auto GetUserRoot() -> Path;
         MKT_NODISCARD static auto GetUserDirectory( eastl::string_view folder ) -> Path;
 
-        /** Where the pipelines one graphics API compiled for one graphics card are kept. */
+        /** Where the pipelines one graphics API compiled for one GPU Device are kept. */
         MKT_NODISCARD static auto GetPipelinesFile( eastl::string_view api, eastl::string_view card ) -> Path;
 
         /** The cache of the project whose file this is: beside its Assets, or in the user's cache

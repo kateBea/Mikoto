@@ -480,7 +480,7 @@ namespace mikoto::physics {
         }
     }
 
-    auto Box2DPhysicsWorld::SetIgnoredContactPairs( std::set<std::pair<core::u64, core::u64>> pairs ) -> bool {
+    auto Box2DPhysicsWorld::SetIgnoredContactPairs( BodyPairs pairs ) -> bool {
         if ( pairs == mIgnoredPairs ) {
             return false;
         }
@@ -516,6 +516,10 @@ namespace mikoto::physics {
 
     auto Box2DPhysicsWorld::GetDroppedContactEventCount() const -> core::usize {
         return mContacts.GetDroppedEventCount();
+    }
+
+    auto Box2DPhysicsWorld::SetContactListeners( ContactListeners listeners ) -> void {
+        mContacts.SetListeners( eastl::move( listeners ) );
     }
 
     auto Box2DPhysicsWorld::RestartContactNotifications() -> void {

@@ -316,7 +316,7 @@ namespace mikoto::renderer {
         core::u64 mShadowPages{};               /**< ShadowPagesFrame, for a level of the sun's virtual shadow map */
         core::u64 mHistory{};                   /**< a camera's: a u32 per slot, in which frame it was last visible and its level of detail then */
         core::u32 mLeftOutObject{};             /**< light views: the actor that casts no shadow, a lamp's own; 0 for none */
-        core::u32 mPadding{};
+        core::u32 mForcedLevel{};               /**< with kGeometryCullLodBit: one more than the level of detail that all take; 0 lets them choose */
     };
 
     /** Up to kGeometryPartitionSize instances that stand near each other, so that a view can leave out all of them at once. */

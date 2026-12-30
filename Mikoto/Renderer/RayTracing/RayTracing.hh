@@ -39,7 +39,7 @@ namespace mikoto::renderer {
     enum class IndirectLighting : core::u8 {
         eEnvironment,  /**< the sky and reflection probes */
         eProbeVolumes, /**< baked beforehand ( ProbeVolumeComponent ), on every device */
-        eRayTraced,    /**< live, where the graphics card traces rays */
+        eRayTraced,    /**< live, where the GPU Device traces rays */
     };
 
     /** How finely ray-traced indirect light is gathered. Reflections follow. Saved by number. */

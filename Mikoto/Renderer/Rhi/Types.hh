@@ -251,7 +251,7 @@ namespace mikoto::renderer::rhi {
         eD3D12,
         eD3D11,
         eOpenGL,
-        eNull,          /**< No graphics card: a dedicated server. */
+        eNull,          /**< No GPU Device: a dedicated server. */
     };
 
 
@@ -417,7 +417,7 @@ namespace mikoto::renderer::rhi {
         eMsaaX16,
     };
 
-    /** Where memory lies: with the graphics card, or where the processor writes or reads it. */
+    /** Where memory lies: with the GPU Device, or where the processor writes or reads it. */
     enum class HeapType {
         eDeviceLocal,
         eUpload,
@@ -562,7 +562,7 @@ namespace mikoto::renderer::rhi {
         static constexpr GpuFeatureSupportFlags RayTracingTubes{ BIT_SET(21) };
     };
 
-    /** What kind of graphics card to use. */
+    /** What kind of GPU Device to use. */
     enum class GpuDeviceType : core::i32 {
         eInvalid = -1,
         eDiscrete,

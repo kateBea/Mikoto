@@ -15,7 +15,7 @@
 #ifndef MIKOTO_PHYSICS_JOLT_JOLT_COLLISION_LAYERS_HH
 #define MIKOTO_PHYSICS_JOLT_JOLT_COLLISION_LAYERS_HH
 
-#include <array>
+#include <EASTL/array.h>
 
 // Jolt requires its top-level header before the rest of its headers.
 #include <Jolt/Jolt.h>
@@ -60,7 +60,7 @@ namespace mikoto::physics::jolt {
     inline constexpr core::usize kCollisionLayerCount{ static_cast<core::usize>( CollisionLayer::eCount ) };
     inline constexpr core::usize kBroadPhaseGroupCount{ static_cast<core::usize>( BroadPhaseGroup::eCount ) };
 
-    inline constexpr std::array<CollisionLayerInfo, kCollisionLayerCount> kCollisionLayers{ {
+    inline constexpr eastl::array<CollisionLayerInfo, kCollisionLayerCount> kCollisionLayers{ {
         {
             .mName = "Static",
             .mGroup = BroadPhaseGroup::eStatic,
@@ -83,7 +83,7 @@ namespace mikoto::physics::jolt {
         },
     } };
 
-    inline constexpr std::array<const char *, kBroadPhaseGroupCount> kBroadPhaseGroupNames{ "Static", "Moving" };
+    inline constexpr eastl::array<const char *, kBroadPhaseGroupCount> kBroadPhaseGroupNames{ "Static", "Moving" };
 
     // CollisionLayer's bits in an object layer; 32 actor layers above it still fit 16 bits.
     inline constexpr core::u32 kActorLayerShift{ 2 };

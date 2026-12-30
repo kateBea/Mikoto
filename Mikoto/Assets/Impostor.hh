@@ -37,7 +37,7 @@ namespace mikoto::asset {
         bool mUpperHalfOnly{ true }; /**< for what stands on the ground: nobody sees it from below */
     };
 
-    /** The atlas as the graphics card drew it: RGBA8, larger than it is kept. */
+    /** The atlas as the GPU Device drew it: RGBA8, larger than it is kept. */
     struct ImpostorPictures {
         ImpostorDescription mDescription{};
         core::u32 mScale{ 1 }; /**< texels drawn for each kept, along one side */

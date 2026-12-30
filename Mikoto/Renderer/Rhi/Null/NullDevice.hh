@@ -27,7 +27,7 @@ namespace mikoto::renderer::null {
     using namespace rhi;
 
     /**
-     * A device for machines without a graphics card, such as a dedicated server: models, textures and scenes
+     * A device for machines without a GPU Device, such as a dedicated server: models, textures and scenes
      * load through it as through any other, and nothing is drawn. It makes no pipelines, so no scene renderer
      * runs on it.
      */

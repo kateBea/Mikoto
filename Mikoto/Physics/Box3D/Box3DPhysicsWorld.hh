@@ -120,10 +120,11 @@ namespace mikoto::physics {
         auto SetActorShape( PhysicsActorID actor, const ShapeHandle &shape, bool updateMass, PhysicsActivation activation ) -> void override;
         auto SetActorHeights( PhysicsActorID actor, const ColliderShapeDescription &field, core::uint2 first, core::uint2 end ) -> bool override;
 
-        auto SetIgnoredContactPairs( std::set<std::pair<core::u64, core::u64>> pairs ) -> bool override;
+        auto SetIgnoredContactPairs( BodyPairs pairs ) -> bool override;
 
         auto ResetContacts() -> void override;
         auto RestartContactNotifications() -> void override;
+        auto SetContactListeners( ContactListeners listeners ) -> void override;
 
         auto OverlapSphere( const core::double3 &center, core::f32 radius, const PhysicsQueryFilter &filter, eastl::vector<core::u64> &userData ) const -> void override;
 

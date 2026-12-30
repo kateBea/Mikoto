@@ -386,8 +386,6 @@ namespace mikoto::scene {
     }
 
     auto TransformComponent::SetTransform( const core::float4x4 &transform ) -> void {
-        MKT_BEGIN_PROFILER();
-
         if ( mTransform == transform ) {
             return;
         }
@@ -401,8 +399,6 @@ namespace mikoto::scene {
     }
 
     auto TransformComponent::SetLocalPose( const core::double3 &translation, const core::float3x3 &basis ) -> void {
-        MKT_BEGIN_PROFILER();
-
         core::float4x4 transform{ basis };
         transform[3] = core::float4{ core::float3{ translation }, 1.0f };
 
@@ -522,12 +518,10 @@ namespace mikoto::scene {
     }
 
     auto RelationComponent::HasParent() const -> bool {
-        MKT_BEGIN_PROFILER();
         return mParent.has_value();
     }
 
     auto RelationComponent::GetParent() const -> const eastl::optional<core::u64> & {
-        MKT_BEGIN_PROFILER();
         return mParent;
     }
 

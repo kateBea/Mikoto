@@ -75,7 +75,7 @@ namespace mikoto::renderer {
     private:
         // [Internal types]
 
-        /** The picture's way from the graphics card to the file, on a worker. */
+        /** The picture's way from the GPU Device to the file, on a worker. */
         struct Cooking;
 
         struct Job {

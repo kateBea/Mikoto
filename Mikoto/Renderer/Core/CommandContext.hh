@@ -83,7 +83,7 @@ namespace mikoto::renderer {
     // mesh-local indices in the hardware index stream permits vertex reuse;
     // attributes still come from the existing BDA streams and shared layout.
     // https://docs.vulkan.org/refpages/latest/refpages/source/VkDrawIndexedIndirectCommand.html
-    /** The arguments of one indexed draw as the graphics card reads them from a buffer. */
+    /** The arguments of one indexed draw as the GPU Device reads them from a buffer. */
     struct DrawIndexedIndirectCommand {
         core::u32 mIndexCount{};
         core::u32 mInstanceCount{};
@@ -386,7 +386,7 @@ namespace mikoto::renderer {
 
         /** Builds changed BLASes, reusing unchanged shapes, then the TLAS, and publishes it.
          * Shapes that move keep their structure: it follows them, and is built anew now and then. Shapes that
-         * never change are made smaller once the graphics card knows by how much.
+         * never change are made smaller once the GPU Device knows by how much.
          * The BLAS cache lives with the acceleration structure's storage (shared by every
          * view importing it, or owned by the graph resource), so recompiling keeps it.
          *

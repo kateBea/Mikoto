@@ -98,7 +98,7 @@ namespace mikoto::editor {
             core::u64 mGpuHeap{};
             bool mHasGpuMemory{};
 
-            // What the graphics card still has to do.
+            // What the GPU Device still has to do.
             core::usize mSubmissions{};
             core::usize mWaitingObjects{};
             core::u32 mShaderTextures{};

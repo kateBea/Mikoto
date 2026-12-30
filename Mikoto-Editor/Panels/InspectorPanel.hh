@@ -192,13 +192,8 @@ namespace mikoto::editor {
 
         bool mScriptEditorLaunchFailed{};
         const void *mNameScene{};
-        // Selection belongs to the canvas, never to a vector position or an ECS widget.
-        const void *mCanvasScene{};
-        core::u64 mCanvasEntity{};
-        core::u64 mCanvasElement{};
         eastl::vector<char> mCanvasTextBuffer{};
         eastl::vector<char> mCanvasNameBuffer{};
-
 
         // The behaviour slot whose script the preview shows.
         core::u64 mPreviewSlot{};

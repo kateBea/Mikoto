@@ -208,7 +208,7 @@ namespace mikoto::physics {
     }
 
     // Joints ask for these, and Box3D's keep the bodies they connect from touching by themselves.
-    auto Box3DPhysicsWorld::SetIgnoredContactPairs( std::set<std::pair<u64, u64>> ) -> bool {
+    auto Box3DPhysicsWorld::SetIgnoredContactPairs( BodyPairs ) -> bool {
         return false;
     }
 
@@ -738,6 +738,10 @@ namespace mikoto::physics {
 
     auto Box3DPhysicsWorld::GetDroppedContactEventCount() const -> usize {
         return mContacts.GetDroppedEventCount();
+    }
+
+    auto Box3DPhysicsWorld::SetContactListeners( ContactListeners listeners ) -> void {
+        mContacts.SetListeners( eastl::move( listeners ) );
     }
 
     auto Box3DPhysicsWorld::RestartContactNotifications() -> void {

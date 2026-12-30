@@ -588,12 +588,8 @@ namespace mikoto::editor {
     }
 
     auto CreateGitRepository( const std::filesystem::path &project, const GitCreation &creation ) -> GitAnswer {
-        // The user's own name for first branches counts.
-        Arguments arguments{ "init", "-q" };
-
-        if ( ReadGit( project, { "config", "init.defaultBranch" } ).empty() ) {
-            arguments.insert( arguments.begin(), { "-c", "init.defaultBranch=" + std::string{ kFirstBranch } } );
-        }
+        // Git for Windows sets "master" by itself when it is installed, so git's own setting says nothing about a wish.
+        Arguments arguments{ "-c", "init.defaultBranch=" + std::string{ kFirstBranch }, "init", "-q" };
 
         if ( auto answer{ ToAnswer( RunGit( project, { .mArguments = eastl::move( arguments ) } ) ) }; !answer.mIsDone ) {
             return answer;

@@ -18,6 +18,8 @@
 
 #include <glm/glm.hpp>
 
+#include <imgui_internal.h>
+
 #include <Core/String.hh>
 
 #include <Text/LocalizationService.hh>
@@ -69,9 +71,9 @@ namespace mikoto::editor {
         mPanelIsVisible = false;
     }
 
-    auto GamePreviewPanel::FeedGameUi( const View &view, const core::float2 pointer, const bool hovered ) -> bool {
+    auto GamePreviewPanel::FeedGameUi( const View &view, const core::float2 pointer, const bool hovered ) -> ui::UiViewInput {
         if ( !ui::RmlUiService::GetPtr() || !mState->mRuntimeActive ) {
-            return false;
+            return {};
         }
 
         const auto taken{ ui::FeedViewInput( view.mWorld, view.mCamera, ui::UiInputFrame{
@@ -86,7 +88,12 @@ namespace mikoto::editor {
             .mWheel = hovered ? ImGui::GetIO().MouseWheel : 0.0f,
         } ) };
 
-        return taken.mPointer;
+        // After its own text fields, ImGui turns off that the window sends typed characters.
+        if ( taken.mKeyboard && mPanelIsFocused ) {
+            ImGui::GetCurrentContext()->PlatformImeData.WantTextInput = true;
+        }
+
+        return taken;
     }
 
     // A new file for every recording: Recordings/<scene> <date> <time>.mp4 in the project.
@@ -281,9 +288,7 @@ namespace mikoto::editor {
 
     auto GamePreviewPanel::FeedView( const View &view, const float2 pointer, const float2 size, const bool hovered ) -> void {
         // Game UI documents take the pointer and keys first ( see RuntimeLayer ).
-        const auto uiPointer{ FeedGameUi( view, pointer, hovered ) };
-        const auto *ui{ ui::RmlUiService::GetPtr() };
-        const auto uiKeyboard{ ui && mState->mRuntimeActive && mPanelIsFocused && ui->WantsKeyboard( view.mWorld->GetScreen() ) };
+        const auto [uiPointer, uiKeyboard]{ FeedGameUi( view, pointer, hovered ) };
 
         scripting::ScriptingService::Get()->SetInputFocus(
             mState->mRuntimeActive && mPanelIsFocused && !ImGui::GetIO().WantTextInput && !uiKeyboard, hovered && !uiPointer );

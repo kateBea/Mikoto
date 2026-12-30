@@ -80,7 +80,7 @@ namespace mikoto::asset {
         eVideo,
     };
 
-    /** What an asset takes in memory and on the graphics card, in bytes. */
+    /** What an asset takes in memory and on the GPU Device, in bytes. */
     struct AssetMemoryUsage {
         core::usize mCpuBytes{};
         core::usize mGpuBytes{};

@@ -632,6 +632,10 @@ namespace mikoto::renderer {
         mLodsFrozen = frozen && ( mLodsFrozen || mCamera );
     }
 
+    auto GeometryModule::SetForcedLevel( const eastl::optional<u32> level ) -> void {
+        mForcedLevel = level;
+    }
+
     auto GeometryModule::SetMeshesVisible( bool visible ) -> void {
         mMeshesVisible = visible;
     }
@@ -1195,10 +1199,11 @@ namespace mikoto::renderer {
         view.mWidth = mLodSize.x;
         view.mHeight = mLodSize.y;
         view.mLodError = mLodError;
+        view.mForcedLevel = mForcedLevel ? *mForcedLevel + 1 : 0;
 
         view.mFlags = camera && mFrustumCullingEnabled ? kGeometryCullFrustumBit : 0u;
         view.mFlags |= mStaticActorsOnly ? kGeometryCullStaticActorsBit : 0u;
-        view.mFlags |= camera && mLodError > 0.0f ? kGeometryCullLodBit : 0u;
+        view.mFlags |= camera && ( mLodError > 0.0f || mForcedLevel ) ? kGeometryCullLodBit : 0u;
         view.mFlags |= mPlantClustersEnabled ? kGeometryCullPlantsBit : 0u;
         view.mFlags |= mImpostorsEnabled && !mWorld->mImpostorPlacements.empty() ? kGeometryCullCardsBit : 0u;
 

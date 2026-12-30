@@ -38,6 +38,7 @@
 #include <Application/FileDropDialog.hh>
 #include <Application/ProjectCreationDialog.hh>
 #include <Application/TerrainTools.hh>
+#include <Application/TileTools.hh>
 #include <Application/TransformSnap.hh>
 #include <Application/UndoHistory.hh>
 #include <Application/WorkspaceOperation.hh>
@@ -70,6 +71,7 @@
 #include <Renderer/Core/SceneRenderer.hh>
 #include <Renderer/Core/ImpostorBaker.hh>
 #include <Renderer/Core/ThumbnailRenderer.hh>
+#include <Renderer/Gui/Canvas.hh>
 #include <Renderer/Rhi/Types.hh>
 
 #include <Scene/Actor.hh>
@@ -154,6 +156,9 @@ namespace mikoto::editor {
         EditorRequest<ClipSettingsRequest> mClipSettings{};
         EditorRequest<filesystem::Path> mSequence{};
 
+        /** The model that the Mesh Preview panel shows. */
+        EditorRequest<filesystem::Path> mModel{};
+
         // What the media panels open.
         EditorRequest<asset::AssetRef<asset::AudioClip>> mAudio{};
         EditorRequest<filesystem::Path> mAnimation{};
@@ -170,6 +175,12 @@ namespace mikoto::editor {
 
         /** The mode the Landscape panel opens in. */
         EditorRequest<TerrainEditMode> mLandscape{};
+
+        /** The Tile Palette, for the current tile map. */
+        EditorRequest<bool> mTilePalette{};
+
+        /** The Canvas Editor, for the current canvas. */
+        EditorRequest<bool> mCanvasEditor{};
     };
 
     /** What panels may ask the editor to do; the EditorLayer fills these at startup. */
@@ -177,7 +188,9 @@ namespace mikoto::editor {
         // Assets and Play.
         eastl::function<void( const filesystem::Path &, core::u64 )> mImportAnimationForActor{};
         eastl::function<void( const filesystem::Path &, const core::double3 & )> mPlaceAsset{}; /**< In the scene, at a place in it. */
+        eastl::function<void( const filesystem::Path & )> mPlaceAssetInView{}; /**< Where the scene's camera looks. */
         eastl::function<bool( const filesystem::Path &, const core::double3 & )> mPreviewAsset{}; /**< ScenePlacer::Preview, for a frame. */
+        eastl::function<void( const filesystem::Path & )> mImportAgain{}; /**< Opens the import window for a model that is there already. */
         eastl::function<filesystem::Path()> mGetProjectAssets{};
         eastl::function<void()> mRequestPlay{};
         eastl::function<void()> mRequestStop{};
@@ -378,6 +391,15 @@ namespace mikoto::editor {
         TerrainToolState mTerrainTool{};
         TerrainGesture mTerrainGesture{};
 
+        /** The tile map last selected; the tools ask GetCurrentTilemap. */
+        core::u64 mCurrentTilemapID{};
+        TileToolState mTileTool{};
+        TileGesture mTileGesture{};
+
+        /** The canvas last selected, and its element that the Canvas Editor and the Inspector show. */
+        core::u64 mCurrentCanvasID{};
+        renderer::CanvasElementId mCanvasElement{};
+
         /** The undo history of the editor: scene, assets, settings and files. */
         UndoHistory mUndo{};
 
@@ -528,6 +550,12 @@ namespace mikoto::editor {
 
         /** The terrain that the Landscape tools edit: the last one chosen, or the scene's first. Null without any. */
         MKT_NODISCARD auto GetCurrentTerrain() const -> scene::Actor *;
+
+        /** The tile map to paint on: the one last selected, or else the scene's first. */
+        MKT_NODISCARD auto GetCurrentTilemap() const -> scene::Actor *;
+
+        /** The canvas to edit: the one last selected, or else the scene's first. */
+        MKT_NODISCARD auto GetCurrentCanvas() const -> scene::Actor *;
 
         MKT_NODISCARD auto HasWorkspace() const -> bool;
 

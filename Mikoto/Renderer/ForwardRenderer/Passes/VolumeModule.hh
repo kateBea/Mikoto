@@ -71,7 +71,7 @@ namespace mikoto::renderer {
     /** The same at the stage where the task's kind usually reads. */
     auto ReadVolumes( FGTask &task, const FrameGraph &graph ) -> FGTask &;
 
-    /** The scene's participating media on the graphics card, for raster and path tracing alike. */
+    /** The scene's participating media on the GPU Device, for raster and path tracing alike. */
     class VolumeModule final {
     public:
         /** What the frame graph calls its passes. */

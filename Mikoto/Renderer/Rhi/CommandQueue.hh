@@ -102,7 +102,7 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Submits command lists and their GPU-side fence dependencies.
-         * The queue keeps the command lists and fences until the graphics card is done with
+         * The queue keeps the command lists and fences until the GPU Device is done with
          * them, so the caller may let go of its own right after this call.
          */
         virtual auto ExecuteCommandLists( const SubmitInfo& submitInfo ) -> void = 0;
@@ -118,7 +118,7 @@ namespace mikoto::renderer::rhi {
         MKT_NODISCARD virtual auto GetOpSupportFlags() const -> QueueOpSupportFlags = 0;
 
         /**
-         * Returns how many submissions the graphics card has not finished, as far as the queue knows.
+         * Returns how many submissions the GPU Device has not finished, as far as the queue knows.
          */
         MKT_NODISCARD virtual auto GetPendingSubmissionCount() const -> core::usize = 0;
 

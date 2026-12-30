@@ -62,6 +62,7 @@ namespace mikoto::editor {
 
     static constexpr cstr kFlatWorkspace{ "2d" };
     static constexpr cstr kAnimationWorkspace{ "animation" };
+    static constexpr cstr kInterfaceWorkspace{ "ui" };
 
     // The window of the scripts, which is no panel.
     static constexpr cstr kScriptEditor{ "Script Editor" };
@@ -112,11 +113,12 @@ namespace mikoto::editor {
         StandardPlace{ "Console", DockArea::eBottom },
     };
 
-    static constexpr eastl::array<StandardPlace, 6> kFlatPlaces{
+    static constexpr eastl::array<StandardPlace, 7> kFlatPlaces{
         StandardPlace{ "Scene", DockArea::eCenter },
         StandardPlace{ "Game", DockArea::eCenter },
         StandardPlace{ "Hierarchy", DockArea::eLeft },
         StandardPlace{ "Inspector", DockArea::eRight },
+        StandardPlace{ "Tile Palette", DockArea::eRightBelow },
         StandardPlace{ "Explorer", DockArea::eBottom },
         StandardPlace{ "Console", DockArea::eBottom },
     };
@@ -143,6 +145,17 @@ namespace mikoto::editor {
         StandardPlace{ "Explorer", DockArea::eBottom },
     };
 
+    static constexpr eastl::array<StandardPlace, 8> kInterfacePlaces{
+        StandardPlace{ "Canvas Editor", DockArea::eCenter },
+        StandardPlace{ "Scene", DockArea::eCenter },
+        StandardPlace{ "Game", DockArea::eCenter },
+        StandardPlace{ "Canvas Elements", DockArea::eLeft },
+        StandardPlace{ "Hierarchy", DockArea::eLeft },
+        StandardPlace{ "Inspector", DockArea::eRight },
+        StandardPlace{ "Explorer", DockArea::eBottom },
+        StandardPlace{ "Console", DockArea::eBottom },
+    };
+
     /** A workspace that comes with the editor. The shares are of what is left when each area is cut off, in this order. */
     struct StandardLayout {
         cstr mId{};
@@ -154,11 +167,12 @@ namespace mikoto::editor {
         f32 mBottom{ 0.25f };
     };
 
-    static const eastl::array<StandardLayout, 4> kStandardLayouts{
+    static const eastl::array<StandardLayout, 5> kStandardLayouts{
         StandardLayout{ .mId = EditorLayouts::kSceneWorkspace, .mNameKey = "workspaces_3d", .mIcon = ICON_MD_VIEW_IN_AR, .mPlaces = kScenePlaces },
         StandardLayout{ .mId = kFlatWorkspace, .mNameKey = "workspaces_2d", .mIcon = ICON_MD_IMAGE, .mPlaces = kFlatPlaces },
         StandardLayout{ .mId = EditorLayouts::kScriptWorkspace, .mNameKey = "workspaces_script", .mIcon = ICON_MD_CODE, .mPlaces = kScriptPlaces, .mRight = 0.36f },
         StandardLayout{ .mId = kAnimationWorkspace, .mNameKey = "workspaces_animation", .mIcon = ICON_MD_ANIMATION, .mPlaces = kAnimationPlaces, .mRight = 0.38f, .mBottom = 0.34f },
+        StandardLayout{ .mId = kInterfaceWorkspace, .mNameKey = "workspaces_ui", .mIcon = ICON_MD_WEB_ASSET, .mPlaces = kInterfacePlaces },
     };
 
     static auto FindStandard( const eastl::string_view id ) -> const StandardLayout * {

@@ -82,6 +82,11 @@ namespace mikoto::physics {
 
         SynchronizeLayers();
 
+        if ( mContactListenersRevision != mScene.GetContactListenersRevision() ) {
+            mContactListenersRevision = mScene.GetContactListenersRevision();
+            mWorld->SetContactListeners( mScene.GetContactListeners() );
+        }
+
         // Loader jobs that finished are committed here, between steps.
         FinishBackgroundBatches();
 
@@ -246,6 +251,9 @@ namespace mikoto::physics {
         // Set all simulated world poses before converting children back to local space.
         ankerl::unordered_dense::map<entt::entity, scene::TransformPose> poses{};
 
+        // Bodies whose scene pose nobody else changed: what is written here is no edit for the next synchronization.
+        eastl::vector<entt::entity> presented{};
+
         for ( auto &[entity, state]: mEntityBodies ) {
             // A kinematic body the scene is moving trails it by up to a step; the scene keeps its pose.
             if ( !state.mActor.IsValid() || state.mKinematicMoving || !registry.all_of<scene::RigidBodyComponent, scene::TransformComponent>( entity ) ) {
@@ -270,6 +278,10 @@ namespace mikoto::physics {
             basis[1] *= state.mDescription.mScale.y;
             basis[2] *= state.mDescription.mScale.z;
             poses.emplace( entity, scene::TransformPose{ .mPosition = pose.mPosition, .mBasis = basis } );
+
+            if ( state.mInputs && state.mInputs->mTransform == registry.get<scene::TransformComponent>( entity ).GetWorldRevision() ) {
+                presented.push_back( entity );
+            }
         }
 
         PresentDestructibles( blend, poses );
@@ -337,6 +349,10 @@ namespace mikoto::physics {
 
         mScene.UpdateWorldTransformations();
         RecordCharacterScenePoses( movedCharacters );
+
+        for ( const auto entity: presented ) {
+            mEntityBodies.at( entity ).mInputs->mTransform = registry.get<scene::TransformComponent>( entity ).GetWorldRevision();
+        }
     }
 
     // Components a primitive body is built from; their revisions say when it must be rebuilt.

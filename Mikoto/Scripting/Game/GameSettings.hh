@@ -67,7 +67,7 @@ namespace mikoto::scripting {
         eMsaa4x,
         eMsaa8x,
         eTemporal,
-        eDlaa, /**< eTemporal on graphics cards that can't */
+        eDlaa, /**< eTemporal on GPU Devices that can't */
         eSmaa,
     };
 
@@ -86,7 +86,7 @@ namespace mikoto::scripting {
         eBest,
     };
 
-    /** What the overlay about the graphics card's work tells. */
+    /** What the overlay about the GPU Device's work tells. */
     enum class GameGpuOverlay : core::u8 {
         eOff,
         eTime,

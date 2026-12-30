@@ -165,6 +165,16 @@ namespace mikoto::editor {
             if ( mSelectedEntity->HasComponent<scene::LandscapeComponent>() ) {
                 SetCurrentTerrain( *mSelectedEntity );
             }
+
+            if ( mSelectedEntity->HasComponent<scene::TilemapComponent>() ) {
+                mCurrentTilemapID = mSelectedEntityID;
+            }
+
+            // An element is picked in one canvas only.
+            if ( mSelectedEntity->HasComponent<scene::CanvasComponent>() && mCurrentCanvasID != mSelectedEntityID ) {
+                mCurrentCanvasID = mSelectedEntityID;
+                mCanvasElement = renderer::kInvalidCanvasElement;
+            }
         }
 
         if ( mSelectedEntityID ) {
@@ -193,6 +203,35 @@ namespace mikoto::editor {
         }
 
         return first;
+    }
+
+    // The actor with this ID while it has such a component, or else the scene's first one.
+    template<typename Component>
+    static auto FindCurrent( scene::World *world, const core::u64 id ) -> scene::Actor * {
+        if ( !world ) {
+            return nullptr;
+        }
+
+        if ( auto *current{ world->FindByID( id ) }; current && current->HasComponent<Component>() ) {
+            return current;
+        }
+
+        // The registry goes from the newest to the oldest.
+        core::u64 first{};
+
+        for ( const auto [entity, component, tag]: world->GetRegistry().view<Component, scene::TagComponent>().each() ) {
+            first = tag.GetGuid();
+        }
+
+        return first ? world->FindByID( first ) : nullptr;
+    }
+
+    auto EditorState::GetCurrentTilemap() const -> scene::Actor * {
+        return FindCurrent<scene::TilemapComponent>( mActiveScene, mCurrentTilemapID );
+    }
+
+    auto EditorState::GetCurrentCanvas() const -> scene::Actor * {
+        return FindCurrent<scene::CanvasComponent>( mActiveScene, mCurrentCanvasID );
     }
 
     auto EditorState::SelectEntities( const eastl::vector<core::u64> &ids, bool append ) -> void {

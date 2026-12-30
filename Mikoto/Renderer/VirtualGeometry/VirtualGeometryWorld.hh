@@ -78,7 +78,7 @@ namespace mikoto::renderer {
         /** Asks for all that a mesh needs to be off by no more than @p error, in its own space. */
         auto RequestDetail( core::u32 mesh, core::f32 error ) -> void;
 
-        /** How much of the graphics card's memory the pages may take. The most that any view of a frame allows counts. */
+        /** How much of the GPU Device's memory the pages may take. The most that any view of a frame allows counts. */
         auto SetMemoryShare( core::f32 share ) -> void;
 
         /** Follows the meshes of @p arena, takes what has been read and asks for more. Before the arena's own preparation. */

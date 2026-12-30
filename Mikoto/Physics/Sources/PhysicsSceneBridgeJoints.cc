@@ -192,8 +192,8 @@ namespace mikoto::physics {
 
     auto PhysicsSceneBridge::SynchronizeJoints() -> void {
         auto &registry{ mScene.GetRegistry() };
-        std::set<entt::entity> present{};
-        std::set<std::pair<core::u64, core::u64>> disabledPairs{};
+        eastl::set<entt::entity> present{};
+        BodyPairs disabledPairs{};
 
         const auto dependency = [&]( const core::u64 guid ) -> PhysicsJointID {
             const auto entity{ FindEntity( guid ) };
@@ -287,7 +287,7 @@ namespace mikoto::physics {
                 }
 
                 if ( it->second.mJoint.IsValid() && !joint.CanConnectedBodiesCollide() && joint.GetBodyBEntityID() ) {
-                    disabledPairs.emplace( std::min( joint.GetBodyAEntityID(), joint.GetBodyBEntityID() ), std::max( joint.GetBodyAEntityID(), joint.GetBodyBEntityID() ) );
+                    disabledPairs.emplace( eastl::min( joint.GetBodyAEntityID(), joint.GetBodyBEntityID() ), eastl::max( joint.GetBodyAEntityID(), joint.GetBodyBEntityID() ) );
                 }
             }
         } );
@@ -304,6 +304,6 @@ namespace mikoto::physics {
             RemoveJoint( entity );
         }
 
-        mWorld->SetIgnoredContactPairs( std::move( disabledPairs ) );
+        mWorld->SetIgnoredContactPairs( eastl::move( disabledPairs ) );
     }
 }// namespace mikoto::physics

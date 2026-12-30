@@ -28,7 +28,7 @@ namespace mikoto::memory {
 
     inline constexpr core::usize kGpuAllocationNameCapacity{ 64 };
 
-    /** A piece of the graphics card's memory that is in use. */
+    /** A piece of the GPU Device's memory that is in use. */
     struct GpuAllocation {
         std::array<char, kGpuAllocationNameCapacity> mName{};
         core::u64 mBytes{};
@@ -36,7 +36,7 @@ namespace mikoto::memory {
     };
 
     /**
-     * Keeps a piece of the graphics card's memory listed for as long as this lives. Buffers and textures hold one.
+     * Keeps a piece of the GPU Device's memory listed for as long as this lives. Buffers and textures hold one.
      * Safe on every thread.
      */
     class GpuAllocationRecord final : public core::INonCopyable, public core::INonMoveable {

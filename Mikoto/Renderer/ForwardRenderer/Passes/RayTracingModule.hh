@@ -817,7 +817,7 @@ namespace mikoto::renderer {
             eUpload,
             eTrace,
             eCopy,
-            eWait, // for the graphics card
+            eWait, // for the GPU Device
         };
 
         // Mirrors PathGuidingFrame ( base/PathGuiding.slang ).

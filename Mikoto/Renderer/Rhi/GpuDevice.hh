@@ -626,7 +626,7 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto GetDriverVersion() const -> eastl::string_view = 0;
 
-        /** How fast the graphics card runs right now. Zero where the system doesn't say. */
+        /** How fast the GPU Device runs right now. Zero where the system doesn't say. */
         MKT_NODISCARD virtual auto GetClocks() const -> GpuClocks = 0;
 
         /** What waits to be destroyed. Empty where the API takes care of it. */

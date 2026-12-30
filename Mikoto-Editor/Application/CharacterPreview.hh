@@ -18,8 +18,13 @@
 #include <EASTL/optional.h>
 #include <EASTL/string.h>
 #include <EASTL/unique_ptr.h>
+#include <EASTL/vector.h>
 
 #include <imgui.h>
+
+#include <ankerl/unordered_dense.h>
+
+#include <entt/entt.hpp>
 
 #include <Animation/Animator.hh>
 
@@ -28,6 +33,10 @@
 
 #include <Filesystem/Path.hh>
 
+#include <Material/Material.hh>
+
+#include <Math/Bounds.hh>
+
 #include <Renderer/Core/SceneRenderer.hh>
 
 #include <Scene/SceneCamera.hh>
@@ -35,14 +44,34 @@
 
 namespace mikoto::editor {
 
-    /** A character in a small world of its own, on a floor under a lamp, for the animation editors. Drag
-     * to look around it, turn the wheel to come closer. Handles are drawn on top of it afterwards. */
+    /** How a CharacterPreview shows its model. */
+    struct PreviewLook {
+        renderer::FinalImageType mImage{ renderer::FinalImageType::eTonemap_Output };
+        eastl::optional<core::u32> mLod{}; /**< the level of detail of all of it; empty has each mesh choose, as in a scene */
+        core::u32 mHighlighted{};          /**< an entity of the preview's world, zero for none */
+
+        bool mHasGrid{ true };
+        bool mHasFillLights{}; /**< two weak lamps on the sides that the sun doesn't reach */
+        bool mHasWireframe{};
+        bool mHasCheckers{}; /**< one checkered material on everything, to see its texture coordinates */
+
+        MKT_NODISCARD auto operator==( const PreviewLook & ) const -> bool = default;
+    };
+
+    /** A character, or any other model, in a small world of its own, on a floor under a lamp. Drag to look
+     * around it, turn the wheel to come closer. Handles are drawn on top of it afterwards. */
     class CharacterPreview final {
     public:
         CharacterPreview();
 
         /** Shows another model; an empty path shows none. */
         auto SetModel( const filesystem::Path &path ) -> void;
+        /** Shows the same one again, as it was imported since. */
+        auto Reload() -> void;
+
+        auto SetLook( const PreviewLook &look ) -> void;
+        /** Goes around the model by some degrees. */
+        auto Turn( core::f32 degrees ) -> void;
 
         /** Moves the character on by @p seconds and draws it. */
         auto Draw( ImVec2 size, core::f32 seconds ) -> void;
@@ -68,6 +97,16 @@ namespace mikoto::editor {
         /** Where a point of the model is on screen; nothing for one behind the camera. */
         MKT_NODISCARD auto Project( const core::float3 &point ) const -> eastl::optional<ImVec2>;
 
+        /** The model's box, as its edges. */
+        auto DrawBox( ImU32 color ) const -> void;
+        /** Of the whole model; not valid until its meshes are there. */
+        MKT_NODISCARD auto GetBounds() const -> math::Bounds;
+
+        /** The model is an actor in it, with one below for each part. Null before the first Draw. */
+        MKT_NODISCARD auto GetWorld() -> scene::World *;
+        /** A part's own material, also while all show the checkered one. */
+        MKT_NODISCARD auto GetMaterial( entt::entity part ) const -> material::MaterialHandle;
+
         /** Null until the model is loaded, and for one without a skeleton. */
         MKT_NODISCARD auto GetAnimator() -> animation::Animator *;
         MKT_NODISCARD auto GetAnimator() const -> const animation::Animator *;
@@ -79,6 +118,9 @@ namespace mikoto::editor {
     private:
         // [Internal usage]
         auto Initialize() -> void;
+        auto CreateFillLight( const core::float3 &direction, core::f32 intensity ) -> void;
+        auto ApplyLook() -> void;
+        auto UpdateMaterials() -> void;
         auto Frame() -> void;
         MKT_NODISCARD auto FindAnimatorComponent() const -> scene::AnimatorComponent *;
         auto PlaceCamera( ImVec2 size ) -> void;
@@ -88,6 +130,14 @@ namespace mikoto::editor {
         eastl::unique_ptr<scene::World> mWorld{};
         eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
         scene::SceneCamera mCamera{};
+
+        PreviewLook mLook{};
+        bool mIsLookApplied{};
+        eastl::vector<core::u64> mFillLights{};
+
+        // The checkered material, and those it stands in for.
+        material::MaterialHandle mCheckers{};
+        ankerl::unordered_dense::map<entt::entity, material::MaterialHandle> mOwnMaterials{};
 
         filesystem::Path mModelPath{};
         core::u64 mCharacter{};

@@ -542,7 +542,7 @@ namespace mikoto::editor {
                 const auto count{ CountTicked() };
                 bool isEverything{ count == status.mFiles.size() };
 
-                if ( ImGui::Checkbox( "##Everything", &isEverything ) ) {
+                if ( imgui::widget::CheckBox( "##Everything", isEverything ) ) {
                     mUnticked.clear();
 
                     if ( !isEverything ) {
@@ -605,7 +605,7 @@ namespace mikoto::editor {
         ImGui::SetCursorPos( { start.x, start.y + ( height - box ) * 0.5f } );
         bool isTicked{ mUnticked.find( file.mPath ) == mUnticked.end() };
 
-        if ( ImGui::Checkbox( "##Tick", &isTicked ) ) {
+        if ( imgui::widget::CheckBox( "##Tick", isTicked ) ) {
             if ( isTicked ) {
                 mUnticked.erase( file.mPath );
             }

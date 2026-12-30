@@ -82,7 +82,7 @@ namespace mikoto::editor {
         ImGuiTextFilter mSearch{};
         bool mCrashTestsUnlocked{};
 
-        // Milliseconds on the graphics card, by topic.
+        // Milliseconds on the GPU Device, by topic.
         eastl::vector<core::f64> mCosts{};
         core::f64 mCostTime{};
     };

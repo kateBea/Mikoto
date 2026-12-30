@@ -64,7 +64,7 @@ namespace mikoto::editor {
 
     /**
      * Who holds the memory of the editor: every AllocationScope of the engine with what was allocated in it, the largest
-     * first, for main memory and for the graphics card. What the process holds beyond that, in libraries and drivers, is
+     * first, for main memory and for the GPU Device. What the process holds beyond that, in libraries and drivers, is
      * an owner of its own, so the sum is what the system says.
      */
     class MemoryOwners final {

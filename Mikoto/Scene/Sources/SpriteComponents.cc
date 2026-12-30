@@ -280,6 +280,8 @@ namespace mikoto::scene {
 
     auto TilemapComponent::GetTile( core::i32 x, core::i32 y ) const -> char {
         const auto height{ GetHeight() };
+        x -= mFirstCell.x;
+        y -= mFirstCell.y;
 
         if ( x < 0 || y < 0 || y >= height ) {
             return ' ';
@@ -289,25 +291,40 @@ namespace mikoto::scene {
         return static_cast<core::usize>( x ) < row.size() ? row[static_cast<core::usize>( x )] : ' ';
     }
 
-    auto TilemapComponent::SetTile( core::i32 x, core::i32 y, char symbol ) -> void {
-        if ( x < 0 || y < 0 ) {
+    auto TilemapComponent::SetTile( const core::i32 x, const core::i32 y, const char symbol ) -> void {
+        // What is empty outside the grid stays that way without growing it.
+        if ( symbol == ' ' && GetTile( x, y ) == ' ' ) {
             return;
         }
 
-        // Rows count from the top: growing upward inserts rows in front.
-        const auto height{ GetHeight() };
+        if ( x < mFirstCell.x ) {
+            for ( auto &row: mRows ) {
+                row = eastl::string( static_cast<core::usize>( mFirstCell.x - x ), ' ' ) + row;
+            }
 
-        if ( y >= height ) {
-            mRows.insert( mRows.begin(), static_cast<core::usize>( y - height + 1 ), eastl::string{} );
+            mFirstCell.x = x;
         }
 
-        auto &row{ mRows[static_cast<core::usize>( GetHeight() - 1 - y )] };
-
-        if ( static_cast<core::usize>( x ) >= row.size() ) {
-            row.resize( static_cast<core::usize>( x ) + 1, ' ' );
+        // Rows count from the top: growing downward adds them at the end, growing upward in front.
+        if ( y < mFirstCell.y ) {
+            mRows.resize( mRows.size() + static_cast<core::usize>( mFirstCell.y - y ) );
+            mFirstCell.y = y;
         }
 
-        row[static_cast<core::usize>( x )] = symbol;
+        const auto column{ static_cast<core::usize>( x - mFirstCell.x ) };
+        const auto line{ y - mFirstCell.y };
+
+        if ( const auto height{ GetHeight() }; line >= height ) {
+            mRows.insert( mRows.begin(), static_cast<core::usize>( line - height + 1 ), eastl::string{} );
+        }
+
+        auto &row{ mRows[static_cast<core::usize>( GetHeight() - 1 - line )] };
+
+        if ( column >= row.size() ) {
+            row.resize( column + 1, ' ' );
+        }
+
+        row[column] = symbol;
         MarkChanged();
     }
 

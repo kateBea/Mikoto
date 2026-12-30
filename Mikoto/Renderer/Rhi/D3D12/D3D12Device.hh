@@ -450,7 +450,7 @@ namespace mikoto::renderer::d3d12 {
 
         auto WaitIdle() -> void;
 
-        /** Lets go of the command lists and fences the graphics card is done with. */
+        /** Lets go of the command lists and fences the GPU Device is done with. */
         auto CollectGarbage() -> void;
         auto WaitForSubmission( core::u64 value ) -> void;
         auto Signal(Fence* fence, core::u64 value) -> void;

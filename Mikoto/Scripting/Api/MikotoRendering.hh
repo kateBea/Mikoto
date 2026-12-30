@@ -16,7 +16,7 @@
 #ifndef MIKOTO_SCRIPT_RENDERING_HH
 #define MIKOTO_SCRIPT_RENDERING_HH
 
-// Passes of a project in the engine's frame, and buffers read back from the graphics card.
+// Passes of a project in the engine's frame, and buffers read back from the GPU Device.
 //
 //     class Heatmap final : public RenderPass {
 //     public:
@@ -322,7 +322,7 @@ namespace mikoto::script {
         virtual auto Register( FrameGraph &graph, const View &view ) -> void = 0;
     };
 
-    /** The module's passes, and its buffers on their way back from the graphics card. They end with their behaviours. */
+    /** The module's passes, and its buffers on their way back from the GPU Device. They end with their behaviours. */
     class RenderSchedule final {
     public:
         static auto Add( const Behaviour &owner, std::shared_ptr<RenderPass> pass, ViewStage stage ) -> void {
@@ -437,7 +437,7 @@ namespace mikoto::script {
 
     /**
      * Calls back with the buffer's bytes as they are after the dispatches called so far: a few frames later, without the
-     * game waiting for the graphics card. Not at all when @p owner ends before that.
+     * game waiting for the GPU Device. Not at all when @p owner ends before that.
      */
     inline auto ReadAsync( const Behaviour &owner, const GraphicsBuffer &buffer, std::function<void( std::span<const std::byte> )> read ) -> void {
         RenderSchedule::AddRead( owner, buffer, std::move( read ) );

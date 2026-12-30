@@ -67,7 +67,7 @@ namespace mikoto::editor {
     static constexpr f32 kMillisecondsPerSecond{ 1000.0f };
     static constexpr eastl::array<i32, 9> kFrameRates{ 30, 60, 120, 144, 165, 180, 210, 240, 260 };
 
-    // Whether the processor or the graphics card limits the frame. A small dead band keeps the word from flickering.
+    // Whether the processor or the GPU Device limits the frame. A small dead band keeps the word from flickering.
     static constexpr f64 kLimitRatio{ 1.1 };
     static constexpr f64 kGpuSampleTimeoutSeconds{ 2.0 };
 
@@ -669,7 +669,7 @@ namespace mikoto::editor {
         ImGui::EndCombo();
     }
 
-    // The processor and the graphics card, frame by frame. The newest one is at the right end.
+    // The processor and the GPU Device, frame by frame. The newest one is at the right end.
     auto StatsPanel::DrawFrameHistory() -> void {
         const auto budget{ kMillisecondsPerSecond / as<f64>( kFrameRates[mBudget] ) };
         const auto usual{ glm::max( mCpuFrames.mMedianMs, mGpuFrames.mMedianMs ) };
@@ -923,7 +923,7 @@ namespace mikoto::editor {
     // =================================================
     // Streaming
 
-    // A part of the graphics card's memory with a limit.
+    // A part of the GPU Device's memory with a limit.
     static auto DrawBudget( const cstr nameKey, const u64 used, const u64 limit, const eastl::string &note, const cstr helpKey ) -> void {
         const auto value{ FormatText( "stats_used_of", FormatMemory( used ), FormatMemory( limit ) ) };
         ImGui::TextUnformatted( MKT_LOC( nameKey ).c_str() );

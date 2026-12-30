@@ -15,6 +15,7 @@
 #define MIKOTO_RENDERER_COMPATIBILITY_RENDERER_GEOMETRY_MODULE_HH
 
 #include <EASTL/array.h>
+#include <EASTL/optional.h>
 #include <EASTL/span.h>
 #include <EASTL/vector.h>
 
@@ -78,8 +79,9 @@ namespace mikoto::renderer {
          * @param hoverID is outlined with @p selection.
          */
         /** Which levels of detail the next Prepare chooses.
-         * @param maximumError Of a simpler mesh, in pixels; zero draws full meshes. */
-        auto SetLevelsOfDetail( core::f32 maximumError, core::uint2 size ) -> void;
+         * @param maximumError Of a simpler mesh, in pixels; zero draws full meshes.
+         * @param forced The level that all of them take instead. */
+        auto SetLevelsOfDetail( core::f32 maximumError, core::uint2 size, eastl::optional<core::u32> forced ) -> void;
 
         auto Prepare( const scene::World &scene, const scene::Camera &camera, core::u32 hoverID, const OutlineSet &selection,
             const OutlineSet &outlines, CompatibilityMeshArena &meshes ) -> void;
@@ -177,6 +179,7 @@ namespace mikoto::renderer {
         bool mHasOutlines{};
         core::f32 mLodError{};
         core::uint2 mLodSize{};
+        eastl::optional<core::u32> mForcedLevel{};
     };
 }// namespace mikoto::renderer
 

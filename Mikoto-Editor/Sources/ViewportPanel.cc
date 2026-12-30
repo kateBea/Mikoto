@@ -466,6 +466,11 @@ namespace mikoto::editor {
             SetCursorTool( CursorTool::eSelect );
         }
 
+        // The Tile Palette picks the tool.
+        if ( mEditorState->mTileTool.mEnabled != ( mCursorTool == CursorTool::eTiles ) ) {
+            SetCursorTool( mEditorState->mTileTool.mEnabled ? CursorTool::eTiles : CursorTool::eSelect );
+        }
+
         DrawFinalImage();
         DrawDropMarker();
 
@@ -523,7 +528,7 @@ namespace mikoto::editor {
             DrawPerformanceOverlay( false );
         }
 
-        if ( mEditorState->mIsFlatWorkspace && mCursorTool != CursorTool::eSelect ) {
+        if ( mEditorState->mIsFlatWorkspace && mCursorTool != CursorTool::eSelect && mCursorTool != CursorTool::eTiles ) {
             SetCursorTool( CursorTool::eSelect );
         }
 
@@ -872,7 +877,7 @@ namespace mikoto::editor {
             // The brush owns an invisible item over this image while dragging.
             // Its active ID must not hide the image's hover state on later frames.
 
-            mSceneImageHovered = ImGui::IsItemHovered( mCursorTool == CursorTool::eLandscape ? ImGuiHoveredFlags_AllowWhenBlockedByActiveItem : ImGuiHoveredFlags_None );
+            mSceneImageHovered = ImGui::IsItemHovered( mCursorTool == CursorTool::eLandscape || mCursorTool == CursorTool::eTiles ? ImGuiHoveredFlags_AllowWhenBlockedByActiveItem : ImGuiHoveredFlags_None );
             
             const auto min{ ImGui::GetItemRectMin() };
             const auto max{ ImGui::GetItemRectMax() };
@@ -1324,7 +1329,7 @@ namespace mikoto::editor {
         auto &drag{ mBoxHandleDrag };
         mBoxHandleHovered = -1;
 
-        if ( !handles || ImGuizmo::IsUsing() || mCursorTool == CursorTool::eLandscape || ( drag.mFace >= 0 && drag.mActor != handles->mActor->GetComponent<scene::TagComponent>().GetGuid() ) ) {
+        if ( !handles || ImGuizmo::IsUsing() || mCursorTool == CursorTool::eLandscape || mCursorTool == CursorTool::eTiles || ( drag.mFace >= 0 && drag.mActor != handles->mActor->GetComponent<scene::TagComponent>().GetGuid() ) ) {
             drag = {};
             return false;
         }
@@ -1640,7 +1645,7 @@ namespace mikoto::editor {
         auto path{ FindPath() };
         mPathHandleHovered = {};
 
-        if ( !path || ImGuizmo::IsUsing() || mCursorTool == CursorTool::eLandscape ) {
+        if ( !path || ImGuizmo::IsUsing() || mCursorTool == CursorTool::eLandscape || mCursorTool == CursorTool::eTiles ) {
             mPathDragPoint = -1;
             return false;
         }
@@ -1831,7 +1836,7 @@ namespace mikoto::editor {
         const auto arrows{ FindWaterArrows() };
         mWaterArrowHovered = -1;
 
-        if ( !arrows || ImGuizmo::IsUsing() || mCursorTool == CursorTool::eLandscape || mWaterArrowDragged >= static_cast<core::i32>( arrows->mArrows.size() ) ) {
+        if ( !arrows || ImGuizmo::IsUsing() || mCursorTool == CursorTool::eLandscape || mCursorTool == CursorTool::eTiles || mWaterArrowDragged >= static_cast<core::i32>( arrows->mArrows.size() ) ) {
             mWaterArrowDragged = -1;
             return false;
         }
@@ -2389,7 +2394,12 @@ namespace mikoto::editor {
             mEditorState->mTerrainTool.mMode = TerrainEditMode::eSculpt;
         }
 
+        if ( mCursorTool == CursorTool::eTiles ) {
+            ReleaseTileStroke();
+        }
+
         mEditorState->mTerrainTool.mEnabled = tool == CursorTool::eLandscape;
+        mEditorState->mTileTool.mEnabled = tool == CursorTool::eTiles;
         mCursorTool = tool;
     }
 
@@ -2404,6 +2414,9 @@ namespace mikoto::editor {
             case CursorTool::eLandscape:
                 UpdateTerrainTool();
                 break;
+            case CursorTool::eTiles:
+                UpdateTileTool();
+                break;
         }
     }
 
@@ -2413,6 +2426,171 @@ namespace mikoto::editor {
         if ( mTerrainBrushInputID && ImGui::GetActiveID() == mTerrainBrushInputID ) {
             ImGui::ClearActiveID();
         }
+    }
+
+    auto ViewportPanel::ReleaseTileStroke() -> void {
+        mEditorState->mTileGesture.End( *mEditorState );
+
+        if ( mTileInputID && ImGui::GetActiveID() == mTileInputID ) {
+            ImGui::ClearActiveID();
+        }
+    }
+
+    auto ViewportPanel::UpdateTileTool() -> void {
+        auto &tool{ mEditorState->mTileTool };
+        auto &gesture{ mEditorState->mTileGesture };
+        auto *scene{ mEditorState->mActiveScene };
+        auto *tilemap{ mEditorState->GetCurrentTilemap() };
+
+        if ( ImGui::IsKeyPressed( ImGuiKey_Escape ) ) {
+            SetCursorTool( CursorTool::eSelect );
+            return;
+        }
+
+        if ( !tilemap || scene->IsPlaying() || scene->IsSimulating() ) {
+            ReleaseTileStroke();
+            return;
+        }
+
+        const auto &io{ ImGui::GetIO() };
+        const bool released{ !ImGui::IsMouseDown( ImGuiMouseButton_Left ) || io.AppFocusLost };
+        const bool navigating{ ImGui::IsMouseDown( ImGuiMouseButton_Right ) || ImGui::IsMouseDown( ImGuiMouseButton_Middle ) || io.KeyAlt };
+
+        // Undo changes the map under the brush.
+        if ( released || navigating || ( io.KeyCtrl && ( ImGui::IsKeyPressed( ImGuiKey_Z ) || ImGui::IsKeyPressed( ImGuiKey_Y ) ) ) ) {
+            ReleaseTileStroke();
+        }
+
+        mTileInputID = ImGui::GetID( "##TileInput" );
+        const bool ownsInput{ ImGui::GetActiveID() == mTileInputID };
+        const bool available{ mSceneImageHovered && !mPickingBlockedByOverlay &&
+                              ImGui::IsWindowHovered( ImGuiHoveredFlags_AllowWhenBlockedByActiveItem ) &&
+                              ( !IsViewportWidgetActive() || ownsInput ) && !ImGui::GetDragDropPayload() &&
+                              !navigating && !io.AppFocusLost };
+
+        if ( ( !available && !ownsInput ) || mViewport.mWidth <= 0 || mViewport.mHeight <= 0 ) {
+            return;
+        }
+
+        const auto cursorPosition{ ImGui::GetCursorPos() };
+        ImGui::SetCursorScreenPos( { mViewport.mX, mViewport.mY } );
+        ImGui::InvisibleButton( "##TileInput", { mViewport.mWidth, mViewport.mHeight }, ImGuiButtonFlags_MouseButtonLeft );
+        const bool isActive{ ImGui::IsItemActive() };
+        ImGui::SetCursorPos( cursorPosition );
+        ImGui::Dummy( { 0, 0 } );
+
+        const auto cell{ available ? FindTileUnderMouse( *tilemap ) : eastl::nullopt };
+
+        if ( !cell ) {
+            return;
+        }
+
+        const bool isPicking{ io.KeyCtrl || tool.mTool == TileTool::ePicker };
+
+        if ( isActive && ImGui::IsMouseClicked( ImGuiMouseButton_Left ) ) {
+            if ( isPicking ) {
+                const auto &map{ tilemap->GetComponent<scene::TilemapComponent>() };
+
+                if ( const auto *tile{ map.FindLegend( map.GetTile( cell->x, cell->y ) ) } ) {
+                    tool.mFrame = tile->mFrame;
+                    tool.mTool = tool.mTool == TileTool::ePicker || tool.mTool == TileTool::eEraser ? TileTool::eBrush : tool.mTool;
+                }
+            }
+            else {
+                gesture.Begin( *mEditorState, *tilemap, *cell, io.KeyShift );
+            }
+        }
+        else if ( isActive && !released ) {
+            gesture.Update( *mEditorState, *cell );
+        }
+
+        DrawTileCursor( *tilemap, *cell, isPicking || io.KeyShift || tool.mTool == TileTool::eEraser );
+
+        if ( isActive && gesture.GetProblem() ) {
+            ImGui::SetTooltip( "%s", MKT_LOC( gesture.GetProblem() ).c_str() );
+        }
+    }
+
+    auto ViewportPanel::FindTileUnderMouse( const scene::Actor &tilemap ) const -> eastl::optional<core::int2> {
+        float3 origin{};
+        float3 direction{};
+        const auto toWorld{ tilemap.GetComponent<scene::TransformComponent>().GetWorldTransform() };
+
+        if ( !GetCursorRay( origin, direction ) || glm::abs( glm::determinant( toWorld ) ) < glm::epsilon<f32>() ) {
+            return eastl::nullopt;
+        }
+
+        // The tiles lie on the actor's XY plane.
+        const auto toLocal{ glm::inverse( toWorld ) };
+        const float3 start{ toLocal * float4{ origin, 1.0f } };
+        const float3 way{ toLocal * float4{ direction, 0.0f } };
+        const auto distance{ way.z != 0.0f ? -start.z / way.z : -1.0f };
+
+        if ( distance < 0.0f ) {
+            return eastl::nullopt;
+        }
+
+        const auto place{ float2{ start + way * distance } / tilemap.GetComponent<scene::TilemapComponent>().mCellSize };
+        return core::int2{ glm::floor( place ) };
+    }
+
+    // The map's border and its cells, and the tile in the brush where it would go.
+    auto ViewportPanel::DrawTileCursor( const scene::Actor &tilemap, const core::int2 &cell, const bool isErasing ) const -> void {
+        static constexpr i32 kMostGridLines{ 256 };
+        static constexpr f32 kGridOpacity{ 0.18f };
+        static constexpr f32 kBorderOpacity{ 0.6f };
+        static constexpr f32 kGhostOpacity{ 0.7f };
+
+        const auto &map{ tilemap.GetComponent<scene::TilemapComponent>() };
+        const auto transform{ mEditorState->mActiveCamera->GetViewProjection() * tilemap.GetComponent<scene::TransformComponent>().GetWorldTransform() };
+        const auto getClip{ [&]( const float2 &corner ) { return transform * float4{ corner * map.mCellSize, 0.0f, 1.0f }; } };
+
+        auto *draw{ ImGui::GetWindowDrawList() };
+        draw->PushClipRect( { mViewport.mX, mViewport.mY }, { mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight }, true );
+
+        const auto drawLine{ [&]( const float2 &from, const float2 &to, const f32 opacity, const f32 width ) {
+            DrawClipSpaceLine( *draw, getClip( from ), getClip( to ), imgui::GetColorU32( imgui::ThemeColor::eGizmoActive, opacity ), width );
+        } };
+        const auto drawBox{ [&]( const float2 &low, const float2 &high, const f32 opacity, const f32 width ) {
+            drawLine( low, { high.x, low.y }, opacity, width );
+            drawLine( { high.x, low.y }, high, opacity, width );
+            drawLine( high, { low.x, high.y }, opacity, width );
+            drawLine( { low.x, high.y }, low, opacity, width );
+        } };
+
+        const float2 first{ map.mFirstCell };
+        const core::int2 size{ map.GetWidth(), map.GetHeight() };
+        const auto end{ first + float2{ size } };
+
+        if ( size.x > 0 && size.y > 0 ) {
+            for ( i32 column{ 1 }; column < size.x && size.x <= kMostGridLines; ++column ) {
+                drawLine( { first.x + static_cast<f32>( column ), first.y }, { first.x + static_cast<f32>( column ), end.y }, kGridOpacity, 1.0f );
+            }
+
+            for ( i32 row{ 1 }; row < size.y && size.y <= kMostGridLines; ++row ) {
+                drawLine( { first.x, first.y + static_cast<f32>( row ) }, { end.x, first.y + static_cast<f32>( row ) }, kGridOpacity, 1.0f );
+            }
+
+            drawBox( first, end, kBorderOpacity, 1.5f );
+        }
+
+        const float2 low{ cell };
+        const auto high{ low + 1.0f };
+        const auto sheet{ isErasing || map.mSource.IsEmpty() ? nullptr : scene::SpriteSheet::Load( map.mSource ) };
+        const auto *frame{ sheet ? sheet->Find( mEditorState->mTileTool.mFrame ) : nullptr };
+
+        if ( const auto texture{ frame ? GetSheetTexture( *sheet ) : renderer::rhi::TextureHandle{} } ) {
+            const auto getPoint{ [&]( const float2 &corner ) {
+                const auto clip{ getClip( corner ) };
+                return ImVec2{ mViewport.mX + ( clip.x / clip.w * 0.5f + 0.5f ) * mViewport.mWidth, mViewport.mY + ( 0.5f - clip.y / clip.w * 0.5f ) * mViewport.mHeight };
+            } };
+            const auto &uv{ frame->mUv };
+            draw->AddImageQuad( imgui::ImGuiService::Get()->GetTextureID( texture ), getPoint( { low.x, high.y } ), getPoint( high ), getPoint( { high.x, low.y } ), getPoint( low ),
+                { uv.x, uv.y }, { uv.z, uv.y }, { uv.z, uv.w }, { uv.x, uv.w }, ImGui::GetColorU32( ImVec4{ 1.0f, 1.0f, 1.0f, kGhostOpacity } ) );
+        }
+
+        drawBox( low, high, 1.0f, 2.0f );
+        draw->PopClipRect();
     }
 
     auto ViewportPanel::UpdateTerrainTool() -> void {
@@ -3628,6 +3806,9 @@ namespace mikoto::editor {
         if ( mCursorTool == CursorTool::eLandscape ) {
             mEditorState->mOpen.mLandscape.Request( mEditorState->mTerrainTool.mMode );
         }
+        else if ( mCursorTool == CursorTool::eTiles ) {
+            mEditorState->mOpen.mTilePalette.Request( true );
+        }
     }
 
     auto ViewportPanel::ToggleProjection() -> void {
@@ -3667,6 +3848,16 @@ namespace mikoto::editor {
         } );
     }
 
+    auto ViewportPanel::AddTileTool( Toolbar &toolbar ) -> void {
+        toolbar.Add( {
+            .mId = "SceneTiles",
+            .mIcon = ICON_MDI_BRUSH,
+            .mTooltip = MKT_LOC( "tiles_paint" ),
+            .mClick = [this] { ToggleCursorTool( CursorTool::eTiles ); },
+            .mIsActive = mCursorTool == CursorTool::eTiles,
+        } );
+    }
+
     auto ViewportPanel::AddTransformTools( Toolbar &toolbar ) -> void {
         auto &view{ mEditorState->mViewSettings };
 
@@ -3698,10 +3889,14 @@ namespace mikoto::editor {
 
         toolbar.AddDivider();
 
-        if ( !mEditorState->mIsFlatWorkspace ) {
-            AddSpatialTools( toolbar );
-            toolbar.AddDivider();
+        if ( mEditorState->mIsFlatWorkspace ) {
+            AddTileTool( toolbar );
         }
+        else {
+            AddSpatialTools( toolbar );
+        }
+
+        toolbar.AddDivider();
 
         toolbar.Add( {
             .mId = "GizmoPivot",

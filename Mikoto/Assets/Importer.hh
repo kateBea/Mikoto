@@ -62,7 +62,7 @@ namespace mikoto::asset {
         core::float4 mWeights1{};
     };
 
-    /** A vertex as importers write it, before it is packed for the graphics card. */
+    /** A vertex as importers write it, before it is packed for the GPU Device. */
     struct VertexDescription {
         core::float3 mPosition{};
 

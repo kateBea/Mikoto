@@ -277,7 +277,7 @@ public sealed class TaskContext
     public void DrawFullScreen(ShaderMaterial material) => Draw(material, vertices: 3);
 }
 
-/// <summary>A world's passes, and its buffers on their way back from the graphics card.</summary>
+/// <summary>A world's passes, and its buffers on their way back from the GPU Device.</summary>
 internal sealed class RenderSchedule
 {
     private static readonly Dictionary<ulong, RenderSchedule> Worlds = [];

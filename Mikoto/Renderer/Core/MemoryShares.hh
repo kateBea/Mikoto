@@ -31,14 +31,14 @@ namespace mikoto::renderer {
     };
 
     /**
-     * Divides what is free on the graphics card. Each user has a share that it can count on. What one doesn't need of
+     * Divides what is free on the GPU Device. Each user has a share that it can count on. What one doesn't need of
      * its share the others may borrow, and give back when it does.
      *
      * Everything else ( render targets, meshes, other programs ) comes first: it is what the shares are left with.
      */
     class MemoryShares final {
     public:
-        /** Once per frame, with what the graphics card says. Takes over what was reported since the last time. */
+        /** Once per frame, with what the GPU Device says. Takes over what was reported since the last time. */
         auto Update( core::usize total, core::usize available ) -> void;
 
         /**

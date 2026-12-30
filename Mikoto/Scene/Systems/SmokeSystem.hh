@@ -22,7 +22,7 @@
 
 namespace mikoto::scene {
 
-    /** Lets the clips of smoke run and its bursts run out. What smoke does is up to the graphics card ( SmokeWorld ). */
+    /** Lets the clips of smoke run and its bursts run out. What smoke does is up to the GPU Device ( SmokeWorld ). */
     class SmokeSystem final : public WorldSystem {
     public:
         auto Update( WorldFrame &frame ) -> void override;

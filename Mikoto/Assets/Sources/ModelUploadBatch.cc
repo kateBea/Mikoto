@@ -23,7 +23,7 @@ namespace mikoto::asset {
     using namespace core;
     using namespace renderer::rhi;
 
-    static constexpr u64 kMaximumBatches{ 2 };/**< On their way to the graphics card at once. */
+    static constexpr u64 kMaximumBatches{ 2 };/**< On their way to the GPU Device at once. */
     static constexpr u64 kWaitMilliseconds{ 1000 };
 
     ModelUploadBatch::ModelUploadBatch( renderer::rhi::IGpuDevice& device )

@@ -84,7 +84,7 @@ namespace mikoto::renderer {
 
     using GpuCounters = eastl::array<core::u64, static_cast<core::usize>( rhi::PipelineStatistic::eCount )>;
 
-    /** One frame as the graphics card ran it. Names stay valid for the whole run of the program. */
+    /** One frame as the GPU Device ran it. Names stay valid for the whole run of the program. */
     struct GpuFrameCapture {
         core::u64 mFrame{};
         core::f64 mMilliseconds{}; /**< From the first timestamp to the last. */
@@ -109,7 +109,7 @@ namespace mikoto::renderer {
     };
 
     /**
-     * Measures what a frame costs on the graphics card.
+     * Measures what a frame costs on the GPU Device.
      *
      * One per render context. Everything that records work in a frame writes into the same
      * capture, on every queue, so the parts lie on one time line. Results come as many frames
@@ -198,7 +198,7 @@ namespace mikoto::renderer {
             rhi::CommandListStatistics mCommands{};
         };
 
-        /** What was recorded for a frame, until the graphics card is done with it. */
+        /** What was recorded for a frame, until the GPU Device is done with it. */
         struct Slot {
             core::u64 mFrame{};
             eastl::array<QueueStamps, kGpuQueueCount> mStamps{};

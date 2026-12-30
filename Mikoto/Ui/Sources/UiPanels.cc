@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <EASTL/algorithm.h>
+
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <Core/Profiler.hh>
@@ -94,13 +96,17 @@ namespace mikoto::ui {
             }
         }
 
+        const auto isTyping{ [service]( const Panel &panel ) { return service->WantsKeyboard( panel.mTarget ); } };
+        const auto *typing{ eastl::find_if( panels.begin(), panels.end(), isTyping ) };
+        const auto *keyboard{ typing != panels.end() ? typing : nearest };
+
         for ( const auto &panel: panels ) {
             auto frame{ view };
             const auto hovered{ &panel == nearest };
 
             frame.mInside = hovered;
             frame.mPointer = panel.mPointer;
-            frame.mKeyboard = hovered && view.mKeyboard;
+            frame.mKeyboard = &panel == keyboard && view.mKeyboard;
             frame.mWheel = hovered ? view.mWheel : 0.0f;
 
             service->FeedInput( panel.mTarget, frame );
@@ -109,6 +115,7 @@ namespace mikoto::ui {
         return UiPanelPointer{
             .mOverPanel = nearest != nullptr,
             .mOverElement = nearest && service->WantsPointer( nearest->mTarget ),
+            .mIsTyping = eastl::any_of( panels.begin(), panels.end(), isTyping ),
         };
     }
 
@@ -132,16 +139,19 @@ namespace mikoto::ui {
         if ( world && camera ) {
             auto panelView{ view };
             panelView.mInside = view.mInside && !screenPointer;
+            panelView.mKeyboard = view.mKeyboard && !service->WantsKeyboard( target );
             panels = FeedPanelInput( *world, *camera, view.mPointer, panelView );
         }
 
-        if ( view.mKeyboard && !panels.mOverPanel ) {
+        const auto isTyping{ service->WantsKeyboard( target ) };
+
+        if ( view.mKeyboard && ( isTyping || !( panels.mOverPanel || panels.mIsTyping ) ) ) {
             service->FeedKeys( target );
         }
 
         return UiViewInput{
             .mPointer = screenPointer || panels.mOverElement,
-            .mKeyboard = service->WantsKeyboard( target ),
+            .mKeyboard = panels.mIsTyping || service->WantsKeyboard( target ),
         };
     }
 

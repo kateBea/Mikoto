@@ -16,6 +16,10 @@
 #define MIKOTO_EDITOR_LOD_INSPECTOR_HH
 
 #include <EASTL/array.h>
+#include <EASTL/span.h>
+#include <EASTL/vector.h>
+
+#include <imgui.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
@@ -23,6 +27,8 @@
 #include <Filesystem/Path.hh>
 
 #include <Assets/AssetModel.hh>
+
+#include <Renderer/Core/SceneRenderer.hh>
 
 namespace mikoto::scene {
     class Actor;
@@ -32,6 +38,12 @@ namespace mikoto::scene {
 namespace mikoto::editor {
 
     struct EditorState;
+
+    /** Below which share of the view's height each level of a mesh is drawn; the first is 1. */
+    MKT_NODISCARD auto GetLevelHeights( const renderer::MeshRenderData &mesh, const renderer::MeshLodSettings &lods, const renderer::SceneRenderSettings &settings ) -> eastl::vector<core::f32>;
+
+    /** The levels side by side from filling the view to a dot, and at the end the card, which is drawn below its height. */
+    auto DrawLevelBar( const ImVec2 &origin, const ImVec2 &size, eastl::span<const core::f32> heights, core::f32 card = 0.0f ) -> void;
 
     /**
      * The Inspector's levels of detail of a mesh: how they are chosen, where each takes over on the way

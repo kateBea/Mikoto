@@ -219,6 +219,10 @@ namespace mikoto::physics::jolt {
             controller.ExtendedUpdate( dt, system.GetGravity() * component.GetGravityFactor(), settings,
                 system.GetDefaultBroadPhaseLayerFilter( layer ), system.GetDefaultLayerFilter( layer ), {}, {}, mWorld.GetTempAllocator() );
 
+            if ( const auto carrier{ controller.GetGroundBodyID() }; !carrier.IsInvalid() && system.GetBodyInterface().GetMotionType( carrier ) == JPH::EMotionType::Dynamic ) {
+                mWorld.GetContactListener().AddCarrier( carrier );
+            }
+
             // Virtual characters own no body in the rigid-body solver. Their contact snapshot
             // includes cached user data, including sensors; never dereference mCharacterB.
             eastl::vector<ContactEvent> contacts{};

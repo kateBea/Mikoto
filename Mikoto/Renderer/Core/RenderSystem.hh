@@ -127,7 +127,7 @@ namespace mikoto::renderer {
     private:
         // [Internal types]
 
-        /** What the device is asked for, and which of it the graphics card may lack. */
+        /** What the device is asked for, and which of it the GPU Device may lack. */
         struct RequestedFeatures {
             rhi::GpuFeatureSupportFlags mFlags{ rhi::GpuFeatureSupportFlagsBits::None };
             rhi::GpuFeatureSupportFlags mOptional{ rhi::GpuFeatureSupportFlagsBits::None };

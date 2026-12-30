@@ -1021,9 +1021,20 @@ namespace mikoto::imgui::widget {
     }
 
     auto ToggleIconButton( core::cstr id, core::cstr icon, bool selected, ImVec2 size ) -> bool {
-        PushSelectedButtonColors( selected );
+        // As a ticked box: dark, with the mark in the accent.
+        if ( selected ) {
+            const auto fill{ ImGui::GetStyleColorVec4( ImGuiCol_FrameBg ) };
+            ImGui::PushStyleColor( ImGuiCol_Button, fill );
+            ImGui::PushStyleColor( ImGuiCol_ButtonHovered, fill );
+            ImGui::PushStyleColor( ImGuiCol_ButtonActive, fill );
+            ImGui::PushStyleColor( ImGuiCol_Text, GetColor( ThemeColor::eAccent ) );
+        }
+
         const bool clicked{ IconButton( id, icon, size ) };
-        PopSelectedButtonColors( selected );
+
+        if ( selected ) {
+            ImGui::PopStyleColor( 4 );
+        }
 
         SetCursorHandOnLastItemHovered();
         return clicked;

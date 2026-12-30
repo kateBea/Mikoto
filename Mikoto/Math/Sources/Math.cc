@@ -237,7 +237,6 @@ namespace mikoto::math {
     }
 
     auto EntityRotationDegrees( const core::float4x4& rotation ) -> core::float3 {
-        MKT_BEGIN_PROFILER();
         core::float3 radians{};
         glm::extractEulerAngleYXZ( rotation, radians.y, radians.x, radians.z );
         return glm::degrees( radians );
@@ -273,7 +272,6 @@ namespace mikoto::math {
     }
 
     auto DecomposeTransform( const core::float4x4& transform, core::float3& translation, core::float3& rotation, core::float3& scale ) -> bool {
-        MKT_BEGIN_PROFILER();
         core::float3 position{}, signedScale{}, skew{};
         core::float4 perspective{};
         core::quat orientation{};
@@ -290,7 +288,6 @@ namespace mikoto::math {
     }
 
     auto Decompose( const core::float4x4& transform, core::float3& translation, core::float3& rotation, core::float3& scale ) -> void {
-        MKT_BEGIN_PROFILER();
         // Both directions use degrees in YXZ order. glm::decompose also retains
         // reflection signs and separates shear before extracting the rotation.
         if ( !DecomposeTransform( transform, translation, rotation, scale ) ) {

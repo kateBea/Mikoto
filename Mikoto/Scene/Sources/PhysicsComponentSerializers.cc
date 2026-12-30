@@ -26,8 +26,8 @@
 
 #include <Scene/Component.hh>
 #include <Scene/ComponentSerializer.hh>
+#include <Scene/SerializationHelpers.hh>
 #include <Scene/World.hh>
-#include <Scene/YamlTypes.hh>
 
 namespace mikoto::scene {
 
@@ -89,10 +89,10 @@ namespace mikoto::scene {
             value = node.as<T>();
         }
         else if constexpr ( std::is_same_v<T, eastl::string> ) {
-            value = node.as<std::string>().c_str();
+            value = node.as<eastl::string>();
         }
         else if constexpr ( requires { value.GetPath(); } ) {
-            value = T{ filesystem::Path{ node.as<std::string>() } };
+            value = T{ filesystem::Path{ node.as<eastl::string>() } };
         }
         else if constexpr ( std::is_same_v<T, core::quat> ) {
             value = { node[0].as<float>(), node[1].as<float>(), node[2].as<float>(), node[3].as<float>() };
@@ -149,13 +149,13 @@ namespace mikoto::scene {
                 using Field = std::remove_cvref_t<decltype( field )>;
 
                 if constexpr ( std::is_same_v<Field, core::u64> ) {
-                    if ( std::string_view{ name }.ends_with( "EntityID" ) ) {
+                    if ( eastl::string_view{ name }.ends_with( "EntityID" ) ) {
                         field = remap( field );
                         return true;
                     }
                 }
                 else if constexpr ( std::is_same_v<Field, eastl::vector<core::u64>> ) {
-                    if ( std::string_view{ name } == "ColliderEntities" ) {
+                    if ( eastl::string_view{ name } == "ColliderEntities" ) {
                         for ( auto &id: field ) {
                             id = remap( id );
                         }
@@ -432,7 +432,7 @@ namespace mikoto::scene {
                 value = node[key].as<std::remove_cvref_t<decltype( value )>>();
             }
         } };
-        const auto readPath{ [&node]( const char *key ) { return filesystem::Path{ node[key].as<std::string>( "" ).c_str() }; } };
+        const auto readPath{ [&node]( const char *key ) { return filesystem::Path{ node[key].as<eastl::string>( "" ) }; } };
 
         DestructibleComponent destructible{};
         destructible.mFracture = readPath( "FracturePath" );

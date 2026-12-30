@@ -82,7 +82,7 @@ namespace mikoto::renderer {
 
     /**
      * Panels of text over the finished picture: what the renderer is doing, and what the frame
-     * costs on the graphics card. Drawn by the renderer, so they also work in built games and
+     * costs on the GPU Device. Drawn by the renderer, so they also work in built games and
      * are part of captured pictures if they should be.
      */
     class OverlayModule {

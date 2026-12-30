@@ -61,7 +61,7 @@ namespace mikoto::editor {
         { "Editor", part_color::kPink },
         { "Engine", part_color::kViolet },
         { "Scripts", part_color::kGreen },
-        // The graphics card, by part.
+        // The GPU Device, by part.
         { "Textures", part_color::kBlue },
         { "Clusters", part_color::kOrange },
         { "Ray tracing", part_color::kTeal },

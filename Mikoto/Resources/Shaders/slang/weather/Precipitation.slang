@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Drops and flakes as the graphics card draws them ( WeatherModule ).
+// Drops and flakes as the GPU Device draws them ( WeatherModule ).
 
 #pragma once
 

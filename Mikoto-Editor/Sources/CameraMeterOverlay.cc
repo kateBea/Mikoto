@@ -30,7 +30,8 @@ namespace mikoto::editor {
     static constexpr f32 kWidth{ 2.9f };
     static constexpr f32 kBarWidth{ 0.28f };
     static constexpr f32 kBarHeight{ 11.0f };
-    static constexpr f32 kPadding{ 0.5f };
+    static constexpr f32 kPadding{ 0.7f };
+    static constexpr f32 kLineGap{ 0.35f };
     static constexpr f32 kMargin{ 2.0f };
     static constexpr f32 kRounding{ 0.12f };
     static constexpr f32 kNumberSize{ 0.82f };
@@ -77,7 +78,7 @@ namespace mikoto::editor {
     auto DrawCameraMeter( const CameraMeter &meter, const f32 opacity, const ImVec2 &minimum, const ImVec2 &maximum ) -> void {
         const auto unit{ ImGui::GetFontSize() };
         const auto padding{ kPadding * unit };
-        const auto textHeight{ ( 1.0f + kNumberSize + kUnitSize ) * unit };
+        const auto textHeight{ ( 1.0f + kNumberSize + kUnitSize + 2.0f * kLineGap ) * unit };
 
         const ImVec2 size{ kWidth * unit, kBarHeight * unit + textHeight + 3.0f * padding };
         const ImVec2 end{ maximum.x - kMargin * unit, maximum.y - kMargin * unit };
@@ -106,7 +107,7 @@ namespace mikoto::editor {
             const auto fontSize{ share * unit };
             const auto width{ font->CalcTextSizeA( fontSize, FLT_MAX, 0.0f, text ).x };
             draw.AddText( font, fontSize, { center - width * 0.5f, top }, ink, text );
-            top += fontSize;
+            top += fontSize + kLineGap * unit;
         } };
 
         addText( meter.mIcon, 1.0f, color );

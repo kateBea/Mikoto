@@ -15,10 +15,9 @@
 #ifndef MIKOTO_PHYSICS_PHYSICS_WORLD_HH
 #define MIKOTO_PHYSICS_PHYSICS_WORLD_HH
 
-#include <set>
-#include <utility>
-
+#include <EASTL/set.h>
 #include <EASTL/span.h>
+#include <EASTL/utility.h>
 #include <EASTL/vector.h>
 
 #include <Core/Core.hh>
@@ -37,6 +36,9 @@ namespace mikoto::physics {
     public:
         virtual ~PhysicsFeature() = default;
     };
+
+    /** Pairs of actors by user data, the smaller number first. */
+    using BodyPairs = eastl::set<eastl::pair<core::u64, core::u64>>;
 
     /** One scene's simulation, created by an engine. It knows actors, joints and queries by
      * handle, never the scene: PhysicsSceneBridge keeps the two in step. Positions are absolute,
@@ -107,7 +109,10 @@ namespace mikoto::physics {
         /** Actor pairs ( by user data ) that never collide, such as bodies a joint connects.
          * @return Whether the set changed.
          */
-        virtual auto SetIgnoredContactPairs( std::set<std::pair<core::u64, core::u64>> pairs ) -> bool = 0;
+        virtual auto SetIgnoredContactPairs( BodyPairs pairs ) -> bool = 0;
+
+        /** Only contacts of these actors, by user data, become events. Nobody's do at first. */
+        virtual auto SetContactListeners( ContactListeners listeners ) -> void = 0;
 
         virtual auto RestartContactNotifications() -> void = 0;
 

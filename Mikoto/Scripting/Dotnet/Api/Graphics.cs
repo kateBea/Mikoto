@@ -18,7 +18,7 @@ using System.Runtime.InteropServices;
 
 namespace Mikoto;
 
-/// <summary>Something on the graphics card that a script made. Dispose lets go of it; when Play ends all of them go.</summary>
+/// <summary>Something on the GPU Device that a script made. Dispose lets go of it; when Play ends all of them go.</summary>
 public abstract class GraphicsResource : IDisposable
 {
     private protected GraphicsResource(ulong handle)
@@ -28,7 +28,7 @@ public abstract class GraphicsResource : IDisposable
 
     internal ulong Handle { get; private set; }
 
-    /// <summary>Lets go of it. What the graphics card still does with it is finished first.</summary>
+    /// <summary>Lets go of it. What the GPU Device still does with it is finished first.</summary>
     public void Dispose()
     {
         if (Handle != 0)
@@ -64,7 +64,7 @@ public sealed class GraphicsBuffer<T> : IDisposable where T : unmanaged
     public void SetData(ReadOnlySpan<T> elements, int first = 0) => _buffer.SetData(MemoryMarshal.AsBytes(elements), first);
 
     /// <summary>Calls back with the elements as they are after the dispatches called so far: a few frames later, on the
-    /// scripts' thread, without the game waiting for the graphics card.</summary>
+    /// scripts' thread, without the game waiting for the GPU Device.</summary>
     public void ReadAsync(Action<T[]> read) => _buffer.ReadAsync(bytes => read(MemoryMarshal.Cast<byte, T>(bytes).ToArray()));
 
     /// <summary>Lets go of the buffer.</summary>

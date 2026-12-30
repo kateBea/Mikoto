@@ -23,8 +23,6 @@ namespace mikoto::physics {
     Shape::~Shape() = default;
 
     auto ColliderShapeDescription::operator==( const ColliderShapeDescription &rhs ) const -> bool {
-        MKT_BEGIN_PROFILER();
-
         // Decomposing a rotating world matrix introduces tiny scale roundoff; don't recook every frame.
         const auto scaleTolerance{ glm::max( glm::abs( mScale ), glm::abs( rhs.mScale ) ) * 0.0001f };
         const bool sameScale{ glm::all( glm::lessThanEqual( glm::abs( mScale - rhs.mScale ), scaleTolerance ) ) };

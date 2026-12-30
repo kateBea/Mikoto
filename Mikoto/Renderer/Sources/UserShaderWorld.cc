@@ -36,10 +36,10 @@ namespace mikoto::renderer {
     static constexpr cstr kUploadTask{ "ProjectShaders_Upload" };
     static constexpr cstr kCallTask{ "ProjectShaders_Calls" };
 
-    // Updates that the graphics card catches up with in one frame.
+    // Updates that the GPU Device catches up with in one frame.
     static constexpr usize kMaxWaitingUpdates{ 8 };
 
-    // Frames until a copy is surely finished: the processor is at most two ahead of the graphics card.
+    // Frames until a copy is surely finished: the processor is at most two ahead of the GPU Device.
     static constexpr u64 kReadbackFrames{ 3 };
 
     // The frame record goes first, then the parameters of the calls.

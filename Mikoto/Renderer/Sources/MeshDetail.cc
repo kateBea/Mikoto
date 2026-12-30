@@ -63,8 +63,8 @@ namespace mikoto::renderer {
             found = mViews.insert( mViews.end(), View{ .mName = view } );
         }
 
-        // A view that doesn't choose levels draws full meshes.
-        const bool choosesLevels{ ( cullView.mFlags & kGeometryCullLodBit ) != 0 };
+        // A view that doesn't choose levels may draw full meshes.
+        const bool choosesLevels{ ( cullView.mFlags & kGeometryCullLodBit ) != 0 && cullView.mForcedLevel == 0 };
         found->mScale = choosesLevels ? GetViewScale( cullView ) : ViewScale{};
         found->mAllowedPixels = choosesLevels ? cullView.mLodError : 0.0f;
         found->mLastSeen = mFrame;

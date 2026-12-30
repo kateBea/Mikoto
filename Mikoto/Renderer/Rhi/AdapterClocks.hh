@@ -21,14 +21,14 @@
 
 namespace mikoto::renderer::rhi {
 
-    /** How fast a graphics card runs at the moment, in megahertz. Zero where nobody says. */
+    /** How fast a GPU Device runs at the moment, in megahertz. Zero where nobody says. */
     struct GpuClocks {
         core::f32 mCore{};
         core::f32 mMemory{};
     };
 
     /**
-     * Asks Windows for the clocks of a graphics card. It works for every vendor and every graphics API; on other
+     * Asks Windows for the clocks of a GPU Device. It works for every vendor and every graphics API; on other
      * systems the clocks stay unknown.
      */
     class AdapterClocks final : public core::INonCopyable {

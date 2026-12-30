@@ -14,7 +14,7 @@
 using Mikoto;
 
 /// <summary>
-/// A flock that lives on the graphics card. The birds are written here once; from then on Flock.slang moves them and
+/// A flock that lives on the GPU Device. The birds are written here once; from then on Flock.slang moves them and
 /// Birds.slang draws them, and nothing comes back.
 /// </summary>
 public sealed class ShaderLabFlock : Behaviour

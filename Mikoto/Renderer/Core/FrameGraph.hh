@@ -169,7 +169,7 @@ namespace mikoto::renderer {
         ankerl::unordered_dense::map<eastl::string, FGNodeStatistics> mGraphNodes{};
     };
 
-    /** Data on its way back from the graphics card, and what to do with it. */
+    /** Data on its way back from the GPU Device, and what to do with it. */
     struct FGReadbackTask {
         using Callback = eastl::function<void( core::Blackboard &, const FGResourceManager & )>;
         Callback mCallback{};
@@ -278,7 +278,7 @@ namespace mikoto::renderer {
         /** Records and submits the frame. */
         auto Execute() -> void;
 
-        /** Calls back with data that arrived from the graphics card. */
+        /** Calls back with data that arrived from the GPU Device. */
         auto ExecuteReadbacks() -> void;
 
         /** Also wakes a pass that waits for it ( FGTask::RunsWhenWoken ). */
@@ -310,7 +310,7 @@ namespace mikoto::renderer {
 
         auto SwapTexturesAfterPass( eastl::string_view passName, FGTextureHandle first, FGTextureHandle second ) -> void;
 
-        /** Calls back once the graphics card finished this frame, a few frames later. */
+        /** Calls back once the GPU Device finished this frame, a few frames later. */
         auto RegisterReadback( FGReadbackTask::Callback &&execute, bool runEveryFrame = false ) -> void;
 
         auto SetTransientAliasingEnabled( bool enabled ) -> void;

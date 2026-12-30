@@ -121,7 +121,7 @@ namespace mikoto::renderer {
         }
     };
 
-    /** A world's hair on the graphics card, simulated once a frame before any view draws it. */
+    /** A world's hair on the GPU Device, simulated once a frame before any view draws it. */
     class HairWorld {
     public:
         /** What the frame graph calls its passes. */

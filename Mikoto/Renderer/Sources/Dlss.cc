@@ -171,7 +171,7 @@ namespace mikoto::renderer::rhi {
         mRetirementWorker = std::jthread{ [this]( const std::stop_token &stop ) { ProcessRetirements( stop ); } };
     }
 
-    // A graphics card that can do it may still have an old driver, or the runtime may be missing.
+    // A GPU Device that can do it may still have an old driver, or the runtime may be missing.
     auto NativeContext::GetCapabilities( const DlssKind kind, const std::filesystem::path &runtimes ) const -> DlssCapabilities {
         const bool isReconstruction{ kind == DlssKind::eRayReconstruction };
         const std::string name{ isReconstruction ? "DLSS Ray Reconstruction" : "DLAA" };

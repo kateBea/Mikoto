@@ -13,7 +13,7 @@
 // limitations under the License.
 
 
-// Unpacks clusters for the graphics card to build ray-tracing structures from ( VirtualRayGeometry ). A group per
+// Unpacks clusters for the GPU Device to build ray-tracing structures from ( VirtualRayGeometry ). A group per
 // cluster writes the positions and then the corners, a byte each:
 //
 //   [ float3 x kVirtualMaxVertices ][ 3 bytes x kVirtualMaxTriangles ]

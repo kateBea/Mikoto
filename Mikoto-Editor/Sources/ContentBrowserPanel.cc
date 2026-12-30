@@ -1280,6 +1280,9 @@ namespace mikoto::editor {
             else if ( ( animationSource || entry.mType == filesystem::FileType::eMikoto_Animation ) && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 mEditorState->mOpen.mAnimation.Request( entry.mPath );
             }
+            else if ( asset::IsFileModel( entry.mPath ) && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+                mEditorState->mOpen.mModel.Request( entry.mPath );
+            }
             else if ( entry.mType == filesystem::FileType::eMikoto_Particle && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 if ( mEditorState->mCommands.mOpenParticle ) {
                     mEditorState->mCommands.mOpenParticle( entry.mPath );
@@ -1851,6 +1854,10 @@ namespace mikoto::editor {
                 // Explicit import is available before background thumbnails have
                 // identified animation-only files, and also supports clips in models.
                 if ( mSelectedItem.IsFile() && asset::IsFileModel( mSelectedItem ) ) {
+                    if ( ImGui::MenuItem( MKT_LOC( "content_browser_open_model" ).c_str() ) ) {
+                        mEditorState->mOpen.mModel.Request( mSelectedItem );
+                    }
+
                     if ( ImGui::MenuItem( ICON_MD_DIRECTIONS_RUN " Import animation..." ) ) {
                         mEditorState->mOpen.mAnimation.Request( mSelectedItem );
                     }

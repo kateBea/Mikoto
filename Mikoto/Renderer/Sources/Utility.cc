@@ -278,7 +278,7 @@ namespace mikoto::renderer::rhi {
         const auto &format{ GetFormatInfo( texture.GetFormat() ) };
         const auto layerCount{ GetTextureLayerCount( texture ) };
 
-        // Every mip adds bytes, so the size says how many there are. The graphics card may make the rest.
+        // Every mip adds bytes, so the size says how many there are. The GPU Device may make the rest.
         core::u32 uploadMipCount{};
         core::usize uploadSize{};
 

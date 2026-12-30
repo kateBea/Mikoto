@@ -165,7 +165,7 @@ namespace mikoto::renderer::rhi {
         HeapType mHeapType{ HeapType::eDeviceLocal };
         AccessType mCpuAccess{ AccessType::eNone };
 
-        /** Lists the memory of an object that has some of its own on the graphics card, for the Stats panel. */
+        /** Lists the memory of an object that has some of its own on the GPU Device, for the Stats panel. */
         memory::GpuAllocationRecord mMemoryRecord{};
 
     private:

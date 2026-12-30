@@ -35,13 +35,15 @@ namespace mikoto::ui {
 
     /** Where a view's pointer fell among world panels. */
     struct UiPanelPointer {
-        bool mOverPanel{};  /**< a panel is under it: it took the keyboard, not the screen documents */
+        bool mOverPanel{};   /**< a panel is under it: it took the keyboard, not the screen documents */
         bool mOverElement{}; /**< something on that panel is: the game skips the click */
+        bool mIsTyping{};    /**< a text field of some panel has the keyboard, wherever the pointer is */
     };
 
     /** Gives a world's interactive panels the pointer of a view: the nearest panel under the ray
-     * through uv ( 0..1 over the view's image ) gets it, with the keyboard when the view has it;
-     * the others see it leave. Feed panels before the view's screen documents. */
+     * through uv ( 0..1 over the view's image ) gets it, the others see it leave. The keyboard goes
+     * to the panel whose text field was clicked, until a click beside that panel, and otherwise to
+     * the one under the pointer. Feed panels before the view's screen documents. */
     auto FeedPanelInput( scene::World &world, const scene::Camera &camera, core::float2 uv, const UiInputFrame &view ) -> UiPanelPointer;
 
     /** What the UI took of a view's input this frame. */
@@ -51,8 +53,8 @@ namespace mikoto::ui {
     };
 
     /** A game view's input, once per frame before its world updates: the screen documents first
-     * ( they draw on top ), then the world's panels under what the screen left; the keys go to
-     * the panel under the pointer, else to the screen. */
+     * ( they draw on top ), then the world's panels under what the screen left. The keys go to
+     * a text field that is being typed into, else to the panel under the pointer, else to the screen. */
     auto FeedViewInput( scene::World *world, const scene::Camera *camera, const UiInputFrame &view ) -> UiViewInput;
 
 }// namespace mikoto::ui

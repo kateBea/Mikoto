@@ -40,7 +40,6 @@ namespace mikoto::scene {
 
 
     auto Actor::Get() const -> const entt::entity& {
-        MKT_BEGIN_PROFILER();
         return ( mHandle );
     }
 

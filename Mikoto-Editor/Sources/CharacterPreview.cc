@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <EASTL/array.h>
+
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -21,10 +23,17 @@
 #include <Application/RendererTools.hh>
 #include <Application/SceneUndo.hh>
 
+#include <Assets/Image.hh>
+#include <Assets/ImageProcessing.hh>
+
 #include <ImGui/ImGuiService.hh>
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Theme.hh>
 #include <ImGui/Utility.hh>
+
+#include <Material/SurfaceMaterial.hh>
+
+#include <Memory/BufferSpan.hh>
 
 #include <Renderer/Core/RenderSystem.hh>
 
@@ -39,8 +48,10 @@ namespace mikoto::editor {
     static constexpr core::f32 kSteepestPitch{ 85.0f };
     // A notch of the wheel changes the distance by this share.
     static constexpr core::f32 kZoomStep{ 0.12f };
-    static constexpr core::f32 kNearest{ 0.2f };
-    static constexpr core::f32 kFarthest{ 60.0f };
+    static constexpr core::f32 kNearest{ 0.02f };
+    static constexpr core::f32 kFarthest{ 5000.0f };
+    // Between which shares of its distance the camera sees something, for a ring as well as for a town.
+    static constexpr core::float2 kClipShares{ 0.01f, 100.0f };
     // The view shows this much more than the character.
     static constexpr core::f32 kFrameMargin{ 1.7f };
     static constexpr core::f32 kLongestStep{ 0.1f };
@@ -51,10 +62,56 @@ namespace mikoto::editor {
     static constexpr core::float3 kSunDirection{ -0.4f, -0.8f, -0.45f };
     static constexpr core::float3 kBackground{ 0.055f, 0.06f, 0.07f };
 
+    // The weak lamps: one from the other side, one from behind.
+    static constexpr core::f32 kFillIntensity{ 18000.0f };
+    static constexpr core::f32 kBackIntensity{ 26000.0f };
+    static constexpr core::float3 kFillDirection{ 0.8f, -0.35f, -0.3f };
+    static constexpr core::float3 kBackDirection{ 0.25f, -0.45f, 0.85f };
+
+    static constexpr core::u32 kCheckerCells{ 8 };
+    static constexpr core::u32 kCheckerCellPixels{ 32 };
+    static constexpr core::f32 kBoxWidth{ 1.5f };
+
     static constexpr core::f32 kBoneWidth{ 1.5f };
     static constexpr core::f32 kJointRadius{ 2.5f };
     static constexpr core::f32 kBonePickRadius{ 9.0f };
     static constexpr core::f32 kHandleRadius{ 7.0f };
+
+    // Each column has a color of its own that gets stronger from row to row, so one sees how the texture lies.
+    static auto MakeCheckers() -> material::MaterialHandle {
+        constexpr core::u32 kSide{ kCheckerCells * kCheckerCellPixels };
+        constexpr core::f32 kLight{ 0.9f };
+        constexpr core::f32 kDark{ 0.35f };
+        constexpr core::f32 kRoughness{ 0.6f };
+        eastl::vector<ImU32> pixels( static_cast<core::usize>( kSide ) * kSide );
+
+        for ( core::u32 y{}; y < kSide; ++y ) {
+            for ( core::u32 x{}; x < kSide; ++x ) {
+                const auto column{ x / kCheckerCellPixels };
+                const auto row{ y / kCheckerCellPixels };
+                const auto share{ 1.0f / static_cast<core::f32>( kCheckerCells ) };
+                pixels[static_cast<core::usize>( y ) * kSide + x] = static_cast<ImU32>(
+                    ImColor::HSV( static_cast<core::f32>( column ) * share, static_cast<core::f32>( row + 1 ) * share * 0.8f, ( column + row ) % 2 == 0 ? kLight : kDark ) );
+            }
+        }
+
+        auto image{ asset::ImageHandle::New() };
+        image->mBufferSpan = memory::BufferSpanHandle::New( pixels.data(), pixels.size() * sizeof( ImU32 ) );
+        image->mWidth = kSide;
+        image->mHeight = kSide;
+        image->mChannels = sizeof( ImU32 );
+
+        auto surface{ core::Ref<material::SurfaceMaterial>::New( "Checkers" ) };
+        auto parameters{ surface->GetOpenPbr() };
+        parameters.mBase.mColor = core::float3{ 1.0f };
+        parameters.mSpecular.mRoughness = kRoughness;
+        surface->SetOpenPbr( parameters );
+        surface->SetDoubleSided( true );
+        surface->SetTexture( material::MapType::eBaseColor, renderer::RenderSystem::Get()->GetGpuDevice()->CreateTexture( asset::DescribeTexture( *image )
+            .SetName( "Checkers" )
+            .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) ) );
+        return surface;
+    }
 
     CharacterPreview::CharacterPreview() = default;
 
@@ -74,6 +131,9 @@ namespace mikoto::editor {
         sun.SetIntensity( kSunIntensity );
         sun.SetIsShadowCaster( true );
 
+        CreateFillLight( kFillDirection, kFillIntensity );
+        CreateFillLight( kBackDirection, kBackIntensity );
+
         mRenderer = renderer::ISceneRenderer::Create()
                         .SetName( "Character preview" )
                         .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
@@ -81,9 +141,97 @@ namespace mikoto::editor {
                         .Build();
         EditRendererSettings( *mRenderer, []( renderer::SceneRenderSettings &settings ) {
             settings.mAmbientOcclusion.mMethod = renderer::AmbientOcclusionMethod::eNone;
-            settings.mView.mInfiniteGrid = true;
         } );
         mRenderer->Initialize();
+    }
+
+    auto CharacterPreview::CreateFillLight( const core::float3 &direction, const core::f32 intensity ) -> void {
+        auto *actor{ mWorld->CreateActor( "Fill light" ) };
+        auto &component{ actor->AddComponent<scene::LightComponent>() };
+        component.SetActiveType( renderer::LightType::eDirectional );
+        auto &light{ component.Get<renderer::DirectionalLight>() };
+        light.SetDirection( direction.x, direction.y, direction.z );
+        light.SetIntensity( intensity );
+        light.SetIsShadowCaster( false );
+        mFillLights.push_back( actor->GetComponent<scene::TagComponent>().GetGuid() );
+    }
+
+    auto CharacterPreview::SetLook( const PreviewLook &look ) -> void {
+        mIsLookApplied &= look == mLook;
+        mLook = look;
+    }
+
+    auto CharacterPreview::ApplyLook() -> void {
+        EditRendererSettings( *mRenderer, [this]( renderer::SceneRenderSettings &settings ) {
+            settings.mView.mFinalImage = mLook.mImage;
+            settings.mView.mInfiniteGrid = mLook.mHasGrid;
+            settings.mView.mWireframeOverlay = mLook.mHasWireframe;
+            settings.mView.mHoverHighlight = mLook.mHighlighted;
+            settings.mView.mForcedLod = mLook.mLod;
+
+            // Clusters choose their detail by themselves.
+            settings.mVirtualGeometryEnabled = !mLook.mLod;
+        } );
+
+        for ( const auto light: mFillLights ) {
+            mWorld->FindByID( light )->GetComponent<scene::TagComponent>().SetActive( mLook.mHasFillLights );
+        }
+
+        mIsLookApplied = true;
+    }
+
+    // Parts arrive over several frames, and so do their materials.
+    auto CharacterPreview::UpdateMaterials() -> void {
+        if ( !mLook.mHasCheckers && mOwnMaterials.empty() ) {
+            return;
+        }
+
+        if ( !mCheckers ) {
+            mCheckers = MakeCheckers();
+        }
+
+        for ( auto [entity, component]: mWorld->GetRegistry().view<scene::MaterialComponent>().each() ) {
+            const auto isCheckered{ component.GetMaterial() == mCheckers };
+
+            if ( mLook.mHasCheckers && !isCheckered ) {
+                mOwnMaterials[entity] = component.GetMaterial();
+                component.SetMaterial( mCheckers );
+            }
+            else if ( const auto own{ mOwnMaterials.find( entity ) }; !mLook.mHasCheckers && isCheckered && own != mOwnMaterials.end() ) {
+                component.SetMaterial( own->second );
+            }
+        }
+
+        if ( !mLook.mHasCheckers ) {
+            mOwnMaterials.clear();
+        }
+    }
+
+    auto CharacterPreview::GetMaterial( const entt::entity part ) const -> material::MaterialHandle {
+        if ( const auto own{ mOwnMaterials.find( part ) }; own != mOwnMaterials.end() ) {
+            return own->second;
+        }
+
+        const auto *component{ mWorld ? std::as_const( *mWorld ).GetRegistry().try_get<scene::MaterialComponent>( part ) : nullptr };
+        return component ? component->GetMaterial() : material::MaterialHandle{};
+    }
+
+    auto CharacterPreview::GetWorld() -> scene::World * {
+        return mWorld.get();
+    }
+
+    auto CharacterPreview::GetBounds() const -> math::Bounds {
+        return mWorld && mCharacter != 0 ? scene::GetActorBounds( *mWorld, mCharacter ) : math::Bounds{};
+    }
+
+    auto CharacterPreview::Turn( const core::f32 degrees ) -> void {
+        mYaw += degrees;
+    }
+
+    auto CharacterPreview::Reload() -> void {
+        const auto path{ mModelPath };
+        SetModel( {} );
+        SetModel( path );
     }
 
     auto CharacterPreview::SetModel( const filesystem::Path &path ) -> void {
@@ -98,6 +246,7 @@ namespace mikoto::editor {
             mCharacter = 0;
         }
 
+        mOwnMaterials.clear();
         mModelPath = path;
         mFramesToFit = kFramesToFit;
     }
@@ -188,7 +337,7 @@ namespace mikoto::editor {
 
     // Looks at all of the character, once its meshes are there.
     auto CharacterPreview::Frame() -> void {
-        const auto bounds{ scene::GetActorBounds( *mWorld, mCharacter ) };
+        const auto bounds{ GetBounds() };
 
         if ( !bounds.mIsValid ) {
             return;
@@ -204,6 +353,7 @@ namespace mikoto::editor {
         const auto pitch{ glm::radians( mPitch ) };
         const core::float3 offset{ glm::sin( yaw ) * glm::cos( pitch ), glm::sin( pitch ), glm::cos( yaw ) * glm::cos( pitch ) };
         mCamera.SetViewportSize( size.x, size.y );
+        mCamera.SetClipPlanes( mDistance * kClipShares.x, mDistance * kClipShares.y );
         mCamera.LookAt( mTarget + offset * mDistance, mTarget );
 
         auto look{ kDefaultViewLook };
@@ -261,7 +411,12 @@ namespace mikoto::editor {
                 mWorld->PushActor( { .mName = "Character", .mModelAsset = asset::AssetRef<asset::Model>{ mModelPath }, .mGuid = mCharacter } );
             }
 
+            if ( !mIsLookApplied ) {
+                ApplyLook();
+            }
+
             mWorld->Update( glm::clamp( seconds, 0.0f, kLongestStep ) );
+            UpdateMaterials();
 
             if ( mFramesToFit > 0 ) {
                 Frame();
@@ -301,6 +456,38 @@ namespace mikoto::editor {
         }
 
         return ImVec2{ mOrigin.x + ( clip.x / clip.w * 0.5f + 0.5f ) * mSize.x, mOrigin.y + ( 0.5f - clip.y / clip.w * 0.5f ) * mSize.y };
+    }
+
+    auto CharacterPreview::DrawBox( const ImU32 color ) const -> void {
+        // Two corners that differ along one axis have an edge between them.
+        static constexpr core::u32 kCorners{ 8 };
+        const auto bounds{ GetBounds() };
+
+        if ( !bounds.mIsValid ) {
+            return;
+        }
+
+        const auto getCorner{ [&]( const core::u32 corner ) {
+            return Project( {
+                corner & 1u ? bounds.mMaximum.x : bounds.mMinimum.x,
+                corner & 2u ? bounds.mMaximum.y : bounds.mMinimum.y,
+                corner & 4u ? bounds.mMaximum.z : bounds.mMinimum.z,
+            } );
+        } };
+        auto *draw{ ImGui::GetWindowDrawList() };
+        draw->PushClipRect( mOrigin, { mOrigin.x + mSize.x, mOrigin.y + mSize.y }, true );
+
+        for ( core::u32 corner{}; corner < kCorners; ++corner ) {
+            const auto start{ getCorner( corner ) };
+
+            for ( const auto axis: { 1u, 2u, 4u } ) {
+                if ( const auto end{ ( corner & axis ) == 0 ? getCorner( corner | axis ) : eastl::nullopt }; start && end ) {
+                    draw->AddLine( *start, *end, color, kBoxWidth );
+                }
+            }
+        }
+
+        draw->PopClipRect();
     }
 
     auto CharacterPreview::DrawBones( const core::i32 selected ) const -> void {

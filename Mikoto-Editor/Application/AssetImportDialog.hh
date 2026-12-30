@@ -70,6 +70,7 @@ namespace mikoto::editor {
         // Progress of the import and its dialog.
         bool mUploadOnGoing{};
         bool mPopupOpened{};
+        bool mIsReimport{};       /**< a model that is there already: only its settings, nothing is copied or placed */
         bool mMakeProjectLocal{}; /**< on by default, as long as a project is open */
         filesystem::Path mProjectAssets{}; /**< empty without a project */
 

@@ -43,7 +43,7 @@ namespace mikoto::asset {
         EncodeQuality mQuality{ EncodeQuality::eBalanced };
     };
 
-    /** Turns pixels into blocks a graphics card reads. Called from many threads at once. */
+    /** Turns pixels into blocks a GPU Device reads. Called from many threads at once. */
     class ITextureEncoder {
     public:
         virtual auto Encode( const BlockRun &run ) const -> void = 0;

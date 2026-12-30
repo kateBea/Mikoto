@@ -95,7 +95,7 @@ namespace mikoto::asset {
     MKT_NODISCARD auto GetTextureFormat( ImageFormat format, TextureKind kind = TextureKind::eImage ) -> renderer::rhi::Format;
 
     /**
-     * An image's pixels, as a graphics card takes them. The bytes are shared, not copied.
+     * An image's pixels, as a GPU Device takes them. The bytes are shared, not copied.
      * @param image Image with its CPU-owned pixels.
      * @returns The bytes and what they are.
      */

@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_SCENE_YAML_TYPES_HH
-#define MIKOTO_SCENE_YAML_TYPES_HH
+#ifndef MIKOTO_SCENE_SERIALIZATION_HELPERS_HH
+#define MIKOTO_SCENE_SERIALIZATION_HELPERS_HH
 
 // Vectors and matrices in scene documents.
 
@@ -219,4 +219,4 @@ namespace mikoto::scene {
     }
 }// namespace mikoto::scene
 
-#endif// MIKOTO_SCENE_YAML_TYPES_HH
+#endif// MIKOTO_SCENE_SERIALIZATION_HELPERS_HH

@@ -53,10 +53,10 @@
 #include <Scene/Component.hh>
 #include <Scene/ComponentSerializer.hh>
 #include <Scene/SceneSettingsSerializer.hh>
+#include <Scene/SerializationHelpers.hh>
 #include <Scene/SkyUpgrade.hh>
 #include <Scene/World.hh>
 #include <Scene/WorldTextWriter.hh>
-#include <Scene/YamlTypes.hh>
 
 namespace mikoto::scene {
 

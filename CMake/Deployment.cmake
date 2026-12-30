@@ -45,20 +45,14 @@ function(mikoto_deploy_application target)
     # what a project's C++ script module includes ( MikotoScript.hh and the generated API ),
     # bin/ the header tool its build runs ( ScriptBuilder.cc ).
     set(MIKOTO_SDK_DIRECTORY "$<TARGET_FILE_DIR:${target}>/Resources/NativeScriptSDK")
-    set(MIKOTO_SDK_API "${CMAKE_SOURCE_DIR}/Mikoto/Scripting/Api")
+    file(GLOB MIKOTO_SDK_HEADERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/Mikoto/Scripting/Api/Mikoto*.hh")
 
     # Spelled out: applications are declared before the engine sets MIKOTO_SCRIPT_API_GENERATED.
     set(MIKOTO_SDK_GENERATED "${CMAKE_BINARY_DIR}/Generated/ScriptApi")
     add_custom_target(${target}NativeScriptSDK
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${MIKOTO_SDK_DIRECTORY}/Mikoto" "${MIKOTO_SDK_DIRECTORY}/bin"
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${MIKOTO_SDK_API}/MikotoScript.hh"
-            "${MIKOTO_SDK_API}/MikotoBehaviourModule.hh"
-            "${MIKOTO_SDK_API}/MikotoBehaviourAbi.hh"
-            "${MIKOTO_SDK_API}/MikotoReflection.hh"
-            "${MIKOTO_SDK_API}/MikotoCoroutine.hh"
-            "${MIKOTO_SDK_API}/MikotoJson.hh"
-            "${MIKOTO_SDK_API}/MikotoMath.hh"
+            ${MIKOTO_SDK_HEADERS}
             "${MIKOTO_SDK_GENERATED}/MikotoScriptApi.g.hh"
             "${MIKOTO_SDK_GENERATED}/MikotoScriptAbi.g.hh"
             "${MIKOTO_SDK_DIRECTORY}/Mikoto"

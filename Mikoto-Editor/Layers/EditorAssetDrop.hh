@@ -40,6 +40,9 @@ namespace mikoto::editor {
 
         auto HandleUploadAsset() -> void;
 
+        /** Opens the import window for a model that was imported before. */
+        auto ImportAgain( const filesystem::Path &model ) -> void;
+
         /**
          * Validates dropped assets, saves import policies and queues models or images.
          */

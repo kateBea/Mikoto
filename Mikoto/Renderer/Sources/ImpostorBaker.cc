@@ -198,7 +198,7 @@ namespace mikoto::renderer {
     auto ImpostorBaker::Cancel( const filesystem::Path &directory ) -> void {
         const eastl::string_view folder{ directory.GetC_Str() };
 
-        // The first may be on the graphics card; it finishes.
+        // The first may be on the GPU Device; it finishes.
         for ( usize index{ mJobs.size() }; index-- > 1; ) {
             if ( eastl::string_view{ mJobs[index]->mSubject.mPath.GetC_Str() }.starts_with( folder ) ) {
                 mJobs.erase( mJobs.begin() + index );

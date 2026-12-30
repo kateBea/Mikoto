@@ -52,11 +52,12 @@ namespace mikoto::physics {
         const auto width{ tilemap.GetWidth() };
         const auto height{ tilemap.GetHeight() };
         const auto cell{ tilemap.mCellSize };
+        const auto first{ tilemap.mFirstCell };
         eastl::vector<bool> used( static_cast<core::usize>( width * height ), false );
         eastl::vector<core::float2> rectangles{};
 
         const auto isFree = [&]( const core::i32 x, const core::i32 y ) {
-            const auto *entry{ tilemap.FindLegend( tilemap.GetTile( x, y ) ) };
+            const auto *entry{ tilemap.FindLegend( tilemap.GetTile( first.x + x, first.y + y ) ) };
             return entry != nullptr && entry->mSolid && !used[static_cast<core::usize>( y * width + x )];
         };
 
@@ -94,8 +95,8 @@ namespace mikoto::physics {
                     }
                 }
 
-                rectangles.push_back( core::float2{ static_cast<core::f32>( x ), static_cast<core::f32>( y ) } * cell );
-                rectangles.push_back( core::float2{ static_cast<core::f32>( right + 1 ), static_cast<core::f32>( top + 1 ) } * cell );
+                rectangles.push_back( core::float2{ first + core::int2{ x, y } } * cell );
+                rectangles.push_back( core::float2{ first + core::int2{ right + 1, top + 1 } } * cell );
             }
         }
 
@@ -379,7 +380,7 @@ namespace mikoto::physics {
             // Uncooked shapes leave their handle invalid; the batch holds the rest.
             world->CreateActors( batch->mActors, batch->mIDs );
             batch->mBatch = world->PrepareActors( batch->mIDs );
-            batch->mDone.store( true, std::memory_order_release );
+            batch->mDone.store( true, eastl::memory_order_release );
         } };
 
         if ( auto *tasks{ threading::TaskService::GetPtr() } ) {
@@ -401,7 +402,7 @@ namespace mikoto::physics {
         for ( auto it{ mBackgroundBatches.begin() }; it != mBackgroundBatches.end(); ) {
             auto &batch{ **it };
 
-            if ( !batch.mDone.load( std::memory_order_acquire ) ) {
+            if ( !batch.mDone.load( eastl::memory_order_acquire ) ) {
                 ++it;
                 continue;
             }
@@ -469,7 +470,7 @@ namespace mikoto::physics {
 
     auto PhysicsSceneBridge::WaitForBackgroundBatches() -> void {
         for ( const auto &batch: mBackgroundBatches ) {
-            while ( !batch->mDone.load( std::memory_order_acquire ) ) {
+            while ( !batch->mDone.load( eastl::memory_order_acquire ) ) {
                 std::this_thread::yield();
             }
 
@@ -1072,8 +1073,14 @@ namespace mikoto::physics {
             state.mLinearVelocity = current.mActive ? current.mLinearVelocity : core::float3{};
             state.mAngularVelocity = current.mActive ? current.mAngularVelocity : core::float3{};
 
+            // The simulation's own velocities are no edit for the next synchronization.
+            const bool isCurrent{ state.mInputs && state.mInputs->mRigidBody == rb.GetRevision() };
             rb.SetLinearVelocity( state.mLinearVelocity );
             rb.SetAngularVelocity( state.mAngularVelocity );
+
+            if ( isCurrent ) {
+                state.mInputs->mRigidBody = rb.GetRevision();
+            }
         }
     }
 

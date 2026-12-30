@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <map>
-#include <tuple>
+#include <EASTL/map.h>
+#include <EASTL/tuple.h>
 
 #include <Physics/PhysicsSceneBridgeInternal.hh>
 
@@ -182,11 +182,11 @@ namespace mikoto::physics {
                         }
 
                         // Weld render seams so duplicated visual vertices share one simulated particle.
-                        std::map<std::tuple<float, float, float>, core::u32> welded{};
+                        eastl::map<eastl::tuple<float, float, float>, core::u32> welded{};
 
                         for ( const auto &vertex: vertices ) {
                             const auto point{ vertex * scale };
-                            const auto [found, inserted]{ welded.emplace( std::tuple{ point.x, point.y, point.z }, static_cast<core::u32>( description.mParticles.size() ) ) };
+                            const auto [found, inserted]{ welded.emplace( eastl::make_tuple( point.x, point.y, point.z ), static_cast<core::u32>( description.mParticles.size() ) ) };
 
                             if ( inserted ) {
                                 description.mParticles.push_back( point );

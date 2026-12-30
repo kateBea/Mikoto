@@ -713,7 +713,7 @@ namespace mikoto::renderer {
     }
 
     // ------------------------------------------------------------------------------------
-    // The graphics card's part
+    // The GPU Device's part
     // ------------------------------------------------------------------------------------
 
     auto VirtualRayGeometry::Register( FrameGraph &graph ) -> void {

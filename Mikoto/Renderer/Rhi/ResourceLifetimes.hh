@@ -40,7 +40,7 @@ namespace mikoto::renderer::rhi {
      *
      * Every recording gets a number when it opens. An object whose last handle goes is stamped with the
      * newest number: only a recording opened before can name it. When none of those is left, neither the
-     * graphics card nor a thread that still records can reach it. So a command list needs no references
+     * GPU Device nor a thread that still records can reach it. So a command list needs no references
      * to what it uses.
      *
      * Known as epoch-based reclamation: T. Hart, P. McKenney, A. Demke Brown, "Making Lockless
@@ -53,7 +53,7 @@ namespace mikoto::renderer::rhi {
         /** A command list opened. @returns The recording's number, for EndRecording. */
         MKT_NODISCARD auto BeginRecording( eastl::string_view name ) -> core::u64;
 
-        /** The graphics card is done with a recording, or it was thrown away. Zero is no recording. */
+        /** The GPU Device is done with a recording, or it was thrown away. Zero is no recording. */
         auto EndRecording( core::u64 recording ) -> void;
 
         /** The last handle to an object went. From any thread. */

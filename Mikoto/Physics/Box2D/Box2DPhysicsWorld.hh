@@ -18,8 +18,6 @@
 
 #if defined( MIKOTO_ENABLE_BOX2D )
 
-#include <set>
-#include <utility>
 
 #include <EASTL/unique_ptr.h>
 #include <EASTL/vector.h>
@@ -93,10 +91,11 @@ namespace mikoto::physics {
         auto SetActorShape( PhysicsActorID actor, const ShapeHandle &shape, bool updateMass, PhysicsActivation activation ) -> void override;
         auto SetActorHeights( PhysicsActorID actor, const ColliderShapeDescription &field, core::uint2 first, core::uint2 end ) -> bool override;
 
-        auto SetIgnoredContactPairs( std::set<std::pair<core::u64, core::u64>> pairs ) -> bool override;
+        auto SetIgnoredContactPairs( BodyPairs pairs ) -> bool override;
 
         auto ResetContacts() -> void override;
         auto RestartContactNotifications() -> void override;
+        auto SetContactListeners( ContactListeners listeners ) -> void override;
 
         auto OverlapSphere( const core::double3 &center, core::f32 radius, const PhysicsQueryFilter &filter, eastl::vector<core::u64> &userData ) const -> void override;
 
@@ -166,7 +165,7 @@ namespace mikoto::physics {
         // Shape handles to reuse.
         eastl::vector<core::u64> mRetiredShapes{};
 
-        std::set<std::pair<core::u64, core::u64>> mIgnoredPairs{};
+        BodyPairs mIgnoredPairs{};
 
         ContactEventBuffer mContacts{};
 

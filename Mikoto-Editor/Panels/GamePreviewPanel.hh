@@ -22,6 +22,8 @@
 
 #include <Panels/Panel.hh>
 
+#include <Ui/UiPanels.hh>
+
 namespace mikoto::scene {
     class SceneCamera;
     class World;
@@ -76,7 +78,7 @@ namespace mikoto::editor {
 
         /** Gives the game's UI documents this frame's pointer and, while the view is focused, the
          * keys. Returns whether a document element is under the pointer. */
-        auto FeedGameUi( const View& view, core::float2 pointer, bool hovered ) -> bool;
+        auto FeedGameUi( const View& view, core::float2 pointer, bool hovered ) -> ui::UiViewInput;
 
         /** Starts and stops a recording, over the picture's top right corner while playing.
          * Returns whether the pointer is on it, so the game leaves that click alone. */

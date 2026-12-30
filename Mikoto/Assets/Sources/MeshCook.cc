@@ -64,7 +64,7 @@ namespace mikoto::asset {
     static constexpr core::u64 kVertexUvDiskBytes{ 11 };
 
     // A mesh that is kept: its vertex streams, indices with levels and meshlets, once in memory and once on their way
-    // into the cook and to the graphics card.
+    // into the cook and to the GPU Device.
     static constexpr core::u64 kKeptVertexBytes{ 2 * 56 };
     static constexpr core::u64 kKeptTriangleBytes{ 2 * 36 };
 

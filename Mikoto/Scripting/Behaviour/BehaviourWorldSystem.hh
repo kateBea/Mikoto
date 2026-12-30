@@ -183,6 +183,9 @@ namespace mikoto::scripting {
 
         auto DispatchContacts( scene::World &world ) -> void;
 
+        /** Tells the world which actors want to hear of their contacts, after that changed. */
+        auto UpdateContactListeners( scene::World &world ) -> void;
+
         /** OnControllerColliderHit, from a contact of @p actor when it is a character. */
         auto DispatchControllerHit( scene::World &world, core::u64 actor, const abi::Collision &collision ) -> void;
 
@@ -237,6 +240,7 @@ namespace mikoto::scripting {
 
         // Instances implementing each message, so what nobody listens to is never looked for.
         eastl::array<core::u32, abi::kBehaviourMessageCount> mListeners{};
+        bool mHasNewContactListeners{};
         BehaviourEvents mEvents{ *this };
         eastl::vector<eastl::string> mLoadedScenes{};
 

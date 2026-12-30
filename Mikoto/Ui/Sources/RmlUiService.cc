@@ -572,6 +572,9 @@ namespace mikoto::ui {
                 context->ProcessMouseButtonDown( static_cast<int>( button ), modifiers );
                 target.mButtonsDown[button] = true;
             }
+            else if ( down && !target.mButtonsDown[button] && button == 0 && WantsKeyboard( id ) ) {
+                context->GetFocusElement()->Blur();
+            }
             else if ( !down && target.mButtonsDown[button] ) {
                 context->ProcessMouseButtonUp( static_cast<int>( button ), modifiers );
                 target.mButtonsDown[button] = false;

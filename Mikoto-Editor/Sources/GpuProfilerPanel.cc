@@ -589,7 +589,7 @@ namespace mikoto::editor {
         ImGui::EndPopup();
     }
 
-    // The same work takes longer when the graphics card runs slower, and it often does while it has little to do.
+    // The same work takes longer when the GPU Device runs slower, and it often does while it has little to do.
     auto GpuProfilerPanel::DrawClocks() const -> void {
         const auto [core, memory]{ mFrame.mClocks };
 

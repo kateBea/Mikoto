@@ -31,7 +31,7 @@ namespace mikoto::renderer::rhi {
     /**
      * The work a queue was given and hasn't finished.
      *
-     * Holds the command lists and fences of every submission until the graphics card is
+     * Holds the command lists and fences of every submission until the GPU Device is
      * done with it, so callers may let go of theirs right away. Every backend's queue has one.
      */
     class SubmittedWork final {

@@ -430,7 +430,7 @@ namespace mikoto::renderer::rhi {
      * The recording remembers these uses; it does not infer layouts from binding a resource.
      * It holds no references: an object may be let go of as soon as it was recorded, and is
      * destroyed when no recording needs it any more ( ResourceLifetimes ).
-     * The queue keeps a submitted command list until the graphics card is done with it,
+     * The queue keeps a submitted command list until the GPU Device is done with it,
      * so the caller may let go of it right after submitting.
      */
     class ICommandList : public DeviceObject {
@@ -904,7 +904,7 @@ namespace mikoto::renderer::rhi {
         virtual auto EndQuery( IQueryPool* pool, core::u32 index ) -> void = 0;
 
         /**
-         * Records when the graphics card is done with everything before.
+         * Records when the GPU Device is done with everything before.
          *
          * @param pool Timestamp pool of this device and queue.
          * @param index Slot to write, reset since it was last used.

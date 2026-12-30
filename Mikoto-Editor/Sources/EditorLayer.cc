@@ -82,6 +82,8 @@
 
 #include <Panels/AboutPanel.hh>
 #include <Panels/AssistantPanel.hh>
+#include <Panels/CanvasEditorPanel.hh>
+#include <Panels/CanvasElementsPanel.hh>
 #include <Panels/SequencerPanel.hh>
 #include <Panels/ShaderPanel.hh>
 #include <Panels/AssetsBrowser.hh>
@@ -143,6 +145,8 @@
 
 #include <Panels/AnimationGraphPanel.hh>
 #include <Panels/ClipSettingsPanel.hh>
+#include <Panels/MeshPreviewPanel.hh>
+#include <Panels/TilePalettePanel.hh>
 #include <Panels/RigPanel.hh>
 #include <Panels/AudioProfilerPanel.hh>
 #include <Panels/CompilerStatusPanel.hh>
@@ -816,6 +820,14 @@ namespace mikoto::editor {
             }
         };
 
+        mContext.mEditorState->mCommands.mPlaceAssetInView = [this]( const filesystem::Path &file ) {
+            mContext.mEditorState->mCommands.mPlaceAsset( file, mContext.mPanelRegistry.Get<ViewportPanel>()->FindPlaceInView() );
+        };
+
+        mContext.mEditorState->mCommands.mImportAgain = [this]( const filesystem::Path &model ) {
+            mContext.mAssetDrop->ImportAgain( model );
+        };
+
         mContext.mEditorState->mCommands.mPreviewAsset = [this]( const filesystem::Path &file, const double3 &place ) {
             return mContext.mScenePlacer->Preview( file, place );
         };
@@ -1088,6 +1100,11 @@ namespace mikoto::editor {
             .mGroup = "panel_group_assets",
             .mIsToggleable = true } );
 
+        mContext.mPanelRegistry.Register<MeshPreviewPanel>( MeshPreviewPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_assets",
+            .mIsToggleable = true } );
+
         mContext.mPanelRegistry.Register<RendererPanel>( RendererPanelCreateInfo{
             .mState = mContext.mEditorState.get(),
             .mOpenGpuProfiler = [this]() {
@@ -1135,6 +1152,21 @@ namespace mikoto::editor {
             .mIsToggleable = true } );
 
         mContext.mPanelRegistry.Register<LandscapePanel>( LandscapePanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_world",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<TilePalettePanel>( TilePalettePanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_world",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<CanvasEditorPanel>( CanvasEditorPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_world",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<CanvasElementsPanel>( CanvasElementsPanelCreateInfo{
             .mState = mContext.mEditorState.get(),
             .mGroup = "panel_group_world",
             .mIsToggleable = true } );
@@ -1436,6 +1468,11 @@ namespace mikoto::editor {
             "shortcut_gizmo_universal" );
 
         mContext.mActionManager->Bind( platform::KeyCode::Key_Delete, platform::ModKey::eNone, [this]() {
+            // There the key deletes the picked element, not the canvas.
+            if ( mContext.mPanelRegistry.Get<CanvasEditorPanel>()->IsFocused() || mContext.mPanelRegistry.Get<CanvasElementsPanel>()->IsFocused() ) {
+                return;
+            }
+
             // A copy: deleting clears the selection.
             const auto selection{ mContext.mEditorState->mSelectedEntityIDs };
             DeleteActors( *mContext.mEditorState, selection );

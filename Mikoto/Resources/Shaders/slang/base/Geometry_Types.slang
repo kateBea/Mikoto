@@ -226,7 +226,7 @@ struct GeometryCullView {
     uint64_t mShadowPages;// ShadowPagesFrame, for a level of the sun's virtual shadow map: only what its drawn pages hold
     uint64_t mHistory;// a camera's: a uint per slot, in which frame it was last visible and its level of detail then
     uint mLeftOutObject;// light views: the actor that casts no shadow, a lamp's own; 0 for none
-    uint mPadding;
+    uint mForcedLevel;// one more than the level of detail that all take; 0 lets them choose
 };
 
 // Up to kGeometryPartitionSize instances that stand near each other, so that a view can leave out all of them at once.

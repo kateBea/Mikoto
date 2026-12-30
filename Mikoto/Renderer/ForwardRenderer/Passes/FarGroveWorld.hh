@@ -87,7 +87,7 @@ namespace mikoto::renderer {
         // [Internal types]
         using Clock = std::chrono::steady_clock;
 
-        /** A grove's picture on its way from the disk to the graphics card. */
+        /** A grove's picture on its way from the disk to the GPU Device. */
         struct PictureLoad {
             std::atomic<bool> mIsDone{};
             asset::ImpostorHandle mPicture{};

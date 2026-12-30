@@ -31,7 +31,7 @@ namespace mikoto::asset {
         eReading,   /**< the file, or what an earlier import made of it */
         eClusters,  /**< the only one that counts its triangles */
         eSaving,
-        eUploading, /**< to the graphics card */
+        eUploading, /**< to the GPU Device */
     };
 
     /** How far an import is. */

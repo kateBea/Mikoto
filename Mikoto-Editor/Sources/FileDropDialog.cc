@@ -194,7 +194,7 @@ namespace mikoto::editor {
     }
 
     static auto DrawRemember( FileDrop &drop ) -> void {
-        ImGui::Checkbox( "##Remember", &drop.mIsRemembered );
+        imgui::widget::CheckBox( "##Remember", drop.mIsRemembered );
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
         ImGui::TextDisabled( "%s", MKT_LOC( "file_drop_remember" ).c_str() );

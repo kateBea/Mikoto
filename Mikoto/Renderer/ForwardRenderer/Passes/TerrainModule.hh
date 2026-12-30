@@ -86,7 +86,7 @@ namespace mikoto::renderer {
 
         struct Terrain;
 
-        /** A terrain on the graphics card. */
+        /** A terrain on the GPU Device. */
         struct Terrain {
             entt::entity mEntity{ entt::null };
             core::RevisionTracked::Revision mRevision{};

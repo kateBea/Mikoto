@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// A laser scanner. Every thread sends one ray through the scene and remembers where it ended. Needs a graphics card that
+// A laser scanner. Every thread sends one ray through the scene and remembers where it ended. Needs a GPU Device that
 // traces rays.
 
 #include "Mikoto.slang"

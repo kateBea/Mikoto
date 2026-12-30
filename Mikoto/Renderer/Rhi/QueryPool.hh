@@ -27,7 +27,7 @@ namespace mikoto::renderer::rhi {
 
     /** What a query measures. Not every API has every kind: GetQueryCapabilities says so, and why. */
     enum class QueryType : core::u32 {
-        eTimestamp,           /**< When the graphics card got here. One value in ticks. Every API. */
+        eTimestamp,           /**< When the GPU Device got here. One value in ticks. Every API. */
         eOcclusion,           /**< Samples that passed the depth and stencil tests. Vulkan, Direct3D 12 and OpenGL. */
         ePipelineStatistics,  /**< The counters of PipelineStatistic. Vulkan, Direct3D 12 and OpenGL. */
         eTransformFeedback,   /**< Primitives written to a stream output buffer, and those it had needed. Direct3D 12 and OpenGL. */
@@ -99,13 +99,13 @@ namespace mikoto::renderer::rhi {
     };
 
     /**
-     * Slots the graphics card writes measurements into.
+     * Slots the GPU Device writes measurements into.
      *
      * Reset slots, write them with a command list, and read them once its submission is done.
      */
     class IQueryPool : public DeviceObject {
     public:
-        /** Makes slots writable again. The graphics card has to be done with them. */
+        /** Makes slots writable again. The GPU Device has to be done with them. */
         virtual auto Reset( core::u32 first, core::u32 count ) -> void = 0;
 
         /**

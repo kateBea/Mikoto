@@ -15,8 +15,7 @@
 #ifndef MIKOTO_PHYSICS_JOLT_JOLT_PHYSICS_WORLD_HH
 #define MIKOTO_PHYSICS_JOLT_JOLT_PHYSICS_WORLD_HH
 
-#include <atomic>
-
+#include <EASTL/atomic.h>
 #include <EASTL/unique_ptr.h>
 
 #include <Jolt/Jolt.h>
@@ -78,7 +77,8 @@ namespace mikoto::physics::jolt {
 
         auto ResetContacts() -> void override;
         auto RestartContactNotifications() -> void override;
-        auto SetIgnoredContactPairs( std::set<std::pair<core::u64, core::u64>> pairs ) -> bool override;
+        auto SetContactListeners( ContactListeners listeners ) -> void override;
+        auto SetIgnoredContactPairs( BodyPairs pairs ) -> bool override;
 
         auto AddActorForce( PhysicsActorID actor, const core::float3 &force, PhysicsForceMode mode ) -> void override;
         auto AddActorTorque( PhysicsActorID actor, const core::float3 &torque, PhysicsForceMode mode ) -> void override;
@@ -164,7 +164,7 @@ namespace mikoto::physics::jolt {
         core::f32 mLastStep{};
         JPH::EPhysicsUpdateError mStepErrors{ JPH::EPhysicsUpdateError::None };
         bool mReportedContacts{};
-        std::atomic<bool> mReportedFull{};// Loader jobs make bodies, too.
+        eastl::atomic<bool> mReportedFull{};// Loader jobs make bodies, too.
     };
 }// namespace mikoto::physics::jolt
 

@@ -18,11 +18,10 @@
 // Jolt-only: included by the backend's sources, never by the rest of the engine.
 
 #include <mutex>
-#include <set>
-#include <utility>
 
 #include <ankerl/unordered_dense.h>
 
+#include <EASTL/array.h>
 #include <EASTL/vector.h>
 
 #include <glm/glm.hpp>
@@ -145,20 +144,29 @@ namespace mikoto::physics::jolt {
         eastl::vector<PhysicsImpact> mImpacts{};
     };
 
-    // Jolt invokes listeners on worker threads. Callbacks only collect data under a lock;
-    // scripts receive the events later on the world's thread.
+    /**
+     * Hears of every contact, from Jolt's jobs. A pile has thousands of them in each step, so the jobs share no lock:
+     * what somebody listens to is put aside in one of several lanes, and FinishStep makes the events of it.
+     */
     class ContactEventListener final : public JPH::ContactListener {
     public:
         auto OnContactRemoved( const JPH::SubShapeIDPair &pair ) -> void override;
-        auto SetDisabledPairs( std::set<std::pair<core::u64, core::u64>> pairs ) -> bool;
         auto OnContactValidate( const JPH::Body &a, const JPH::Body &b, JPH::RVec3Arg, const JPH::CollideShapeResult & ) -> JPH::ValidateResult override;
         auto OnContactAdded( const JPH::Body &a, const JPH::Body &b, const JPH::ContactManifold &contact, JPH::ContactSettings &settings ) -> void override;
         auto OnContactPersisted( const JPH::Body &a, const JPH::Body &b, const JPH::ContactManifold &contact, JPH::ContactSettings &settings ) -> void override;
 
+        // The rest is for the world's thread, between steps.
+
         /** Tells @p destruction of every contact, too. */
         auto SetDestruction( JoltDestruction *destruction ) -> void { mDestruction = destruction; }
 
+        auto SetListeners( ContactListeners listeners ) -> void;
+        auto SetDisabledPairs( BodyPairs pairs ) -> bool;
+
         auto UpdateCharacterContacts( const eastl::vector<ContactEvent> &previous, const eastl::vector<ContactEvent> &current ) -> void;
+
+        /** A character stands on @p body during the next step. Its weight must not make the body bounce off what lies below. */
+        auto AddCarrier( JPH::BodyID body ) -> void;
 
         auto FinishStep() -> void;
         auto RestartNotifications() -> void;
@@ -169,12 +177,36 @@ namespace mikoto::physics::jolt {
         MKT_NODISCARD auto GetDroppedEventCount() const -> core::usize;
 
     private:
-        mutable std::mutex mMutex{};
+        // [Internal types]
+        struct Touch {
+            JPH::SubShapeIDPair mPair{};
+            ContactEvent mEvent{};
+        };
+
+        /** What some of the threads heard in this step. */
+        struct Lane {
+            std::mutex mMutex{};
+            eastl::vector<Touch> mTouches{};
+            eastl::vector<JPH::SubShapeIDPair> mRemoved{};
+        };
+
+        static constexpr core::usize kLaneCount{ 32 };
+
+    private:
+        // [Internal usage]
+        auto Report( const JPH::Body &a, const JPH::Body &b, const JPH::ContactManifold &contact, bool isTrigger ) -> void;
+
+        MKT_NODISCARD auto GetLane() -> Lane &;
+        MKT_NODISCARD auto PressesDown( const JPH::Body &a, const JPH::Body &b, const JPH::ContactManifold &contact ) const -> bool;
+
+    private:
+        eastl::array<Lane, kLaneCount> mLanes{};
+        eastl::vector<JPH::BodyID> mCarriers{}; /**< that a character stands on; changes only between steps */
 
         ContactEventBuffer mBuffer{};
 
-        std::set<std::pair<core::u64, core::u64>> mDisabledPairs{};
-        ankerl::unordered_dense::map<JPH::SubShapeIDPair, ContactEvent> mContacts{};
+        BodyPairs mDisabledPairs{};
+        ankerl::unordered_dense::map<JPH::SubShapeIDPair, ContactEvent> mContacts{}; /**< that are in the buffer */
         JoltDestruction *mDestruction{};
     };
 

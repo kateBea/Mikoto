@@ -43,7 +43,7 @@ namespace mikoto::renderer {
     /**
      * The clusters of a world's virtual meshes as rays meet them ( GpuFeatureSupportFlagsBits::ClusterStructures ).
      *
-     * Each cluster in memory is built once, into a place of just its size: the graphics card says how large it gets, and a
+     * Each cluster in memory is built once, into a place of just its size: the GPU Device says how large it gets, and a
      * few frames later the processor finds room for it. A mesh is then put together from the finest clusters it has, which
      * takes next to no time, whenever some come or go. All of its instances share that one structure.
      *
@@ -142,7 +142,7 @@ namespace mikoto::renderer {
             core::u32 mNeededGroups{};
         };
 
-        /** Sizes that the graphics card was asked for. */
+        /** Sizes that the GPU Device was asked for. */
         struct Question {
             eastl::vector<GroupName> mGroups{};
             rhi::BufferHandle mSizes{};

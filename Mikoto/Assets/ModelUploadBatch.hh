@@ -34,7 +34,7 @@ namespace mikoto::asset {
         /** Copies a new texture's data now and uploads it with the batch. Afterward it can be sampled. */
         auto Write( renderer::rhi::TextureHandle texture, const void* data, core::usize size ) -> void;
 
-        /** Submits what is left and waits until the graphics card has all of it. */
+        /** Submits what is left and waits until the GPU Device has all of it. */
         auto Finish() -> void;
 
         ~ModelUploadBatch() = default;

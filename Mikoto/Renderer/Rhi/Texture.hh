@@ -65,12 +65,6 @@ namespace mikoto::renderer::rhi {
         ResourceType mResourceType{ ResourceType::eInvalid };
         TextureLayoutFlags mInitialLayout{ TextureLayoutBits::Unknown };
 
-        /** Layout established by Initialize; subsequent uses belong to command buffers. */
-        constexpr auto SetInitialLayout( TextureLayoutFlags layout ) -> TextureCreateDescription& {
-            mInitialLayout = layout;
-            return *this;
-        }
-
         Format mFormat{ Format::eRGBA8_SNORM };
         HeapType mHeapType{ HeapType::eDeviceLocal };
         Multisampling mMultisampling{ Multisampling::eMsaaX1 };
@@ -78,44 +72,38 @@ namespace mikoto::renderer::rhi {
 
         TextureUsageFlags mUsage{ TextureUsageFlagsBits::None };
 
-        /**
-         * Sets a backend debug name.
-         */
         auto SetName( eastl::string_view name ) -> TextureCreateDescription &;
-
         auto SetWidth( core::u32 width ) -> TextureCreateDescription &;
-
         auto SetHeight( core::u32 height ) -> TextureCreateDescription &;
 
         /** Sets the voxel depth of a 3D texture, independently of array layers. */
         auto SetDepth( core::u32 depth ) -> TextureCreateDescription &;
-
         auto SetMipCount( core::u32 count ) -> TextureCreateDescription &;
 
         /**
          * Fills the texture when it is created, which makes it a copy destination.
          * The format has to be the texture's own or its sRGB twin: nothing is converted.
-         * The texture gets at least the mips of @p data; it may have more, for the graphics card to make.
+         * The texture gets at least the mips of @p data; it may have more, for the GPU Device to make.
          */
         auto SetInitialData( TextureData data ) -> TextureCreateDescription &;
 
-        auto SetHeapType( HeapType heapType ) -> TextureCreateDescription &;
-
-        auto SetMultisampling( Multisampling sampleCount ) -> TextureCreateDescription &;
-
         auto SetFormat( Format usage ) -> TextureCreateDescription &;
-
+        auto SetHeapType( HeapType heapType ) -> TextureCreateDescription &;
         auto SetDimensions( TextureDimension dimensions ) -> TextureCreateDescription &;
+        auto SetMultisampling( Multisampling sampleCount ) -> TextureCreateDescription &;
 
         /**
          * Adds one or more intended texture usages.
          */
         auto SetUsage( TextureUsageFlags usage ) -> TextureCreateDescription &;
-
         auto SetResourceType( ResourceType usage ) -> TextureCreateDescription &;
-
         auto SetSubResources( const TextureSubresourceSet &subResources ) -> TextureCreateDescription &;
-
+        
+        /** Layout established by Initialize; subsequent uses belong to command buffers. */
+        constexpr auto SetInitialLayout( TextureLayoutFlags layout ) -> TextureCreateDescription & {
+            mInitialLayout = layout;
+            return *this;
+        }
     };
 
     /**
@@ -143,21 +131,15 @@ namespace mikoto::renderer::rhi {
         auto SetMipBias( float mips ) -> SamplerCreateDescription &;
 
         auto SetBorderColor( const Color &color ) -> SamplerCreateDescription &;
-
         auto SetMipmapMode( SamplerMipmapMode mode ) -> SamplerCreateDescription &;
 
         auto SetFilter( SamplerFilter filter ) -> SamplerCreateDescription &;
-
         auto SetMinFilter( SamplerFilter filter ) -> SamplerCreateDescription &;
-
         auto SetMagFilter( SamplerFilter filter ) -> SamplerCreateDescription &;
 
         auto SetWrap( SamplerWrapMode wrap ) -> SamplerCreateDescription &;
-
         auto SetWrapU( SamplerWrapMode wrap ) -> SamplerCreateDescription &;
-
         auto SetWrapV( SamplerWrapMode wrap ) -> SamplerCreateDescription &;
-
         auto SetWrapW( SamplerWrapMode wrap ) -> SamplerCreateDescription &;
     };
 
@@ -217,12 +199,12 @@ namespace mikoto::renderer::rhi {
      */
     class ITexture : public ShaderResource {
     public:
-        /**
-         * Returns the texture format.
-         */
         /** Immutable initialized layout, used only when importing a previously unseen image. */
         MKT_NODISCARD virtual auto GetInitialLayout() const -> TextureLayoutFlags = 0;
 
+        /**
+         * Returns the texture format.
+         */
         MKT_NODISCARD virtual auto GetFormat() const -> Format = 0;
 
         /**
@@ -235,7 +217,9 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto GetHeight() const -> core::u32 = 0;
 
-        /** Returns mip-zero voxel depth. Non-volume textures return one. */
+        /** 
+         * Returns mip-zero voxel depth. Non-volume textures return one. 
+         */
         MKT_NODISCARD virtual auto GetDepth() const -> core::u32 = 0;
 
         /**
@@ -257,7 +241,10 @@ namespace mikoto::renderer::rhi {
          * Returns the number of mip levels.
          */
         MKT_NODISCARD virtual auto GetMipLevelCount() const -> core::u32 = 0;
-        /** Logical texel/block storage, excluding driver alignment and allocation overhead. */
+
+        /** 
+         * Logical texel/block storage, excluding driver alignment and allocation overhead. 
+         */
         MKT_NODISCARD virtual auto GetStorageSizeBytes() const -> core::usize = 0;
 
         /**

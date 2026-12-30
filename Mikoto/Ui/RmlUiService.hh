@@ -77,7 +77,8 @@ namespace mikoto::ui {
         auto QueueEvent( const platform::Event &event ) -> void;
 
         /** Gives a target this frame's pointer, and the queued keys and gamepad navigation when it
-         * has the keyboard; once per frame, before the world updates. */
+         * has the keyboard; once per frame, before the world updates. A press beside the target ends
+         * the typing in it. */
         auto FeedInput( UiTargetId target, const UiInputFrame &input ) -> void;
 
         /** Gives a target the queued keys and gamepad navigation alone ( FeedInput without the

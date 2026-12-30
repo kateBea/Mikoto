@@ -149,7 +149,7 @@ namespace mikoto::editor {
                 ImGui::TableNextColumn();
                 ImGui::PushID( static_cast<int>( *column ) );
 
-                if ( ImGui::Checkbox( "##Collides", &collides ) ) {
+                if ( imgui::widget::CheckBox( "##Collides", collides ) ) {
                     edited = table;
                     scene::SetLayersCollide( edited->mCollisions, layer, *column, collides );
                 }

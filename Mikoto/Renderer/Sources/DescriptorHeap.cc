@@ -25,7 +25,7 @@
 namespace mikoto::renderer::rhi {
     using namespace mikoto::core;
 
-    // At most, by kind: a device may allow fewer. A place takes 16 to 128 bytes on the graphics card.
+    // At most, by kind: a device may allow fewer. A place takes 16 to 128 bytes on the GPU Device.
     static constexpr eastl::array<u32, static_cast<usize>( DescriptorKind::eCount )> kCapacities{
         1'024,  // samplers
         131'072,// textures

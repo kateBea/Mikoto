@@ -12,10 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Draws small clusters: a group each. Graphics cards shade triangles in blocks of 2 x 2 pixels and set each one up on its
+// Draws small clusters: a group each. GPU Devices shade triangles in blocks of 2 x 2 pixels and set each one up on its
 // own, which costs more than walking the few pixels under a triangle of about a pixel's size.
 //
-// Corners snap to 1/256 pixel and edges follow the top-left rule, as the graphics card does it, so both kinds of clusters
+// Corners snap to 1/256 pixel and edges follow the top-left rule, as the GPU Device does it, so both kinds of clusters
 // meet without gaps. Karis and others, "Nanite: A Deep Dive", 2021.
 // https://advances.realtimerendering.com/s2021/Karis_Nanite_SIGGRAPH_Advances_2021_final.pdf
 

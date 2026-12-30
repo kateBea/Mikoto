@@ -540,7 +540,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto CanUpdate( const FGAccelerationGeometry &geometry, const rhi::BufferHandle &vertices, const rhi::BufferHandle &indices ) const -> bool;
     };
 
-    /** Bottom levels whose small sizes were asked for; the graphics card answers a few frames later. */
+    /** Bottom levels whose small sizes were asked for; the GPU Device answers a few frames later. */
     struct FGPendingCompaction {
         rhi::QueryPoolHandle mSizes{};
         eastl::vector<rhi::AccelStructureHandle> mStructures{};

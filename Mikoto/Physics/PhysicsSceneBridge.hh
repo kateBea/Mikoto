@@ -15,12 +15,12 @@
 #ifndef MIKOTO_PHYSICS_PHYSICS_SCENE_BRIDGE_HH
 #define MIKOTO_PHYSICS_PHYSICS_SCENE_BRIDGE_HH
 
-#include <atomic>
-#include <set>
 
 #include <ankerl/unordered_dense.h>
 
+#include <EASTL/atomic.h>
 #include <EASTL/optional.h>
+#include <EASTL/set.h>
 #include <EASTL/shared_ptr.h>
 #include <EASTL/span.h>
 #include <EASTL/string.h>
@@ -527,7 +527,7 @@ namespace mikoto::physics {
             eastl::vector<eastl::string> mErrors{};
             eastl::vector<PhysicsActorID> mIDs{};
             PhysicsActorBatch mBatch{};
-            std::atomic<bool> mDone{};
+            eastl::atomic<bool> mDone{};
         };
 
     private:
@@ -684,6 +684,7 @@ namespace mikoto::physics {
         // Which layers collide: the project's table when it was last looked at, and this world's.
         scene::LayerCollisions mProjectCollisions{};
         scene::LayerCollisions mCollisions{};
+        core::u64 mContactListenersRevision{}; /**< World::GetContactListenersRevision as the simulation knows them */
 
         core::f32 mStepDelta{};// the step between StartStep and FinishStep
 
@@ -709,7 +710,7 @@ namespace mikoto::physics {
         eastl::vector<DestructionEvent> mDestructionEvents{};
         core::u64 mNextLooseNumber{ 1 };
 
-        std::set<entt::entity> mCompoundMembers{};
+        eastl::set<entt::entity> mCompoundMembers{};
 
         // Entities that gained or lost a component bodies are built from since the last
         // synchronization; revisions alone cannot tell a replaced component from an edited one.
@@ -729,7 +730,7 @@ namespace mikoto::physics {
         core::u64 mNextBatchToken{ 1 };
 
         // Component types already reported as unsupported.
-        std::set<eastl::string> mReportedUnsupported{};
+        eastl::set<eastl::string> mReportedUnsupported{};
     };
 }// namespace mikoto::physics
 

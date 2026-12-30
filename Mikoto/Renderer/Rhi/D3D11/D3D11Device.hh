@@ -160,7 +160,7 @@ namespace mikoto::renderer::d3d11 {
 
         auto ExecuteCommandLists( const renderer::rhi::SubmitInfo& submitInfo ) -> void override;
 
-        /** Lets go of the command lists and fences the graphics card is done with. */
+        /** Lets go of the command lists and fences the GPU Device is done with. */
         auto CollectGarbage( bool wait = false ) -> void;
         auto WaitForSubmission( core::u64 value ) -> void;
 

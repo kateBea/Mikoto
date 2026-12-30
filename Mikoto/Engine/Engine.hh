@@ -55,7 +55,7 @@ namespace mikoto::engine {
         bool mEnableAllServices{ false };
         bool mEnableAllSubsystems{ false };
 
-        /** None for a dedicated server: the same services run, without a graphics card, speakers or input. */
+        /** None for a dedicated server: the same services run, without a GPU Device, speakers or input. */
         platform::IWindow* mWindow{ nullptr };
 
         /** Whether to start the interface service, which draws an editor's panels, and its files. */

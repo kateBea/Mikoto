@@ -197,8 +197,6 @@ namespace mikoto::renderer::vulkan {
           mSubResources{ data.mSubresourceSet },
           mMultisampling{ data.mMultisampling },
           mTextureUsage{ data.mUsage } {
-        MKT_BEGIN_PROFILER();
-
         mHeapType = data.mHeapType;
         mResourceType = data.mResourceType;
     }
@@ -209,8 +207,6 @@ namespace mikoto::renderer::vulkan {
             .SetHeight( info.mHeight )
             .SetFormat( info.mSurfaceFormat )
             .SetUsage( info.mUsage ) } {
-        MKT_BEGIN_PROFILER();
-
         mImageViewCreateInfo = info.mImageViewCreateInfo;
         mAspectFlags = mImageViewCreateInfo.subresourceRange.aspectMask;
         mExternalOwner = info.mOwner;
@@ -247,6 +243,7 @@ namespace mikoto::renderer::vulkan {
 
     auto Texture::CopyInitialData( const rhi::TextureData &data ) -> void {
         MKT_BEGIN_PROFILER();
+
         rhi::ValidateTextureData( *this, data );
 
         core::checked_cast<Device *>( mDevice )->GetUploads().Submit( rhi::QueueType::eGraphics, string::Format( "Texture upload: {}", mDebugName ), data.mBytes->GetSize(), [&]( rhi::ICommandList &commands ) {
@@ -258,9 +255,11 @@ namespace mikoto::renderer::vulkan {
                 .SetAfterAccess( rhi::BarrierAccessFlagsBits::TransferWrite )
                 .SetAfterLayout( rhi::TextureLayoutBits::CopyDest ) ) );
             commands.Write( this, data.mBytes->GetData(), data.mBytes->GetSize() );
+
             if ( mInitialLayout == rhi::TextureLayoutBits::Unknown ) {
                 mInitialLayout = rhi::TextureLayoutBits::ShaderResource;
             }
+
             commands.SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
                 .SetTexture( this )
                 .SetBeforeStage( rhi::PipelineStageFlagsBits::Copy )

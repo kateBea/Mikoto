@@ -361,9 +361,10 @@ namespace mikoto::renderer {
         return core::as<core::u32>( mPalettes.size() - 1 );
     }
 
-    auto CompatibilityGeometryModule::SetLevelsOfDetail( const core::f32 maximumError, const core::uint2 size ) -> void {
+    auto CompatibilityGeometryModule::SetLevelsOfDetail( const core::f32 maximumError, const core::uint2 size, const eastl::optional<core::u32> forced ) -> void {
         mLodError = maximumError;
         mLodSize = size;
+        mForcedLevel = forced;
     }
 
     auto CompatibilityGeometryModule::Prepare( const scene::World &scene, const scene::Camera &camera, core::u32 hoverID,
@@ -411,7 +412,8 @@ namespace mikoto::renderer {
                 .mID = tag.IsPickable() ? id : 0u,
                 .mOutline = outline,
                 .mPalette = palette,
-                .mLevel = SelectLevel( *renderData, world, camera, mLodError, mLodSize ),
+                .mLevel = mForcedLevel ? eastl::min( *mForcedLevel, static_cast<core::u32>( eastl::max<core::usize>( renderData->GetLods().size(), 1 ) ) - 1 )
+                                       : SelectLevel( *renderData, world, camera, mLodError, mLodSize ),
             };
 
             if ( surface && surface->GetAlphaMode() == material::AlphaMode::eBlend ) {

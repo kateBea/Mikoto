@@ -175,6 +175,9 @@ namespace mikoto::renderer::vulkan::initializers {
     MKT_NODISCARD auto VideoDecodeInfoKHR() -> VkVideoDecodeInfoKHR;
     MKT_NODISCARD auto VideoEndCodingInfoKHR() -> VkVideoEndCodingInfoKHR;
 
+    // RT
+    MKT_NODISCARD auto PhysicalDeviceClusterAccelerationStructurePropertiesNV() -> VkPhysicalDeviceClusterAccelerationStructurePropertiesNV;
+
 }// namespace mikoto::renderer::vulkan::initializers
 
 #endif// MIKOTO_RENDERER_RHI_VULKAN_VULKAN_HELPERS_HH

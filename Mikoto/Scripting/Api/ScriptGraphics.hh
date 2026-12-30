@@ -28,7 +28,7 @@ namespace mikoto::scene {
 
 namespace mikoto::scripting {
 
-    /** Lifetime of what scripts made on the graphics card. */
+    /** Lifetime of what scripts made on the GPU Device. */
     class ScriptGraphics final {
     public:
         /** Before the scripts of an update: what the last one drew is over. */

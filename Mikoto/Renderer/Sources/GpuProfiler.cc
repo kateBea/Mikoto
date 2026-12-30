@@ -89,7 +89,7 @@ namespace mikoto::renderer {
         return awaited;
     }
 
-    // Everything before it is done, on the graphics card too, before anything after it begins.
+    // Everything before it is done, on the GPU Device too, before anything after it begins.
     static auto WaitForWork( rhi::ICommandList &commands ) -> void {
         using Stages = rhi::PipelineStageFlagsBits;
         using Accesses = rhi::BarrierAccessFlagsBits;

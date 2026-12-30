@@ -103,9 +103,11 @@ namespace mikoto::renderer {
 
             const auto &placement{ transform.GetWorldTransform() };
             const auto cell{ tilemap.mCellSize };
+            const auto first{ tilemap.mFirstCell };
+            const core::int2 end{ first + core::int2{ tilemap.GetWidth(), tilemap.GetHeight() } };
 
-            for ( core::i32 y{}; y < tilemap.GetHeight(); ++y ) {
-                for ( core::i32 x{}; x < tilemap.GetWidth(); ++x ) {
+            for ( auto y{ first.y }; y < end.y; ++y ) {
+                for ( auto x{ first.x }; x < end.x; ++x ) {
                     const auto symbol{ tilemap.GetTile( x, y ) };
                     const auto *legend{ symbol == ' ' ? nullptr : tilemap.FindLegend( symbol ) };
                     const auto *frame{ legend ? sheet->Find( legend->mFrame ) : nullptr };

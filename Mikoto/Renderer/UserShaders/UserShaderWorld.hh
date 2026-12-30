@@ -13,8 +13,8 @@
 // limitations under the License.
 
 
-// What a world's scripts asked the graphics card to do: dispatches and copies in the order they were called,
-// draws of the last update, and passes that join every view. Nothing here touches the graphics card; the world's
+// What a world's scripts asked the GPU Device to do: dispatches and copies in the order they were called,
+// draws of the last update, and passes that join every view. Nothing here touches the GPU Device; the world's
 // graph replays the calls, and each view's graph draws ( UserShaderModule ).
 
 #ifndef MIKOTO_RENDERER_USER_SHADERS_USER_SHADER_WORLD_HH
@@ -79,7 +79,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetUses( const UserCallParameters &parameters ) const -> eastl::span<const UserResourceUse>;
     };
 
-    /** A buffer on its way back from the graphics card. */
+    /** A buffer on its way back from the GPU Device. */
     struct UserReadback {
         rhi::BufferHandle mBuffer{};
         core::usize mSize{};
@@ -314,7 +314,7 @@ namespace mikoto::renderer {
     private:
         // [Internal usage]
 
-        // More frames than the graphics card should catch up with at once: a view that was hidden or still compiling. Data
+        // More frames than the GPU Device should catch up with at once: a view that was hidden or still compiling. Data
         // that scripts wrote, and the first dispatch of each kind ( it may prepare something ), are kept.
         auto DropOldUpdates() -> void;
 

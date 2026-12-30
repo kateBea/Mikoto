@@ -52,7 +52,7 @@ namespace mikoto::editor {
     }
 
     auto DrawGitTick( const cstr id, const cstr key, bool &isTicked ) -> bool {
-        bool isChanged{ ImGui::Checkbox( id, &isTicked ) };
+        bool isChanged{ imgui::widget::CheckBox( id, isTicked ) };
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted( MKT_LOC( key ).c_str() );

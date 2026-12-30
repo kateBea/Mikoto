@@ -75,7 +75,7 @@ namespace mikoto::renderer {
     };
 
     /**
-     * One smoke on the graphics card: a simulation, or a clip that is played. It has a graph of its own, so that others
+     * One smoke on the GPU Device: a simulation, or a clip that is played. It has a graph of its own, so that others
      * don't start over when one comes or goes, and puts its voxels where every view reads them: in a part of the
      * buffer of SmokeWorld ( base/SmokeVoxels.slang ).
      */

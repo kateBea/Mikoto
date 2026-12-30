@@ -66,7 +66,7 @@ namespace mikoto::editor {
             core::i32 mSamplerIndex{ 0 };
         };
 
-        /** One mesh of the model on the graphics card. */
+        /** One mesh of the model on the GPU Device. */
         struct MeshBuffers {
             renderer::rhi::BufferHandle mVertices{};
             renderer::rhi::BufferHandle mIndices{};

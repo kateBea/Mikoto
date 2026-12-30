@@ -15,11 +15,10 @@
 #ifndef MIKOTO_PHYSICS_CONTACT_EVENTS_HH
 #define MIKOTO_PHYSICS_CONTACT_EVENTS_HH
 
-#include <map>
-#include <set>
-#include <tuple>
-
+#include <EASTL/tuple.h>
 #include <EASTL/vector.h>
+
+#include <ankerl/unordered_dense.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
@@ -58,112 +57,68 @@ namespace mikoto::physics {
         }
     };
 
-    /** Owner synchronizes access. Shape contacts are counted separately from body-pair events. */
+    /** The actors, by user data, whose contacts somebody wants to hear about. */
+    using ContactListeners = ankerl::unordered_dense::set<core::u64>;
+
+    /** Makes events of a world's contacts. Owner synchronizes access. Shape contacts are counted separately
+     * from body-pair events, and only pairs with a listener have events at all. */
     class ContactEventBuffer final {
     public:
+        /** Nobody listens at first. Who begins to hears an Enter of what already touches it. */
+        auto SetListeners( ContactListeners listeners ) -> void;
+
         /** @p detail's point, normal and velocity are as seen from @p a; they are flipped when
          * the pair is stored the other way round ( lower id first ).
          */
-        auto AddContact( core::u64 a, core::u64 b, bool trigger, const ContactEvent &detail = {} ) -> void {
-            const auto key{ MakeKey( a, b, trigger ) };
-            UpdateContact( a, b, trigger, detail );
-            if ( ++mContacts[key] == 1 ) {
-                mEntered.insert( key );
-                Push( key, ContactEvent::Type::eEnter );
-            }
-        }
+        auto AddContact( core::u64 a, core::u64 b, bool trigger, const ContactEvent &detail = {} ) -> void;
 
         /** The pair's newest contact, for Stay; a pair with no contact yet ignores it. */
-        auto UpdateContact( core::u64 a, core::u64 b, bool trigger, const ContactEvent &detail ) -> void {
-            const auto flip{ a > b };
-            auto &stored{ mDetails[MakeKey( a, b, trigger )] };
-            stored.mPoint = detail.mPoint;
-            stored.mNormal = flip ? -detail.mNormal : detail.mNormal;
-            stored.mRelativeVelocity = flip ? -detail.mRelativeVelocity : detail.mRelativeVelocity;
-        }
+        auto UpdateContact( core::u64 a, core::u64 b, bool trigger, const ContactEvent &detail ) -> void;
 
-        auto RemoveContact( core::u64 a, core::u64 b, bool trigger ) -> void {
-            const auto key{ MakeKey( a, b, trigger ) };
-            const auto found{ mContacts.find( key ) };
-            if ( found != mContacts.end() && --found->second == 0 ) {
-                Push( key, ContactEvent::Type::eExit );
-                mContacts.erase( found );
-                mDetails.erase( key );
-            }
-        }
+        auto RemoveContact( core::u64 a, core::u64 b, bool trigger ) -> void;
 
-        auto FinishStep() -> void {
-            // Jolt may visit several substeps/manifolds, or skip sleeping bodies.
-            // Stay describes the continuing body pair once per simulation update.
-            for ( const auto &[key, count]: mContacts ) {
-                if ( !mEntered.contains( key ) ) {
-                    Push( key, ContactEvent::Type::eStay );
-                }
-            }
-            mEntered.clear();
-        }
+        /** Stays, once for each pair: a step may visit several manifolds of it, or skip sleeping bodies. */
+        auto FinishStep() -> void;
 
-        auto RestartNotifications() -> void {
-            mEvents.clear();
-            mEntered.clear();
-            for ( const auto &[key, count]: mContacts ) {
-                mEntered.insert( key );
-                Push( key, ContactEvent::Type::eEnter );
-            }
-        }
+        auto RestartNotifications() -> void;
 
-        auto Clear() -> void {
-            mContacts.clear();
-            mDetails.clear();
-            mEntered.clear();
-            mEvents.clear();
-            mDropped = 0;
-        }
+        /** Forgets the contacts, not who listens. */
+        auto Clear() -> void;
 
         /** Returns the queued notifications and clears the queue. */
-        MKT_NODISCARD auto GetEvents() -> eastl::vector<ContactEvent> {
-            eastl::vector<ContactEvent> result{};
-            result.swap( mEvents );
-            return result;
-        }
+        MKT_NODISCARD auto GetEvents() -> eastl::vector<ContactEvent>;
+        MKT_NODISCARD auto GetDroppedEventCount() const -> core::usize;
 
-        MKT_NODISCARD auto GetDroppedEventCount() const -> core::usize {
-            return mDropped;
-        }
+        /** Whether anybody listens to one of the two. Any thread, while nobody calls SetListeners. */
+        MKT_NODISCARD auto HasListener( core::u64 a, core::u64 b ) const -> bool;
 
     private:
         // [Internal types]
-        using Key = std::tuple<core::u64, core::u64, bool>;
+        using Key = eastl::tuple<core::u64, core::u64, bool>;
+
+        struct Pair {
+            core::usize mContacts{};
+            core::u64 mEnteredStep{};
+            ContactEvent mDetail{};
+        };
 
         static constexpr core::usize kMaxQueuedEvents{ 16384 };
 
     private:
         // [Internal usage]
-        auto Push( const Key &key, ContactEvent::Type type ) -> void {
-            if ( mEvents.size() < kMaxQueuedEvents ) {
-                ContactEvent event{ mDetails.contains( key ) ? mDetails.at( key ) : ContactEvent{} };
-                event.mType = type;
-                event.mEntityA = std::get<0>( key );
-                event.mEntityB = std::get<1>( key );
-                event.mIsTrigger = std::get<2>( key );
-                mEvents.push_back( event );
-            }
-            else {
-                ++mDropped;
-            }
-        }
+        auto Enter( Pair &pair ) -> void;
+        auto Push( const Pair &pair, ContactEvent::Type type ) -> void;
 
-        MKT_NODISCARD static auto MakeKey( core::u64 a, core::u64 b, bool trigger ) -> Key {
-            return { eastl::min( a, b ), eastl::max( a, b ), trigger };
-        }
+        MKT_NODISCARD static auto MakeKey( core::u64 a, core::u64 b, bool trigger ) -> Key;
 
     private:
-        std::map<Key, core::usize> mContacts{};
-        std::map<Key, ContactEvent> mDetails{};
-        std::set<Key> mEntered{};
+        ankerl::unordered_dense::map<Key, Pair> mPairs{};
+        ContactListeners mListeners{};
+
+        core::u64 mStep{ 1 };
         eastl::vector<ContactEvent> mEvents{};
         core::usize mDropped{};
     };
 }// namespace mikoto::physics
 
-#endif
+#endif// MIKOTO_PHYSICS_CONTACT_EVENTS_HH

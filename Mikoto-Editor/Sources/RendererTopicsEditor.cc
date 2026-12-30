@@ -154,7 +154,7 @@ namespace mikoto::editor {
     // =================================================
     // Engine
 
-    // How the scene for rays is built, where the graphics card has a faster way.
+    // How the scene for rays is built, where the GPU Device has a faster way.
     static auto DrawRayScene( SettingsForm &form, RendererTopicContext &context ) -> void {
         auto &tracing{ context.mSettings.mRayTracing };
         const auto &standard{ context.mStandard.mRayTracing };

@@ -61,7 +61,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetVoxels() const -> const eastl::shared_ptr<FGSharedBufferStorage> &;
         MKT_NODISCARD auto GetVisible() const -> const eastl::vector<Visible> &;
 
-        /** Null while the actor has no smoke on the graphics card. */
+        /** Null while the actor has no smoke on the GPU Device. */
         MKT_NODISCARD auto Find( core::u64 actor ) const -> const SmokeVolume *;
 
         ~SmokeWorld() override = default;

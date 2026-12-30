@@ -117,7 +117,7 @@ namespace mikoto::renderer {
 
     inline constexpr core::usize kWaterFftStorageCount{ static_cast<core::usize>( WaterFftStorage::eCount ) };
 
-    /** A world's sea on the graphics card, simulated once a frame before any view draws it. */
+    /** A world's sea on the GPU Device, simulated once a frame before any view draws it. */
     class WaterWorld final : public core::INonCopyable, public core::INonMoveable {
     public:
         /** What the frame graph calls its passes. */

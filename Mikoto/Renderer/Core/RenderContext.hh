@@ -63,7 +63,7 @@ namespace mikoto::renderer {
         rhi::CrashDiagnosticsLevel mCrashDiagnostics{ rhi::CrashDiagnosticsLevel::eBasic };
         bool mGeneralTextureLayout{};
         rhi::GpuFeatureSupportFlags mFeatures{ rhi::GpuFeatureSupportFlagsBits::None };
-        /** Of them, what is used only where the graphics card has it. */
+        /** Of them, what is used only where the GPU Device has it. */
         rhi::GpuFeatureSupportFlags mOptionalFeatures{ rhi::GpuFeatureSupportFlagsBits::None };
 
         rhi::PresentMode mPresentMode{ rhi::PresentMode::eVSync };

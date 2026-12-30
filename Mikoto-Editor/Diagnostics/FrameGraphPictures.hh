@@ -60,7 +60,7 @@ namespace mikoto::editor {
         auto operator==( const FrameGraphPictureOptions & ) const -> bool = default;
     };
 
-    /** What the graphics card found out about the image in the large picture, a few frames ago. */
+    /** What the GPU Device found out about the image in the large picture, a few frames ago. */
     struct FrameGraphFindings {
         core::float4 mValue{}; /**< for whole numbers only their bits */
         core::f32 mLeast{};
@@ -127,7 +127,7 @@ namespace mikoto::editor {
             renderer::rhi::TextureHandle mWhole{}; /**< Where images show as they are. */
         };
 
-        // Bytes that the graphics card writes, and the same for the processor, once for each frame that may be on its way.
+        // Bytes that the GPU Device writes, and the same for the processor, once for each frame that may be on its way.
         struct Findings {
             renderer::rhi::BufferHandle mBuffer{};
             renderer::rhi::BufferHandle mReadback{};

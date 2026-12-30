@@ -115,7 +115,8 @@ namespace mikoto::editor {
         enum class CursorTool : core::u8 {
             eSelect,
             eGrabSoftBody,
-            eLandscape
+            eLandscape,
+            eTiles
         };
 
         enum class RightMouseGesture : core::u8 {
@@ -241,6 +242,12 @@ namespace mikoto::editor {
         auto UpdatePicking() -> void;
         auto UpdateCursorTool() -> void;
         auto UpdateTerrainTool() -> void;
+        auto UpdateTileTool() -> void;
+
+        /** The cell of a tile map under the mouse; none where the mouse isn't over its plane. */
+        MKT_NODISCARD auto FindTileUnderMouse( const scene::Actor &tilemap ) const -> eastl::optional<core::int2>;
+        auto DrawTileCursor( const scene::Actor &tilemap, const core::int2 &cell, bool isErasing ) const -> void;
+        auto ReleaseTileStroke() -> void;
 
         /** The nearest terrain under the mouse, or @p only when it is there. */
         MKT_NODISCARD auto FindTerrainUnderMouse( const scene::Actor *only ) const -> eastl::optional<TerrainHit>;
@@ -275,6 +282,7 @@ namespace mikoto::editor {
 
         // The toolbars over the scene, or the vertical tools of the classic layout.
         auto DrawToolbars() -> void;
+        auto AddTileTool( Toolbar &toolbar ) -> void;
         auto DrawClassicTools( const ImVec2 &defaultPosition ) -> void;
         auto DrawClassicViewSettings( core::f32 top ) -> void;
         auto DrawToolbar( core::cstr dragId, const Toolbar &toolbar, bool compact, const ImVec2 &defaultPosition, ImVec2 &offset ) -> void;
@@ -432,6 +440,7 @@ namespace mikoto::editor {
         bool mPickingBlockedByOverlay{};
         bool mOrientationDragged{};
 
+        ImGuiID mTileInputID{};
         ImGuiID mTerrainBrushInputID{};
         ImVec2 mTerrainToolbarOffset{};
         TerrainPathWatch mTerrainPathWatch{};

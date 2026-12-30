@@ -46,7 +46,7 @@ namespace mikoto::renderer {
     static constexpr u32 kStaleBit{ 1u << 1 };
     static constexpr u32 kOrthographicBit{ 1u << 2 };
 
-    // Frames until a count has come back from the graphics card for sure.
+    // Frames until a count has come back from the GPU Device for sure.
     static constexpr u32 kFirstCounts{ 4 };
 
     static constexpr u32 kThreads{ 64 };

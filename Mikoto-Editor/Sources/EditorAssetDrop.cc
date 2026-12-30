@@ -299,6 +299,18 @@ namespace mikoto::editor {
         upload.mPlacesPictures = drop.mPlace && upload.mDroppedPaths.size() == 1;
     }
 
+    auto EditorAssetDrop::ImportAgain( const filesystem::Path &model ) -> void {
+        auto &upload{ mContext.mEditorState->mUploadContext };
+
+        if ( upload.mUploadOnGoing ) {
+            return;
+        }
+
+        upload.mDroppedPaths = { model };
+        upload.mUploadOnGoing = true;
+        upload.mIsReimport = true;
+    }
+
     auto EditorAssetDrop::GetImportPlace() const -> double3 {
         const auto &upload{ mContext.mEditorState->mUploadContext };
 
@@ -431,7 +443,7 @@ namespace mikoto::editor {
         if ( !upload.mPopupOpened ) {
             upload.mSettings = {};
             upload.mProjectAssets = mContext.mProject ? mContext.mProject->GetAssetsDirectory() : filesystem::Path{};
-            upload.mMakeProjectLocal = !upload.mProjectAssets.IsEmpty();
+            upload.mMakeProjectLocal = !upload.mProjectAssets.IsEmpty() && !upload.mIsReimport;
             upload.mLocalPrepared = false;
             upload.mPreparation.reset();
             upload.mSelectedPath = 0;
@@ -515,6 +527,7 @@ namespace mikoto::editor {
             upload.mDroppedPaths.clear();
             upload.mSelectedPath = 0;
             upload.mPopupOpened = false;
+            upload.mIsReimport = false;
         }
     }
 
@@ -565,13 +578,16 @@ namespace mikoto::editor {
                 if ( settings != asset::ImportConfiguration::Load( path ) ) {
                     settings.Save( path );
                     assets->ReloadModel( reference );
+                    ++mContext.mEditorState->mImportSettingsRevision;
                 }
 
                 if ( settings.mImpostor.mBakesOnImport && !asset::Impostor::IsCurrent( path ) ) {
                     mContext.mEditorState->mImpostorQueue.push_back( assets->Load<asset::Model>( reference ) );
                 }
 
-                placed.push_back( path );
+                if ( !upload.mIsReimport ) {
+                    placed.push_back( path );
+                }
             }
             else if ( asset::IsFileImage( path ) && !upload.mPlacesPictures ) {
                 asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::AssetRef<asset::Texture>{ path }, renderer::rhi::TextureDimension::eTexture2D );

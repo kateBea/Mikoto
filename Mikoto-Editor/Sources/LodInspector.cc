@@ -116,20 +116,53 @@ namespace mikoto::editor {
     // A level that follows its error takes over where the error is as large as the renderer allows:
     //
     //   h = allowed pixels / view height * box height / error
-    auto LodInspector::GetBorders( const EditorState &state, const renderer::MeshRenderData &mesh ) const -> Borders {
+    auto GetLevelHeights( const renderer::MeshRenderData &mesh, const renderer::MeshLodSettings &lods, const renderer::SceneRenderSettings &settings ) -> eastl::vector<f32> {
         const auto levels{ mesh.GetLods() };
-        const auto settings{ state.mEditorRenderer->GetSettings() };
         const auto viewHeight{ as<f32>( renderer::rhi::GetRenderDimensions( settings.mResolution ).y ) };
         const auto size{ mesh.GetBoundsExtent().y * 2.0f };
-        Borders borders{ .mCount = eastl::max<usize>( levels.size(), 1 ) };
-        borders.mHeights[0] = 1.0f;
+        eastl::vector<f32> heights( eastl::max<usize>( levels.size(), 1 ), 1.0f );
 
         for ( usize level{ 1 }; level < levels.size(); ++level ) {
             const auto automatic{ levels[level].mError > 0.0f ? settings.mLodError / viewHeight * size / levels[level].mError : 1.0f };
-            const auto height{ mSettings.mLods.mMode == renderer::MeshLodMode::eCustom ? mSettings.mLods.mScreenHeights[level] : automatic };
-            borders.mHeights[level] = glm::clamp( height, kSmallestHeight, borders.mHeights[level - 1] );
+            const auto height{ lods.mMode == renderer::MeshLodMode::eCustom ? lods.mScreenHeights[level] : automatic };
+            heights[level] = glm::clamp( height, kSmallestHeight, heights[level - 1] );
         }
 
+        return heights;
+    }
+
+    auto DrawLevelBar( const ImVec2 &origin, const ImVec2 &size, const eastl::span<const f32> heights, const f32 card ) -> void {
+        auto *list{ ImGui::GetWindowDrawList() };
+        const auto place{ [&]( const f32 height ) { return origin.x + ToBar( height ) * size.x; } };
+
+        for ( usize level{}; level < heights.size(); ++level ) {
+            const auto start{ glm::max( heights[level], card ) };
+            const auto end{ glm::max( level + 1 < heights.size() ? heights[level + 1] : 0.0f, card ) };
+
+            if ( start <= end ) {
+                continue;
+            }
+
+            const ImVec2 first{ place( start ), origin.y };
+            const ImVec2 last{ place( end ), origin.y + size.y };
+            list->AddRectFilled( first, last, GetLevelColor( level, false ) );
+
+            const auto name{ string::Format( "{}", level ) };
+
+            if ( ImGui::CalcTextSize( name.c_str() ).x < last.x - first.x ) {
+                list->AddText( { first.x + ImGui::GetStyle().FramePadding.x, first.y + ( size.y - ImGui::GetTextLineHeight() ) * 0.5f }, ImGui::GetColorU32( ImGuiCol_Text ), name.c_str() );
+            }
+        }
+
+        if ( card > 0.0f ) {
+            list->AddRectFilled( { place( card ), origin.y }, { origin.x + size.x, origin.y + size.y }, GetLevelColor( 0, true ) );
+        }
+    }
+
+    auto LodInspector::GetBorders( const EditorState &state, const renderer::MeshRenderData &mesh ) const -> Borders {
+        const auto heights{ GetLevelHeights( mesh, mSettings.mLods, state.mEditorRenderer->GetSettings() ) };
+        Borders borders{ .mCount = heights.size() };
+        eastl::copy( heights.begin(), heights.end(), borders.mHeights.begin() );
         return borders;
     }
 
@@ -167,28 +200,7 @@ namespace mikoto::editor {
         const bool isHovered{ ImGui::IsItemHovered() };
         const auto mouse{ ImGui::GetIO().MousePos.x };
 
-        for ( usize level{}; level < borders.mCount; ++level ) {
-            const auto start{ glm::max( borders.mHeights[level], card ) };
-            const auto end{ glm::max( level + 1 < borders.mCount ? borders.mHeights[level + 1] : 0.0f, card ) };
-
-            if ( start <= end ) {
-                continue;
-            }
-
-            const ImVec2 first{ place( start ), origin.y };
-            const ImVec2 last{ place( end ), origin.y + size.y };
-            list->AddRectFilled( first, last, GetLevelColor( level, false ) );
-
-            const auto name{ string::Format( "{}", level ) };
-
-            if ( ImGui::CalcTextSize( name.c_str() ).x < last.x - first.x ) {
-                list->AddText( { first.x + ImGui::GetStyle().FramePadding.x, first.y + ( size.y - ImGui::GetTextLineHeight() ) * 0.5f }, ImGui::GetColorU32( ImGuiCol_Text ), name.c_str() );
-            }
-        }
-
-        if ( hasCard ) {
-            list->AddRectFilled( { place( card ), origin.y }, { origin.x + size.x, origin.y + size.y }, GetLevelColor( 0, true ) );
-        }
+        DrawLevelBar( origin, size, { borders.mHeights.data(), borders.mCount }, card );
 
         if ( current > 0.0f ) {
             const auto x{ place( current ) };

@@ -159,7 +159,8 @@ namespace mikoto::scene {
     /**
      * A grid of tiles from one sprite sheet ( Unity's Tilemap ), laid out as rows of characters
      * with a legend: a level can be typed. Row 0 is the top; a space is empty. Cells are CellSize
-     * metres, the actor's origin at the bottom left. Solid tiles collide in 2D physics.
+     * metres, and cell ( 0, 0 ) has the actor's origin at its bottom left; those left of it or below
+     * it count down from there. Solid tiles collide in 2D physics.
      */
     class TilemapComponent {
     public:
@@ -171,7 +172,7 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetWidth() const -> core::i32;
         MKT_NODISCARD auto GetHeight() const -> core::i32;
 
-        /** The symbol at column @p x, row @p y counted from the bottom; ' ' outside the grid. */
+        /** The symbol at column @p x, row @p y counted upward; ' ' outside the grid. */
         MKT_NODISCARD auto GetTile( core::i32 x, core::i32 y ) const -> char;
 
         MKT_NODISCARD auto FindLegend( char symbol ) const -> const TileLegendEntry *;
@@ -182,6 +183,7 @@ namespace mikoto::scene {
     public:
         filesystem::Path mSource{};
         core::f32 mCellSize{ 1.0f };
+        core::int2 mFirstCell{}; /**< the grid's bottom left: below zero once a tile was set left of the actor or below it */
         eastl::vector<eastl::string> mRows{};
         eastl::vector<TileLegendEntry> mLegend{};
         core::float4 mColor{ 1.0f };

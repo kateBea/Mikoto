@@ -341,7 +341,7 @@ namespace mikoto::scriptgen {
             << "    class Object {\n    public:\n        explicit Object( const ActorRef &reference ) : mReference{ reference } {\n        }\n\n"
             << "        auto GetReference() const -> const ActorRef & {\n            return mReference;\n        }\n\n"
             << "    protected:\n        ActorRef mReference{};\n    };\n\n"
-            << "    /** Something on the graphics card that a script made or loaded. Copies share it, and it goes with the last one. */\n"
+            << "    /** Something on the GPU Device that a script made or loaded. Copies share it, and it goes with the last one. */\n"
             << "    class Resource {\n    public:\n        Resource() = default;\n\n"
             << "        explicit Resource( std::uint64_t handle );\n\n"
             << "        /** The engine's number for it; 0 for none. */\n        auto GetHandle() const -> std::uint64_t {\n            return mHandle ? *mHandle : 0;\n        }\n\n"

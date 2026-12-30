@@ -129,6 +129,10 @@ uint SelectLod( GeometrySceneRecord scene, GeometryMeshRecord mesh, uint slot, G
         return 0;
     }
 
+    if ( view.mForcedLevel != 0 ) {
+        return min( view.mForcedLevel, mesh.mLodCount ) - 1;
+    }
+
     // A posed mesh is measured in the world, where its joints put it.
     bool isPosed = record.mPalette != 0;
     GeometryMeshRecord box = mesh;

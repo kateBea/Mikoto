@@ -82,7 +82,7 @@ namespace mikoto::scene {
     };
 
     /**
-     * Smoke, steam, dust or fire in a box: simulated on the graphics card, or played from a clip that was simulated
+     * Smoke, steam, dust or fire in a box: simulated on the GPU Device, or played from a clip that was simulated
      * elsewhere. It has light and shadow like fog, but much finer: use it for what one can walk up to.
      */
     struct SmokeComponent {

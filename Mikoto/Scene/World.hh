@@ -319,6 +319,9 @@ namespace mikoto::scene {
         /** Set by the world's physics system while it is attached. */
         auto SetPhysics( physics::PhysicsSceneBridge *physics ) -> void;
 
+        /** Has the physics report the contacts of these actors, by GUID, and of no others. */
+        auto SetContactListeners( physics::ContactListeners listeners ) -> void;
+
         /** Creates an entity that is only a piece of @p owner to draw, like a letter of a text: it has no actor,
          * isn't saved and follows the owner's transform. It answers for the owner when it is picked.
          * The caller gives it a mesh and removes it with the owner.
@@ -441,6 +444,10 @@ namespace mikoto::scene {
          * every system at the start of Update; empty outside Play.
          */
         MKT_NODISCARD auto GetContactEvents() const -> eastl::span<const physics::ContactEvent>;
+
+        /** The actors that have events of their contacts; the revision counts how often they changed. */
+        MKT_NODISCARD auto GetContactListeners() const -> const physics::ContactListeners &;
+        MKT_NODISCARD auto GetContactListenersRevision() const -> core::u64;
 
         /** True while an archive or document is being instantiated; component observers
          * skip work the loader finishes itself.
@@ -656,6 +663,8 @@ namespace mikoto::scene {
         core::f32 mTimeDilation{ 1.0f };
         core::f32 mClockCorrection{ 1.0f };
         eastl::vector<physics::ContactEvent> mContactEvents{};
+        physics::ContactListeners mContactListeners{};
+        core::u64 mContactListenersRevision{};
 
         // Installed from WorldSystemRegistry at construction, run by phase in Update.
         eastl::vector<eastl::unique_ptr<WorldSystem>> mSystems{};

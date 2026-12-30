@@ -21,8 +21,8 @@
 
 #include <Scene/Component.hh>
 #include <Scene/ComponentSerializer.hh>
+#include <Scene/SerializationHelpers.hh>
 #include <Scene/World.hh>
-#include <Scene/YamlTypes.hh>
 #include <Scene/TagsAndLayers.hh>
 
 namespace mikoto::scene {

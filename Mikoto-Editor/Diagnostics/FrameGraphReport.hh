@@ -34,7 +34,7 @@ namespace mikoto::renderer {
 
 namespace mikoto::editor {
 
-    /** What a pass cost, in milliseconds. Those of the graphics card are smoothed. */
+    /** What a pass cost, in milliseconds. Those of the GPU Device are smoothed. */
     struct FrameGraphPassNumbers {
         core::f64 mGpu{};
 
@@ -84,7 +84,7 @@ namespace mikoto::editor {
     /** The first resource of each storage: every write to an image or a buffer makes another one. */
     MKT_NODISCARD auto GetFrameGraphStorages( const renderer::FrameGraphSnapshot &graph ) -> eastl::vector<core::u32>;
 
-    /** What is known about a pass without asking the graphics card. */
+    /** What is known about a pass without asking the GPU Device. */
     auto ReadPassStatistics( const renderer::FrameGraph &graph, eastl::string_view name, FrameGraphPassNumbers &numbers ) -> void;
 
     /** Only what the last frame shows, no guesses. @p numbers has one entry for each pass. */

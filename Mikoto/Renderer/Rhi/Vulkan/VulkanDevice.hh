@@ -433,7 +433,7 @@ namespace mikoto::renderer::vulkan {
 
         auto WaitIdle() -> void;
 
-        /** Lets go of the command lists and fences the graphics card is done with. */
+        /** Lets go of the command lists and fences the GPU Device is done with. */
         auto CollectGarbage() -> void;
 
         MKT_NODISCARD auto GetType() const -> rhi::QueueType override;
@@ -886,10 +886,11 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetDriverVersion() const -> eastl::string_view override;
         MKT_NODISCARD auto GetClocks() const -> rhi::GpuClocks override;
         MKT_NODISCARD auto GetCrashDiagnostics() -> rhi::ICrashDiagnostics& override;
+
         MKT_NODISCARD auto GetUploads() -> rhi::ResourceUploads&;
         MKT_NODISCARD auto GetLifetimes() -> rhi::ResourceLifetimes&;
-        MKT_NODISCARD auto GetLifetimeStatistics() const -> rhi::LifetimeStatistics override;
         MKT_NODISCARD auto GetCrashReporter() -> rhi::CrashReporter&;
+        MKT_NODISCARD auto GetLifetimeStatistics() const -> rhi::LifetimeStatistics override;
 
         // VK_NV_device_diagnostic_checkpoints is on.
         MKT_NODISCARD auto HasCheckpoints() const -> bool;
@@ -950,6 +951,7 @@ namespace mikoto::renderer::vulkan {
         // [Internal usage]
         auto InitInstance() -> void;
         auto InitLogicalDevice() -> void;
+
         /** What the enabled extensions for clusters and partitions allow. */
         auto QueryRayTracingLimits() -> void;
         auto InitLogicalQueues() -> void;
@@ -959,7 +961,6 @@ namespace mikoto::renderer::vulkan {
 
         auto InitDummyResources() -> void;
         auto DestroyDummyResources() -> void;
-
 
         auto CollectCrash( eastl::string_view stem, rhi::CrashLog::ReportInfo& info ) -> void;
 
@@ -1022,12 +1023,15 @@ namespace mikoto::renderer::vulkan {
         VkPhysicalDeviceVulkan11Features mEnabled11Features{};
         VkPhysicalDeviceVulkan12Features mEnabled12Features{};
         VkPhysicalDeviceVulkan13Features mEnabled13Features{};
+
+        core::u32 mMaximumPartitions{};
+        VkPhysicalDeviceClusterAccelerationStructurePropertiesNV mClusterProperties{ initializers::PhysicalDeviceClusterAccelerationStructurePropertiesNV() };
+
         bool mFaultBinaryEnabled{};
         bool mCheckpointsEnabled{};
         bool mVideoEncodingEnabled{};
         bool mOpacityMicromapsEnabled{};// VK_EXT_opacity_micromap was enabled ( InitLogicalDevice ).
-        VkPhysicalDeviceClusterAccelerationStructurePropertiesNV mClusterProperties{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CLUSTER_ACCELERATION_STRUCTURE_PROPERTIES_NV };
-        core::u32 mMaximumPartitions{};
+
     };
 }// namespace mikoto::renderer::vulkan
 

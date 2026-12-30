@@ -22,6 +22,7 @@
 #include <EASTL/utility.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
+#include <EASTL/tuple.h>
 
 #include <ankerl/unordered_dense.h>
 
@@ -74,7 +75,22 @@ struct ankerl::unordered_dense::hash<eastl::pair<A, B>> : tuple_hash_helper<A, B
     using is_avalanching = void;
 
     auto operator()( eastl::pair<A, B> const &t ) const noexcept -> std::uint64_t {
-        return tuple_hash_helper<A, B>::calc_hash( t, eastl::index_sequence_for<A, B>{} );
+        using Helper = tuple_hash_helper<A, B>;
+        return Helper::mix64( Helper::mix64( 0, Helper::to64( t.first ) ), Helper::to64( t.second ) );
+    }
+};
+
+template<typename... Values>
+struct ankerl::unordered_dense::hash<eastl::tuple<Values...>> : tuple_hash_helper<Values...> {
+    using is_avalanching = void;
+
+    auto operator()( const eastl::tuple<Values...> &values ) const noexcept -> std::uint64_t {
+        using Helper = tuple_hash_helper<Values...>;
+        return eastl::apply( []( const Values &...value ) {
+            std::uint64_t hash{};
+            ( ( hash = Helper::mix64( hash, Helper::to64( value ) ) ), ... );
+            return hash;
+        }, values );
     }
 };
 
@@ -91,6 +107,7 @@ namespace mikoto::core {
     using double3 = glm::dvec3;
     using double3x3 = glm::dmat3;
 
+    using int2 = glm::ivec2;
     using uint2 = glm::uvec2;
     using uint3 = glm::uvec3;
     using uint4 = glm::uvec4;

@@ -76,10 +76,16 @@ namespace mikoto::renderer::vulkan {
 
         rhi::Format mSurfaceFormat{};
         VkImageViewCreateInfo mImageViewCreateInfo{};
-        rhi::TextureUsageFlags mUsage{ rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::CopyDest };
+
+        // TODO: Copying to the swapchain is not actually a guaranteed supported operation
+        // approrpiate flag must be set and support must be first queried. See
+        // swapchain creation. Even though is very rare not supporting this.
+        // https://vulkan.gpuinfo.org/listsurfaceusageflags.php
+        rhi::TextureUsageFlags mUsage{ rhi::TextureUsageFlagsBits::RenderTarget | 
+            rhi::TextureUsageFlagsBits::CopyDest };
         core::Ref<core::Resource> mOwner{};
 
-        /** The swap chain waits for the graphics card itself, and needs its images gone at once. */
+        /** The swap chain waits for the GPU Device itself, and needs its images gone at once. */
         bool mIsSwapChainImage{};
     };
 
@@ -88,13 +94,13 @@ namespace mikoto::renderer::vulkan {
         explicit Texture( const rhi::TextureCreateDescription &data );
         explicit Texture( const ExternalTextureDescription &spec );
 
-        MKT_NODISCARD operator VkImage() const;
-
         auto SetDebugName( eastl::string_view name ) -> void override;
 
         // Binds the image into @p block at @p offset instead of a dedicated
         // allocation. Must be called before Initialize; the block stays alive.
         auto SetPlacement( rhi::GpuMemoryBlockHandle block, core::usize offset ) -> void;
+
+        MKT_NODISCARD operator VkImage() const;
 
         // Native creation parameters, available before the image exists.
         MKT_NODISCARD auto GetImageCreateInfo() const -> VkImageCreateInfo;
@@ -108,7 +114,6 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetInitialLayout() const -> rhi::TextureLayoutFlags override;
 
         MKT_NODISCARD auto GetTextureUsage() const -> rhi::TextureUsageFlags override;
-
 
         MKT_NODISCARD auto GetMipLevelCount() const -> core::u32 override;
         MKT_NODISCARD auto GetSampleCount() const -> rhi::Multisampling override;

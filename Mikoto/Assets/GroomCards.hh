@@ -62,7 +62,7 @@ namespace mikoto::asset {
         /** Four corners per segment's end, as triangles: for renderers that draw meshes. */
         MKT_NODISCARD auto GetIndices() const -> eastl::vector<core::u32>;
 
-        /** The strands' picture on the graphics card: brightness in rgb, coverage in a. Made on the first call, on the main thread. */
+        /** The strands' picture on the GPU Device: brightness in rgb, coverage in a. Made on the first call, on the main thread. */
         MKT_NODISCARD auto GetTexture( renderer::rhi::IGpuDevice &device ) const -> const renderer::rhi::TextureHandle &;
 
     public:

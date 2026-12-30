@@ -44,7 +44,7 @@ namespace mikoto::editor {
     };
 
     /**
-     * What each frame costs on the graphics card: the last frames, one frame on a time line by
+     * What each frame costs on the GPU Device: the last frames, one frame on a time line by
      * queue, and every pass with the middle, slow and worst of many frames. A state can be
      * pinned to compare later ones with, and saved to a file.
      */

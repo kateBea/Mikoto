@@ -12,10 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <algorithm>
 #include <bit>
 
 #include <EASTL/algorithm.h>
+#include <EASTL/atomic.h>
+#include <EASTL/iterator.h>
+#include <EASTL/sort.h>
 
 #include <Core/Profiler.hh>
 
@@ -81,21 +83,22 @@ namespace mikoto::physics::jolt {
 #endif
 
     auto ContactEventListener::OnContactValidate( const JPH::Body &a, const JPH::Body &b, JPH::RVec3Arg, const JPH::CollideShapeResult & ) -> JPH::ValidateResult {
-        const std::lock_guard lock{ mMutex };
+        const bool isDisabled{ !mDisabledPairs.empty() &&
+                               mDisabledPairs.contains( { eastl::min( a.GetUserData(), b.GetUserData() ), eastl::max( a.GetUserData(), b.GetUserData() ) } ) };
 
-        return mDisabledPairs.contains( { std::min( a.GetUserData(), b.GetUserData() ), std::max( a.GetUserData(), b.GetUserData() ) } )
-                   ? JPH::ValidateResult::RejectAllContactsForThisBodyPair
-                   : JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
+        return isDisabled ? JPH::ValidateResult::RejectAllContactsForThisBodyPair : JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
     }
 
-    auto ContactEventListener::SetDisabledPairs( std::set<std::pair<core::u64, core::u64>> pairs ) -> bool {
-        const std::lock_guard lock{ mMutex };
+    auto ContactEventListener::SetListeners( ContactListeners listeners ) -> void {
+        mBuffer.SetListeners( eastl::move( listeners ) );
+    }
 
+    auto ContactEventListener::SetDisabledPairs( BodyPairs pairs ) -> bool {
         if ( pairs == mDisabledPairs ) {
             return false;
         }
 
-        mDisabledPairs = std::move( pairs );
+        mDisabledPairs = eastl::move( pairs );
 
         return true;
     }
@@ -116,58 +119,72 @@ namespace mikoto::physics::jolt {
         return event;
     }
 
-    auto ContactEventListener::OnContactAdded( const JPH::Body &a, const JPH::Body &b, const JPH::ContactManifold &contact, JPH::ContactSettings &settings ) -> void {
-        MKT_BEGIN_PROFILER();
+    // A thread keeps its lane, so two of them rarely meet at one.
+    auto ContactEventListener::GetLane() -> Lane & {
+        static eastl::atomic<core::usize> sNextLane{};
+        thread_local const core::usize lane{ sNextLane.fetch_add( 1, eastl::memory_order_relaxed ) % kLaneCount };
 
-        if ( mDestruction && !settings.mIsSensor ) {
+        return mLanes[lane];
+    }
+
+    auto ContactEventListener::Report( const JPH::Body &a, const JPH::Body &b, const JPH::ContactManifold &contact, const bool isTrigger ) -> void {
+        if ( mDestruction && !isTrigger ) {
             mDestruction->Report( a, b, contact );
         }
 
         // Pieces of the same actor are no news to it.
-        if ( a.GetUserData() == b.GetUserData() ) {
+        if ( a.GetUserData() == b.GetUserData() || !mBuffer.HasListener( a.GetUserData(), b.GetUserData() ) ) {
             return;
         }
 
-        const auto event{ DescribeContact( a, b, contact, settings.mIsSensor ) };
-        const std::lock_guard lock{ mMutex };
-        const auto [entry, inserted]{ mContacts.try_emplace(
-            JPH::SubShapeIDPair{ a.GetID(), contact.mSubShapeID1, b.GetID(), contact.mSubShapeID2 }, event ) };
+        const Touch touch{
+            .mPair = { a.GetID(), contact.mSubShapeID1, b.GetID(), contact.mSubShapeID2 },
+            .mEvent = DescribeContact( a, b, contact, isTrigger ),
+        };
+        auto &lane{ GetLane() };
+        const std::lock_guard lock{ lane.mMutex };
+        lane.mTouches.push_back( touch );
+    }
 
-        if ( inserted ) {
-            mBuffer.AddContact( event.mEntityA, event.mEntityB, event.mIsTrigger, event );
+    auto ContactEventListener::AddCarrier( const JPH::BodyID body ) -> void {
+        if ( eastl::find( mCarriers.begin(), mCarriers.end(), body ) == mCarriers.end() ) {
+            mCarriers.push_back( body );
         }
+    }
+
+    // Whether one of them carries a character and lies on the other. The normal points from a to b.
+    auto ContactEventListener::PressesDown( const JPH::Body &a, const JPH::Body &b, const JPH::ContactManifold &contact ) const -> bool {
+        const auto &upper{ contact.mWorldSpaceNormal.GetY() < 0.0f ? a : b };
+
+        return eastl::find( mCarriers.begin(), mCarriers.end(), upper.GetID() ) != mCarriers.end();
+    }
+
+    // Jolt adds a character's weight to the speed of what carries it, before the step. On something light that is
+    // several meters per second, which restitution would throw back.
+    auto ContactEventListener::OnContactAdded( const JPH::Body &a, const JPH::Body &b, const JPH::ContactManifold &contact, JPH::ContactSettings &settings ) -> void {
+        if ( PressesDown( a, b, contact ) ) {
+            settings.mCombinedRestitution = 0.0f;
+        }
+
+        Report( a, b, contact, settings.mIsSensor );
     }
 
     // Stay reports the newest contact of the pair.
     auto ContactEventListener::OnContactPersisted( const JPH::Body &a, const JPH::Body &b, const JPH::ContactManifold &contact, JPH::ContactSettings &settings ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( mDestruction && !settings.mIsSensor ) {
-            mDestruction->Report( a, b, contact );
-        }
-
-        if ( a.GetUserData() == b.GetUserData() ) {
-            return;
-        }
-
-        const auto event{ DescribeContact( a, b, contact, settings.mIsSensor ) };
-        const std::lock_guard lock{ mMutex };
-        mBuffer.UpdateContact( event.mEntityA, event.mEntityB, event.mIsTrigger, event );
+        OnContactAdded( a, b, contact, settings );
     }
 
     auto ContactEventListener::OnContactRemoved( const JPH::SubShapeIDPair &pair ) -> void {
-        MKT_BEGIN_PROFILER();
-        const std::lock_guard lock{ mMutex };
-
-        if ( const auto found{ mContacts.find( pair ) }; found != mContacts.end() ) {
-            const auto event{ found->second };
-            mBuffer.RemoveContact( event.mEntityA, event.mEntityB, event.mIsTrigger );
-            mContacts.erase( found );
+        if ( mContacts.empty() ) {
+            return;
         }
+
+        auto &lane{ GetLane() };
+        const std::lock_guard lock{ lane.mMutex };
+        lane.mRemoved.push_back( pair );
     }
 
     auto ContactEventListener::UpdateCharacterContacts( const eastl::vector<ContactEvent> &previous, const eastl::vector<ContactEvent> &current ) -> void {
-        const std::lock_guard lock{ mMutex };
         const auto contains{ []( const auto &contacts, const ContactEvent &event ) {
             return eastl::any_of( contacts.begin(), contacts.end(), [&]( const ContactEvent &candidate ) {
                 return candidate.mEntityB == event.mEntityB && candidate.mIsTrigger == event.mIsTrigger;
@@ -191,27 +208,67 @@ namespace mikoto::physics::jolt {
     }
 
     auto ContactEventListener::FinishStep() -> void {
-        const std::lock_guard lock{ mMutex };
+        eastl::vector<const Touch *> added{};
+        eastl::vector<JPH::SubShapeIDPair> removed{};
+
+        for ( const auto &lane: mLanes ) {
+            for ( const auto &touch: lane.mTouches ) {
+                if ( mContacts.contains( touch.mPair ) ) {
+                    mBuffer.UpdateContact( touch.mEvent.mEntityA, touch.mEvent.mEntityB, touch.mEvent.mIsTrigger, touch.mEvent );
+                }
+                else {
+                    added.push_back( &touch );
+                }
+            }
+
+            eastl::copy_if( lane.mRemoved.begin(), lane.mRemoved.end(), eastl::back_inserter( removed ), [this]( const JPH::SubShapeIDPair &pair ) { return mContacts.contains( pair ); } );
+        }
+
+        // Which thread heard of a contact changes from run to run; the order of the events doesn't.
+        eastl::sort( added.begin(), added.end(), []( const Touch *left, const Touch *right ) { return left->mPair < right->mPair; } );
+        eastl::sort( removed.begin(), removed.end() );
+
+        for ( const auto *touch: added ) {
+            if ( mContacts.try_emplace( touch->mPair, touch->mEvent ).second ) {
+                mBuffer.AddContact( touch->mEvent.mEntityA, touch->mEvent.mEntityB, touch->mEvent.mIsTrigger, touch->mEvent );
+            }
+        }
+
+        // After the new ones: a pair that touches elsewhere now hasn't come apart.
+        for ( const auto &pair: removed ) {
+            const auto event{ mContacts.at( pair ) };
+            mBuffer.RemoveContact( event.mEntityA, event.mEntityB, event.mIsTrigger );
+            mContacts.erase( pair );
+        }
+
+        for ( auto &lane: mLanes ) {
+            lane.mTouches.clear();
+            lane.mRemoved.clear();
+        }
+
+        mCarriers.clear();
         mBuffer.FinishStep();
     }
 
     auto ContactEventListener::RestartNotifications() -> void {
-        const std::lock_guard lock{ mMutex };
         mBuffer.RestartNotifications();
     }
 
     auto ContactEventListener::GetEvents() -> eastl::vector<ContactEvent> {
-        const std::lock_guard lock{ mMutex };
         return mBuffer.GetEvents();
     }
 
     auto ContactEventListener::GetDroppedEventCount() const -> core::usize {
-        const std::lock_guard lock{ mMutex };
         return mBuffer.GetDroppedEventCount();
     }
 
     auto ContactEventListener::Clear() -> void {
-        const std::lock_guard lock{ mMutex };
+        for ( auto &lane: mLanes ) {
+            lane.mTouches.clear();
+            lane.mRemoved.clear();
+        }
+
+        mCarriers.clear();
         mBuffer.Clear();
         mContacts.clear();
     }
@@ -243,7 +300,7 @@ namespace mikoto::physics::jolt {
         settings.mStepListenersBatchSize = kStepListenersPerJob;
         mSimulation->mPhysicsSystem.SetPhysicsSettings( settings );
 
-        // Called from jobs: the listener only collects under its lock.
+        // Called from jobs: the listener only collects.
         mSimulation->mPhysicsSystem.SetContactListener( &mSimulation->mContactListener );
 
         // The empty system's trees are optimized once; streamed batches keep them balanced
@@ -411,8 +468,8 @@ namespace mikoto::physics::jolt {
         mReportedContacts = true;
     }
 
-    auto JoltPhysicsWorld::SetIgnoredContactPairs( std::set<std::pair<core::u64, core::u64>> pairs ) -> bool {
-        if ( !mSimulation->mContactListener.SetDisabledPairs( std::move( pairs ) ) ) {
+    auto JoltPhysicsWorld::SetIgnoredContactPairs( BodyPairs pairs ) -> bool {
+        if ( !mSimulation->mContactListener.SetDisabledPairs( eastl::move( pairs ) ) ) {
             return false;
         }
 
@@ -433,6 +490,10 @@ namespace mikoto::physics::jolt {
 
     auto JoltPhysicsWorld::GetDroppedContactEventCount() const -> core::usize {
         return mSimulation->mContactListener.GetDroppedEventCount();
+    }
+
+    auto JoltPhysicsWorld::SetContactListeners( ContactListeners listeners ) -> void {
+        mSimulation->mContactListener.SetListeners( eastl::move( listeners ) );
     }
 
     auto JoltPhysicsWorld::RestartContactNotifications() -> void {

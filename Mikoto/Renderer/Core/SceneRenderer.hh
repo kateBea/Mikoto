@@ -119,12 +119,15 @@ namespace mikoto::renderer {
         bool mInfiniteGrid{};
         InfiniteGridPlane mInfiniteGridPlane{ InfiniteGridPlane::eGround };
 
-        /** What the frame costs on the graphics card; in any view, built games included. Rebuilds the graph when it is shown or hidden. */
+        /** What the frame costs on the GPU Device; in any view, built games included. Rebuilds the graph when it is shown or hidden. */
         GpuOverlayDetail mGpuOverlay{ GpuOverlayDetail::eOff };
         OverlayCorner mGpuOverlayCorner{ OverlayCorner::eBottomLeft };
 
         /** Keeps the levels of detail of the moment it is set, to look at them from close by. */
         bool mFreezeLods{};
+
+        /** Every mesh at one level of detail, or at its coarsest if it has fewer; empty chooses as usual. */
+        eastl::optional<core::u32> mForcedLod{};
 
         /** Mesh edges drawn over the shaded image. */
         bool mWireframeOverlay{};
@@ -220,7 +223,7 @@ namespace mikoto::renderer {
 
         /** Clusters with triangles of a few pixels are drawn by a compute shader, where the device has 64-bit atomics. */
         bool mComputeClustersEnabled{};
-        core::f32 mClusterMemoryShare{ kDefaultClusterMemoryShare }; /**< of the graphics card's memory */
+        core::f32 mClusterMemoryShare{ kDefaultClusterMemoryShare }; /**< of the GPU Device's memory */
 
         ShadingPath mShadingPath{ ShadingPath::eDeferred }; /**< MSAA always draws forward ( GetShadingPath ) */
 

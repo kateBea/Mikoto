@@ -18,6 +18,7 @@
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Gui/Canvas.hh>
+#include <Renderer/Gui/CanvasPainter.hh>
 #include <Renderer/Gui/CanvasStream.hh>
 
 namespace mikoto::renderer {
@@ -54,7 +55,7 @@ namespace mikoto::renderer {
         CanvasStream mStream{ kMaxQuads };
         core::u32 mWorldQuads{};
 
-        FontHandle mDefaultFont{};
+        CanvasPainter mPainter{};
         bool mReportedCapacity{};
 
         const scene::World* mScene{};

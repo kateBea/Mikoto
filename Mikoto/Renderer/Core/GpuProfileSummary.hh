@@ -65,7 +65,7 @@ namespace mikoto::renderer {
 
         eastl::vector<GpuGroupSummary> mGroups{}; /**< In the order of the frame. */
 
-        /** The slowest and fastest the graphics card ran in these frames, in megahertz. Zero when unknown. */
+        /** The slowest and fastest the GPU Device ran in these frames, in megahertz. Zero when unknown. */
         core::f32 mLowestClock{};
         core::f32 mHighestClock{};
 

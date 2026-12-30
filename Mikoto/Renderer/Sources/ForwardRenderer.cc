@@ -1294,6 +1294,7 @@ namespace mikoto::renderer {
         const auto [width, height]{ rhi::InferDimensions( state.mKey.mResolution ) };
         const core::f32 lodError{ tracesFullMeshes ? 0.0f : mSettings.mLodError };
         state.mGeometryManagement.SetLevelsOfDetail( lodError, core::uint2{ width, height }, mSettings.mView.mFreezeLods );
+        state.mGeometryManagement.SetForcedLevel( mSettings.mView.mForcedLod );
 
         // Rays build structures of their own from the clusters, which take about as much again.
         const bool isShared{ raysMeetClusters && ( state.mKey.mPathTracing || state.mRayTracingPass ) };

@@ -48,7 +48,7 @@ namespace mikoto::material::graph {
         eastl::span<const Value> mParameters{};
     };
 
-    /** The program for the graphics card, or why it doesn't fit. */
+    /** The program for the GPU Device, or why it doesn't fit. */
     struct EncodeResult {
         MaterialGraphProgram mProgram{};
         eastl::vector<IRDiagnostic> mDiagnostics{};

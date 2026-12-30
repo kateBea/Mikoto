@@ -41,7 +41,7 @@ namespace mikoto::renderer::d3d12 {
         /** Copies the values of written queries to the buffer. */
         auto RecordCopy( ID3D12GraphicsCommandList& commands, core::u32 first, core::u32 count ) const -> void;
 
-        /** Where the graphics card writes compacted sizes; Direct3D has no query heap for them. */
+        /** Where the GPU Device writes compacted sizes; Direct3D has no query heap for them. */
         MKT_NODISCARD auto GetSizeBuffer() const -> rhi::BufferHandle;
         MKT_NODISCARD auto GetHeap() const -> ID3D12QueryHeap*;
         MKT_NODISCARD auto GetNativeType() const -> D3D12_QUERY_TYPE;

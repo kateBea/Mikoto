@@ -219,7 +219,7 @@ namespace mikoto::particles {
     /** Buffer names by ParticleGpuStorage, for the world's graph and the views that import them. */
     MKT_NODISCARD auto GetParticleGpuStorageName( ParticleGpuStorage storage ) -> core::cstr;
 
-    /** A world's particles on the graphics card, simulated once a frame before any view draws them. */
+    /** A world's particles on the GPU Device, simulated once a frame before any view draws them. */
     class ParticleGpuWorld final : public renderer::IWorldRenderExtension, public core::INonCopyable, public core::INonMoveable {
     public:
         /** What the frame graph calls its passes. */

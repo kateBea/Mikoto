@@ -237,7 +237,7 @@ namespace mikoto::renderer {
             auto &outlines{ passes.mSelection.GetSceneOutlines() };
             selection.SetSelection( scene, view.mSelection, { .mColor = mSettings.mSelectionOutlineColor, .mWidth = mSettings.mSelectionOutlineWidth, .mFade = mSettings.mSelectionOutlineFade } );
             outlines.SetComponents( scene );
-            passes.mGeometry.SetLevelsOfDetail( mSettings.mLodError, { mTargets.mSize.mWidth, mTargets.mSize.mHeight } );
+            passes.mGeometry.SetLevelsOfDetail( mSettings.mLodError, { mTargets.mSize.mWidth, mTargets.mSize.mHeight }, view.mForcedLod );
             passes.mGeometry.Prepare( *scene, *camera, view.mHoverHighlight, selection, outlines, passes.mMeshes );
             shadowed = passes.mShadows.Prepare( *scene, *camera, passes.mGeometry.GetDrawCount(), mSettings, mTargets.mShadowResolution );
         }

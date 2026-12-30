@@ -96,7 +96,7 @@ namespace mikoto::renderer::d3d12 {
         rhi::DeviceObjectHandle mStorageOwner{};
         core::u32 mPlaneSlice{};
 
-        /** The swap chain waits for the graphics card itself, and needs its images gone at once. */
+        /** The swap chain waits for the GPU Device itself, and needs its images gone at once. */
         bool mIsSwapChainImage{};
     };
 

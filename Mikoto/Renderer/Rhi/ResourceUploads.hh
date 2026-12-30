@@ -33,10 +33,10 @@ namespace mikoto::renderer::rhi {
     class IGpuDevice;
 
     /**
-     * Fills new textures and buffers without making anyone wait for the graphics card.
+     * Fills new textures and buffers without making anyone wait for the GPU Device.
      *
      * An upload is recorded, submitted and forgotten: its queue keeps the list, and the list what it
-     * writes. The next submission of every queue waits for it on the graphics card, so whatever uses the
+     * writes. The next submission of every queue waits for it on the GPU Device, so whatever uses the
      * resource finds it filled. Finished lists are used again. The processor waits only when so much is
      * on its way that the memory in between would grow too large.
      *
@@ -56,7 +56,7 @@ namespace mikoto::renderer::rhi {
          */
         auto Submit( QueueType type, eastl::string_view name, core::usize bytes, const eastl::function<void( ICommandList & )> &record ) -> void;
 
-        /** Takes back what the graphics card is done with. Once a frame, and when the device is idle. */
+        /** Takes back what the GPU Device is done with. Once a frame, and when the device is idle. */
         auto Collect() -> void;
 
         /** Lets go of everything, before the device's queues go. */

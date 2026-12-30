@@ -26,6 +26,8 @@
 
 namespace mikoto::editor {
 
+    struct EditorState;
+
     /** The look of a view without a scene camera: what renderers showed before cameras carried one. */
     inline constexpr scene::CameraLook kDefaultViewLook{
         .mSkyboxBlur = 0.05f,
@@ -55,6 +57,10 @@ namespace mikoto::editor {
 
     /** The renderer's graph inspection, or an empty one when it has none. */
     MKT_NODISCARD auto GetGraphInspection( const renderer::ISceneRenderer &renderer ) -> const renderer::IGraphInspection &;
+
+    /** The renderer that numbers are shown of: the Game view's while a game runs, or else the Scene view's, unless only
+     * the other one is drawn. Null without any. */
+    MKT_NODISCARD auto GetMeasuredRenderer( const EditorState &state ) -> const renderer::ISceneRenderer *;
 
     /** Adds a path-traced capture's AOVs to an EXR, in EXR's usual layer names: albedo,
      *  specular_albedo, normal, depth as Z and coverage as A. Nothing when it has none. */

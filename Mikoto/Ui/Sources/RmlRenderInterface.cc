@@ -260,7 +260,7 @@ namespace mikoto::ui {
         const auto texture{ handle ? handle.Get() : Ref<asset::Texture>{} };
 
         if ( !texture || !texture->GetResource() ) {
-            MKT_CORE_LOGGER_WARN( "UI: could not load the image '{}'.", source.c_str() );
+            MKT_CORE_LOGGER_ERROR( "UI: could not load the image '{}'.", source.c_str() );
             return {};
         }
 

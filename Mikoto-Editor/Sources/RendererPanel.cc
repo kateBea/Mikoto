@@ -357,7 +357,7 @@ namespace mikoto::editor {
 
         mCostTime = now;
         const auto frames{ GetNewestGpuCaptures( profiler, kMeasuredFrames ) };
-        const auto summary{ SummarizeGpuProfile( frames, GetGraphInspection( *mEditorState->mEditorRenderer ).GetGpuView() ) };
+        const auto summary{ SummarizeGpuProfile( frames, GetGraphInspection( *GetMeasuredRenderer( *mEditorState ) ).GetGpuView() ) };
         const auto topics{ GetRendererTopics() };
         eastl::fill( mCosts.begin(), mCosts.end(), 0.0 );
 

@@ -172,8 +172,9 @@ namespace mikoto::editor {
 
         ( void )mCpuHistory.Push( as<f32>( system->GetCpuFrameMilliseconds() / 1000.0 ) );
 
-        // The Scene view's share of the frame, matching the resolution and actors of the Scene tab.
-        const auto view{ mState && mState->mEditorRenderer ? GetGraphInspection( *mState->mEditorRenderer ).GetGpuView() : GpuView::kNone };
+        // One view's share of the frame, matching the resolution of the Scene tab.
+        const auto *measured{ mState ? GetMeasuredRenderer( *mState ) : nullptr };
+        const auto view{ measured ? GetGraphInspection( *measured ).GetGpuView() : GpuView::kNone };
 
         if ( view != mTimedView ) {
             mGpuHistory.Clear();
@@ -286,16 +287,16 @@ namespace mikoto::editor {
         mStreaming.mRayClusterBytes = shares.GetHeld( MemoryUser::eRayClusters );
         mStreaming.mRayClusterLimit = shares.GetLimit( MemoryUser::eRayClusters );
 
-        if ( mState && mState->mEditorRenderer ) {
-            mStreaming.mClusters = GetDiagnostics( *mState->mEditorRenderer ).GetClusterStatistics();
+        if ( const auto *measured{ mState ? GetMeasuredRenderer( *mState ) : nullptr } ) {
+            mStreaming.mClusters = GetDiagnostics( *measured ).GetClusterStatistics();
         }
     }
 
     auto StatsPanel::CaptureScene() -> void {
         mScene = {};
 
-        if ( mState && mState->mEditorRenderer ) {
-            const auto &renderer{ *mState->mEditorRenderer };
+        if ( const auto *measured{ mState ? GetMeasuredRenderer( *mState ) : nullptr } ) {
+            const auto &renderer{ *measured };
             const auto &diagnostics{ GetDiagnostics( renderer ) };
             const auto dimensions{ rhi::InferDimensions( renderer.GetRenderResolution() ) };
             mScene.mResolution = { as<u32>( dimensions.first ), as<u32>( dimensions.second ) };
@@ -848,9 +849,9 @@ namespace mikoto::editor {
         ImGui::PopStyleColor();
     }
 
-    // The numbers of the info overlay; while playing they are the Game view's.
+    // The numbers of the info overlay.
     auto StatsPanel::DrawRendererNumbers() -> void {
-        const auto *measured{ mState->mRuntimeActive && mState->mGameRenderer ? mState->mGameRenderer : mState->mEditorRenderer };
+        const auto *measured{ GetMeasuredRenderer( *mState ) };
 
         if ( !measured ) {
             return;

@@ -13,7 +13,12 @@
 // limitations under the License.
 
 
+#include <Application/EditorState.hh>
 #include <Application/RendererTools.hh>
+
+#include <Renderer/Core/GpuProfiler.hh>
+#include <Renderer/Core/RenderContext.hh>
+#include <Renderer/Core/RenderSystem.hh>
 
 namespace mikoto::editor {
 
@@ -22,6 +27,22 @@ namespace mikoto::editor {
     static constexpr eastl::string_view kNormalLayer{ "normal" };
     static constexpr core::cstr kDepthChannel{ "Z" };
     static constexpr core::cstr kCoverageChannel{ "A" };
+
+    auto GetMeasuredRenderer( const EditorState &state ) -> const renderer::ISceneRenderer * {
+        const renderer::ISceneRenderer *preferred{ state.mRuntimeActive ? state.mGameRenderer : state.mEditorRenderer };
+        const renderer::ISceneRenderer *other{ state.mRuntimeActive ? state.mEditorRenderer : state.mGameRenderer };
+
+        if ( !preferred || !other ) {
+            return preferred ? preferred : other;
+        }
+
+        const auto &profiler{ renderer::RenderSystem::Get()->GetContext()->GetGpuProfiler() };
+        const auto isDrawn{ [&profiler]( const renderer::ISceneRenderer &renderer ) {
+            return profiler.GetViewMilliseconds( GetGraphInspection( renderer ).GetGpuView() ) > 0.0;
+        } };
+
+        return !isDrawn( *preferred ) && isDrawn( *other ) ? other : preferred;
+    }
 
     auto AddReferenceAovLayers( asset::ExrImage &exr, const renderer::ReferenceImage &image ) -> void {
         if ( image.mAlbedo.empty() ) {

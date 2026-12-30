@@ -854,7 +854,7 @@ namespace mikoto::ui {
             rml = eastl::move( *text );
         }
         else {
-            MKT_CORE_LOGGER_WARN( "UI: could not read the document '{}'.", description.mPath.c_str() );
+            MKT_CORE_LOGGER_ERROR( "UI: could not read the document '{}' ( {} ).", description.mPath.c_str(), sourceUrl );
             return;
         }
 
@@ -886,7 +886,7 @@ namespace mikoto::ui {
         auto *loaded{ target.mContext->LoadDocumentFromMemory( prepared.mRml, ToDocumentUrl( sourceUrl ) ) };
 
         if ( !loaded ) {
-            MKT_CORE_LOGGER_WARN( "UI: the document '{}' has errors; see the RmlUi messages.", description.mPath.c_str() );
+            MKT_CORE_LOGGER_ERROR( "UI: the document '{}' has errors; see the RmlUi messages.", description.mPath.c_str() );
             UnloadDocument( document );
             return;
         }

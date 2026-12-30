@@ -45,7 +45,7 @@ namespace mikoto::renderer::rhi {
 
         mDevice->Retire( *this );
     }
-
+    
     auto DeviceObject::SetDebugName( eastl::string_view name ) -> void {
         MKT_BEGIN_PROFILER();
         mDebugName = name;

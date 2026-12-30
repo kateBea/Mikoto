@@ -287,9 +287,13 @@ namespace mikoto::editor {
         const auto center{ ImGui::GetMainViewport()->GetWorkCenter() };
         ImGui::SetNextWindowPos( center, ImGuiCond_FirstUseEver, { 0.5f, 0.5f } );
         ImGui::SetNextWindowSize( kFirstSize, ImGuiCond_FirstUseEver );
-        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_WindowPadding, ImVec2{ 0.0f, 0.0f } };
 
-        if ( imgui::BeginWindow( MakeTitle().c_str(), &mPanelIsVisible, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse ) ) {
+        // Its parts reach the window's edges. The lists that open from them keep the usual room.
+        ImGui::PushStyleVar( ImGuiStyleVar_WindowPadding, ImVec2{} );
+        const bool isOpen{ imgui::BeginWindow( MakeTitle().c_str(), &mPanelIsVisible, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse ) };
+        ImGui::PopStyleVar();
+
+        if ( isOpen ) {
             mPanelIsFocused = ImGui::IsWindowFocused( ImGuiFocusedFlags_ChildWindows );
             mPanelIsHovered = ImGui::IsWindowHovered( ImGuiHoveredFlags_ChildWindows );
 
@@ -446,7 +450,7 @@ namespace mikoto::editor {
         const auto unit{ ImGui::GetFontSize() };
 
         if ( imgui::widget::BeginStrip( "Animation", { 0.0f, 0.0f }, { kInset * unit, kInset * unit } ) && animator ) {
-            const imgui::ImGuiScopedStyleVar spacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ kInset * unit, 0.0f } };
+            const imgui::ImGuiScopedStyleVar spacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ kInset * unit, kInset * unit * 0.5f } };
             const auto side{ ImGui::GetFrameHeight() };
 
             if ( imgui::widget::IconButton( "Play", mPlays ? ICON_MD_PAUSE : ICON_MD_PLAY_ARROW, { side * 1.3f, side } ) ) {

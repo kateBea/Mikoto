@@ -32,6 +32,8 @@ namespace mikoto::ui {
         Rml::Element *mElement{}; /**< only until the document changes */
         eastl::string mPath{};    /**< the same one after a reload, unless elements before it came or went */
         eastl::string mName{};    /**< button#play.wide */
+        eastl::string mTitle{};   /**< the shortest name it has: play */
+        eastl::string mKind{};    /**< button, or for an input what it is: input.range */
         eastl::string mText{};    /**< what it says itself */
         core::u32 mDepth{};
     };

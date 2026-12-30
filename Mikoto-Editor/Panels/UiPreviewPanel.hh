@@ -17,6 +17,7 @@
 
 #include <filesystem>
 
+#include <EASTL/hash_set.h>
 #include <EASTL/optional.h>
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
@@ -93,6 +94,7 @@ namespace mikoto::editor {
         auto Open( const filesystem::Path &file ) -> void;
         auto OpenDocument() -> void;
         auto CloseDocument() -> void;
+        auto ShowPage( const eastl::optional<core::usize> &page ) -> void;
         auto ReadSheet() -> void;
         auto WatchSheet( core::f32 seconds ) -> void;
 
@@ -107,10 +109,13 @@ namespace mikoto::editor {
 
         auto Use( const Place &place, bool isHovered ) -> void;
         auto Inspect( const Place &place, bool isHovered ) -> void;
+        auto DrawElementBoxes( const Place &place ) const -> void;
         static auto DrawElementBox( const Place &place, Rml::Element &element, bool isPicked ) -> void;
 
         auto DrawSide( core::f32 height ) -> void;
         auto DrawElementsPage() -> void;
+        auto DrawElements( const eastl::vector<ui::UiElementInfo> &elements ) -> void;
+        auto DrawElementRow( const ui::UiElementInfo &element, bool hasChildren ) -> void;
         auto DrawStyles( const ui::UiElementInfo &element ) const -> void;
         auto DrawDataPage() -> void;
         auto DrawValue( ui::UiDataModel &model, const eastl::string &name, const Rml::Variant &value ) const -> void;
@@ -150,8 +155,12 @@ namespace mikoto::editor {
         Mode mMode{ Mode::eUse };
         Tab mTab{ Tab::eElements };
 
-        eastl::string mPicked{};  /**< UiElementInfo::mPath */
-        bool mScrollsToPicked{};  /**< in the list, after a click on the picture */
+        // Elements, by UiElementInfo::mPath.
+        eastl::string mPicked{};
+        eastl::string mPointedAt{}; /**< in the list */
+        eastl::hash_set<eastl::string> mClosed{};
+        bool mScrollsToPicked{}; /**< in the list, after a click on the picture */
+
         eastl::string mClicked{}; /**< the id of what was clicked last */
     };
 }// namespace mikoto::editor

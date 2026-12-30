@@ -18,6 +18,7 @@
 
 #include <Application/AddButton.hh>
 #include <Application/CanvasTools.hh>
+#include <Application/TreeRow.hh>
 
 #include <Core/String.hh>
 
@@ -45,11 +46,6 @@ namespace mikoto::editor {
     static constexpr usize kMostNameBytes{ 256 };
     static constexpr float2 kNewPlace{ 40.0f, 40.0f };
     static constexpr float2 kNewChildPlace{ 12.0f, 12.0f };
-
-    // In font sizes.
-    static constexpr f32 kIndent{ 1.1f };
-    static constexpr f32 kArrow{ 1.3f };
-    static constexpr f32 kIcon{ 1.5f };
 
     // The part of a row, from its top and its bottom, that puts something beside it instead of into it.
     static constexpr f32 kEdgeShare{ 0.25f };
@@ -183,7 +179,6 @@ namespace mikoto::editor {
 
     auto CanvasElementsPanel::DrawRow( Canvas &canvas, const Row &row ) -> void {
         auto &element{ *canvas.FindElement( row.mId ) };
-        const auto unit{ ImGui::GetFontSize() };
         const auto height{ ImGui::GetFrameHeight() };
         const auto origin{ ImGui::GetCursorScreenPos() };
         const auto width{ ImGui::GetContentRegionAvail().x };
@@ -213,38 +208,33 @@ namespace mikoto::editor {
         // Over the row: the arrow, the kind, the name, and the eye at the right.
         auto *draw{ ImGui::GetWindowDrawList() };
         const auto next{ ImGui::GetCursorScreenPos() };
-        auto place{ origin.x + static_cast<f32>( row.mDepth ) * kIndent * unit };
         const auto color{ ImGui::GetColorU32( ImGuiCol_Text, element.mVisible ? 1.0f : kHiddenOpacity ) };
+        const bool isClosed{ mClosed.contains( row.mId ) };
+        const auto drawn{ DrawTreeRow( {
+            .mOrigin = origin,
+            .mHeight = height,
+            .mDepth = row.mDepth,
+            .mHasChildren = row.mHasChildren,
+            .mIsClosed = isClosed,
+            .mIcon = GetCanvasElementLook( element.mType ).mIcon,
+            .mColor = color,
+        } ) };
 
-        if ( row.mHasChildren ) {
-            const bool isClosed{ mClosed.contains( row.mId ) };
-            ImGui::SetCursorScreenPos( { place, origin.y } );
-
-            if ( ImGui::InvisibleButton( "##Arrow", { kArrow * unit, height } ) ) {
-                if ( isClosed ) {
-                    mClosed.erase( row.mId );
-                }
-                else {
-                    mClosed.insert( row.mId );
-                }
-            }
-
-            imgui::widget::DrawCenteredIcon( isClosed ? ICON_MD_CHEVRON_RIGHT : ICON_MD_EXPAND_MORE, ImGui::GetItemRectMin(), ImGui::GetItemRectMax() );
+        if ( drawn.mIsArrowPressed && isClosed ) {
+            mClosed.erase( row.mId );
+        }
+        else if ( drawn.mIsArrowPressed ) {
+            mClosed.insert( row.mId );
         }
 
-        place += kArrow * unit;
-        const auto textTop{ origin.y + ( height - unit ) * 0.5f };
-        draw->AddText( { place, textTop }, color, GetCanvasElementLook( element.mType ).mIcon );
-        place += kIcon * unit;
-
         if ( mRenamed == row.mId ) {
-            ImGui::SetCursorScreenPos( { place, origin.y } );
-            ImGui::SetNextItemWidth( origin.x + width - height - place );
+            ImGui::SetCursorScreenPos( { drawn.mText.x, origin.y } );
+            ImGui::SetNextItemWidth( origin.x + width - height - drawn.mText.x );
             DrawNameField( element );
         }
         else {
-            draw->PushClipRect( { place, origin.y }, { origin.x + width - height, origin.y + height }, true );
-            draw->AddText( { place, textTop }, color, GetCanvasElementName( element ).c_str() );
+            draw->PushClipRect( { drawn.mText.x, origin.y }, { origin.x + width - height, origin.y + height }, true );
+            draw->AddText( drawn.mText, color, GetCanvasElementName( element ).c_str() );
             draw->PopClipRect();
         }
 

@@ -68,9 +68,30 @@ namespace mikoto::ui {
         return classes.empty() ? name : name + "." + classes;
     }
 
+    static auto GetTitle( const Rml::Element &element ) -> eastl::string {
+        if ( const auto &id{ element.GetId() }; !id.empty() ) {
+            return ToEastl( id );
+        }
+
+        const auto classes{ ToEastl( element.GetClassNames() ) };
+        return classes.empty() ? ToEastl( element.GetTagName() ) : classes.substr( 0, classes.find( ' ' ) );
+    }
+
+    static auto GetKind( const Rml::Element &element ) -> eastl::string {
+        const auto tag{ ToEastl( element.GetTagName() ) };
+        return tag == "input" ? tag + "." + ToEastl( element.GetAttribute<Rml::String>( "type", "text" ) ) : tag;
+    }
+
     static auto CollectFrom( Rml::Element &element, const u32 depth, eastl::string path, eastl::vector<UiElementInfo> &elements ) -> void {
         const auto place{ elements.size() };
-        elements.push_back( { .mElement = &element, .mPath = path, .mName = GetName( element ), .mDepth = depth } );
+        elements.push_back( {
+            .mElement = &element,
+            .mPath = path,
+            .mName = GetName( element ),
+            .mTitle = GetTitle( element ),
+            .mKind = GetKind( element ),
+            .mDepth = depth,
+        } );
 
         for ( int index{}; index < element.GetNumChildren(); ++index ) {
             auto &child{ *element.GetChild( index ) };
@@ -92,7 +113,7 @@ namespace mikoto::ui {
         eastl::vector<UiElementInfo> elements{};
 
         if ( auto *root{ document.GetRoot() } ) {
-            CollectFrom( *root, 0, {}, elements );
+            CollectFrom( *root, 0, "0", elements );
         }
 
         return elements;

@@ -27,6 +27,7 @@
 
 #include <Application/PropertyWidgets.hh>
 #include <Application/SceneUndo.hh>
+#include <Application/TreeRow.hh>
 #include <Application/UiDocumentInspector.hh>
 
 #include <Core/Profiler.hh>
@@ -85,7 +86,6 @@ namespace mikoto::editor {
     static constexpr f32 kChoiceWidth{ 12.5f };
     static constexpr f32 kBackdropWidth{ 9.0f };
     static constexpr f32 kModePadding{ 0.9f }; // Beside each name, as SegmentedControl has it at most.
-    static constexpr f32 kIndent{ 1.0f };
     static constexpr f32 kSwatch{ 1.4f };
 
     // In pixels.
@@ -98,6 +98,44 @@ namespace mikoto::editor {
     static constexpr f32 kWatchSeconds{ 0.5f };
     static constexpr f32 kPercent{ 100.0f };
     static constexpr f32 kNumberSpeed{ 0.05f };
+
+    struct KindIcon {
+        eastl::string_view mKind{};
+        cstr mIcon{};
+    };
+
+    static constexpr KindIcon kKindIcons[]{
+        { "body", ICON_MD_WEB },
+        { "h1", ICON_MD_TITLE },
+        { "h2", ICON_MD_TITLE },
+        { "h3", ICON_MD_TITLE },
+        { "h4", ICON_MD_TITLE },
+        { "p", ICON_MD_SUBJECT },
+        { "span", ICON_MD_TEXT_FIELDS },
+        { "button", ICON_MD_TOUCH_APP },
+        { "input.submit", ICON_MD_TOUCH_APP },
+        { "input.button", ICON_MD_TOUCH_APP },
+        { "input.range", ICON_MD_TUNE },
+        { "input.checkbox", ICON_MD_CHECK_BOX },
+        { "input.radio", ICON_MD_RADIO_BUTTON_CHECKED },
+        { "input.text", ICON_MD_EDIT },
+        { "input.password", ICON_MD_EDIT },
+        { "textarea", ICON_MD_EDIT },
+        { "select", ICON_MD_ARROW_DROP_DOWN_CIRCLE },
+        { "progress", ICON_MD_LINEAR_SCALE },
+        { "img", ICON_MD_IMAGE },
+        { "a", ICON_MD_LINK },
+        { "ul", ICON_MD_LIST },
+        { "ol", ICON_MD_LIST },
+        { "table", ICON_MD_GRID_ON },
+        { "tabset", ICON_MD_TAB },
+        { "div", ICON_MD_CROP_LANDSCAPE },
+    };
+
+    static auto GetKindIcon( const eastl::string_view kind ) -> cstr {
+        const auto found{ eastl::find_if( eastl::begin( kKindIcons ), eastl::end( kKindIcons ), [kind]( const KindIcon &icon ) { return icon.mKind == kind; } ) };
+        return found != eastl::end( kKindIcons ) ? found->mIcon : ICON_MD_EXTENSION;
+    }
 
     static auto DrawHint( const cstr key ) -> void {
         ImGui::PushStyleColor( ImGuiCol_Text, imgui::widget::GetQuietTextColor() );
@@ -130,6 +168,7 @@ namespace mikoto::editor {
         mFile = file;
         mIsSheet = !file.IsExtension( kUiDocumentExtension );
         mPicked.clear();
+        mClosed.clear();
         mClicked.clear();
         mSheet = {};
         mControls = {};
@@ -227,6 +266,13 @@ namespace mikoto::editor {
         mDocument = ui::kNoUiDocument;
     }
 
+    auto UiPreviewPanel::ShowPage( const eastl::optional<usize> &page ) -> void {
+        CloseDocument();
+        mPage = page;
+        mPicked.clear();
+        mClosed.clear();
+    }
+
     auto UiPreviewPanel::MakeTitle() const -> eastl::string {
         return mFile.IsEmpty() ? eastl::string{ GetHeaderName() } : string::Format( "{} {}###{}", ICON_MD_WEB, mFile.GetFilename(), mPanelHeaderName );
     }
@@ -245,21 +291,26 @@ namespace mikoto::editor {
         const auto center{ ImGui::GetMainViewport()->GetWorkCenter() };
         ImGui::SetNextWindowPos( center, ImGuiCond_FirstUseEver, { 0.5f, 0.5f } );
         ImGui::SetNextWindowSize( kFirstSize, ImGuiCond_FirstUseEver );
-        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_WindowPadding, ImVec2{ 0.0f, 0.0f } };
 
-        if ( imgui::BeginWindow( MakeTitle().c_str(), &mPanelIsVisible, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse ) ) {
+        // Its parts reach the window's edges. The lists that open from them keep the usual room.
+        ImGui::PushStyleVar( ImGuiStyleVar_WindowPadding, ImVec2{} );
+        const bool isOpen{ imgui::BeginWindow( MakeTitle().c_str(), &mPanelIsVisible, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse ) };
+        ImGui::PopStyleVar();
+
+        if ( isOpen ) {
             mPanelIsFocused = ImGui::IsWindowFocused( ImGuiFocusedFlags_ChildWindows );
             mPanelIsHovered = ImGui::IsWindowHovered( ImGuiHoveredFlags_ChildWindows );
             WatchSheet( timeStep );
             OpenDocument();
 
             const imgui::ImGuiScopedStyleVar spacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ 0.0f, 0.0f } };
+            DrawBar();
+
             const auto room{ ImGui::GetContentRegionAvail() };
             const auto sideWidth{ mFile.IsEmpty() ? 0.0f : glm::min( kSideWidth * ImGui::GetFontSize(), room.x * kLargestSideShare ) };
 
             ImGui::BeginChild( "Main", { room.x - sideWidth, room.y }, ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse );
             const auto statusHeight{ ImGui::GetTextLineHeight() + kInset * ImGui::GetFontSize() };
-            DrawBar();
             DrawPicture( { room.x - sideWidth, glm::max( ImGui::GetContentRegionAvail().y - statusHeight, 1.0f ) } );
             DrawStatus();
             ImGui::EndChild();
@@ -297,7 +348,7 @@ namespace mikoto::editor {
 
             {
                 const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetToolbarPadding() };
-                const imgui::ImGuiScopedStyleVar spacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ gap, 0.0f } };
+                const imgui::ImGuiScopedStyleVar spacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ gap, gap } };
 
                 if ( mIsSheet ) {
                     DrawPageChoice( kChoiceWidth * fit );
@@ -353,9 +404,7 @@ namespace mikoto::editor {
         ImGui::EndCombo();
 
         if ( picked != mPage ) {
-            CloseDocument();
-            mPage = picked;
-            mPicked.clear();
+            ShowPage( picked );
         }
     }
 
@@ -466,6 +515,8 @@ namespace mikoto::editor {
             else {
                 Use( place, isHovered );
             }
+
+            DrawElementBoxes( place );
         }
 
         ImGui::SetCursorScreenPos( corner );
@@ -496,6 +547,22 @@ namespace mikoto::editor {
 
         if ( const auto *document{ GetDocument() }; document && !document->FindClicked().empty() ) {
             mClicked = eastl::string{ document->FindClicked() };
+        }
+    }
+
+    // The element under the pointer in the list, and the picked one.
+    auto UiPreviewPanel::DrawElementBoxes( const Place &place ) const -> void {
+        if ( ShowsControls() || ( mPointedAt.empty() && mPicked.empty() ) ) {
+            return;
+        }
+
+        for ( const auto &element: ui::CollectElements( *GetDocument() ) ) {
+            if ( element.mPath == mPicked && mMode == Mode::eInspect ) {
+                DrawElementBox( place, *element.mElement, true );
+            }
+            else if ( element.mPath == mPointedAt ) {
+                DrawElementBox( place, *element.mElement, false );
+            }
         }
     }
 
@@ -533,12 +600,6 @@ namespace mikoto::editor {
                 }
             }
         }
-
-        const auto picked{ eastl::find_if( elements.begin(), elements.end(), [this]( const ui::UiElementInfo &element ) { return element.mPath == mPicked; } ) };
-
-        if ( picked != elements.end() && !mPicked.empty() ) {
-            DrawElementBox( place, *picked->mElement, true );
-        }
     }
 
     auto UiPreviewPanel::DrawStatus() const -> void {
@@ -565,6 +626,7 @@ namespace mikoto::editor {
         const auto count{ document ? document->GetProblems().size() : 0 };
         const auto problems{ count > 0 ? string::Format( "{} ({})", MKT_LOC( "ui_preview_problems" ).c_str(), count ) : MKT_LOC( "ui_preview_problems" ) };
 
+        mPointedAt.clear();
         ImGui::BeginChild( "Side", { 0.0f, height }, ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse );
 
         // A sheet has its own first page. Elements and data belong to pages.
@@ -625,35 +687,7 @@ namespace mikoto::editor {
         }
 
         const auto elements{ ui::CollectElements( *document ) };
-        const auto unit{ ImGui::GetFontSize() };
-
-        if ( ImGui::BeginChild( "Elements", { 0.0f, ImGui::GetContentRegionAvail().y * kElementsShare }, ImGuiChildFlags_FrameStyle ) ) {
-            const auto font{ imgui::ImGuiService::Get()->PushCodeFont() };
-
-            for ( const auto &element: elements ) {
-                ImGui::PushID( element.mPath.c_str() );
-                const auto label{ element.mText.empty() ? element.mName : string::Format( "{}  \"{}\"", element.mName.c_str(), element.mText.c_str() ) };
-                const auto indent{ static_cast<f32>( element.mDepth ) * kIndent * unit };
-                const bool isPicked{ element.mPath == mPicked && mMode == Mode::eInspect };
-
-                if ( ImGui::Selectable( "##Element", isPicked, ImGuiSelectableFlags_AllowOverlap ) ) {
-                    mPicked = element.mPath;
-                    mMode = Mode::eInspect;
-                }
-
-                if ( isPicked && mScrollsToPicked ) {
-                    ImGui::SetScrollHereY();
-                    mScrollsToPicked = false;
-                }
-
-                ImGui::SameLine( 0.0f, 0.0f );
-                ImGui::SetCursorPosX( ImGui::GetStyle().FramePadding.x + indent );
-                imgui::widget::FittedText( label.c_str() );
-                ImGui::PopID();
-            }
-        }
-
-        ImGui::EndChild();
+        DrawElements( elements );
 
         const auto picked{ eastl::find_if( elements.begin(), elements.end(), [this]( const ui::UiElementInfo &element ) { return element.mPath == mPicked; } ) };
 
@@ -665,6 +699,89 @@ namespace mikoto::editor {
         if ( imgui::widget::Header( "Picked", picked->mName.c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
             DrawStyles( *picked );
         }
+    }
+
+    auto UiPreviewPanel::DrawElements( const eastl::vector<ui::UiElementInfo> &elements ) -> void {
+        // One that was picked in the picture may be inside a closed one.
+        if ( mScrollsToPicked ) {
+            for ( auto end{ mPicked.rfind( '/' ) }; end != eastl::string::npos; end = mPicked.rfind( '/', end - 1 ) ) {
+                mClosed.erase( mPicked.substr( 0, end ) );
+            }
+        }
+
+        if ( ImGui::BeginChild( "Elements", { 0.0f, ImGui::GetContentRegionAvail().y * kElementsShare } ) ) {
+            const imgui::ImGuiScopedStyleVar spacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ ImGui::GetStyle().ItemSpacing.x, 0.0f } };
+            auto closedDepth{ ~0u };
+
+            for ( usize index{}; index < elements.size(); ++index ) {
+                const auto &element{ elements[index] };
+
+                if ( element.mDepth > closedDepth ) {
+                    continue;
+                }
+
+                closedDepth = mClosed.contains( element.mPath ) ? element.mDepth : ~0u;
+                ImGui::PushID( element.mPath.c_str() );
+                DrawElementRow( element, index + 1 < elements.size() && elements[index + 1].mDepth > element.mDepth );
+                ImGui::PopID();
+            }
+        }
+
+        ImGui::EndChild();
+    }
+
+    auto UiPreviewPanel::DrawElementRow( const ui::UiElementInfo &element, const bool hasChildren ) -> void {
+        const auto height{ ImGui::GetFrameHeight() };
+        const auto origin{ ImGui::GetCursorScreenPos() };
+        const bool isPicked{ element.mPath == mPicked && mMode == Mode::eInspect };
+
+        if ( ImGui::Selectable( "##Element", isPicked, ImGuiSelectableFlags_AllowOverlap, { 0.0f, height } ) ) {
+            mPicked = element.mPath;
+            mMode = Mode::eInspect;
+        }
+
+        if ( ImGui::IsItemHovered() ) {
+            mPointedAt = element.mPath;
+        }
+
+        imgui::widget::TooltipText( element.mName );
+
+        if ( isPicked && mScrollsToPicked ) {
+            ImGui::SetScrollHereY();
+            mScrollsToPicked = false;
+        }
+
+        // Over the row: the arrow, the kind, the name, and what it says.
+        const auto next{ ImGui::GetCursorScreenPos() };
+        const bool isClosed{ mClosed.contains( element.mPath ) };
+        const auto drawn{ DrawTreeRow( {
+            .mOrigin = origin,
+            .mHeight = height,
+            .mDepth = element.mDepth,
+            .mHasChildren = hasChildren,
+            .mIsClosed = isClosed,
+            .mIcon = GetKindIcon( element.mKind ),
+            .mColor = ImGui::GetColorU32( ImGuiCol_Text ),
+        } ) };
+
+        if ( drawn.mIsArrowPressed && isClosed ) {
+            mClosed.erase( element.mPath );
+        }
+        else if ( drawn.mIsArrowPressed ) {
+            mClosed.insert( element.mPath );
+        }
+
+        ImGui::SetCursorScreenPos( drawn.mText );
+        imgui::widget::FittedText( element.mTitle.c_str() );
+
+        if ( !element.mText.empty() ) {
+            ImGui::SameLine();
+            const imgui::ImGuiScopedColor quiet{ ImGuiCol_Text, imgui::widget::GetQuietTextColor() };
+            imgui::widget::FittedText( element.mText.c_str() );
+        }
+
+        ImGui::SetCursorScreenPos( next );
+        ImGui::Dummy( {} );
     }
 
     auto UiPreviewPanel::DrawFileLink( const eastl::string &file, const u32 line ) const -> void {
@@ -857,6 +974,11 @@ namespace mikoto::editor {
                 imgui::widget::TooltipText( MKT_LOC( "ui_preview_copy_color" ) );
                 auto *draw{ ImGui::GetWindowDrawList() };
                 const ImVec2 end{ corner.x + side, corner.y + side };
+
+                if ( ImGui::IsItemHovered() ) {
+                    draw->AddRectFilled( ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32( ImGuiCol_HeaderHovered ), ImGui::GetStyle().FrameRounding );
+                }
+
                 draw->AddRectFilled( corner, end, ParseColor( color ), ImGui::GetStyle().FrameRounding );
                 draw->AddRect( corner, end, ImGui::GetColorU32( ImGuiCol_Border ), ImGui::GetStyle().FrameRounding );
                 draw->AddText( { end.x + unit * 0.5f, corner.y + ( side - unit ) * 0.5f }, ImGui::GetColorU32( ImGuiCol_Text ), color.c_str() );
@@ -874,15 +996,28 @@ namespace mikoto::editor {
             DrawHint( "ui_preview_no_pages" );
         }
 
+        const imgui::ImGuiScopedStyleVar spacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ ImGui::GetStyle().ItemSpacing.x, 0.0f } };
+
         for ( usize index{}; index < mPages.size(); ++index ) {
             ImGui::PushID( static_cast<int>( index ) );
+            const auto height{ ImGui::GetFrameHeight() };
+            const auto origin{ ImGui::GetCursorScreenPos() };
 
-            if ( ImGui::Selectable( eastl::string{ mPages[index].GetFilename() }.c_str() ) ) {
-                CloseDocument();
-                mPage = index;
-                mPicked.clear();
+            if ( ImGui::Selectable( "##Page", false, ImGuiSelectableFlags_None, { 0.0f, height } ) ) {
+                ShowPage( index );
             }
 
+            const auto next{ ImGui::GetCursorScreenPos() };
+            const auto drawn{ DrawTreeRow( {
+                .mOrigin = origin,
+                .mHeight = height,
+                .mIcon = ICON_MD_WEB,
+                .mColor = ImGui::GetColorU32( ImGuiCol_Text ),
+            } ) };
+            ImGui::SetCursorScreenPos( drawn.mText );
+            imgui::widget::FittedText( eastl::string{ mPages[index].GetFilename() }.c_str() );
+            ImGui::SetCursorScreenPos( next );
+            ImGui::Dummy( {} );
             ImGui::PopID();
         }
     }

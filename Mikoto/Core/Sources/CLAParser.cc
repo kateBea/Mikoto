@@ -43,7 +43,7 @@ namespace mikoto::core {
             .help( "Show this help text." );
 
         mMessage.clear();
-        mCVarOverrides.clear();
+        mUserOptions.clear();
         mHelpRequested = false;
 
         try {
@@ -59,7 +59,7 @@ namespace mikoto::core {
                 const auto& assignments{ parser.get<std::vector<std::string>>( "--set" ) };
 
                 for ( const std::string& assignment: assignments ) {
-                    mCVarOverrides.emplace_back( assignment.c_str() );
+                    mUserOptions.emplace_back( assignment.c_str() );
                 }
             }
         } catch ( const std::exception& error ) {
@@ -71,7 +71,7 @@ namespace mikoto::core {
     }
 
     auto CLAParser::GetUserOptions() const -> const eastl::vector<eastl::string>& {
-        return mCVarOverrides;
+        return mUserOptions;
     }
 
     auto CLAParser::GetMessageOutput() const -> const eastl::string& {

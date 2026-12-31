@@ -73,7 +73,7 @@ namespace mikoto::core {
     private:
         eastl::string mMessage{};
         eastl::string mProgramName{};
-        eastl::vector<eastl::string> mCVarOverrides{};
+        eastl::vector<eastl::string> mUserOptions{};
 
         bool mHelpRequested{ false };
     };

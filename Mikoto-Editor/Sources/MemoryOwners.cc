@@ -208,7 +208,9 @@ namespace mikoto::editor {
             Add( owner.mParts, name, name.substr( separator + 1 ), bytes, blocks ).mColor = owner.mColor;
         }
 
-        Finish( MemoryPool::eMain, MKT_LOC( "memory_rest_main" ), snapshot.mProcess.mAvailable ? snapshot.mProcess.mPrivateBytes : 0 );
+        // The total is the computer's RAM, so what is only reserved doesn't count where the system tells it apart.
+        const auto &process{ snapshot.mProcess };
+        Finish( MemoryPool::eMain, MKT_LOC( "memory_rest_main" ), process.mPrivateResidentBytes > 0 ? process.mPrivateResidentBytes : process.mPrivateBytes );
     }
 
     auto MemoryOwners::ReadGraphicsMemory( const memory::MemorySnapshot & ) -> void {

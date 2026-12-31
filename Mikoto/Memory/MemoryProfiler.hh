@@ -36,6 +36,9 @@ namespace mikoto::memory {
     /** The operating system's numbers for this process. */
     struct ProcessMemoryStatistics {
         core::u64 mPrivateBytes{};
+
+        // The part of the private bytes that is in RAM; zero where the system doesn't tell.
+        core::u64 mPrivateResidentBytes{};
         core::u64 mResidentBytes{};
         core::u64 mPeakPrivateBytes{};
         core::u64 mPeakResidentBytes{};

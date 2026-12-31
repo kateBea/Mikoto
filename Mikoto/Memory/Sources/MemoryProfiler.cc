@@ -122,15 +122,51 @@ namespace mikoto::memory {
         // Private commit matches VS's process-memory graph; working set is a
         // separate residency metric. The peak counters cover the process's
         // lifetime, not an individual scope/capture.
-        // https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-process_memory_counters_ex
-        PROCESS_MEMORY_COUNTERS_EX counters{};
-        counters.cb = sizeof( counters );
-        if ( GetProcessMemoryInfo( GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>( &counters ), sizeof( counters ) ) ) {
+        // https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-process_memory_counters_ex2
+        PROCESS_MEMORY_COUNTERS_EX2 counters{};
+        const auto read{ [&counters]( const DWORD size ) -> bool {
+            counters.cb = size;
+            return GetProcessMemoryInfo( GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>( &counters ), size ) != 0;
+        } };
+
+        // Before Windows 10 22H2 there is only the first part of the structure.
+        if ( read( sizeof( PROCESS_MEMORY_COUNTERS_EX2 ) ) || read( sizeof( PROCESS_MEMORY_COUNTERS_EX ) ) ) {
             result.mPrivateBytes = counters.PrivateUsage;
+            result.mPrivateResidentBytes = counters.PrivateWorkingSetSize;
             result.mResidentBytes = counters.WorkingSetSize;
             result.mPeakPrivateBytes = counters.PeakPagefileUsage;
             result.mPeakResidentBytes = counters.PeakWorkingSetSize;
             result.mAvailable = true;
+        }
+#elif defined( MIKOTO_PLATFORM_LINUX )
+        // What belongs to this process alone is its anonymous memory, in RAM or swapped out. Linux keeps
+        // no peak of it.
+        // https://man7.org/linux/man-pages/man5/proc_pid_status.5.html
+        static constexpr core::u64 kBytesPerKilobyte{ 1024 };
+        static constexpr core::usize kLineCapacity{ 256 };
+
+        if ( auto *file{ std::fopen( "/proc/self/status", "r" ) } ) {
+            char line[kLineCapacity]{};
+            core::u64 kilobytes{};
+
+            while ( std::fgets( line, kLineCapacity, file ) ) {
+                if ( std::sscanf( line, "VmHWM: %" SCNu64, &kilobytes ) == 1 ) {
+                    result.mPeakResidentBytes = kilobytes * kBytesPerKilobyte;
+                }
+                else if ( std::sscanf( line, "VmRSS: %" SCNu64, &kilobytes ) == 1 ) {
+                    result.mResidentBytes = kilobytes * kBytesPerKilobyte;
+                    result.mAvailable = true;
+                }
+                else if ( std::sscanf( line, "RssAnon: %" SCNu64, &kilobytes ) == 1 ) {
+                    result.mPrivateResidentBytes = kilobytes * kBytesPerKilobyte;
+                    result.mPrivateBytes += result.mPrivateResidentBytes;
+                }
+                else if ( std::sscanf( line, "VmSwap: %" SCNu64, &kilobytes ) == 1 ) {
+                    result.mPrivateBytes += kilobytes * kBytesPerKilobyte;
+                }
+            }
+
+            std::fclose( file );
         }
 #endif
         return result;

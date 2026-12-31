@@ -158,7 +158,12 @@ namespace mikoto::renderer::vulkan {
             return SwapChainStatus::eUnavailable;
         }
 
-        if ( mOutOfDate ) {
+        // Wayland never says that the size changed: there, the window takes the size of its images.
+        // https://docs.vulkan.org/spec/latest/chapters/VK_KHR_surface/wsi.html
+        const auto &size{ mDescription.mDimension };
+        const bool isResized{ core::as<core::u32>( mDescription.mWindow->GetWidth() ) != size.mWidth || core::as<core::u32>( mDescription.mWindow->GetHeight() ) != size.mHeight };
+
+        if ( mOutOfDate || isResized ) {
             return SwapChainStatus::eOutOfDate;
         }
 

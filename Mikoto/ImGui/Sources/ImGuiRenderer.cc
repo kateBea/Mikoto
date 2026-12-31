@@ -644,7 +644,8 @@ namespace mikoto::imgui {
     }
 
     auto ImGuiRenderer::GetPixelClip( const ImDrawData &data, const ImDrawCmd &command, const float2 &targetSize ) -> rhi::Rect {
-        const float2 scale{ data.FramebufferScale.x, data.FramebufferScale.y };
+        // As DrawCommand spreads the picture over the target.
+        const auto scale{ targetSize / float2{ data.DisplaySize.x, data.DisplaySize.y } };
         const float2 origin{ data.DisplayPos.x, data.DisplayPos.y };
         const auto minimum{ glm::clamp( ( float2{ command.ClipRect.x, command.ClipRect.y } - origin ) * scale, float2{ 0.0f }, targetSize ) };
         const auto maximum{ glm::clamp( ( float2{ command.ClipRect.z, command.ClipRect.w } - origin ) * scale, float2{ 0.0f }, targetSize ) };

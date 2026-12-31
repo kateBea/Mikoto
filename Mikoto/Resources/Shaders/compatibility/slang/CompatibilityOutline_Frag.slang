@@ -23,6 +23,11 @@ struct OutlineStyle {
 struct OutlineParameters {
     OutlineStyle Selection;
     int MaxSceneRadius;
+
+    // OpenGL needs the styles to start on 16 bytes, and has no layout for three numbers here.
+    uint Unused;
+    uint2 Padding;
+
     OutlineStyle Styles[kMaxStyles];
 };
 

@@ -371,12 +371,16 @@ namespace mikoto::editor {
         bool isFocused{};
 
         {
-            const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_WindowPadding, ImVec2{ 0.0f, 0.0f } };
             const imgui::ImGuiScopedStyleVar rounding{ ImGuiStyleVar_WindowRounding, hasWorkspace ? ImGui::GetStyle().WindowRounding : 0.0f };
             const imgui::ImGuiScopedStyleVar border{ ImGuiStyleVar_WindowBorderSize, hasWorkspace ? ImGui::GetStyle().WindowBorderSize : 0.0f };
             const auto title{ MKT_LOC( "home_page_home" ) + "###HomeScreen" };
 
-            if ( imgui::BeginWindow( title.c_str(), hasWorkspace ? &isOpen : nullptr, flags ) ) {
+            // Its parts reach the window's edges. The menus and tips that open from them keep the usual room.
+            ImGui::PushStyleVar( ImGuiStyleVar_WindowPadding, ImVec2{} );
+            const bool isVisible{ imgui::BeginWindow( title.c_str(), hasWorkspace ? &isOpen : nullptr, flags ) };
+            ImGui::PopStyleVar();
+
+            if ( isVisible ) {
                 DrawSide();
                 ImGui::SameLine( 0.0f, 0.0f );
                 DrawPage();
@@ -571,6 +575,9 @@ namespace mikoto::editor {
         const auto saved{ project.mEntry.mSavedAt == 0 ? MKT_LOC( "start_screen_not_saved" )
                                                        : MKT_LOC( "start_screen_last_saved" ) + ": " + FormatWhen( project.mEntry.mSavedAt ) };
         imgui::widget::ItemTooltip( "%s\n%s: %s\n%s", project.mFolder.c_str(), MKT_LOC( "start_screen_last_opened" ).c_str(), opened.c_str(), saved.c_str() );
+
+        // The page's gaps are for cards.
+        const PopupStyle style{};
 
         if ( !ImGui::BeginPopupContextItem() ) {
             return;
@@ -943,7 +950,6 @@ namespace mikoto::editor {
 
         // Lines stay short enough to read.
         const auto width{ glm::min( ImGui::GetContentRegionAvail().x, kReadingWidth * unit ) };
-        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_WindowPadding, ImVec2{ 0.0f, 0.0f } };
 
         if ( ImGui::BeginChild( "##Guide", { width, 0.0f }, ImGuiChildFlags_AutoResizeY ) ) {
             const auto corner{ ImGui::GetCursorScreenPos() };

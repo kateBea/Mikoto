@@ -373,15 +373,17 @@ namespace mikoto::editor {
                            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings;
         }
 
-        // Expand scene view to window bounds (no padding)
-        imgui::ImGuiScopedStyleVar winPad( ImGuiStyleVar_WindowPadding, ImVec2{ 0.0f, 0.0f } );
-
         if ( eastl::exchange( mTakesFocus, false ) ) {
             ImGui::SetNextWindowFocus();
         }
 
-        if ( !imgui::BeginWindow( maximized ? kMaximizedWindow : GetHeaderName().data(),
-                 maximized ? nullptr : MKT_ADDRESSOF( mPanelIsVisible ), windowFlags ) ) {
+        // The picture reaches the window's edges. The bars, menus and tips over it keep the usual room.
+        ImGui::PushStyleVar( ImGuiStyleVar_WindowPadding, ImVec2{} );
+        const bool isOpen{ imgui::BeginWindow( maximized ? kMaximizedWindow : GetHeaderName().data(),
+            maximized ? nullptr : MKT_ADDRESSOF( mPanelIsVisible ), windowFlags ) };
+        ImGui::PopStyleVar();
+
+        if ( !isOpen ) {
             SuspendInput();
             ImGui::End();
             return;

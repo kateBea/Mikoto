@@ -54,6 +54,7 @@ namespace mikoto::editor {
     static constexpr f32 kGap{ 0.875f };
     static constexpr f32 kLogoWidth{ 11.0f };
     static constexpr f32 kButtonHeight{ 2.25f };
+    static constexpr f32 kSearchHeight{ 2.1f };
     static constexpr f32 kRowHeight{ 2.1f };
     static constexpr f32 kRowIcon{ 2.3f }; /**< from a row's left to its text */
     static constexpr f32 kRounding{ 0.35f };
@@ -82,7 +83,6 @@ namespace mikoto::editor {
     static constexpr f32 kPreviewAspectRatio{ 16.0f / 9.0f };
     static constexpr u32 kPicturesPerFrame{ 2 };
     static constexpr ImU32 kShade{ IM_COL32( 12, 12, 12, 225 ) };
-    static constexpr ImU32 kNoShade{ IM_COL32( 12, 12, 12, 0 ) };
     static constexpr ImU32 kOnPicture{ IM_COL32( 255, 255, 255, 255 ) };
     static constexpr ImU32 kQuietOnPicture{ IM_COL32( 208, 208, 208, 255 ) };
 
@@ -675,15 +675,12 @@ namespace mikoto::editor {
     static auto DrawHero( ImDrawList &draw, const ImVec2 &corner, const ImVec2 &size, const renderer::rhi::TextureHandle &picture, const eastl::string &title, const eastl::string &text,
         const f32 textWidth ) -> void {
         const auto unit{ GetUnit() };
-        // Whole pixels: between them the two parts of the shade would leave a line.
-        const auto rounding{ glm::floor( kRounding * unit ) };
+        const auto rounding{ kRounding * unit };
         const auto padding{ kPadding * unit * 1.7f };
-        const ImVec2 end{ corner.x + size.x, corner.y + size.y };
+        // Whole pixels: otherwise the picture shows below its shade as a thin line.
+        const ImVec2 end{ glm::floor( corner.x + size.x ), glm::floor( corner.y + size.y ) };
         DrawPreviewImage( &draw, corner, end, picture, rounding );
-
-        // The gradient can't have round corners, so the last bit is a rectangle that has.
-        draw.AddRectFilledMultiColor( { corner.x, end.y - kShadeHeight * unit }, { end.x, end.y - rounding }, kNoShade, kNoShade, kShade, kShade );
-        draw.AddRectFilled( { corner.x, end.y - rounding }, end, kShade, rounding, ImDrawFlags_RoundCornersBottom );
+        DrawPreviewShade( &draw, { corner.x, end.y - kShadeHeight * unit }, end, kShade, rounding );
 
         const auto textHeight{ ImGui::CalcTextSize( text.c_str(), nullptr, false, textWidth ).y };
         const auto top{ end.y - padding - textHeight };
@@ -751,6 +748,7 @@ namespace mikoto::editor {
         const auto unit{ GetUnit() };
         PageTitle( MKT_LOC( "home_page_projects" ) );
         ImGui::SameLine( glm::max( ImGui::GetContentRegionMax().x - kSearchWidth * unit, 0.0f ) );
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, ImVec2{ ImGui::GetStyle().FramePadding.x, ( kSearchHeight - 1.0f ) * 0.5f * unit } };
         ImGui::SetNextItemWidth( kSearchWidth * unit );
 
         if ( ImGui::InputTextWithHint( "##ProjectSearch", MKT_LOC( "home_search" ).c_str(), mSearch.InputBuf, IM_ARRAYSIZE( mSearch.InputBuf ) ) ) {
@@ -888,6 +886,7 @@ namespace mikoto::editor {
         const auto &titleKey{ groups[glm::min( mGroup, groups.size() - 1 )].mTitleKey };
         PageTitle( isSearching ? MKT_LOC( "home_page_demos" ) : MKT_LOC( titleKey + "_headline" ) );
         ImGui::SameLine( glm::max( ImGui::GetContentRegionMax().x - kSearchWidth * unit, 0.0f ) );
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, ImVec2{ ImGui::GetStyle().FramePadding.x, ( kSearchHeight - 1.0f ) * 0.5f * unit } };
         ImGui::SetNextItemWidth( kSearchWidth * unit );
 
         if ( ImGui::InputTextWithHint( "##DemoSearch", MKT_LOC( "home_search_demos" ).c_str(), mSearch.InputBuf, IM_ARRAYSIZE( mSearch.InputBuf ) ) ) {

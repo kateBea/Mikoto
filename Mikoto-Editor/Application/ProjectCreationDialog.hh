@@ -19,6 +19,7 @@
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
 #include <EASTL/hash_map.h>
+#include <EASTL/optional.h>
 
 #include <imgui.h>
 
@@ -33,6 +34,7 @@ namespace mikoto::editor {
     struct ProjectCreationSettings {
         eastl::string mName{ "New Project" };
         eastl::string mLocation{};
+        eastl::optional<renderer::rhi::GraphicsAPI> mGraphicsApi{};// empty leaves it to the editor's preferences
         renderer::SceneRenderSettings mRenderer{};
         bool mCompressTextures{ true };
         bool mCompressScene{};
@@ -101,6 +103,7 @@ namespace mikoto::editor {
         auto DrawDetails( renderer::rhi::IGpuDevice *device, const asset::ModelHandle &cube ) -> void;
         auto DrawDestination() -> void;
         auto DrawRepository( GitRepository &git ) -> void;
+        MKT_NODISCARD auto DrawLowerPart( GitRepository &git ) -> ProjectCreationAction;
         MKT_NODISCARD auto DrawFooter() -> ProjectCreationAction;
 
         /** A template's picture. Few are read in one frame, so the window opens at once. */
@@ -114,6 +117,7 @@ namespace mikoto::editor {
         eastl::vector<ProjectTemplate> mTemplates{};// sorted by kind
         eastl::hash_map<eastl::string, renderer::rhi::TextureHandle> mPictures{};
         core::u32 mPicturesToRead{};// how many more in this frame
+        core::f32 mLowerHeight{};   // of what is below the templates, as it was drawn last
 
         // The scenes that are built in code are rendered, one for each while the window is open.
         eastl::array<eastl::unique_ptr<StarterWorldPreview>, kStarterTemplateCount> mStarterScenes{};

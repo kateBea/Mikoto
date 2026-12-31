@@ -32,6 +32,7 @@
 #include <Application/GitRepository.hh>
 #include <Application/GitWidgets.hh>
 #include <Application/PreviewImage.hh>
+#include <Application/ProjectApiDialog.hh>
 
 namespace mikoto::editor {
 
@@ -47,6 +48,7 @@ namespace mikoto::editor {
     static constexpr core::f32 kTileRounding{ 0.4f };
     static constexpr core::f32 kLocationShare{ 0.6f };
     static constexpr core::f32 kSettingNameShare{ 0.48f };
+    static constexpr core::f32 kFirstLowerHeight{ 14.0f };
 
     static constexpr core::f32 kPictureAspect{ 16.0f / 9.0f };
     static constexpr core::f32 kKindAspect{ 2.4f };
@@ -57,7 +59,6 @@ namespace mikoto::editor {
     static constexpr ImVec2 kSmallestWindow{ 420.0f, 320.0f };
 
     // Behind a name that lies on a picture.
-    static constexpr ImU32 kShadeNone{ IM_COL32( 0, 0, 0, 0 ) };
     static constexpr ImU32 kShade{ IM_COL32( 0, 0, 0, 200 ) };
 
     auto ProjectCreationSettings::GetProjectFile() const -> filesystem::Path {
@@ -250,7 +251,7 @@ namespace mikoto::editor {
         else {
             DrawPreviewImage( draw, minimum, maximum, picture, rounding );
             const auto shadeTop{ maximum.y - textSize.y * 2.2f };
-            draw->AddRectFilledMultiColor( { minimum.x, shadeTop }, maximum, kShadeNone, kShadeNone, kShade, kShade );
+            DrawPreviewShade( draw, { minimum.x, shadeTop }, maximum, kShade, rounding );
             draw->PushClipRect( minimum, { maximum.x - inset, maximum.y }, true );
             draw->AddText( { minimum.x + inset * 2.0f, maximum.y - textSize.y - inset }, IM_COL32_WHITE, name.c_str() );
             draw->PopClipRect();
@@ -264,7 +265,8 @@ namespace mikoto::editor {
     }
 
     auto ProjectCreationDialog::DrawKinds( renderer::rhi::IGpuDevice *device ) -> void {
-        const auto width{ ImGui::GetContentRegionAvail().x };
+        // Whole pixels: otherwise the picture shows below its shade as a thin line.
+        const ImVec2 size{ glm::floor( ImGui::GetContentRegionAvail().x ), glm::floor( ImGui::GetContentRegionAvail().x / kKindAspect ) };
         const eastl::string *last{};
 
         for ( const auto &entry: mTemplates ) {
@@ -276,7 +278,7 @@ namespace mikoto::editor {
             ImGui::PushID( entry.mKind.c_str() );
 
             // Its first template stands for the kind.
-            if ( DrawPictureButton( GetTemplateKindName( entry.mKind ), GetPicture( device, entry.mPicture ), { width, width / kKindAspect }, false, entry.mKind == mSettings.mTemplate.mKind ) ) {
+            if ( DrawPictureButton( GetTemplateKindName( entry.mKind ), GetPicture( device, entry.mPicture ), size, false, entry.mKind == mSettings.mTemplate.mKind ) ) {
                 SelectKind( entry.mKind );
             }
 
@@ -368,12 +370,21 @@ namespace mikoto::editor {
         if ( ImGui::BeginTable( "##ProjectSettings", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoSavedSettings ) ) {
             ImGui::TableSetupColumn( "Name", ImGuiTableColumnFlags_WidthStretch, kSettingNameShare );
             ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthStretch, 1.0f - kSettingNameShare );
+            SetupPropertyRow( "project_setup_graphics_api" );
+            ( void )DrawProjectApiList( "##ProjectGraphicsApi", mSettings.mGraphicsApi );
+            imgui::widget::TooltipText( MKT_LOC( "project_api_help" ) );
             DrawRendererSetupRows( device, mSettings.mRenderer );
             SetupPropertyRow( "preferences_compress_textures" );
             imgui::widget::ToggleSwitch( "##ProjectCompressTextures", mSettings.mCompressTextures );
             SetupPropertyRow( "project_setup_compress_scene" );
             imgui::widget::ToggleSwitch( "##ProjectCompressScene", mSettings.mCompressScene );
             ImGui::EndTable();
+        }
+
+        if ( HasSimplerPicture( mSettings.mGraphicsApi ) ) {
+            ImGui::PushStyleColor( ImGuiCol_Text, imgui::widget::GetQuietTextColor() );
+            ImGui::TextWrapped( "%s", MKT_LOC( "project_api_simpler_picture" ).c_str() );
+            ImGui::PopStyleColor();
         }
     }
 
@@ -422,18 +433,35 @@ namespace mikoto::editor {
             return;
         }
 
-        ( void )DrawGitTick( "##Repository", "git_make_repository", mSettings.mIsRepository );
+        ( void )DrawGitTick( "##Repository", "git_make_repository", mSettings.mIsRepository, true );
         ImGui::SameLine();
         ImGui::PushStyleColor( ImGuiCol_Text, imgui::widget::GetQuietTextColor() );
         imgui::widget::FittedText( MKT_LOC( "git_repository_help" ).c_str() );
         ImGui::PopStyleColor();
 
-        const auto inset{ ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x };
+        const auto inset{ GetGitTickInset() };
         ImGui::Indent( inset );
         ImGui::BeginDisabled( !mSettings.mIsRepository );
         DrawGitCreation( git, mSettings.mRepository );
         ImGui::EndDisabled();
         ImGui::Unindent( inset );
+    }
+
+    // Where the project goes, and what makes it.
+    auto ProjectCreationDialog::DrawLowerPart( GitRepository &git ) -> ProjectCreationAction {
+        const auto top{ ImGui::GetCursorPosY() };
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetFieldPadding() };
+
+        ImGui::Separator();
+        ImGui::Spacing();
+        DrawDestination();
+        ImGui::Spacing();
+        DrawRepository( git );
+        ImGui::Spacing();
+        const auto action{ DrawFooter() };
+
+        mLowerHeight = ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y - top;
+        return action;
     }
 
     auto ProjectCreationDialog::DrawFooter() -> ProjectCreationAction {
@@ -450,7 +478,9 @@ namespace mikoto::editor {
 
         // Where the project will be, or why it can't be there.
         const bool isWrong{ !mError.empty() || !mValidation.empty() };
-        const auto message{ !mError.empty() ? mError : !mValidation.empty() ? MKT_LOC( mValidation.c_str() ) : eastl::string{ mSettings.GetProjectFile().GetC_Str() } };
+        const filesystem::Path folder{ mSettings.GetProjectFile().GetPathTyped<std::filesystem::path>().parent_path() };
+        const auto message{ !mError.empty() ? mError : !mValidation.empty() ? MKT_LOC( mValidation.c_str() ) :
+            string::Format( fmt::runtime( MKT_LOC( "project_setup_creates" ).c_str() ), folder.GetC_Str() ) };
         ImGui::AlignTextToFramePadding();
         ImGui::PushStyleColor( ImGuiCol_Text, isWrong ? imgui::GetColor( imgui::ThemeColor::eWarning ) : imgui::widget::GetQuietTextColor() );
         ImGui::PushClipRect( ImGui::GetCursorScreenPos(), { ImGui::GetWindowPos().x + buttonsStart - style.ItemSpacing.x, ImGui::GetCursorScreenPos().y + ImGui::GetFrameHeight() }, true );
@@ -495,7 +525,7 @@ namespace mikoto::editor {
     auto DrawAntiAliasingCombo( const core::cstr id, renderer::rhi::IGpuDevice *device, renderer::SceneRenderSettings &settings ) -> bool {
         bool changed{};
 
-        if ( !ImGui::BeginCombo( id, GetAntiAliasingLabel( settings.mAntiAliasing, settings.mMultisampling ).c_str() ) ) {
+        if ( !imgui::widget::BeginDropdown( id, GetAntiAliasingLabel( settings.mAntiAliasing, settings.mMultisampling ).c_str() ) ) {
             return changed;
         }
 
@@ -538,10 +568,20 @@ namespace mikoto::editor {
 
     auto DrawRendererSetupRows( renderer::rhi::IGpuDevice *device, renderer::SceneRenderSettings &settings ) -> void {
         SetupPropertyRow( "project_setup_resolution" );
-        int resolution{ core::as<int>( settings.mResolution ) };
 
-        if ( ImGui::Combo( "##SetupResolution", &resolution, "1280 x 720\0" "1920 x 1080\0" "2560 x 1440\0" "3840 x 2160\0" ) ) {
-            settings.mResolution = core::as<renderer::rhi::RenderResolution>( resolution );
+        // In the order of RenderResolution.
+        static constexpr eastl::array<core::cstr, 4> kResolutions{ "1280 x 720", "1920 x 1080", "2560 x 1440", "3840 x 2160" };
+
+        if ( imgui::widget::BeginDropdown( "##SetupResolution", kResolutions[core::as<core::usize>( settings.mResolution )] ) ) {
+            for ( core::usize index{}; index < kResolutions.size(); ++index ) {
+                const auto resolution{ core::as<renderer::rhi::RenderResolution>( index ) };
+
+                if ( ImGui::Selectable( kResolutions[index], settings.mResolution == resolution ) ) {
+                    settings.mResolution = resolution;
+                }
+            }
+
+            ImGui::EndCombo();
         }
 
         SetupPropertyRow( "renderer_anti_aliasing" );
@@ -585,10 +625,8 @@ namespace mikoto::editor {
         if ( ImGui::BeginPopupModal( title.c_str(), &isOpen, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
             const auto &style{ ImGui::GetStyle() };
             const bool hasColumns{ ImGui::GetContentRegionAvail().x >= fontSize * kWidthWithColumns };
-            const auto *installation{ git.GetInstallation() };
-            const float repositoryRows{ installation && !installation->mHasGit ? 1.0f : 3.0f };
-            const float rows{ ( hasColumns ? 2.0f : 3.0f ) + repositoryRows };
-            const float bodyHeight{ glm::max( fontSize, ImGui::GetContentRegionAvail().y - rows * ImGui::GetFrameHeightWithSpacing() - style.ItemSpacing.y * 2.0f ) };
+            const float lowerHeight{ mLowerHeight > 0.0f ? mLowerHeight : fontSize * kFirstLowerHeight };
+            const float bodyHeight{ glm::max( fontSize, ImGui::GetContentRegionAvail().y - lowerHeight - style.ItemSpacing.y ) };
             bool isTaken{};
 
             if ( hasColumns ) {
@@ -625,10 +663,7 @@ namespace mikoto::editor {
                 ImGui::EndChild();
             }
 
-            ImGui::Separator();
-            DrawDestination();
-            DrawRepository( git );
-            action = DrawFooter();
+            action = DrawLowerPart( git );
 
             if ( isTaken && action == ProjectCreationAction::eNone ) {
                 action = ProjectCreationAction::eCreate;

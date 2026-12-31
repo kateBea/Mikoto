@@ -32,6 +32,7 @@
 
 #include <Application/ExecutionOrderEditor.hh>
 #include <Application/GameClassesEditor.hh>
+#include <Application/ProjectApiDialog.hh>
 #include <Application/RendererTopics.hh>
 #include <Application/ScriptClassCatalog.hh>
 #include <Application/SettingsForm.hh>
@@ -49,34 +50,6 @@ namespace mikoto::editor {
     // =================================================
     // Renderer
 
-    // What games can run with, on every platform: the project is the same on all of them.
-    static constexpr eastl::array kProjectApis{ renderer::rhi::GraphicsAPI::eVulkan, renderer::rhi::GraphicsAPI::eD3D12 };
-
-    MKT_NODISCARD static auto DrawProjectApis( eastl::optional<renderer::rhi::GraphicsAPI> &api ) -> bool {
-        const auto &automatic{ MKT_LOC( "project_api_automatic" ) };
-
-        if ( !imgui::widget::BeginDropdown( "##Value", api ? renderer::rhi::GetGraphicsApiName( *api ) : automatic.c_str() ) ) {
-            return false;
-        }
-
-        bool hasChanged{};
-
-        if ( ImGui::Selectable( automatic.c_str(), !api ) ) {
-            api.reset();
-            hasChanged = true;
-        }
-
-        for ( const auto choice: kProjectApis ) {
-            if ( ImGui::Selectable( renderer::rhi::GetGraphicsApiName( choice ), api == choice ) ) {
-                api = choice;
-                hasChanged = true;
-            }
-        }
-
-        ImGui::EndCombo();
-        return hasChanged;
-    }
-
     auto PreferencesPanel::DrawProjectApi( SettingsForm &form ) -> void {
         const auto &commands{ mState->mCommands };
 
@@ -87,8 +60,12 @@ namespace mikoto::editor {
         const SettingsForm::Enabled isEditable{ form, mState->mHasProject && !mState->mRuntimeActive };
         auto api{ commands.mGetProjectGraphicsApi() };
 
-        if ( form.Row( "project_api", !api, "project_api_help", [&] { return DrawProjectApis( api ); }, [&] { api.reset(); } ) ) {
+        if ( form.Row( "project_api", !api, "project_api_help", [&] { return DrawProjectApiList( "##Value", api ); }, [&] { api.reset(); } ) ) {
             commands.mSetProjectGraphicsApi( api );
+        }
+
+        if ( HasSimplerPicture( api ) ) {
+            form.Note( MKT_LOC( "project_api_simpler_picture" ) );
         }
 
         if ( api && renderer::rhi::IsGraphicsApiAvailable( *api ) && DrawApiRestart( form, *api ) && commands.mRestartWithProjectApi ) {

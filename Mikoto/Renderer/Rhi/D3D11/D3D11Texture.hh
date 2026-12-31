@@ -112,6 +112,11 @@ namespace mikoto::renderer::d3d11 {
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 
+        /** The image itself, whichever of the two it is. */
+        MKT_NODISCARD auto GetResource() const -> ID3D11Resource *;
+
+        auto CreateVolume( ID3D11Device *device ) -> void;
+
     private:
         core::u32 mWidth{};
         core::u32 mHeight{};
@@ -127,6 +132,7 @@ namespace mikoto::renderer::d3d11 {
         rhi::TextureSubresourceSet mSubResources{};
 
         Microsoft::WRL::ComPtr<ID3D11Texture2D> mTexture{};
+        Microsoft::WRL::ComPtr<ID3D11Texture3D> mVolume{};// instead of the other for a 3D texture
         Microsoft::WRL::ComPtr<ID3D11RenderTargetView> mRenderTargetView{};
         Microsoft::WRL::ComPtr<ID3D11DepthStencilView> mDepthStencilTargetView{};
         Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> mShaderResourceView{};

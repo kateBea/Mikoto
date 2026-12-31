@@ -70,4 +70,17 @@ namespace mikoto::editor {
         drawList->AddRectFilled( min, max, ImGui::GetColorU32( ImGuiCol_FrameBg ), rounding, corners );
         drawList->AddText( iconPosition, ImGui::GetColorU32( ImGuiCol_TextDisabled ), ICON_MD_LANDSCAPE );
     }
+
+    auto DrawPreviewShade( ImDrawList *drawList, ImVec2 min, ImVec2 max, const ImU32 color, core::f32 rounding ) -> void {
+        const auto first{ drawList->VtxBuffer.Size };
+        drawList->AddRectFilled( min, max, color, rounding, ImDrawFlags_RoundCornersBottom );
+
+        // ImGui's own gradient rectangle has square corners, so the rounded one gets faded instead.
+        for ( auto index{ first }; index < drawList->VtxBuffer.Size; ++index ) {
+            auto &vertex{ drawList->VtxBuffer[index] };
+            const auto fade{ eastl::clamp( ( vertex.pos.y - min.y ) / ( max.y - min.y ), 0.0f, 1.0f ) };
+            const auto alpha{ core::as<ImU32>( core::as<core::f32>( vertex.col >> IM_COL32_A_SHIFT ) * fade ) };
+            vertex.col = ( vertex.col & ~IM_COL32_A_MASK ) | ( alpha << IM_COL32_A_SHIFT );
+        }
+    }
 }// namespace mikoto::editor

@@ -267,6 +267,7 @@ namespace mikoto::editor {
             const auto captureProject{ [this]() -> eastl::optional<eastl::string> { return CaptureProjectSettings( *mState ); } };
             mUndoGesture.Begin( mState->mUndo, capture );
             mProjectUndoGesture.Begin( mState->mUndo, captureProject );
+            ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, imgui::widget::GetToolbarPadding() );
 
             if ( IsWide() ) {
                 DrawPageList();
@@ -284,6 +285,7 @@ namespace mikoto::editor {
             DrawPage();
             DrawFooter();
             ImGui::EndGroup();
+            ImGui::PopStyleVar();
 
             mUndoGesture.End( mState->mUndo, capture, [this]( eastl::string before, eastl::string after ) {
                 const auto memory{ before.size() + after.size() };

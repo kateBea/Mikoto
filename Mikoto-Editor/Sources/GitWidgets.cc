@@ -51,11 +51,19 @@ namespace mikoto::editor {
         return count == 0 ? MKT_LOC( key ) : string::Format( "{} {}", MKT_LOC( key ), count );
     }
 
-    auto DrawGitTick( const cstr id, const cstr key, bool &isTicked ) -> bool {
+    auto DrawGitTick( const cstr id, const cstr key, bool &isTicked, const bool isStrong ) -> bool {
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetTickPadding() };
+        const auto &text{ MKT_LOC( key ) };
         bool isChanged{ imgui::widget::CheckBox( id, isTicked ) };
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted( MKT_LOC( key ).c_str() );
+
+        if ( isStrong ) {
+            imgui::widget::StrongText( text.c_str() );
+        }
+        else {
+            ImGui::TextUnformatted( text.c_str() );
+        }
 
         if ( ImGui::IsItemClicked() ) {
             isTicked = !isTicked;
@@ -63,6 +71,10 @@ namespace mikoto::editor {
         }
 
         return isChanged;
+    }
+
+    auto GetGitTickInset() -> f32 {
+        return ImGui::GetFontSize() + imgui::widget::GetTickPadding().y * 2.0f + ImGui::GetStyle().ItemSpacing.x;
     }
 
     auto DrawGitMissing( GitRepository &git ) -> void {

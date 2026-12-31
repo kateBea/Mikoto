@@ -108,6 +108,7 @@
 #include <Scene/WorldTextWriter.hh>
 
 #include <Scripting/ScriptingService.hh>
+#include <Scripting/Behaviour/ProjectScripts.hh>
 #include <Scripting/Behaviour/ExecutionOrder.hh>
 
 #if defined( MIKOTO_EDITOR_TRACY_VIEWER )
@@ -374,15 +375,16 @@ namespace mikoto::editor {
         };
     }
 
-    // Assets loaded from now on are cached as this project's.
-    static auto UseProjectCache( const project::Project &project ) -> void {
+    // Assets loaded from now on are cached as this project's, and scenes name their scripts relative to it.
+    static auto UseProjectFolders( const project::Project &project ) -> void {
         filesystem::CacheDirectories::SetProject( project.GetLocation().GetDirectory(), project.GetCacheDirectory() );
+        scripting::ProjectScripts::SetProject( project.GetLocation().GetDirectory(), project.GetAssetsDirectory(), project.GetCacheDirectory() );
     }
 
     // Back to the open project after another one failed to load.
-    static auto RestoreProjectCache( const project::ProjectHandle &project ) -> void {
+    static auto RestoreProjectFolders( const project::ProjectHandle &project ) -> void {
         if ( project ) {
-            UseProjectCache( *project );
+            UseProjectFolders( *project );
         }
         else {
             filesystem::CacheDirectories::ClearProject();
@@ -413,7 +415,7 @@ namespace mikoto::editor {
 
         // First: scenes and scripts name their scripts and assets relative to the project.
         scripting::ScriptingService::Get()->SetProject( project->GetLocation().GetDirectory(), project->GetAssetsDirectory(), project->GetCacheDirectory(), true );
-        UseProjectCache( *project );
+        UseProjectFolders( *project );
 
         project->RestoreMainCamera( *mContext.mEditorCamera );
         mContext.mPanelRegistry.Get<ContentBrowserPanel>()->SetProjectDirectory( project->GetAssetsDirectory() );
@@ -633,13 +635,14 @@ namespace mikoto::editor {
             auto project{ settings.mTemplate.IsBuiltInCode() ? project::ProjectHandle::New( settings.mName ) : CopyTemplate( settings.mTemplate, target ) };
             project->SetName( settings.mName );
             project->SetLocation( target );
+            project->SetGraphicsApi( settings.mGraphicsApi );
             project->SetCompressTextures( settings.mCompressTextures );
             project->SetSceneRendererSettings( settings.mRenderer );
             const auto scenes{ project->GetAssetsDirectory().GetPathTyped<std::filesystem::path>() / "Scenes" };
             std::filesystem::create_directories( scenes );
             std::filesystem::create_directories( project->GetCacheDirectory().GetPathTyped<std::filesystem::path>() );
             ApplyTextureCompression( settings.mCompressTextures );
-            UseProjectCache( *project );
+            UseProjectFolders( *project );
             scene::SceneCamera initialCamera{};
 
             if ( settings.mTemplate.IsBuiltInCode() ) {
@@ -671,13 +674,14 @@ namespace mikoto::editor {
             SchedulePreviewCapture();
             core::CVarRegistry::Get().SetValue<eastl::string>( "project_name", settings.mName );
             CreateRepository( settings, folder );
+            mNewProject = target;
             mContext.mNewProjectDialog.Close();
         } catch ( const std::exception &error ) {
             if ( createdScene && createdScene != mContext.mEditorState->mActiveScene ) {
                 scene::SceneManager::Get()->Unload( createdScene );
             }
             ApplyTextureCompression( mContext.mProject ? mContext.mProject->GetCompressTextures() : previousCompression );
-            RestoreProjectCache( mContext.mProject );
+            RestoreProjectFolders( mContext.mProject );
 
             // The folder was empty before, so all that is in it now is half a project.
             if ( !createdFolder.empty() ) {
@@ -773,8 +777,38 @@ namespace mikoto::editor {
             mContext.mPanelRegistry.Get<PreferencesPanel>()->SaveChanges();
         }
 
+        if ( mProjectApiDialog.IsProjectOpen() && answer == ProjectApiAnswer::eOpen ) {
+            return;
+        }
+
         const eastl::optional<renderer::rhi::GraphicsAPI> api{ mProjectApiDialog.GetGraphicsApi() };
         LeaveForProject( mProjectApiDialog.GetProject(), answer == ProjectApiAnswer::eRestart ? api : eastl::nullopt );
+    }
+
+    // A new project is made with the graphics API that runs, and may ask for another one.
+    auto EditorWorkspace::UpdateNewProject() -> void {
+        MKT_BEGIN_PROFILER();
+
+        // A restart would interrupt git, which is still at work in the folder.
+        if ( mNewProject.IsEmpty() || IsWorkspaceBusy() || mContext.mGit.IsBusy() ) {
+            return;
+        }
+
+        const auto project{ eastl::exchange( mNewProject, {} ) };
+
+        if ( !mContext.mProject || !( mContext.mProject->GetLocation() == project ) ) {
+            return;
+        }
+
+        const auto api{ FindOtherGraphicsApi( project ) };
+        const auto answer{ mContext.mEditorState->mProjectApiAnswer };
+
+        if ( api && answer == ProjectApiAnswer::eAsk ) {
+            mProjectApiDialog.Ask( project, *api, true );
+        }
+        else if ( api && answer == ProjectApiAnswer::eRestart ) {
+            RestartWithProjectApi();
+        }
     }
 
     auto EditorWorkspace::LeaveForProject( const filesystem::Path &path, const eastl::optional<renderer::rhi::GraphicsAPI> restartApi ) -> void {
@@ -842,7 +876,7 @@ namespace mikoto::editor {
 
                                                                                                                                     try {
                                                                                                                                         ApplyTextureCompression( loaded->GetCompressTextures() );
-                                                                                                                                        UseProjectCache( *loaded );
+                                                                                                                                        UseProjectFolders( *loaded );
                                                                                                                                         state->mScene = loaded->GetScenePath().IsEmpty() ? CreateStarterScene( *loaded ) : scene::SceneManager::Get()->Load( loaded->GetScenePath() );
 
                                                                                                                                         if ( !state->mScene ) {
@@ -854,7 +888,7 @@ namespace mikoto::editor {
                                                                                                                                         cVars.SetValue<eastl::string>( "project_name", loaded->GetName().data() );
                                                                                                                                     } catch ( ... ) {
                                                                                                                                         ApplyTextureCompression( previous );
-                                                                                                                                        RestoreProjectCache( mContext.mProject );
+                                                                                                                                        RestoreProjectFolders( mContext.mProject );
                                                                                                                                         throw;
                                                                                                                                     }
                                                                                                                                 } },
@@ -1163,7 +1197,7 @@ namespace mikoto::editor {
         ImGui::SetNextWindowSize( { kWidth * unit, 0.0f } );
         const PopupStyle style{};
 
-        if ( !ImGui::BeginPopupModal( title.c_str(), &mIsRenaming, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
+        if ( !imgui::widget::BeginDialog( title.c_str(), &mIsRenaming, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
             return;
         }
 
@@ -1224,7 +1258,7 @@ namespace mikoto::editor {
             ImGui::CloseCurrentPopup();
         }
 
-        ImGui::EndPopup();
+        imgui::widget::EndDialog();
     }
 
     auto EditorWorkspace::ConfirmWorkspaceChange( WorkspaceAction action, const filesystem::Path &path ) -> bool {
@@ -1277,6 +1311,7 @@ namespace mikoto::editor {
             LeaveForProject( startup );
         }
 
+        UpdateNewProject();
         DrawProjectApiQuestion();
 
         if ( mSceneViewerDialog.Draw( mContext.mDevice ) == SceneViewerAction::eOpen &&
@@ -1586,7 +1621,7 @@ namespace mikoto::editor {
             ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking
         };
 
-        if ( ImGui::BeginPopupModal( imgui::widget::LocalizedLabel( "editor_layer_project_operation_failed", "Project operation failed" ).c_str(), nullptr, errorFlags ) ) {
+        if ( imgui::widget::BeginDialog( imgui::widget::LocalizedLabel( "editor_layer_project_operation_failed", "Project operation failed" ).c_str(), nullptr, errorFlags ) ) {
             ImGui::TextWrapped( "%s", mContext.mWorkflowError.c_str() );
 
             if ( imgui::widget::AccentButton( "OK" ) ) {
@@ -1594,7 +1629,7 @@ namespace mikoto::editor {
                 ImGui::CloseCurrentPopup();
             }
 
-            ImGui::EndPopup();
+            imgui::widget::EndDialog();
         }
     }
 
@@ -1616,7 +1651,7 @@ namespace mikoto::editor {
                                       ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
                                       ImGuiWindowFlags_AlwaysAutoResize };
 
-        if ( ImGui::BeginPopupModal( popup, nullptr, flags ) ) {
+        if ( imgui::widget::BeginDialog( popup, nullptr, flags ) ) {
             const bool busy{ mContext.mWorkspaceOperation.IsBusy() };
             const bool failed{ mContext.mWorkspaceOperation.HasFailed() };
             ImGui::TextUnformatted( mContext.mWorkspaceOperation.GetTitle().c_str() );
@@ -1664,7 +1699,7 @@ namespace mikoto::editor {
                 mContext.mWorkspaceOperation.MarkPresented();
             }
 
-            ImGui::EndPopup();
+            imgui::widget::EndDialog();
         }
     }
 
@@ -1721,7 +1756,7 @@ namespace mikoto::editor {
 
                 try {
                     ApplyTextureCompression( state->mProject->GetCompressTextures() );
-                    UseProjectCache( *state->mProject );
+                    UseProjectFolders( *state->mProject );
                     const bool sceneFile{ IsMikotoSceneFile( file ) };
                     const auto name{ file.GetPathTyped<std::filesystem::path>().stem().string() };
                     state->mScene = sceneFile ? scene::SceneManager::Get()->Load( file ) : scene::SceneManager::Get()->CreateScene( name.c_str() );
@@ -1757,7 +1792,7 @@ namespace mikoto::editor {
                     }
                 } catch ( ... ) {
                     ApplyTextureCompression( previous );
-                    RestoreProjectCache( mContext.mProject );
+                    RestoreProjectFolders( mContext.mProject );
                     throw;
                 }
             } },

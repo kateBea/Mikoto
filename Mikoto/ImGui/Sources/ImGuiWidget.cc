@@ -660,6 +660,32 @@ namespace mikoto::imgui::widget {
         return { ImGui::GetStyle().FramePadding.x, ImFloor( ImGui::GetFontSize() * kHeight ) };
     }
 
+    auto GetFieldPadding() -> ImVec2 {
+        static constexpr float kPadding{ 0.5f }; /**< around a text, in font sizes */
+        const auto padding{ ImFloor( ImGui::GetFontSize() * kPadding ) };
+        return { padding, padding };
+    }
+
+    auto GetTickPadding() -> ImVec2 {
+        static constexpr float kPadding{ 0.13f }; /**< around the mark, in font sizes */
+        return { ImGui::GetStyle().FramePadding.x, ImFloor( ImGui::GetFontSize() * kPadding ) };
+    }
+
+    auto BeginDialog( const core::cstr name, bool *isOpen, const ImGuiWindowFlags flags ) -> bool {
+        if ( !ImGui::BeginPopupModal( name, isOpen, flags ) ) {
+            return false;
+        }
+
+        // Only now, so that the title bar stays as it is.
+        ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, GetFieldPadding() );
+        return true;
+    }
+
+    auto EndDialog() -> void {
+        ImGui::PopStyleVar();
+        ImGui::EndPopup();
+    }
+
     auto SegmentedControl( const core::cstr id, const eastl::span<const Segment> segments, core::usize &selected ) -> bool {
         static constexpr float kInset{ 2.0f };
         static constexpr float kTrackShade{ 0.8f };

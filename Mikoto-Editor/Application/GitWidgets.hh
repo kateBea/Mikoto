@@ -34,7 +34,10 @@ namespace mikoto::editor {
     MKT_NODISCARD auto GetGitLabel( core::cstr key, core::u64 count ) -> eastl::string;
 
     /** A tick with its words beside it, which can be clicked too. @return Whether it changed. */
-    auto DrawGitTick( core::cstr id, core::cstr key, bool &isTicked ) -> bool;
+    auto DrawGitTick( core::cstr id, core::cstr key, bool &isTicked, bool isStrong = false ) -> bool;
+
+    /** From the left of such a tick to its text. */
+    MKT_NODISCARD auto GetGitTickInset() -> core::f32;
 
     /** Says that git isn't installed, with where to get it and a button to look again. */
     auto DrawGitMissing( GitRepository &git ) -> void;

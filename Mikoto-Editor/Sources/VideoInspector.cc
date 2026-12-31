@@ -77,6 +77,7 @@ namespace mikoto::editor {
         const auto buttonsWidth{ ImGui::CalcTextSize( choose.c_str() ).x + ImGui::CalcTextSize( view.c_str() ).x + style.FramePadding.x * 4.0f + style.ItemSpacing.x };
 
         const auto nameWidth{ glm::max( ImGui::GetContentRegionAvail().x - buttonsWidth - style.ItemSpacing.x, 1.0f ) };
+        ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, imgui::widget::GetToolbarPadding() );
         imgui::widget::ReadOnlyField( "##Name", hasClip ? path.GetFilename() : eastl::string_view{}, MKT_LOC( "video_none" ).c_str(), nameWidth );
 
         if ( hasClip ) {
@@ -108,6 +109,7 @@ namespace mikoto::editor {
 
         ImGui::EndDisabled();
         imgui::widget::TooltipText( MKT_LOC( "content_browser_open_video_viewer" ) );
+        ImGui::PopStyleVar();
 
         if ( !hasFailed ) {
             ImGui::PushStyleColor( ImGuiCol_Text, ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );

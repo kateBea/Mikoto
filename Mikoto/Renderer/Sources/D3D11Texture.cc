@@ -143,7 +143,7 @@ namespace mikoto::renderer::d3d11 {
 
     auto Texture::SetDebugName( const eastl::string_view name ) -> void {
         MKT_BEGIN_PROFILER();
-        mTexture->SetPrivateData( WKPDID_D3DDebugObjectName, core::as<UINT>( name.size() ), name.data() );
+        GetResource()->SetPrivateData( WKPDID_D3DDebugObjectName, core::as<UINT>( name.size() ), name.data() );
     }
 
     auto Texture::GetNativeHandle( renderer::rhi::ObjectType type ) -> renderer::rhi::Object {
@@ -190,8 +190,12 @@ namespace mikoto::renderer::d3d11 {
         return renderer::rhi::Object( nullptr );
     }
 
+    auto Texture::GetResource() const -> ID3D11Resource * {
+        return mVolume ? static_cast<ID3D11Resource *>( mVolume.Get() ) : mTexture.Get();
+    }
+
     Texture::operator ID3D11Resource *() const {
-        return mTexture.Get();
+        return GetResource();
     }
 
     Texture::operator ID3D11RenderTargetView *() const {
@@ -206,6 +210,28 @@ namespace mikoto::renderer::d3d11 {
         }
     }
 
+    // Volumes are only read by shaders: nothing draws into one here.
+    // https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ns-d3d11-d3d11_texture3d_desc
+    auto Texture::CreateVolume( ID3D11Device *device ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        const D3D11_TEXTURE3D_DESC description{
+            .Width = mWidth,
+            .Height = mHeight,
+            .Depth = mDepth,
+            .MipLevels = mMipCount,
+            .Format = d3d11::GetFormat( mFormat ),
+            .Usage = D3D11_USAGE_DEFAULT,
+            .BindFlags = D3D11_BIND_SHADER_RESOURCE,
+        };
+
+        if ( FAILED( device->CreateTexture3D( &description, nullptr, mVolume.GetAddressOf() ) ) ||
+             FAILED( device->CreateShaderResourceView( mVolume.Get(), nullptr, mShaderResourceView.GetAddressOf() ) ) ) {
+            mIsAllocated = false;
+            MKT_THROW_RUNTIME_ERROR( "D3D11 can't create a 3D texture." );
+        }
+    }
+
     auto Texture::Initialize() -> void {
         MKT_BEGIN_PROFILER();
 
@@ -214,7 +240,8 @@ namespace mikoto::renderer::d3d11 {
         mIsAllocated = true;
 
         if ( mDimension == rhi::TextureDimension::eTexture3D ) {
-            MKT_THROW_RUNTIME_ERROR( "D3D11 compatibility textures do not support volume resources." );
+            CreateVolume( core::checked_cast<Device *>( mDevice )->GetDevice() );
+            return;
         }
 
         D3D11_TEXTURE2D_DESC textureDesc{};

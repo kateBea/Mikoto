@@ -476,6 +476,7 @@ namespace mikoto::editor {
         }
 
         ImGui::Spacing();
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetToolbarPadding() };
         imgui::widget::ReadOnlyField( "##Material", video->GetMaterialAsset().GetFilename(), MKT_LOC( "video_material_default" ).c_str() );
         imgui::widget::TooltipText( video->GetMaterialAsset().IsEmpty() ? MKT_LOC( "video_viewer_material_help" ) : eastl::string{ video->GetMaterialAsset().GetC_Str() } );
 

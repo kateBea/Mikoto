@@ -260,13 +260,13 @@ namespace mikoto::editor {
         ImGui::SetNextWindowPos( viewport->GetWorkCenter(), ImGuiCond_Always, { 0.5f, 0.5f } );
         ImGui::SetNextWindowSizeConstraints( { width, 0.0f }, { width, eastl::max( 1.0f, viewport->WorkSize.y - kPromptMargin ) } );
 
-        if ( !ImGui::BeginPopupModal( title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
+        if ( !imgui::widget::BeginDialog( title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
             return;
         }
 
         if ( !pending ) {
             ImGui::CloseCurrentPopup();
-            ImGui::EndPopup();
+            imgui::widget::EndDialog();
             return;
         }
 
@@ -292,7 +292,7 @@ namespace mikoto::editor {
             ImGui::CloseCurrentPopup();
         }
 
-        ImGui::EndPopup();
+        imgui::widget::EndDialog();
     }
 
     auto EditorMcp::GetClientName( const AgentClient client ) -> std::string_view {

@@ -194,6 +194,7 @@ namespace mikoto::editor {
     }
 
     auto DrawRememberedAnswer( bool &isRemembered, const cstr helpKey ) -> void {
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetTickPadding() };
         imgui::widget::CheckBox( "##Remember", isRemembered );
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();

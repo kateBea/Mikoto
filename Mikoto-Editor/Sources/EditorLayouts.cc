@@ -1091,7 +1091,7 @@ namespace mikoto::editor {
         ImGui::SetNextWindowSize( { kQuestionWidth * ImGui::GetFontSize(), 0.0f } );
         ImGui::SetNextWindowPos( ImGui::GetMainViewport()->GetWorkCenter(), ImGuiCond_Always, { 0.5f, 0.5f } );
 
-        if ( !ImGui::BeginPopupModal( title.c_str(), nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
+        if ( !imgui::widget::BeginDialog( title.c_str(), nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
             return;
         }
 
@@ -1109,7 +1109,7 @@ namespace mikoto::editor {
             ImGui::CloseCurrentPopup();
         }
 
-        ImGui::EndPopup();
+        imgui::widget::EndDialog();
 
         if ( !isAccepted ) {
             return;

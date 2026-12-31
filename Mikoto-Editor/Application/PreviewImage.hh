@@ -42,6 +42,9 @@ namespace mikoto::editor {
      */
     auto DrawPreviewImage( ImDrawList *drawList, ImVec2 min, ImVec2 max, const renderer::rhi::TextureHandle &texture, core::f32 rounding,
         ImDrawFlags corners = ImDrawFlags_None ) -> void;
+
+    /** Darkens the lower part of a picture, so that text on it can be read. Fades out towards the top; the lower corners are round. */
+    auto DrawPreviewShade( ImDrawList *drawList, ImVec2 min, ImVec2 max, ImU32 color, core::f32 rounding ) -> void;
 }// namespace mikoto::editor
 
 #endif// MIKOTO_EDITOR_APPLICATION_PREVIEW_IMAGE_HH

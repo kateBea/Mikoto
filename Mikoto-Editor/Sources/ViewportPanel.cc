@@ -3274,7 +3274,7 @@ namespace mikoto::editor {
         const imgui::ImGuiScopedStyleVar cellPadding{ ImGuiStyleVar_CellPadding, ImVec2{ 6.0f * scale, 4.0f * scale } };
         ImGui::SetNextWindowSizeConstraints( { popupWidth, 0.0f }, { popupWidth, FLT_MAX } );
 
-        if ( ImGui::BeginPopupModal( "Apply texture to scene", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
+        if ( imgui::widget::BeginDialog( "Apply texture to scene", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
             ImGui::PushTextWrapPos( 0.0f );
             ImGui::TextDisabled( mTextureImported ? "Registered texture: choose application properties." : "New texture: import and apply using the project's texture policy." );
             ImGui::PopTextWrapPos();
@@ -3420,7 +3420,7 @@ namespace mikoto::editor {
                 ImGui::TextWrapped( "%s", mTextureError.c_str() );
             }
 
-            ImGui::EndPopup();
+            imgui::widget::EndDialog();
         }
     }
 
@@ -3508,7 +3508,7 @@ namespace mikoto::editor {
         const imgui::ImGuiScopedStyleVar spacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ 10.0f * scale, 8.0f * scale } };
         ImGui::SetNextWindowSizeConstraints( { width, 0.0f }, { width, FLT_MAX } );
 
-        if ( ImGui::BeginPopupModal( "Apply material to scene", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
+        if ( imgui::widget::BeginDialog( "Apply material to scene", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
             auto *scene{ mEditorState->mActiveScene };
             auto *target{ scene && scene == mMaterialDropScene ? scene->FindByID( mMaterialTargetID ) : nullptr };
             const bool mesh{ target && target->HasComponent<scene::MeshComponent>() && target->GetComponent<scene::MeshComponent>().HasMesh() };
@@ -3572,7 +3572,7 @@ namespace mikoto::editor {
                 ImGui::CloseCurrentPopup();
             }
 
-            ImGui::EndPopup();
+            imgui::widget::EndDialog();
         }
     }
 

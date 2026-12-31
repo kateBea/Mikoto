@@ -20,6 +20,8 @@ PRESETS = ["windows-release", "linux-release", "windows-distribution", "linux-di
 # GitHub refuses larger files in a release.
 RELEASE_FILE_LIMIT = 2 * 1024 ** 3
 DEMOS = "Mikoto-Editor/Resources/Demos"
+# Every Linux desktop has it, for its own message service. vcpkg only builds it as a shared library.
+DESKTOP_LIBRARIES = {"libdbus-1.so.3"}
 SLANG_VERSION = "2026.24.2"
 SLANG_SHA256 = {
     "windows": "fb138ece3d9d67ecd34006a19cd08e60e089e3bbe2fab6949f6ae7f09bada757",
@@ -219,7 +221,9 @@ def check_linux_libraries(program):
     for name, path in re.findall(r"^\s*(\S+) => (not found|/\S+)", output, re.MULTILINE):
         if (program.parent / Path(name).name).exists():
             continue
-        if path == "not found" or any(Path(path).resolve().is_relative_to(folder) for folder in built):
+        if name in DESKTOP_LIBRARIES:
+            system.append(name)
+        elif path == "not found" or any(Path(path).resolve().is_relative_to(folder) for folder in built):
             missing.append(name)
         else:
             system.append(name)

@@ -170,6 +170,7 @@ namespace mikoto::editor {
         }
 
         ImGui::TextWrapped( "%s", MKT_LOC( "sky_missing" ).c_str() );
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetToolbarPadding() };
 
         if ( ImGui::Button( MKT_LOC( "sky_add" ).c_str() ) ) {
             AddSkyLight( *mEditorState );
@@ -490,6 +491,7 @@ namespace mikoto::editor {
         }
 
         ImGui::Spacing();
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetToolbarPadding() };
 
         if ( ImGui::Button( MKT_LOC( "lighting_reset_earth_atmosphere" ).c_str(), { -1.0f, 0.0f } ) ) {
             settings = standard;
@@ -593,6 +595,8 @@ namespace mikoto::editor {
             { LightType::eSpot, "lighting_add_spot", "hierarchy_spot_light" },
             { LightType::eAreaLight, "lighting_add_area", "hierarchy_area_light" },
         };
+
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetToolbarPadding() };
 
         if ( imgui::widget::SearchFilter( "##Search", mSearch, MKT_LOC( "lighting_search" ), -1.0f ) ) {
             RefreshLights();

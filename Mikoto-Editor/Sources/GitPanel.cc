@@ -60,6 +60,11 @@ namespace mikoto::editor {
     static constexpr f32 kQuestionWidth{ 26.0f };
     static constexpr f32 kSmallText{ 0.86f };
     static constexpr f32 kDotRadius{ 0.3f };
+    static constexpr f32 kRowInset{ 0.4f };
+    static constexpr f32 kTitleMargin{ 0.2f };
+    static constexpr f32 kCardHeight{ 2.5f };
+    static constexpr f32 kCardGap{ 0.5f };
+    static constexpr f32 kCardInset{ 0.8f };
 
     static constexpr f32 kListShare{ 0.5f }; // Of the height, when the change is below the list.
     static constexpr f32 kLineOpacity{ 0.16f };
@@ -220,8 +225,12 @@ namespace mikoto::editor {
                 ImGui::TextWrapped( "%s", status.mProblem.c_str() );
                 ImGui::Spacing();
 
-                if ( ImGui::Button( MKT_LOC( "git_check_again" ).c_str() ) ) {
-                    mGit->Refresh();
+                {
+                    const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetFieldPadding() };
+
+                    if ( ImGui::Button( MKT_LOC( "git_check_again" ).c_str() ) ) {
+                        mGit->Refresh();
+                    }
                 }
 
                 return;
@@ -255,6 +264,7 @@ namespace mikoto::editor {
         ImGui::Spacing();
         DrawGitCreation( *mGit, mCreation );
         ImGui::Spacing();
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetFieldPadding() };
         ImGui::BeginDisabled( mGit->IsBusy() );
 
         if ( imgui::widget::AccentButton( MKT_LOC( "git_make_repository" ).c_str() ) ) {
@@ -271,7 +281,7 @@ namespace mikoto::editor {
     // Above the list
     // =================================================
     auto GitPanel::DrawToolbar() -> void {
-        const auto padding{ imgui::widget::GetToolbarPadding() };
+        const ImVec2 padding{ imgui::widget::GetFieldPadding().x, imgui::widget::GetToolbarPadding().y };
         const imgui::ImGuiScopedStyleVar framePadding{ ImGuiStyleVar_FramePadding, padding };
 
         if ( imgui::widget::BeginStrip( "Toolbar", {}, ImGui::GetStyle().WindowPadding, ImGuiChildFlags_AutoResizeY ) ) {
@@ -460,6 +470,7 @@ namespace mikoto::editor {
                              : conflicts > 0 ? string::Format( fmt::runtime( MKT_LOC( "git_conflicts" ).c_str() ), conflicts )
                                              : MKT_LOC( "git_conflicts_solved" ) };
             ImGui::TextWrapped( "%s", text.c_str() );
+            const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetToolbarPadding() };
 
             if ( isMerging ) {
                 ImGui::BeginDisabled( conflicts > 0 || !CanChangeFiles() );
@@ -527,7 +538,8 @@ namespace mikoto::editor {
         const auto &style{ ImGui::GetStyle() };
         const imgui::ImGuiScopedStyleVar spacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ 0.5f * unit, 0.4f * unit } };
         const auto inset{ kInset * unit };
-        const auto boxHeight{ kMessageHeight * unit + ImGui::GetFrameHeight() * 1.0f + style.ItemSpacing.y + inset * 2.0f };
+        const auto buttonHeight{ unit + imgui::widget::GetFieldPadding().y * 2.0f };
+        const auto boxHeight{ kMessageHeight * unit + buttonHeight + style.ItemSpacing.y + inset * 2.0f };
         const auto room{ ImGui::GetContentRegionAvail().y };
 
         // With little room the list keeps at least two files.
@@ -539,8 +551,10 @@ namespace mikoto::editor {
                 ImGui::TextWrapped( "%s", MKT_LOC( "git_no_changes" ).c_str() );
             }
             else {
+                const imgui::ImGuiScopedStyleVar tickPadding{ ImGuiStyleVar_FramePadding, imgui::widget::GetTickPadding() };
                 const auto count{ CountTicked() };
                 bool isEverything{ count == status.mFiles.size() };
+                ImGui::SetCursorPos( { ImGui::GetCursorPosX() + kRowInset * unit, ImGui::GetCursorPosY() + kRowInset * unit } );
 
                 if ( imgui::widget::CheckBox( "##Everything", isEverything ) ) {
                     mUnticked.clear();
@@ -555,6 +569,7 @@ namespace mikoto::editor {
                 ImGui::SameLine();
                 ImGui::AlignTextToFramePadding();
                 ImGui::TextDisabled( "%s", string::Format( fmt::runtime( MKT_LOC( "git_ticked" ).c_str() ), count, status.mFiles.size() ).c_str() );
+                ImGui::Spacing();
 
                 ImGuiListClipper clipper{};
                 clipper.Begin( as<int>( status.mFiles.size() ) );
@@ -568,6 +583,8 @@ namespace mikoto::editor {
         }
 
         ImGui::EndChild();
+
+        const imgui::ImGuiScopedStyleVar fieldPadding{ ImGuiStyleVar_FramePadding, imgui::widget::GetFieldPadding() };
 
         if ( imgui::widget::BeginStrip( "Commit", {}, { inset, inset } ) ) {
             if ( status.mUserName.empty() || status.mUserEmail.empty() ) {
@@ -591,6 +608,8 @@ namespace mikoto::editor {
         const auto start{ ImGui::GetCursorPos() };
         const auto corner{ ImGui::GetCursorScreenPos() };
         const auto width{ ImGui::GetContentRegionAvail().x };
+        const auto inset{ kRowInset * unit };
+        const imgui::ImGuiScopedStyleVar rounding{ ImGuiStyleVar_SelectableRounding, style.FrameRounding };
 
         if ( ImGui::Selectable( "##File", picked && picked->mPath == file.mPath, ImGuiSelectableFlags_AllowOverlap | ImGuiSelectableFlags_AllowDoubleClick, { 0.0f, height } ) ) {
             mPickedFile = file.mPath;
@@ -602,7 +621,7 @@ namespace mikoto::editor {
 
         const auto after{ ImGui::GetCursorPos() };
         const auto box{ ImGui::GetFrameHeight() };
-        ImGui::SetCursorPos( { start.x, start.y + ( height - box ) * 0.5f } );
+        ImGui::SetCursorPos( { start.x + inset, start.y + ( height - box ) * 0.5f } );
         bool isTicked{ mUnticked.find( file.mPath ) == mUnticked.end() };
 
         if ( imgui::widget::CheckBox( "##Tick", isTicked ) ) {
@@ -622,13 +641,13 @@ namespace mikoto::editor {
         auto *draw{ ImGui::GetWindowDrawList() };
         const auto smallText{ unit * kSmallText };
         const auto stateWidth{ font->CalcTextSizeA( smallText, FLT_MAX, 0.0f, state.c_str() ).x };
-        const auto left{ corner.x + box + style.ItemSpacing.x };
-        const auto right{ corner.x + width - stateWidth - style.ItemSpacing.x * 0.5f };
-        const auto top{ corner.y + ( height - unit - smallText ) * 0.5f };
+        const auto left{ corner.x + inset + box + style.ItemSpacing.x };
+        const auto right{ corner.x + width - stateWidth - inset };
+        const auto top{ corner.y + ( height - unit - ( folder.empty() ? 0.0f : smallText ) ) * 0.5f };
         draw->AddText( font, smallText, { right, corner.y + ( height - smallText ) * 0.5f }, imgui::GetColorU32( look.second ), state.c_str() );
         draw->PushClipRect( { left, corner.y }, { right - style.ItemSpacing.x, corner.y + height }, true );
         draw->AddText( font, unit, { left, top - 1.0f }, ImGui::GetColorU32( ImGuiCol_Text ), name.c_str() );
-        draw->AddText( font, smallText, { left, top + unit + 1.0f }, ImGui::GetColorU32( ImGuiCol_TextDisabled ), folder.empty() ? "." : folder.c_str() );
+        draw->AddText( font, smallText, { left, top + unit + 1.0f }, ImGui::GetColorU32( ImGuiCol_TextDisabled ), folder.c_str() );
         draw->PopClipRect();
 
         // An item has to follow, and it brings the distance to the next row with it.
@@ -696,6 +715,9 @@ namespace mikoto::editor {
         const auto inset{ kInset * unit };
         const imgui::ImGuiScopedStyleVar spacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ 0.5f * unit, 0.4f * unit } };
         const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_WindowPadding, ImVec2{ inset, 0.5f * inset } };
+
+        const imgui::ImGuiScopedStyleVar rounding{ ImGuiStyleVar_SelectableRounding, ImGui::GetStyle().FrameRounding };
+        const imgui::ImGuiScopedStyleVar fieldPadding{ ImGuiStyleVar_FramePadding, imgui::widget::GetFieldPadding() };
 
         if ( !ImGui::BeginChild( "Commits", {}, ImGuiChildFlags_AlwaysUseWindowPadding ) ) {
             ImGui::EndChild();
@@ -803,6 +825,12 @@ namespace mikoto::editor {
         return true;
     }
 
+    // Its buttons are nearly as high as the strip.
+    static auto GetTitlePadding( const f32 height ) -> ImVec2 {
+        const auto unit{ ImGui::GetFontSize() };
+        return { imgui::widget::GetFieldPadding().x, glm::max( ImGui::GetStyle().FramePadding.y, glm::floor( ( height - unit ) * 0.5f - kTitleMargin * unit ) ) };
+    }
+
     static auto GetButtonsWidth( const std::initializer_list<cstr> texts ) -> f32 {
         const auto &style{ ImGui::GetStyle() };
         f32 width{};
@@ -825,6 +853,7 @@ namespace mikoto::editor {
         const auto &undo{ MKT_LOC( "git_undo" ) };
         const auto &open{ MKT_LOC( "git_open" ) };
         const bool canUndo{ file->mState != GitFileState::eConflict };
+        const imgui::ImGuiScopedStyleVar titlePadding{ ImGuiStyleVar_FramePadding, GetTitlePadding( mHeadHeight ) };
 
         if ( BeginTitle( SplitPath( file->mPath ).second, mHeadHeight, GetButtonsWidth( { undo.c_str(), open.c_str() } ) ) ) {
             ImGui::BeginDisabled( !canUndo || !CanChangeFiles() );
@@ -863,6 +892,7 @@ namespace mikoto::editor {
         const auto &show{ MKT_LOC( "git_show_version" ) };
         const auto &branch{ MKT_LOC( "git_branch_from_here" ) };
         const auto unit{ ImGui::GetFontSize() };
+        const imgui::ImGuiScopedStyleVar titlePadding{ ImGuiStyleVar_FramePadding, GetTitlePadding( mHeadHeight ) };
 
         if ( BeginTitle( commit.mTitle, mHeadHeight, GetButtonsWidth( { show.c_str(), branch.c_str() } ) ) ) {
             const bool isBusy{ !CanChangeFiles() || status.mOperation != GitOperation::eNone };
@@ -1004,7 +1034,14 @@ namespace mikoto::editor {
 
         const bool hasActors{ !actors.empty() };
 
-        if ( !ImGui::BeginTable( "Values", hasActors ? 3 : 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_Resizable | ImGuiTableFlags_NoSavedSettings ) ) {
+        // Each value is a card. The rows bring their height with them, and only their first and last text keeps away from the edge.
+        const auto unit{ ImGui::GetFontSize() };
+        const auto cardHeight{ glm::floor( kCardHeight * unit ) };
+        const auto cardGap{ glm::floor( kCardGap * unit ) };
+        const auto textTop{ ( cardHeight - unit ) * 0.5f };
+        const imgui::ImGuiScopedStyleVar cellPadding{ ImGuiStyleVar_CellPadding, ImVec2{ kCardInset * unit, 0.0f } };
+
+        if ( !ImGui::BeginTable( "Values", hasActors ? 3 : 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_NoBordersInBody | ImGuiTableFlags_Resizable | ImGuiTableFlags_NoSavedSettings ) ) {
             return;
         }
 
@@ -1015,37 +1052,57 @@ namespace mikoto::editor {
         ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_None, 0.3f );
         ImGui::TableSetupColumn( "Change", ImGuiTableColumnFlags_None, 0.46f );
         ImGuiListClipper clipper{};
-        clipper.Begin( as<int>( change.mValues.size() ) );
+        clipper.Begin( as<int>( change.mValues.size() ), cardHeight + cardGap );
 
         while ( clipper.Step() ) {
             for ( auto index{ clipper.DisplayStart }; index < clipper.DisplayEnd; ++index ) {
                 const auto &value{ change.mValues[as<usize>( index )] };
                 const bool isFirst{ index == 0 || change.mValues[as<usize>( index ) - 1].mActorID != value.mActorID };
                 ImGui::PushID( index );
-                ImGui::TableNextRow();
+                ImGui::TableNextRow( ImGuiTableRowFlags_None, cardHeight + cardGap );
                 ImGui::TableNextColumn();
+                const auto rowTop{ ImGui::GetCursorPosY() };
 
-                if ( hasActors ) {
-                    const auto &name{ value.mActorID == 0 ? MKT_LOC( "git_scene_itself" ) : value.mActor };
+                // Below the texts, over all columns.
+                const auto *table{ ImGui::GetCurrentTable() };
+                const ImVec2 cardMinimum{ table->OuterRect.Min.x, ImGui::GetCursorScreenPos().y };
+                const ImVec2 cardMaximum{ table->OuterRect.Max.x, cardMinimum.y + cardHeight };
+                const bool canSelect{ hasActors && isOpen && value.mActorID != 0 && value.mState != GitFileState::eDeleted };
+                bool isHovered{};
 
-                    if ( isOpen && value.mActorID != 0 && value.mState != GitFileState::eDeleted ) {
-                        if ( ImGui::Selectable( "##Actor", mState->mSelectedEntityID == value.mActorID, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap ) ) {
-                            mState->SelectEntities( { value.mActorID } );
-                        }
+                if ( canSelect ) {
+                    ImGui::PushStyleColor( ImGuiCol_Header, ImVec4{} );
+                    ImGui::PushStyleColor( ImGuiCol_HeaderHovered, ImVec4{} );
+                    ImGui::PushStyleColor( ImGuiCol_HeaderActive, ImVec4{} );
 
-                        ImGui::SameLine( 0.0f, 0.0f );
+                    if ( ImGui::Selectable( "##Actor", false, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap, { 0.0f, cardHeight } ) ) {
+                        mState->SelectEntities( { value.mActorID } );
                     }
 
+                    ImGui::PopStyleColor( 3 );
+                    isHovered = ImGui::IsItemHovered();
+                    imgui::SetCursorHandOnLastItemHovered();
+                }
+
+                const bool isSelected{ canSelect && mState->mSelectedEntityID == value.mActorID };
+                ImGui::TablePushBackgroundChannel();
+                ImGui::GetWindowDrawList()->AddRectFilled( cardMinimum, cardMaximum, ImGui::GetColorU32( isSelected ? ImGuiCol_Header : isHovered ? ImGuiCol_HeaderHovered : ImGuiCol_TableRowBgAlt ), ImGui::GetStyle().FrameRounding );
+                ImGui::TablePopBackgroundChannel();
+
+                if ( hasActors ) {
                     if ( isFirst ) {
-                        imgui::widget::FittedText( name.c_str() );
+                        ImGui::SetCursorPosY( rowTop + textTop );
+                        imgui::widget::FittedText( ( value.mActorID == 0 ? MKT_LOC( "git_scene_itself" ) : value.mActor ).c_str() );
                     }
 
                     ImGui::TableNextColumn();
                 }
 
+                ImGui::SetCursorPosY( rowTop + textTop );
                 const imgui::ImGuiScopedColor quiet{ ImGuiCol_Text, imgui::widget::GetQuietTextColor() };
                 imgui::widget::FittedText( value.mName.c_str() );
                 ImGui::TableNextColumn();
+                ImGui::SetCursorPosY( rowTop + textTop );
 
                 // New, gone, or what it was and is.
                 if ( value.mState != GitFileState::eChanged ) {
@@ -1060,7 +1117,14 @@ namespace mikoto::editor {
                         ImGui::SameLine();
                     }
 
-                    ImGui::TextColored( imgui::GetColor( ThemeColor::eSuccess ), "%s", value.mAfter.empty() ? "-" : value.mAfter.c_str() );
+                    const auto end{ ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x };
+                    const auto after{ value.mAfter.empty() ? eastl::string{ "-" } : value.mAfter };
+                    ImGui::TextColored( imgui::GetColor( ThemeColor::eSuccess ), "%s", after.c_str() );
+
+                    // What doesn't fit can be read here.
+                    if ( ImGui::GetItemRectMax().x > end && ImGui::IsMouseHoveringRect( { table->Columns[ImGui::TableGetColumnIndex()].WorkMinX, cardMinimum.y }, cardMaximum ) ) {
+                        ImGui::SetTooltip( "%s", string::Format( "{}\n{}", value.mBefore, after ).c_str() );
+                    }
                 }
 
                 ImGui::PopID();
@@ -1173,6 +1237,7 @@ namespace mikoto::editor {
     auto GitPanel::DrawConflict( const GitFile &file ) -> void {
         ImGui::TextWrapped( "%s", MKT_LOC( "git_conflict_text" ).c_str() );
         ImGui::Spacing();
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetFieldPadding() };
         ImGui::BeginDisabled( !CanChangeFiles() );
         const ImVec2 size{ GetHalfWidth(), 0.0f };
 
@@ -1248,7 +1313,7 @@ namespace mikoto::editor {
         ImGui::SetNextWindowPos( ImGui::GetMainViewport()->GetWorkCenter(), ImGuiCond_Always, { 0.5f, 0.5f } );
         bool isOpen{ true };
 
-        if ( ImGui::BeginPopupModal( name.c_str(), &isOpen, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
+        if ( imgui::widget::BeginDialog( name.c_str(), &isOpen, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
             bool isAccepted{};
             ImGui::TextWrapped( "%s", MKT_LOC( isUndo ? "git_undo_text" : isBranch ? "git_new_branch_text" : "git_connect_text" ).c_str() );
             ImGui::Spacing();
@@ -1281,7 +1346,7 @@ namespace mikoto::editor {
                 ImGui::CloseCurrentPopup();
             }
 
-            ImGui::EndPopup();
+            imgui::widget::EndDialog();
         }
 
         if ( !isOpen ) {

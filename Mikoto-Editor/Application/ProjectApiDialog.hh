@@ -15,6 +15,8 @@
 #ifndef MIKOTO_EDITOR_APPLICATION_PROJECT_API_DIALOG_HH
 #define MIKOTO_EDITOR_APPLICATION_PROJECT_API_DIALOG_HH
 
+#include <EASTL/optional.h>
+
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
@@ -32,16 +34,26 @@ namespace mikoto::editor {
         eCount,
     };
 
+    /** A list of what a project can ask for: automatic, which is empty, or one of the APIs. Give it its width.
+     * @return Whether another was chosen. */
+    auto DrawProjectApiList( core::cstr id, eastl::optional<renderer::rhi::GraphicsAPI> &api ) -> bool;
+
+    /** Whether the project is drawn by the simpler renderer, which leaves much out. */
+    MKT_NODISCARD auto HasSimplerPicture( const eastl::optional<renderer::rhi::GraphicsAPI> &api ) -> bool;
+
     /** Asks for that. */
     class ProjectApiDialog final {
     public:
-        /** @param api The one that the project asks for. */
-        auto Ask( const filesystem::Path &project, renderer::rhi::GraphicsAPI api ) -> void;
+        /** @param api The one that the project asks for.
+         * @param isProjectOpen It is open with the one that runs, because it was just made. */
+        auto Ask( const filesystem::Path &project, renderer::rhi::GraphicsAPI api, bool isProjectOpen = false ) -> void;
 
         /** Draws the question while there is one. @returns The answer, once. */
         MKT_NODISCARD auto Draw() -> ProjectApiAnswer;
 
         MKT_NODISCARD auto IsOpen() const -> bool;
+
+        MKT_NODISCARD auto IsProjectOpen() const -> bool;
 
         /** Whether the last answer counts from now on. */
         MKT_NODISCARD auto IsRemembered() const -> bool;
@@ -58,6 +70,7 @@ namespace mikoto::editor {
         renderer::rhi::GraphicsAPI mApi{ renderer::rhi::GraphicsAPI::eInvalid };
 
         bool mIsOpen{};
+        bool mIsProjectOpen{};
         bool mIsRemembered{};
     };
 }// namespace mikoto::editor

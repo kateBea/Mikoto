@@ -175,6 +175,7 @@ namespace mikoto::editor {
     // The file, what it is, and what can be done with it.
     auto AudioPanel::DrawClip() -> void {
         const auto fontSize{ ImGui::GetFontSize() };
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetToolbarPadding() };
         const auto &style{ ImGui::GetStyle() };
         const eastl::array buttons{ "audio_panel_open", "audio_panel_reload", "sound_clear", "sound_add_to_scene" };
         auto buttonsWidth{ style.ItemSpacing.x * as<f32>( buttons.size() - 1 ) };

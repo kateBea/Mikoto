@@ -558,7 +558,7 @@ namespace mikoto::editor {
 
         ImGui::SetNextWindowPos( ImGui::GetMainViewport()->GetWorkCenter(), ImGuiCond_Always, { .5f, .5f } );
 
-        if ( !ImGui::BeginPopupModal( title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
+        if ( !imgui::widget::BeginDialog( title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
             return;
         }
 
@@ -587,7 +587,7 @@ namespace mikoto::editor {
             }
         }
 
-        ImGui::EndPopup();
+        imgui::widget::EndDialog();
     }
 
     // The same work takes longer when the GPU Device runs slower, and it often does while it has little to do.

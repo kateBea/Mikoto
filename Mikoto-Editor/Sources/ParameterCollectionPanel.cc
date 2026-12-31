@@ -235,7 +235,7 @@ namespace mikoto::editor {
             mPendingOpen = false;
         }
 
-        if ( !ImGui::BeginPopupModal( kDiscardPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
+        if ( !imgui::widget::BeginDialog( kDiscardPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
             return;
         }
 
@@ -255,7 +255,7 @@ namespace mikoto::editor {
             mPendingPath = {};
         }
 
-        ImGui::EndPopup();
+        imgui::widget::EndDialog();
     }
 
     auto ParameterCollectionPanel::RequestOpen( const filesystem::Path &path ) -> void {

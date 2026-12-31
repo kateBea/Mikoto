@@ -342,6 +342,7 @@ namespace mikoto::editor {
                 Fact{ FormatMemory( mClipMemory ), "audio_profiler_fact_memory" },
             };
 
+            const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetToolbarPadding() };
             const auto &pause{ MKT_LOC( mIsPaused ? "audio_profiler_resume" : "audio_profiler_pause" ) };
             const auto &save{ MKT_LOC( "audio_profiler_save" ) };
             const auto &style{ ImGui::GetStyle() };
@@ -616,6 +617,7 @@ namespace mikoto::editor {
         }
 
         ImGui::Spacing();
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetToolbarPadding() };
 
         if ( ImGui::Button( MKT_LOC( "audio_profiler_select" ).c_str() ) ) {
             mState->SelectEntity( mState->mActiveScene->FindByID( mSelected ) );

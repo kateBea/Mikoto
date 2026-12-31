@@ -567,7 +567,7 @@ namespace mikoto::editor {
         ImGui::SetNextWindowPos( viewport->GetWorkCenter(), ImGuiCond_Always, { 0.5f, 0.5f } );
         constexpr ImGuiWindowFlags kFlags{ ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking };
 
-        if ( !ImGui::BeginPopupModal( title.c_str(), nullptr, kFlags ) ) {
+        if ( !imgui::widget::BeginDialog( title.c_str(), nullptr, kFlags ) ) {
             return;
         }
 
@@ -614,7 +614,7 @@ namespace mikoto::editor {
             ImGui::CloseCurrentPopup();
         }
 
-        ImGui::EndPopup();
+        imgui::widget::EndDialog();
 
         if ( isAnswered ) {
             mAsked.clear();

@@ -169,6 +169,7 @@ namespace mikoto::editor {
 
         /** Asks about the project's graphics API, and does what the answer says. */
         auto DrawProjectApiQuestion() -> void;
+        auto UpdateNewProject() -> void;
 
         /** Names the scene, its file and its baked light. Throws when that name can't be used. */
         auto SetSceneName( const eastl::string &name ) -> void;
@@ -214,6 +215,7 @@ namespace mikoto::editor {
         // The question about a project's graphics API, and the one that the editor starts again with after a workspace change.
         ProjectApiDialog mProjectApiDialog{};
         eastl::optional<renderer::rhi::GraphicsAPI> mRestartApi{};
+        filesystem::Path mNewProject{};// made a moment ago; its graphics API is still to be looked at
 
         project::ProjectSerializer mProjectSerializer{};
 

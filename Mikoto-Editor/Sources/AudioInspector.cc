@@ -108,6 +108,7 @@ namespace mikoto::editor {
 
         const auto &hint{ MKT_LOC( isLoading ? "sound_loading" : "inspector_no_audio_clip" ) };
         const auto nameWidth{ glm::max( ImGui::GetContentRegionAvail().x - buttonsWidth - style.ItemSpacing.x, 1.0f ) };
+        ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, imgui::widget::GetToolbarPadding() );
         imgui::widget::ReadOnlyField( "##Name", clip ? eastl::string_view{ clip->GetTrackName() } : eastl::string_view{}, hint.c_str(), nameWidth );
 
         if ( clip ) {
@@ -130,6 +131,8 @@ namespace mikoto::editor {
                 component.SetClip( audio::AudioHandle{} );
             }
         }
+
+        ImGui::PopStyleVar();
 
         const auto &waveform{ mWaveform.GetWaveform() };
 
@@ -451,6 +454,7 @@ namespace mikoto::editor {
 
         if ( imgui::widget::Section( "audio_groups", true ) ) {
             DrawGroupList( state, groups );
+            const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetToolbarPadding() };
 
             if ( ImGui::Button( MKT_LOC( "audio_new_group" ).c_str() ) ) {
                 CreateAudioGroup( state, id );

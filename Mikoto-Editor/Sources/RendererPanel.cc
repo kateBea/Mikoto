@@ -386,6 +386,7 @@ namespace mikoto::editor {
     auto RendererPanel::DrawCost( const RendererTopic &topic ) -> void {
         MeasureCosts();
 
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, imgui::widget::GetToolbarPadding() };
         const auto &button{ MKT_LOC( "renderer_open_gpu_profiler" ) };
         const auto width{ ImGui::CalcTextSize( button.c_str() ).x + ImGui::GetStyle().FramePadding.x * 2.0f };
         const auto cost{ mCosts[static_cast<usize>( &topic - GetRendererTopics().data() )] };

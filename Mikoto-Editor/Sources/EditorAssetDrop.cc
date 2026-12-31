@@ -391,7 +391,7 @@ namespace mikoto::editor {
         const PopupStyle style{};
         bool isOpen{ true };
 
-        if ( !ImGui::BeginPopupModal( title.c_str(), mDrop && mDrop->mCopy ? nullptr : &isOpen, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
+        if ( !imgui::widget::BeginDialog( title.c_str(), mDrop && mDrop->mCopy ? nullptr : &isOpen, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
             if ( !isOpen ) {
                 mDrop.reset();
             }
@@ -428,7 +428,7 @@ namespace mikoto::editor {
             ImGui::CloseCurrentPopup();
         }
 
-        ImGui::EndPopup();
+        imgui::widget::EndDialog();
     }
 
     auto EditorAssetDrop::HandleUploadAsset() -> void {
@@ -489,7 +489,7 @@ namespace mikoto::editor {
         const PopupStyle popupStyle{};
         bool open{ true };
 
-        if ( ImGui::BeginPopupModal( popupTitle.c_str(), upload.mPreparation ? nullptr : &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
+        if ( imgui::widget::BeginDialog( popupTitle.c_str(), upload.mPreparation ? nullptr : &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
             const bool preparing{ upload.mPreparation != nullptr };
             auto action{ importPrepared ? AssetImportDialogAction::eImport : AssetImportDialogAction::eNone };
 
@@ -517,7 +517,7 @@ namespace mikoto::editor {
                 ImGui::CloseCurrentPopup();
             }
 
-            ImGui::EndPopup();
+            imgui::widget::EndDialog();
         }
         else if ( !open ) {
             upload.mUploadOnGoing = false;

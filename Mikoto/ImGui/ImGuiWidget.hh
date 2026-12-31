@@ -534,6 +534,20 @@ namespace mikoto::imgui::widget {
     /** The frame padding of a toolbar's row. Push it for everything in the row, so that all of it is as high. */
     MKT_NODISCARD auto GetToolbarPadding() -> ImVec2;
 
+    /** The frame padding of the fields and buttons that a window is there for, such as a name to type and what
+     * confirms it. Taller than a row of settings. */
+    MKT_NODISCARD auto GetFieldPadding() -> ImVec2;
+
+    /** The frame padding of a tick that goes with a line of text. It is smaller than a field. */
+    MKT_NODISCARD auto GetTickPadding() -> ImVec2;
+
+    /**
+     * ImGui::BeginPopupModal for a window that waits for an answer: everything in it has GetFieldPadding.
+     * @returns Whether it is open. Only then EndDialog has to follow.
+     */
+    MKT_NODISCARD auto BeginDialog( core::cstr name, bool *isOpen = nullptr, ImGuiWindowFlags flags = ImGuiWindowFlags_None ) -> bool;
+    auto EndDialog() -> void;
+
     /**
      * A few choices side by side in one frame, one of them picked. Always as high as a row with GetToolbarPadding, so
      * push that for what stands beside it.

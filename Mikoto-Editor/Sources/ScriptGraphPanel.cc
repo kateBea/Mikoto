@@ -202,7 +202,7 @@ namespace mikoto::editor {
             if ( ImGui::Button( "New" ) ) {
                 ImGui::OpenPopup( "New actor graph" );
             }
-            if ( ImGui::BeginPopupModal( "New actor graph", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
+            if ( imgui::widget::BeginDialog( "New actor graph", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
                 ImGui::TextUnformatted( mDirty ? "Discard unsaved changes and start a new graph?" : "Start a new actor graph?" );
                 if ( ImGui::Button( "Create" ) ) {
                     mGraph.InitializeDefault();
@@ -221,7 +221,7 @@ namespace mikoto::editor {
                 if ( ImGui::Button( "Cancel" ) ) {
                     ImGui::CloseCurrentPopup();
                 }
-                ImGui::EndPopup();
+                imgui::widget::EndDialog();
             }
             ImGui::SameLine();
             if ( ImGui::Button( "Open..." ) ) {
@@ -237,7 +237,7 @@ namespace mikoto::editor {
                 ImGui::OpenPopup( "Open another graph" );
                 mConfirmOpen = false;
             }
-            if ( ImGui::BeginPopupModal( "Open another graph", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
+            if ( imgui::widget::BeginDialog( "Open another graph", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
                 ImGui::TextUnformatted( "Discard unsaved changes and open another graph?" );
                 if ( ImGui::Button( "Open graph" ) ) {
                     ImGui::CloseCurrentPopup();
@@ -248,7 +248,7 @@ namespace mikoto::editor {
                 if ( ImGui::Button( "Cancel" ) ) {
                     ImGui::CloseCurrentPopup();
                 }
-                ImGui::EndPopup();
+                imgui::widget::EndDialog();
             }
             ImGui::SameLine();
             if ( ImGui::Button( "Save" ) ) {

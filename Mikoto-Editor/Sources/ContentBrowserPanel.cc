@@ -2014,10 +2014,10 @@ namespace mikoto::editor {
             mOpenOperationDialog = false;
         }
 
-        if ( ImGui::BeginPopupModal( imgui::widget::LocalizedLabel( "content_browser_file_operation", "File operation" ).c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
+        if ( imgui::widget::BeginDialog( imgui::widget::LocalizedLabel( "content_browser_file_operation", "File operation" ).c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
             if ( mFileOperation == FileOperation::eNone ) {
                 ImGui::CloseCurrentPopup();
-                ImGui::EndPopup();
+                imgui::widget::EndDialog();
                 return;
             }
 
@@ -2065,7 +2065,7 @@ namespace mikoto::editor {
                 ImGui::CloseCurrentPopup();
             }
 
-            ImGui::EndPopup();
+            imgui::widget::EndDialog();
         }
     }
 }// namespace mikoto::editor

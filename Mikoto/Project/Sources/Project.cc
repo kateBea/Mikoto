@@ -834,11 +834,11 @@ namespace mikoto::project {
         mSerializedRevision = GetRevision();
     }
 
-    // Empty without one, and for one that games can't run with.
+    // Empty without one, and for a name that no API has.
     MKT_NODISCARD static auto FindGraphicsApi( const yaml::Node &document ) -> eastl::optional<renderer::rhi::GraphicsAPI> {
         using renderer::rhi::GraphicsAPI;
         const auto api{ renderer::rhi::InferAPI( document["GraphicsApi"].as<std::string>( "" ).c_str() ) };
-        return api == GraphicsAPI::eVulkan || api == GraphicsAPI::eD3D12 ? eastl::optional<GraphicsAPI>{ api } : eastl::nullopt;
+        return api == GraphicsAPI::eInvalid ? eastl::nullopt : eastl::optional<GraphicsAPI>{ api };
     }
 
     auto Project::ReadGraphicsApi( const filesystem::Path &file ) -> eastl::optional<renderer::rhi::GraphicsAPI> {

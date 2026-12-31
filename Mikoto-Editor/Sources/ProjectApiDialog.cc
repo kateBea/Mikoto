@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <EASTL/array.h>
+
 #include <imgui.h>
 
 #include <Core/String.hh>
@@ -31,10 +33,48 @@
 namespace mikoto::editor {
     using namespace mikoto::core;
 
-    auto ProjectApiDialog::Ask( const filesystem::Path &project, const renderer::rhi::GraphicsAPI api ) -> void {
+    // On every platform, as the project is the same on all of them.
+    static constexpr eastl::array kProjectApis{
+        renderer::rhi::GraphicsAPI::eVulkan,
+        renderer::rhi::GraphicsAPI::eD3D12,
+        renderer::rhi::GraphicsAPI::eD3D11,
+        renderer::rhi::GraphicsAPI::eOpenGL,
+    };
+
+    auto DrawProjectApiList( const cstr id, eastl::optional<renderer::rhi::GraphicsAPI> &api ) -> bool {
+        const auto &automatic{ MKT_LOC( "project_api_automatic" ) };
+
+        if ( !imgui::widget::BeginDropdown( id, api ? renderer::rhi::GetGraphicsApiName( *api ) : automatic.c_str() ) ) {
+            return false;
+        }
+
+        bool hasChanged{};
+
+        if ( ImGui::Selectable( automatic.c_str(), !api ) ) {
+            api.reset();
+            hasChanged = true;
+        }
+
+        for ( const auto choice: kProjectApis ) {
+            if ( ImGui::Selectable( renderer::rhi::GetGraphicsApiName( choice ), api == choice ) ) {
+                api = choice;
+                hasChanged = true;
+            }
+        }
+
+        ImGui::EndCombo();
+        return hasChanged;
+    }
+
+    auto HasSimplerPicture( const eastl::optional<renderer::rhi::GraphicsAPI> &api ) -> bool {
+        return api == renderer::rhi::GraphicsAPI::eD3D11 || api == renderer::rhi::GraphicsAPI::eOpenGL;
+    }
+
+    auto ProjectApiDialog::Ask( const filesystem::Path &project, const renderer::rhi::GraphicsAPI api, const bool isProjectOpen ) -> void {
         mProject = project;
         mApi = api;
         mIsOpen = true;
+        mIsProjectOpen = isProjectOpen;
         mIsRemembered = false;
     }
 
@@ -47,7 +87,7 @@ namespace mikoto::editor {
         ImGui::Spacing();
 
         // Each button is an answer, so nothing has to be confirmed.
-        const ImVec2 size{ ( ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x ) * 0.5f, ImGui::GetFrameHeight() + 8.0f };
+        const ImVec2 size{ ( ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x ) * 0.5f, 0.0f };
         auto answer{ ProjectApiAnswer::eAsk };
 
         if ( imgui::widget::AccentButton( string::Format( fmt::runtime( MKT_LOC( "project_api_restart" ).c_str() ), wanted ).c_str(), size ) ) {
@@ -55,8 +95,9 @@ namespace mikoto::editor {
         }
 
         ImGui::SameLine();
+        const auto &keep{ mIsProjectOpen ? MKT_LOC( "project_api_stay" ) : MKT_LOC( "project_api_open" ) };
 
-        if ( ImGui::Button( string::Format( fmt::runtime( MKT_LOC( "project_api_open" ).c_str() ), running ).c_str(), size ) ) {
+        if ( ImGui::Button( string::Format( fmt::runtime( keep.c_str() ), running ).c_str(), size ) ) {
             answer = ProjectApiAnswer::eOpen;
         }
 
@@ -83,7 +124,7 @@ namespace mikoto::editor {
         const PopupStyle style{};
 
         // Its cross and Escape leave everything as it is.
-        if ( !ImGui::BeginPopupModal( title.c_str(), &mIsOpen, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
+        if ( !imgui::widget::BeginDialog( title.c_str(), &mIsOpen, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
             return ProjectApiAnswer::eAsk;
         }
 
@@ -94,12 +135,16 @@ namespace mikoto::editor {
             ImGui::CloseCurrentPopup();
         }
 
-        ImGui::EndPopup();
+        imgui::widget::EndDialog();
         return answer;
     }
 
     auto ProjectApiDialog::IsOpen() const -> bool {
         return mIsOpen;
+    }
+
+    auto ProjectApiDialog::IsProjectOpen() const -> bool {
+        return mIsProjectOpen;
     }
 
     auto ProjectApiDialog::IsRemembered() const -> bool {

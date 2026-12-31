@@ -1024,7 +1024,7 @@ namespace mikoto::editor {
 
         ImGui::SetNextWindowSize( ImVec2{ 440.0f, 0.0f }, ImGuiCond_Appearing );
 
-        if ( ImGui::BeginPopupModal( title, nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
+        if ( imgui::widget::BeginDialog( title, nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
             const auto *device{ renderer::RenderSystem::Get()->GetGpuDevice() };
             const core::cstr backend{ device->IsGraphicsApi( renderer::rhi::GraphicsAPI::eOpenGL ) ? "OpenGL" : "D3D11" };
             ImGui::TextWrapped( MKT_LOC( "editor_layer_scene_rendering_is_not_available_with_yet" ).c_str(), backend );
@@ -1037,7 +1037,7 @@ namespace mikoto::editor {
             }
 
             ImGui::SetItemDefaultFocus();
-            ImGui::EndPopup();
+            imgui::widget::EndDialog();
         }
     }
 

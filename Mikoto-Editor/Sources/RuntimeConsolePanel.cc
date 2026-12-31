@@ -819,6 +819,7 @@ namespace mikoto::editor {
         ImGui::SetNextWindowPos( viewport->GetWorkCenter(), ImGuiCond_Always, { 0.5f, 0.5f } );
         if ( ImGui::BeginPopup( "ConsoleMessageDetails", ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize ) ) {
             ImGui::SeparatorText( MKT_LOC( "runtime_console_details" ).c_str() );
+            ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, imgui::widget::GetFieldPadding() );
             // Reserve the footer using the editor font before switching to the
             // independently scaled console font, so the buttons stay in view.
             const float editorHeight{ eastl::max( 1.0f,
@@ -835,6 +836,7 @@ namespace mikoto::editor {
             if ( ImGui::Button( MKT_LOC( "runtime_console_close" ).c_str() ) ) {
                 ImGui::CloseCurrentPopup();
             }
+            ImGui::PopStyleVar();
             ImGui::EndPopup();
         }
     }

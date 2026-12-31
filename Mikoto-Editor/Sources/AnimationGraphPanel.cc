@@ -165,7 +165,7 @@ namespace mikoto::editor {
             ImGui::OpenPopup( title.c_str() );
         }
 
-        if ( !ImGui::BeginPopupModal( title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
+        if ( !imgui::widget::BeginDialog( title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
             return;
         }
 
@@ -195,7 +195,7 @@ namespace mikoto::editor {
             ImGui::CloseCurrentPopup();
         }
 
-        ImGui::EndPopup();
+        imgui::widget::EndDialog();
     }
 
     // ---------------------------------------------------------------- The window

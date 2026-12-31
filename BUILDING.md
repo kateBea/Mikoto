@@ -217,7 +217,8 @@ output directory. Run it from there:
 .\MikotoRuntime.exe --project C:\path\to\Game.mktprj --api vulkan
 ```
 
-On Linux, use `./MikotoRuntime`. The startup scene must have an active Main Camera.
+`--api` also takes `d3d12`, `d3d11` and `opengl`; without it, the project's own graphics API counts. DirectX 11 and
+OpenGL draw a simpler picture. On Linux, use `./MikotoRuntime`. The startup scene must have an active Main Camera.
 
 Games that are played together can host, join or serve from the command line. `--server` needs no
 window, no graphics card and no sound card:

@@ -319,7 +319,7 @@ namespace mikoto::editor {
 
         const auto title{ MKT_LOC( "face_shadow_unsaved" ) + kUnsavedPopup };
 
-        if ( !ImGui::BeginPopupModal( title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
+        if ( !imgui::widget::BeginDialog( title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
             return;
         }
 
@@ -350,7 +350,7 @@ namespace mikoto::editor {
             ImGui::CloseCurrentPopup();
         }
 
-        ImGui::EndPopup();
+        imgui::widget::EndDialog();
     }
 
     // =================================================

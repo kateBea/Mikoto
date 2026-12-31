@@ -132,17 +132,17 @@ MKT_NODISCARD static auto ParseOptions( mikoto::core::i32 argc, char** argv, con
             }
         }
         else if ( option == "--api" ) {
-            const auto api{ value() };
+            const auto api{ renderer::rhi::InferAPI( value() ) };
 
-            if ( api == "vulkan" ) {
-                options.mApi = renderer::rhi::GraphicsAPI::eVulkan;
+            if ( api == renderer::rhi::GraphicsAPI::eInvalid ) {
+                MKT_THROW_RUNTIME_ERROR( "Supported renderer APIs: vulkan, d3d12, d3d11, opengl." );
             }
-            else if ( api == "d3d12" ) {
-                options.mApi = renderer::rhi::GraphicsAPI::eD3D12;
+
+            if ( !renderer::rhi::IsGraphicsApiAvailable( api ) ) {
+                MKT_THROW_RUNTIME_ERROR( string::Format( "{} requires Windows.", renderer::rhi::GetGraphicsApiName( api ) ) );
             }
-            else {
-                MKT_THROW_RUNTIME_ERROR( "Supported renderer APIs: vulkan, d3d12." );
-            }
+
+            options.mApi = api;
         }
         else if ( option == "--width" ) {
             options.mWidth = ReadDimension( value() );
@@ -175,11 +175,6 @@ MKT_NODISCARD static auto ParseOptions( mikoto::core::i32 argc, char** argv, con
         }
     }
 
-#if !defined( MIKOTO_PLATFORM_WINDOWS )
-    if ( options.mApi == renderer::rhi::GraphicsAPI::eD3D12 ) {
-        MKT_THROW_RUNTIME_ERROR( "D3D12 requires Windows." );
-    }
-#endif
     return options;
 }
 
@@ -287,10 +282,11 @@ auto main( int argc, char** argv ) -> int {
         auto options{ ParseOptions( argc, argv, executable, hasProject ? StartupOptions{} : ReadManifest( executable ) ) };
 
         if ( options.mShowHelp ) {
-            std::cout << "MikotoRuntime [--project FILE] [--api vulkan|d3d12] [--width N] [--height N] [--fullscreen]\n"
+            std::cout << "MikotoRuntime [--project FILE] [--api vulkan|d3d12|d3d11|opengl] [--width N] [--height N] [--fullscreen]\n"
                          "              [--resources DIRECTORY] [--package NEW_DIRECTORY] [--scene FILE]\n"
                          "              [--server | --host | --connect ADDRESS[:PORT]] [--port N]\n"
                          "Without --api, the project's graphics API counts, or Vulkan if it names none.\n"
+                         "d3d11 and opengl draw a simpler picture.\n"
                          "--server runs the game for others without a window or a graphics card, --host also plays.\n"
                          "Without --project, loads game.yaml beside the executable. --package creates a distributable game folder,\n"
                          "whose game does what the network options beside it say.\n";

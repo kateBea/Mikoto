@@ -3562,6 +3562,7 @@
   "stats_tile_gpu": "Tarjeta gráfica",
   "stats_limits_frame": "Limita el fotograma",
   "stats_waits_for_cpu": "Espera a la CPU",
+  "stats_main_memory_help": "Mikoto: {}\nOtros programas y el sistema: {}\nLibre: {}",
   "stats_one_view": "Vista de escena",
   "memory_pool_main": "Memoria principal",
   "memory_pool_graphics": "Memoria gráfica",

@@ -3562,6 +3562,7 @@
   "stats_tile_gpu": "显卡",
   "stats_limits_frame": "限制帧率",
   "stats_waits_for_cpu": "等待处理器",
+  "stats_main_memory_help": "Mikoto：{}\n其他程序和系统：{}\n可用：{}",
   "stats_one_view": "场景视图",
   "memory_pool_main": "内存",
   "memory_pool_graphics": "显存",

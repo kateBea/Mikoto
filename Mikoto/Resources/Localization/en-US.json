@@ -3561,6 +3561,7 @@
   "stats_tile_gpu": "Graphics card",
   "stats_limits_frame": "Limits the frame",
   "stats_waits_for_cpu": "Waits for the CPU",
+  "stats_main_memory_help": "Mikoto: {}\nOther programs and the system: {}\nFree: {}",
   "stats_one_view": "Scene view",
   "memory_pool_main": "Main memory",
   "memory_pool_graphics": "Graphics memory",

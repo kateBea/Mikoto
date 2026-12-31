@@ -82,6 +82,9 @@ namespace mikoto::editor {
     static constexpr f32 kPagePadding{ 0.7f };
     static constexpr f32 kBudgetBarHeight{ 0.9f };
 
+    // Of a bar's height.
+    static constexpr f32 kBarRounding{ 0.25f };
+
     // From this share on, a bar warns.
     static constexpr f32 kNearlyFull{ 0.9f };
 
@@ -115,9 +118,13 @@ namespace mikoto::editor {
                cpu.mAverageMs > gpu.mAverageMs * kLimitRatio ? FrameLimit::eCpu : FrameLimit::eBalanced;
     }
 
+    MKT_NODISCARD static auto GetShare( const u64 part, const u64 total ) -> f32 {
+        return total ? static_cast<f32>( static_cast<f64>( part ) / static_cast<f64>( total ) ) : 0.0f;
+    }
+
     // A bar that is filled up to a share, in the theme's colors.
     static auto DrawBarAt( const ImVec2 &minimum, const ImVec2 &size, const f32 share, const ImU32 color ) -> void {
-        const auto rounding{ size.y * 0.25f };
+        const auto rounding{ size.y * kBarRounding };
         auto *draw{ ImGui::GetWindowDrawList() };
         draw->AddRectFilled( minimum, { minimum.x + size.x, minimum.y + size.y }, ImGui::GetColorU32( ImGuiCol_FrameBg ), rounding );
         draw->AddRectFilled( minimum, { minimum.x + size.x * glm::clamp( share, 0.0f, 1.0f ), minimum.y + size.y }, color, rounding );
@@ -448,11 +455,24 @@ namespace mikoto::editor {
             return Use{
                 .mNameKey = nameKey,
                 .mValue = FormatUsedMemory( used, total ),
-                .mShare = total ? static_cast<f32>( static_cast<f64>( used ) / static_cast<f64>( total ) ) : 0.0f,
+                .mShare = GetShare( used, total ),
                 .mTab = Tab::eMemory,
                 .mPool = pool,
             };
         } };
+
+        auto mainMemory{ getMemory( "memory_pool_main", MemoryPool::eMain ) };
+
+        // Every program shares the main memory, so the line shows what all of them use.
+        if ( mSystem.mTotalRam > 0 ) {
+            const auto used{ mSystem.mTotalRam - eastl::min( mSystem.mAvailableRam, mSystem.mTotalRam ) };
+            const auto own{ eastl::min( mOwners.GetUsedBytes( MemoryPool::eMain ), used ) };
+            mainMemory.mValue = FormatUsedMemory( used, mSystem.mTotalRam );
+            mainMemory.mHelp = string::Format( fmt::runtime( MKT_LOC( "stats_main_memory_help" ).c_str() ),
+                FormatMemory( own ), FormatMemory( used - own ), FormatMemory( mSystem.mTotalRam - used ) );
+            mainMemory.mShare = GetShare( used, mSystem.mTotalRam );
+            mainMemory.mOwnShare = GetShare( own, mSystem.mTotalRam );
+        }
 
         return {
             Use{
@@ -468,7 +488,7 @@ namespace mikoto::editor {
                 .mShare = as<f32>( mGpuFrames.mAverageMs ) / budget,
                 .mTab = Tab::eFrame,
             },
-            getMemory( "memory_pool_main", MemoryPool::eMain ),
+            mainMemory,
             getMemory( "memory_pool_graphics", MemoryPool::eGraphics ),
         };
     }
@@ -513,8 +533,15 @@ namespace mikoto::editor {
         const ImVec2 barSize{ size.x - nameWidth - valueWidth - gap * 2.0f, ImGui::GetFontSize() * kUseBarHeight };
 
         if ( barSize.x >= ImGui::GetFontSize() * kUseMinimumBar ) {
-            const auto color{ use.mShare > 1.0f ? imgui::ThemeColor::eError : use.mShare > kNearlyFull ? imgui::ThemeColor::eWarning : imgui::ThemeColor::eAccent };
-            DrawBarAt( { minimum.x + nameWidth + gap, minimum.y + ( size.y - barSize.y ) * 0.5f }, barSize, use.mShare, imgui::GetColorU32( color ) );
+            const ImVec2 barMinimum{ minimum.x + nameWidth + gap, minimum.y + ( size.y - barSize.y ) * 0.5f };
+            const auto accent{ imgui::GetColorU32( imgui::ThemeColor::eAccent ) };
+            const auto usual{ use.mOwnShare > 0.0f ? ImGui::GetColorU32( ImGuiCol_TextDisabled ) : accent };
+            const auto color{ use.mShare > 1.0f ? imgui::GetColorU32( imgui::ThemeColor::eError ) : use.mShare > kNearlyFull ? imgui::GetColorU32( imgui::ThemeColor::eWarning ) : usual };
+            DrawBarAt( barMinimum, barSize, use.mShare, color );
+
+            if ( use.mOwnShare > 0.0f ) {
+                draw->AddRectFilled( barMinimum, { barMinimum.x + barSize.x * use.mOwnShare, barMinimum.y + barSize.y }, accent, barSize.y * kBarRounding, ImDrawFlags_RoundCornersLeft );
+            }
         }
     }
 

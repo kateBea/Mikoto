@@ -77,6 +77,9 @@ namespace mikoto::editor {
             eastl::string mValue{};
             eastl::string mHelp{};
             core::f32 mShare{};
+
+            // The editor's part of it, drawn in front; zero where all of it is the editor's.
+            core::f32 mOwnShare{};
             Tab mTab{};
             eastl::optional<MemoryPool> mPool{};
         };

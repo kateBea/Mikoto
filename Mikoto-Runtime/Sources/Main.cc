@@ -217,6 +217,7 @@ static auto ShowFailure( const char* reason ) -> void {
 #endif
 }
 
+        MKT_CORE_LOGGER_ERROR( "MikotoRuntime: the project asks for {}, which this system doesn't have. It runs with Vulkan.\n";
 MKT_NODISCARD static auto CreateGameWindow( platform::WindowsService& windows, const project::Project& project,
     const StartupOptions& options ) -> platform::IWindow* {
     auto* window{ windows.Create( platform::WindowProperties{

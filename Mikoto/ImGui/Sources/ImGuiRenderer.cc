@@ -201,8 +201,7 @@ namespace mikoto::imgui {
     // =================================================
 
     ImGuiRenderer::ImGuiRenderer( const ImGuiRendererCreateInfo &createInfo )
-        : mWindow{ createInfo.mWindow },
-          mDevice{ createInfo.mDevice },
+        : mDevice{ createInfo.mDevice },
           mUploads{ *createInfo.mDevice },
           mGpuView{ RenderSystem::Get()->GetContext()->GetGpuProfiler().AddView( "Interface" ) } {
         MKT_BEGIN_PROFILER();
@@ -582,11 +581,6 @@ namespace mikoto::imgui {
             ImGui::UpdatePlatformWindows();
             UpdateWindows();
             CollectWindows();
-
-            // Opening a window leaves the OpenGL context on it.
-            if ( auto *context{ mWindow->GetOpenGLContext() } ) {
-                ( void )context->MakeCurrent();
-            }
         }
 
         if ( mFonts ) {
@@ -727,17 +721,9 @@ namespace mikoto::imgui {
         const auto channels{ static_cast<u32>( image.mOptions.mChannels ) };
         const auto encoding{ static_cast<u32>( GetImageEncoding( image.mTexture->GetFormat() ) ) };
 
-        auto scissor{ clip };
-
-        // OpenGL counts rows from the bottom.
-        if ( mDevice->IsGraphicsApi( rhi::GraphicsAPI::eOpenGL ) ) {
-            scissor.mMinY = static_cast<i32>( targetSize.y ) - clip.mMaxY;
-            scissor.mMaxY = static_cast<i32>( targetSize.y ) - clip.mMinY;
-        }
-
         context.SetViewport( rhi::ViewportState{}
             .AddViewport( rhi::Viewport{ targetSize.x, targetSize.y } )
-            .AddScissorRect( scissor ) );
+            .AddScissorRect( clip ) );
 
         if ( mGraph->IsBindless() ) {
             context.SetParameters( ImGuiParameters{

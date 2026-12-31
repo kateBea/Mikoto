@@ -251,9 +251,7 @@ namespace mikoto::renderer {
         passes.mFrame.Prepare( scene, camera, environment.mParameters, passes.mEnvironment.GetAtmosphere(), passes.mShadows.GetMatrices(),
             passes.mShadows.GetLightIndex(), passes.mEnvironment.GetProbes() );
 
-        // OpenGL's previews are written upside down ( CompatibilityTonemap_Frag.slang ).
-        passes.mText.Prepare( graph, drawScene ? scene : nullptr, camera, mTargets.mSize,
-            view.mOutputForPreview && mDevice->IsGraphicsApi( rhi::GraphicsAPI::eOpenGL ) );
+        passes.mText.Prepare( graph, drawScene ? scene : nullptr, camera, mTargets.mSize );
 
         const auto &aberration{ mSettings.mChromaticAberration };
         passes.mPostProcess.SetSettings( {
@@ -264,7 +262,6 @@ namespace mikoto::renderer {
             .mToneMapper = core::as<core::i32>( mEnvironment.mToneMapper ),
             .mAberrationIntensity = aberration.mIntensity,
             .mAberrationStartOffset = aberration.mStartOffset,
-            .mOutputForPreview = view.mOutputForPreview,
         } );
 
         mSceneView = SceneView{
@@ -282,7 +279,6 @@ namespace mikoto::renderer {
 
         const bool drawOutline{ drawScene && passes.mGeometry.HasOutlines() };
         const bool drawIds{ drawScene && ( drawOutline || passes.mSelection.NeedsIds() ) };
-        passes.mSelection.SetOutputForPreview( view.mOutputForPreview );
         drawIds ? graph.EnablePass( CompatibilitySelectionModule::kSelectionPass ) : graph.DisablePass( CompatibilitySelectionModule::kSelectionPass );
         drawOutline ? graph.EnablePass( CompatibilitySelectionModule::kOutlinePass ) : graph.DisablePass( CompatibilitySelectionModule::kOutlinePass );
 

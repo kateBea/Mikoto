@@ -1026,7 +1026,7 @@ namespace mikoto::editor {
 
         if ( imgui::widget::BeginDialog( title, nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
             const auto *device{ renderer::RenderSystem::Get()->GetGpuDevice() };
-            const core::cstr backend{ device->IsGraphicsApi( renderer::rhi::GraphicsAPI::eOpenGL ) ? "OpenGL" : "D3D11" };
+            const core::cstr backend{ renderer::rhi::GetGraphicsApiName( device->GetGraphicsApi() ) };
             ImGui::TextWrapped( MKT_LOC( "editor_layer_scene_rendering_is_not_available_with_yet" ).c_str(), backend );
             ImGui::Spacing();
             ImGui::TextWrapped( "%s", MKT_LOC( "editor_layer_you_can_continue_browsing_and_editing_the_project_the_scene" ).c_str() );
@@ -1601,7 +1601,7 @@ namespace mikoto::editor {
                 auto &options{ settings.mView };
                 options.mEditorOverlays = true;
                 options.mSelection = mContext.mEditorState->mSelectedEntityIDs;
-                options.mOutputForPreview = true;
+                options.mIsEditorView = true;
                 options.mInfiniteGrid = view.mShowGrid;
                 options.mInfiniteGridPlane = mContext.mEditorState->mIsFlatWorkspace ? renderer::InfiniteGridPlane::eFront : renderer::InfiniteGridPlane::eGround;
                 options.mWireframeOverlay = mContext.mShowPolygonComplexity;

@@ -135,8 +135,8 @@ namespace mikoto::renderer {
         /** Where the light meter looks, 0..1 across the picture from the top left; empty switches it off. */
         eastl::optional<core::float2> mLightMeterPoint{};
 
-        /** Flips the output for sampling in an editor viewport ( compatibility renderer ). */
-        bool mOutputForPreview{};
+        /** One of the editor's views: the info overlay may be drawn into it. */
+        bool mIsEditorView{};
 
         /**
          * Actors outlined as selected, with everything below them. Set by the editor for its

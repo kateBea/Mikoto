@@ -45,7 +45,7 @@ namespace mikoto::renderer {
 
     auto InterfacePicture::IsAvailable() -> bool {
         const auto *device{ RenderSystem::Get()->GetGpuDevice() };
-        return device->IsGraphicsApi( rhi::GraphicsAPI::eVulkan ) || device->IsGraphicsApi( rhi::GraphicsAPI::eD3D12 );
+        return device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::BindlessDescriptorTables );
     }
 
     auto InterfacePicture::GetPicture( const f32 scale ) const -> rhi::TextureHandle {

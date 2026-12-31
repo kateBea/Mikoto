@@ -109,7 +109,7 @@ namespace mikoto::asset {
 
         /** Drops what is waiting and refuses new work. Loads that already run finish. */
         auto StopRequests() -> void;
-        auto Update( bool loadOnOwnerThread = false ) -> void;
+        auto Update() -> void;
 
         /** Unused assets go at once while graphics memory is short. */
         auto SetGpuMemoryShort( bool isShort ) -> void;

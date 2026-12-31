@@ -64,14 +64,13 @@ void main() {
 }
 )" };
 
-    // Row zero of an OpenGL image is the first one in memory, at the bottom of clip space.
     static constexpr eastl::string_view kQuadVertexOpenGL{ R"(#version 460 core
 out gl_PerVertex { vec4 gl_Position; };
 layout( location = 0 ) out vec2 uv;
 
 void main() {
     uv = vec2( ( gl_VertexID << 1 ) & 2, gl_VertexID & 2 );
-    gl_Position = vec4( uv * 2.0 - 1.0, 0.0, 1.0 );
+    gl_Position = vec4( uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0 );
 }
 )" };
 
@@ -427,7 +426,6 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
             present( *window );
         }
 
-        // Last: OpenGL draws the next frame with the context of the window presented last.
         present( mMainWindow );
         ++mSubmitted;
     }

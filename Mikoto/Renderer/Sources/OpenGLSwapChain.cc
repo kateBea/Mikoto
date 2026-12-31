@@ -101,7 +101,8 @@ namespace mikoto::renderer::opengl {
         glDrawBuffer( GL_BACK );
         glDisable( GL_SCISSOR_TEST );
         glDisable( GL_FRAMEBUFFER_SRGB );
-        glBlitNamedFramebuffer( mFramebuffer, 0, 0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST );
+        // The window's first row is at the bottom, the picture's at the top.
+        glBlitNamedFramebuffer( mFramebuffer, 0, 0, 0, width, height, 0, height, width, 0, GL_COLOR_BUFFER_BIT, GL_NEAREST );
         CheckError( "presentation blit" );
 
         if ( !mContext->SwapBuffers() ) {

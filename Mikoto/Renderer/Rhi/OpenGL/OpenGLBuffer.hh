@@ -45,6 +45,7 @@ namespace mikoto::renderer::opengl {
 
     private:
         // [Internal usage]
+        auto Allocate() -> void;
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 

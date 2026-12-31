@@ -73,9 +73,6 @@ namespace mikoto::renderer::opengl {
     }
 
     auto Shader::Initialize() -> void {
-        mState->RequireOwner();
-        const auto type{ opengl::GetShaderModuleStage( mStage ) };
-
         // Generated code arrives as OpenGL-targeted SPIR-V; GLSL is compiled as is.
         if ( mLanguage == renderer::rhi::ShaderLanguage::eSPIRV ) {
             CrossCompileSpirv();
@@ -89,7 +86,14 @@ namespace mikoto::renderer::opengl {
             Unsupported( "GLSL entry points other than main" );
         }
 
-        mName = glCreateShader( type );
+        mState->Perform( [shader = core::Ref<Shader>{ this }]() mutable {
+            shader->Compile();
+        } );
+        mIsAllocated = true;
+    }
+
+    auto Shader::Compile() -> void {
+        mName = glCreateShader( opengl::GetShaderModuleStage( mStage ) );
 
         const auto source{ static_cast<const GLchar *>( GetContents() ) };
         const GLint size{ static_cast<GLint>( mByteSize ) };
@@ -104,11 +108,10 @@ namespace mikoto::renderer::opengl {
             glGetShaderiv( mName, GL_INFO_LOG_LENGTH, &length );
             eastl::string log( glm::max( length, 1 ), '\0' );
             glGetShaderInfoLog( mName, static_cast<GLsizei>( log.size() ), nullptr, log.data() );
-            MKT_THROW_RUNTIME_ERROR( "OpenGL shader compilation failed: " + log );
+            MKT_THROW_RUNTIME_ERROR( "OpenGL shader compilation failed for '" + mSourceName + "': " + log );
         }
 
         CheckError( "shader creation" );
-        mIsAllocated = true;
     }
 
     auto Shader::CrossCompileSpirv() -> void {

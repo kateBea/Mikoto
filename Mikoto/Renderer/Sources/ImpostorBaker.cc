@@ -55,7 +55,7 @@ namespace mikoto::renderer {
             return;
         }
 
-        if ( !mDevice.IsGraphicsApi( rhi::GraphicsAPI::eVulkan ) && !mDevice.IsGraphicsApi( rhi::GraphicsAPI::eD3D12 ) ) {
+        if ( !mDevice.IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::BindlessDescriptorTables ) ) {
             mError = "Impostors need Vulkan or D3D12.";
             return;
         }

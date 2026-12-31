@@ -194,7 +194,7 @@ namespace mikoto::renderer {
             return false;
         }
 
-        if ( !mDevice || ( !mDevice->IsGraphicsApi( renderer::rhi::GraphicsAPI::eVulkan ) && !mDevice->IsGraphicsApi( renderer::rhi::GraphicsAPI::eD3D12 ) ) ) {
+        if ( !mDevice || !mDevice->IsFeatureSupported( renderer::rhi::GpuFeatureSupportFlagsBits::BindlessDescriptorTables ) ) {
             MKT_THROW_RUNTIME_ERROR( "GPU previews require the Vulkan or D3D12 frame graph backend." );
         }
 
@@ -261,7 +261,7 @@ namespace mikoto::renderer {
             return false;
         }
 
-        if ( !mDevice || ( !mDevice->IsGraphicsApi( rhi::GraphicsAPI::eVulkan ) && !mDevice->IsGraphicsApi( rhi::GraphicsAPI::eD3D12 ) ) ) {
+        if ( !mDevice || !mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::BindlessDescriptorTables ) ) {
             MKT_THROW_RUNTIME_ERROR( "GPU previews require the Vulkan or D3D12 frame graph backend." );
         }
 

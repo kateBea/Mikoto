@@ -41,13 +41,20 @@ namespace mikoto::renderer::opengl {
     }
 
     auto Buffer::Initialize() -> void {
-        mState->RequireOwner();
         const auto size{ GetSizeBytes() };
 
         if ( !size || size > static_cast<core::usize>( eastl::numeric_limits<GLsizeiptr>::max() ) ) {
             MKT_THROW_INVALID_ARGUMENT( "Invalid OpenGL buffer size." );
         }
 
+        mState->Perform( [buffer = core::Ref<Buffer>{ this }]() mutable {
+            buffer->Allocate();
+        } );
+        mIsAllocated = true;
+    }
+
+    auto Buffer::Allocate() -> void {
+        const auto size{ GetSizeBytes() };
         glCreateBuffers( 1, &mName );
         GLbitfield flags{ GL_DYNAMIC_STORAGE_BIT };
 
@@ -62,14 +69,12 @@ namespace mikoto::renderer::opengl {
         glNamedBufferStorage( mName, size, nullptr, flags );
         CheckError( "buffer allocation" );
         mState->mAllocatedBytes += size;
-
-        mIsAllocated = true;
     }
 
     auto Buffer::Destroy() -> void {
         if ( mName ) {
             const auto name{ eastl::exchange( mName, 0 ) };
-            const auto size{ IsReady() ? GetSizeBytes() : 0 };
+            const auto size{ GetSizeBytes() };
             const auto state{ mState.get() };
             mState->Retire( [name, size, state] {
                 glDeleteBuffers( 1, &name );
@@ -93,7 +98,7 @@ namespace mikoto::renderer::opengl {
     }
 
     auto Buffer::Map() -> void * {
-        mState->RequireOwner();
+        mState->Enter();
 
         if ( mMapped ) {
             MKT_THROW_LOGIC_ERROR( "Buffer is already mapped." );
@@ -117,7 +122,7 @@ namespace mikoto::renderer::opengl {
     }
 
     auto Buffer::UnMap() -> void {
-        mState->RequireOwner();
+        mState->Enter();
 
         if ( !mMapped ) {
             MKT_THROW_LOGIC_ERROR( "Buffer is not mapped." );

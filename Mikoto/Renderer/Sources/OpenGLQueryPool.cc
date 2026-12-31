@@ -103,7 +103,7 @@ namespace mikoto::renderer::opengl {
     auto QueryPool::Initialize() -> void {
         MKT_BEGIN_PROFILER();
         mDescription = rhi::ResolveQueryPool( mDescription, mDevice->GetQueryCapabilities( mDescription.mType, mDescription.mQueue ) );
-        mState->RequireOwner();
+        mState->Enter();
         SelectTargets();
 
         mQueries.resize( mDescription.mCount * mTargets.size() );
@@ -187,7 +187,7 @@ namespace mikoto::renderer::opengl {
 
     auto QueryPool::Read( const core::u32 first, const eastl::span<core::u64> values ) const -> bool {
         MKT_BEGIN_PROFILER();
-        mState->RequireOwner();
+        mState->Enter();
         rhi::ValidateQueries( mDescription, first, static_cast<core::u32>( values.size() / mTargets.size() ) );
         const auto *queries{ mQueries.data() + first * mTargets.size() };
 

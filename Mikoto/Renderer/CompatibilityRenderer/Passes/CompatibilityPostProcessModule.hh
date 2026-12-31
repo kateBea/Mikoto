@@ -40,8 +40,6 @@ namespace mikoto::renderer {
             // Chromatic aberration.
             core::f32 mAberrationIntensity{};
             core::f32 mAberrationStartOffset{};
-
-            bool mOutputForPreview{};
         };
 
         /** Creates the display targets and registers the passes; SMAA and chromatic aberration only

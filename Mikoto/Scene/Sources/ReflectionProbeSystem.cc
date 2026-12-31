@@ -140,7 +140,7 @@ namespace mikoto::scene {
         auto *device{ rendering ? rendering->GetGpuDevice() : nullptr };
 
         // Captures need the frame graph backends.
-        if ( !device || ( !device->IsGraphicsApi( renderer::rhi::GraphicsAPI::eVulkan ) && !device->IsGraphicsApi( renderer::rhi::GraphicsAPI::eD3D12 ) ) ) {
+        if ( !device || !device->IsFeatureSupported( renderer::rhi::GpuFeatureSupportFlagsBits::BindlessDescriptorTables ) ) {
             return nullptr;
         }
 

@@ -33,6 +33,8 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <Platform/Window.hh>
+
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/SubmittedWork.hh>
 #include <Renderer/Rhi/CrashReporter.hh>
@@ -43,10 +45,15 @@ namespace mikoto::renderer::opengl {
     class Pipeline;
     class QueryPool;
 
-    // GL work is submitted on the thread owning the current context. Worker
-    // threads may record command lists and release resources, but do not call GL.
+    /**
+     * What the device and its resources share.
+     *
+     * OpenGL only listens to the thread that has its context. Nobody outside of this backend has to know that: what
+     * other threads create, submit and release waits here until the context's thread gets to it, in the same order.
+     */
     struct DeviceState {
         std::thread::id mOwner{ std::this_thread::get_id() };
+        platform::IOpenGLWindowContext *mContext{}; /**< the main window's */
         eastl::atomic<bool> mAlive{ true };
         eastl::atomic<core::usize> mAllocatedBytes{};
 
@@ -54,7 +61,25 @@ namespace mikoto::renderer::opengl {
         std::mutex mDeletionMutex{};
         eastl::vector<eastl::function<void()>> mDeletions{};
 
+        std::mutex mWaitingMutex{};
+        eastl::vector<eastl::function<void()>> mWaiting{};
+        eastl::atomic<bool> mHasWaiting{};
+        bool mIsCatchingUp{};
+
+        MKT_NODISCARD auto IsOwner() const -> bool;
+
+        /** Throws on any other thread than the context's. */
         auto RequireOwner() const -> void;
+
+        /** Before GL work: takes the context back from other windows, and does what other threads asked for. */
+        auto Enter() -> void;
+
+        /**
+         * Does GL work: at once on the context's thread, and when it next enters from any other.
+         * There, an error can only be logged. The work has to keep alive what it uses.
+         */
+        auto Perform( eastl::function<void()> work ) -> void;
+
         auto Retire( eastl::function<void()> deletion ) -> void;
         auto Collect() -> void;
     };
@@ -162,10 +187,53 @@ namespace mikoto::renderer::opengl {
 
     using BindingTableSnapshots = eastl::vector<eastl::pair<core::u32, core::Ref<BindingTable>>>;
 
+    struct RecordedTextureUsage {
+        rhi::TextureSubresourceSet mSubresources{};
+        rhi::ResourceUsage mUsage{};
+    };
+
+    struct RecordedResource {
+        rhi::DeviceObjectHandle mResource{};
+        eastl::optional<rhi::ResourceUsage> mUsage{};
+        eastl::vector<RecordedTextureUsage> mTextureUsages{};
+    };
+
+    /** References and fine-grained uses owned by one command-buffer recording. */
+    class CommandListResources {
+    public:
+        auto Clear() -> void;
+        auto Reserve( core::usize count ) -> void;
+        auto Retain( const rhi::DeviceObject* resource ) -> void;
+        auto Record( const rhi::BarrierDescription& barriers ) -> void;
+
+        /** Returns only usage recorded here; first imports need an explicit source scope. */
+        MKT_NODISCARD auto GetUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage>;
+
+        /** Returns a covering texture use, or no value for unknown/mixed subresources. */
+        MKT_NODISCARD auto GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage>;
+        MKT_NODISCARD auto GetSize() const -> core::usize;
+
+    private:
+        ankerl::unordered_dense::map<const rhi::DeviceObject*, RecordedResource> mResources{};
+    };
+
+    /** The resources of one recording, until its submission is done. */
+    struct RecordingContext {
+        CommandListResources mResources{};
+        core::u64 mSubmissionID{}; /**< zero while it is free */
+    };
+
+    /** What a submission replays, apart from the list it was recorded with. */
+    struct CommandListRecording {
+        eastl::vector<eastl::function<void()>> mCommands{};
+        eastl::shared_ptr<RecordingContext> mContext{};
+    };
+
     class Queue final : public renderer::rhi::IQueue {
     public:
         Queue( renderer::rhi::QueueType type, eastl::shared_ptr<DeviceState> state );
 
+        /** From any thread. The lists can be recorded into again at once. */
         auto ExecuteCommandLists( const renderer::rhi::SubmitInfo &info ) -> void override;
 
         // OpenGL specifics
@@ -195,6 +263,8 @@ namespace mikoto::renderer::opengl {
 
     private:
         // [Internal usage]
+        auto Submit( const rhi::SubmitInfo &info, eastl::span<const CommandListRecording> recordings ) -> void;
+
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 
@@ -208,36 +278,6 @@ namespace mikoto::renderer::opengl {
         core::u64 mSubmissionValue{};
         std::atomic<core::u64> mCompletedValue{};
         rhi::SubmittedWork mSubmittedWork{};
-    };
-
-    struct RecordedTextureUsage {
-        rhi::TextureSubresourceSet mSubresources{};
-        rhi::ResourceUsage mUsage{};
-    };
-
-    struct RecordedResource {
-        rhi::DeviceObjectHandle mResource{};
-        eastl::optional<rhi::ResourceUsage> mUsage{};
-        eastl::vector<RecordedTextureUsage> mTextureUsages{};
-    };
-
-    /** References and fine-grained uses owned by one command-buffer recording. */
-    class CommandListResources {
-    public:
-        auto Clear() -> void;
-        auto Reserve( core::usize count ) -> void;
-        auto Retain( const rhi::DeviceObject* resource ) -> void;
-        auto Record( const rhi::BarrierDescription& barriers ) -> void;
-
-        /** Returns only usage recorded here; first imports need an explicit source scope. */
-        MKT_NODISCARD auto GetUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage>;
-
-        /** Returns a covering texture use, or no value for unknown/mixed subresources. */
-        MKT_NODISCARD auto GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage>;
-        MKT_NODISCARD auto GetSize() const -> core::usize;
-
-    private:
-        ankerl::unordered_dense::map<const rhi::DeviceObject*, RecordedResource> mResources{};
     };
 
     class CommandList final : public renderer::rhi::ICommandList {
@@ -340,11 +380,16 @@ namespace mikoto::renderer::opengl {
 
         auto Record( eastl::function<void()> command ) -> void;
 
-        auto Execute() -> void;
+        /** Replays a recording of this list. */
+        auto Execute( const CommandListRecording& recording ) -> void;
 
         auto ReleaseCompletedResources() -> void override;
-        auto ValidateSubmission( const Queue* queue ) const -> void;
-        auto MarkExecuted( Queue* queue, core::u64 submission ) -> void;
+
+        /** Hands over what was recorded since Open. The list can be opened again. */
+        MKT_NODISCARD auto TakeRecording( const Queue* queue ) -> CommandListRecording;
+
+        /** Keeps the recording's resources until the submission is done; zero lets go of them. */
+        auto CompleteRecording( const CommandListRecording& recording, core::u64 submission ) -> void;
 
         MKT_NODISCARD auto GetResourceUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage> override;
         MKT_NODISCARD auto GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage> override;
@@ -357,11 +402,10 @@ namespace mikoto::renderer::opengl {
         ~CommandList() override;
 
     private:
-        // [Internal types]
-        struct RecordingContext {
-            CommandListResources mResources{};
-            core::u64 mSubmissionID{};
-        };
+        // [Internal constants]
+
+        // Handed over, and waiting for the context's thread: not done before any submission is.
+        static constexpr core::u64 kNotSubmitted{ eastl::numeric_limits<core::u64>::max() };
 
         friend class QueryPool;
 
@@ -548,7 +592,6 @@ namespace mikoto::renderer::opengl {
 
     private:
         // [Internal usage]
-        auto MakeCurrent() -> void;
         auto SetupDebugCallback() -> void;
 
     private:

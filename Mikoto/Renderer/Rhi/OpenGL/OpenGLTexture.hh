@@ -41,6 +41,7 @@ namespace mikoto::renderer::opengl {
 
     private:
         // [Internal usage]
+        auto Allocate() -> void;
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 
@@ -111,8 +112,12 @@ namespace mikoto::renderer::opengl {
 
     private:
         // [Internal usage]
+        auto Allocate() -> void;
         auto Destroy() -> void override;
         auto Initialize() -> void override;
+
+        MKT_NODISCARD auto GetSamples() const -> core::u32;
+        MKT_NODISCARD auto IsMultisampled() const -> bool;
 
     private:
         core::u32 mWidth{};

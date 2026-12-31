@@ -53,13 +53,10 @@ namespace mikoto::renderer::opengl {
     }
 
     auto Texture::Initialize() -> void {
-        mState->RequireOwner();
-
         if ( !mWidth || !mHeight || !mDepth || !mMipCount ) {
             MKT_THROW_INVALID_ARGUMENT( "Invalid texture dimensions." );
         }
 
-        const auto format{ opengl::GetFormat( mFormat ) };
         mLayers = mSubResources.mNumArraySlices;
 
         if ( !mLayers || mLayers == renderer::rhi::TextureSubresourceSet::kAllArraySlices ) {
@@ -101,23 +98,44 @@ namespace mikoto::renderer::opengl {
                 Unsupported( "1D texture descriptions" );
         }
 
-        const core::u32 samples{ 1u << static_cast<core::u32>( mMultisampling ) };
-        const bool multisampled{ mTarget == GL_TEXTURE_2D_MULTISAMPLE || mTarget == GL_TEXTURE_2D_MULTISAMPLE_ARRAY };
+        const auto samples{ GetSamples() };
 
-        if ( ( samples > 1 ) != multisampled || ( multisampled && mMipCount != 1 ) ) {
+        if ( ( samples > 1 ) != IsMultisampled() || ( IsMultisampled() && mMipCount != 1 ) ) {
             MKT_THROW_INVALID_ARGUMENT( "Texture dimension, mip count and sample count disagree." );
         }
 
-        if ( !mOwned ) {
+        if ( mOwned ) {
+            for ( core::u32 mip{}; mip < mMipCount; ++mip ) {
+                mAllocationBytes += core::usize{ glm::max( 1u, mWidth >> mip ) } * glm::max( 1u, mHeight >> mip ) * glm::max( 1u, mDepth >> mip ) * mLayers * samples *
+                                    opengl::GetFormat( mFormat ).mBytes;
+            }
+        }
 
+        mState->Perform( [texture = core::Ref<Texture>{ this }]() mutable {
+            texture->Allocate();
+        } );
+        mIsAllocated = true;
+    }
+
+    auto Texture::GetSamples() const -> core::u32 {
+        return 1u << static_cast<core::u32>( mMultisampling );
+    }
+
+    auto Texture::IsMultisampled() const -> bool {
+        return mTarget == GL_TEXTURE_2D_MULTISAMPLE || mTarget == GL_TEXTURE_2D_MULTISAMPLE_ARRAY;
+    }
+
+    auto Texture::Allocate() -> void {
+        if ( !mOwned ) {
             if ( !glIsTexture( mName ) ) {
                 MKT_THROW_INVALID_ARGUMENT( "Invalid native OpenGL texture." );
             }
 
-            mIsAllocated = true;
             return;
         }
 
+        const auto format{ opengl::GetFormat( mFormat ) };
+        const auto samples{ static_cast<GLsizei>( GetSamples() ) };
         glCreateTextures( mTarget, 1, &mName );
 
         if ( mTarget == GL_TEXTURE_2D_MULTISAMPLE ) {
@@ -134,14 +152,9 @@ namespace mikoto::renderer::opengl {
         }
 
         CheckError( "texture allocation" );
-
-        for ( core::u32 mip{}; mip < mMipCount; ++mip ) {
-            mAllocationBytes += core::usize{ glm::max( 1u, mWidth >> mip ) } * glm::max( 1u, mHeight >> mip ) * glm::max( 1u, mDepth >> mip ) * mLayers * samples * format.mBytes;
-        }
-
         mState->mAllocatedBytes += mAllocationBytes;
 
-        if ( !multisampled ) {
+        if ( !IsMultisampled() ) {
             glTextureParameteri( mName, GL_TEXTURE_MIN_FILTER,
                 format.mInteger ? GL_NEAREST : ( mMipCount > 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR ) );
             glTextureParameteri( mName, GL_TEXTURE_MAG_FILTER, format.mInteger ? GL_NEAREST : GL_LINEAR );
@@ -149,8 +162,6 @@ namespace mikoto::renderer::opengl {
             glTextureParameteri( mName, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
             glTextureParameteri( mName, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE );
         }
-
-        mIsAllocated = true;
     }
 
     auto Texture::Upload( const void *data, core::usize size ) -> void {
@@ -421,7 +432,13 @@ namespace mikoto::renderer::opengl {
     }
 
     auto Sampler::Initialize() -> void {
-        mState->RequireOwner();
+        mState->Perform( [sampler = core::Ref<Sampler>{ this }]() mutable {
+            sampler->Allocate();
+        } );
+        mIsAllocated = true;
+    }
+
+    auto Sampler::Allocate() -> void {
         glCreateSamplers( 1, &mName );
         glSamplerParameteri( mName, GL_TEXTURE_MIN_FILTER, opengl::GetSamplerMinFilter( mDesc.mMinFilter, mDesc.mMipMapMode ) );
         glSamplerParameteri( mName, GL_TEXTURE_MAG_FILTER, opengl::GetSamplerFilter( mDesc.mMagFilter ) );
@@ -449,7 +466,6 @@ namespace mikoto::renderer::opengl {
         glSamplerParameteri( mName, GL_TEXTURE_COMPARE_MODE, mDesc.mCompareOp == renderer::rhi::CompareOp::eNever ? GL_NONE : GL_COMPARE_REF_TO_TEXTURE );
         glSamplerParameteri( mName, GL_TEXTURE_COMPARE_FUNC, opengl::GetCompareOp( mDesc.mCompareOp ) );
         CheckError( "sampler creation" );
-        mIsAllocated = true;
     }
 
     auto Sampler::Destroy() -> void {

@@ -107,7 +107,7 @@ namespace mikoto::imgui {
 
         // Before the fonts: it reads them.
         try {
-            mRenderer = eastl::make_unique<ImGuiRenderer>( ImGuiRendererCreateInfo{ .mWindow = mWindow, .mDevice = RenderSystem::Get()->GetGpuDevice() } );
+            mRenderer = eastl::make_unique<ImGuiRenderer>( ImGuiRendererCreateInfo{ .mDevice = RenderSystem::Get()->GetGpuDevice() } );
             InitializePlatform();
         } catch ( ... ) {
             mRenderer.reset();

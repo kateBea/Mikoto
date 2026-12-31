@@ -27,7 +27,6 @@ namespace mikoto::renderer {
         core::float4 mClearColor{};
         core::f32 mExposure{};
         core::i32 mToneMapper{};
-        core::u32 mOutputForPreview{};
     };
 
     struct alignas( 16 ) CompatibilitySmaaParameters {
@@ -81,7 +80,6 @@ namespace mikoto::renderer {
                     .mClearColor = { clear.mR, clear.mG, clear.mB, clear.mA },
                     .mExposure = mSettings.mExposure,
                     .mToneMapper = mSettings.mToneMapper,
-                    .mOutputForPreview = mSettings.mOutputForPreview ? 1u : 0u,
                 } );
                 context.BindTexture( kFullscreenSourceSlot, targets.mSceneColor );
                 context.BindSampler( kFullscreenSamplerSlot, targets.mClampSampler );

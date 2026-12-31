@@ -203,14 +203,7 @@ namespace mikoto::engine {
 #endif
 
 #if MIKOTO_MODULE_ASSETS
-                // Asset initialization creates the dummy GPU texture. OpenGL
-                // must do this on the same thread that initializes RenderSystem
-                // and owns the window context, not in a dependency-ready worker.
-                // The scheduler also preserves this affinity during shutdown.
-                const bool assetsOnMainThread{
-                    mWindow && mWindow->IsApi( renderer::rhi::GraphicsAPI::eOpenGL )
-                };
-                PushService<asset::AssetRegistryService>( assetsOnMainThread,
+                PushService<asset::AssetRegistryService>( false,
                     asset::AssetRegistryServiceDescription{
                         .mCompressTextures = mCompressTextures,
                         .mTextureCompressionWorkerCount = mTextureCompressionWorkerCount

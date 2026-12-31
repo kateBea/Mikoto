@@ -601,7 +601,7 @@ namespace mikoto::asset {
 
         uploads.Finish();
         auto result{ ModelHandle::New( eastl::move( modelDescription ) ) };
-        const bool hasImpostors{ mDevice->IsGraphicsApi( renderer::rhi::GraphicsAPI::eVulkan ) || mDevice->IsGraphicsApi( renderer::rhi::GraphicsAPI::eD3D12 ) };
+        const bool hasImpostors{ mDevice->IsFeatureSupported( renderer::rhi::GpuFeatureSupportFlagsBits::BindlessDescriptorTables ) };
 
         if ( options.mImpostor.mIsEnabled && hasImpostors && !source.IsEmpty() ) {
             if ( auto impostor{ Impostor::Load( source ) } ) {

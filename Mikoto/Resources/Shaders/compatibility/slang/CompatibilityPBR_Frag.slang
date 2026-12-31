@@ -59,11 +59,7 @@ float ShadowVisibility( float3 worldPosition, float3 normal, float3 lightDirecti
         float3 receiver = worldPosition + normal * ( texel * kShadowNormalOffset * slope );
         float3 position = mul( view, float4( receiver, 1.0 ) ).xyz;
         float depth = position.z - texel * kShadowDepthBias * length( view[2].xyz );
-#if defined( MKT_SUPPORT_D3D11 ) || defined( MKT_SUPPORT_D3D12 )
-        position.y = -position.y;
-#endif
-
-        float2 pixel = ( position.xy * 0.5 + 0.5 ) * float( resolution ) - 0.5;
+        float2 pixel = ( position.xy * float2( 0.5, -0.5 ) + 0.5 ) * float( resolution ) - 0.5;
         int2 first = int2( floor( pixel ) ) - 1;
         float2 fraction = frac( pixel );
         int2 tile = int2( cascade % kShadowTilesPerSide, cascade / kShadowTilesPerSide ) * resolution;

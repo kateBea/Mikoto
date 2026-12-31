@@ -45,8 +45,13 @@ namespace mikoto::renderer::opengl {
     }
 
     auto Pipeline::Initialize() -> void {
-        mState->RequireOwner();
+        mState->Perform( [pipeline = core::Ref<Pipeline>{ this }]() mutable {
+            pipeline->Link();
+        } );
+        mIsAllocated = true;
+    }
 
+    auto Pipeline::Link() -> void {
         mProgram = glCreateProgram();
         const auto attach{ [&]( const renderer::rhi::ShaderModuleHandle &shader ) {
             const auto *glShader{ dynamic_cast<const Shader *>( shader.operator->() ) };
@@ -161,7 +166,6 @@ namespace mikoto::renderer::opengl {
         }
 
         CheckError( "pipeline creation" );
-        mIsAllocated = true;
     }
 
     auto Pipeline::GetPipelineLayout() const -> renderer::rhi::PipelineLayoutHandle {

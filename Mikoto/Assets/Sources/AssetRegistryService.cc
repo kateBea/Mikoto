@@ -320,9 +320,7 @@ namespace mikoto::asset {
 
     auto AssetRegistryService::UpdateStreaming() -> void {
         if ( mIsInitialized ) {
-            // OpenGL resource creation requires the context owned by the engine thread.
-            // https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-wglmakecurrent
-            mStreamingSystem->Update( mGpuDevice->IsGraphicsApi( renderer::rhi::GraphicsAPI::eOpenGL ) );
+            mStreamingSystem->Update();
             mResidencySystem->Update( mStreamingSystem->GetRegistry<Texture>() );
             mStreamingSystem->SetGpuMemoryShort( renderer::RenderSystem::Get()->GetMemoryShares().IsShort() );
         }

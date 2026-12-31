@@ -75,7 +75,6 @@ namespace mikoto::imgui {
 
     /** Where the interface is drawn, and with which device. */
     struct ImGuiRendererCreateInfo {
-        platform::IWindow *mWindow{};
         renderer::rhi::IGpuDevice *mDevice{};
     };
 
@@ -192,7 +191,6 @@ namespace mikoto::imgui {
         MKT_NODISCARD static auto GetPixelClip( const ImDrawData &data, const ImDrawCmd &command, const core::float2 &targetSize ) -> renderer::rhi::Rect;
 
     private:
-        platform::IWindow *mWindow{};
         renderer::rhi::IGpuDevice *mDevice{};
         asset::TextureUploader mUploads;
         core::u32 mGpuView{};

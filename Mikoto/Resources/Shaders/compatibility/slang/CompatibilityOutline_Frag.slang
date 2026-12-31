@@ -23,8 +23,6 @@ struct OutlineStyle {
 struct OutlineParameters {
     OutlineStyle Selection;
     int MaxSceneRadius;
-    uint OutputForPreview;
-    uint2 Padding;
     OutlineStyle Styles[kMaxStyles];
 };
 
@@ -56,11 +54,6 @@ float4 main( float4 position : SV_Position ) : SV_Target0 {
 
     uint width, height;
     selection.GetDimensions( width, height );
-#if defined( MKT_SUPPORT_OPENGL )
-    if ( parameters.OutputForPreview != 0u ) {
-        pixel.y = int( height ) - 1 - pixel.y;
-    }
-#endif
 
     uint here = selection.Load( int3( pixel, 0 ) ).y;
     int2 last = int2( width, height ) - 1;

@@ -116,19 +116,11 @@ namespace mikoto::asset {
         }
     }
 
-    auto AssetStreamingSystem::Update( bool loadOnOwnerThread ) -> void {
+    auto AssetStreamingSystem::Update() -> void {
         Job job{};
 
-        if ( loadOnOwnerThread ) {
-            // These importers create GPU resources before returning. Run one per tick on the context thread.
-            if ( TryDequeue( job ) ) {
-                ExecuteJob( job );
-            }
-        }
-        else {
-            while ( TryDequeue( job ) ) {
-                SubmitJob( eastl::move( job ) );
-            }
+        while ( TryDequeue( job ) ) {
+            SubmitJob( eastl::move( job ) );
         }
 
         CollectUnusedAssets();

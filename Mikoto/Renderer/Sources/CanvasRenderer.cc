@@ -71,7 +71,7 @@ namespace mikoto::renderer {
 
     auto CanvasRenderer::IsSupported() -> bool {
         const auto *device{ RenderSystem::Get()->GetGpuDevice() };
-        return device->IsGraphicsApi( rhi::GraphicsAPI::eVulkan ) || device->IsGraphicsApi( rhi::GraphicsAPI::eD3D12 );
+        return device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::BindlessDescriptorTables );
     }
 
     auto CanvasRenderer::Render( const Canvas &canvas, const CanvasPicture &picture ) -> void {

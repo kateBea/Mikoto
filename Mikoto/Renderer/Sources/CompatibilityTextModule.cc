@@ -162,7 +162,7 @@ namespace mikoto::renderer {
         task.VertexBuffer( mQuadBuffer );
     }
 
-    auto CompatibilityTextModule::Prepare( FrameGraph &graph, const scene::World *world, const scene::Camera *camera, rhi::Extent2D size, bool isFlipped ) -> void {
+    auto CompatibilityTextModule::Prepare( FrameGraph &graph, const scene::World *world, const scene::Camera *camera, rhi::Extent2D size ) -> void {
         MKT_BEGIN_PROFILER();
 
         mQuads.clear();
@@ -179,7 +179,7 @@ namespace mikoto::renderer {
         }
 
         mWorldBatches = mBatches.size();
-        AddScreenTexts( camera, size, isFlipped );
+        AddScreenTexts( camera, size );
 
         if ( mQuads.empty() ) {
             graph.DisablePass( kUploadPass );
@@ -199,12 +199,8 @@ namespace mikoto::renderer {
         }
     }
 
-    auto CompatibilityTextModule::AddScreenTexts( const scene::Camera *camera, rhi::Extent2D size, bool isFlipped ) -> void {
-        auto projection{ SceneTexts::GetScreenProjection( camera, { size.mWidth, size.mHeight } ) };
-
-        if ( isFlipped ) {
-            projection = glm::scale( core::float4x4{ 1.0f }, core::float3{ 1.0f, -1.0f, 1.0f } ) * projection;
-        }
+    auto CompatibilityTextModule::AddScreenTexts( const scene::Camera *camera, rhi::Extent2D size ) -> void {
+        const auto projection{ SceneTexts::GetScreenProjection( camera, { size.mWidth, size.mHeight } ) };
 
         // Cards first, so one never covers another text.
         for ( const bool isCard: { true, false } ) {

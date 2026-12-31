@@ -183,14 +183,7 @@ namespace mikoto::renderer {
 
         auto* tasks{ threading::TaskService::GetPtr() };
 
-        if ( mDevice->IsGraphicsApi( rhi::GraphicsAPI::eOpenGL ) ) {
-            // It only creates on the thread that has its context. The order doesn't matter here:
-            // shader tables, which need their pipeline first, come with ray tracing.
-            for ( core::usize index{}; index < builds.size(); ++index ) {
-                create( index );
-            }
-        }
-        else if ( tasks && tasks->IsInitialized() ) {
+        if ( tasks && tasks->IsInitialized() ) {
             tasks->ExecuteTaskGraph( flow, true );
         }
 

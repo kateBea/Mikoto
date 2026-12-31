@@ -36,8 +36,7 @@ namespace mikoto::renderer {
     struct alignas( 16 ) CompatibilityOutlineParameters {
         CompatibilityOutlineStyle mSelection{};
         core::i32 mMaxSceneRadius{};
-        core::u32 mOutputForPreview{};
-        core::uint2 mPadding{};
+        core::uint3 mPadding{};
         CompatibilityOutlineStyle mStyles[kMaxCompatibilityOutlineStyles]{};
     };
 
@@ -116,7 +115,6 @@ namespace mikoto::renderer {
             .Executes( [this, &targets, display]( RasterContext &context ) {
                 CompatibilityOutlineParameters parameters{
                     .mMaxSceneRadius = mSceneOutlines.IsEmpty() ? 0 : core::as<core::i32>( glm::round( mSceneOutlines.GetMaxWidth() ) ),
-                    .mOutputForPreview = mOutputForPreview ? 1u : 0u,
                 };
 
                 if ( !mSelection.GetStyles().empty() ) {

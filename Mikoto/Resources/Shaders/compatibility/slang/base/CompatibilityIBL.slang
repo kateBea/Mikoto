@@ -71,11 +71,7 @@ float3 ReadFilteredEnvironment( float2 uv, uint layer, uint2 tileSize ) {
 // the light, and F0 A + B for normal reflectance F0.
 // https://cdn2.unrealengine.com/Resources/files/2013SiggraphPresentationsNotes-26915738.pdf
 float2 GetEnvironmentBRDF( float nDotV, float roughness ) {
-#if defined( MKT_SUPPORT_OPENGL )
-    float2 lutUV = float2( nDotV, roughness );
-#else
     float2 lutUV = float2( nDotV, 1.0 - roughness );
-#endif
     return environmentBRDF.SampleLevel( environmentSampler, lutUV, 0.0 ).rg;
 }
 

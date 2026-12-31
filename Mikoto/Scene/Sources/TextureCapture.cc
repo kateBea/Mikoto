@@ -49,7 +49,7 @@ namespace mikoto::scene {
         auto *rendering{ RenderSystem::GetPtr() };
         auto *device{ rendering ? rendering->GetGpuDevice() : nullptr };
 
-        if ( !device || ( !device->IsGraphicsApi( rhi::GraphicsAPI::eVulkan ) && !device->IsGraphicsApi( rhi::GraphicsAPI::eD3D12 ) ) ) {
+        if ( !device || !device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::BindlessDescriptorTables ) ) {
             return;
         }
 

@@ -53,7 +53,6 @@ namespace mikoto::renderer {
             const CompatibilityFrameModule &frame ) -> void;
 
         auto SetDevice( rhi::IGpuDevice *device ) -> void { mDevice = device; }
-        auto SetOutputForPreview( bool preview ) -> void { mOutputForPreview = preview; }
 
         /** What the outline pass draws around; filled before every frame. */
         MKT_NODISCARD auto GetSelection() -> OutlineSet & { return mSelection; }
@@ -81,7 +80,6 @@ namespace mikoto::renderer {
         FGPipelineHandle mOutlinePipeline{};
         OutlineSet mSelection{};
         OutlineSet mSceneOutlines{};
-        bool mOutputForPreview{};
         eastl::optional<ReadPixelViewportInfo> mPending{};
     };
 }// namespace mikoto::renderer

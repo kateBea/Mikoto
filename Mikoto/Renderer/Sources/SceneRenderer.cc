@@ -68,8 +68,7 @@ namespace mikoto::renderer {
 
         switch ( mType ) {
             case SceneRendererType::eForwardPlus:
-                if ( !mDevice->IsGraphicsApi( rhi::GraphicsAPI::eVulkan ) &&
-                     !mDevice->IsGraphicsApi( rhi::GraphicsAPI::eD3D12 ) ) {
+                if ( !mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::BindlessDescriptorTables ) ) {
                     MKT_CORE_LOGGER_DEBUG( "ForwardPlus scene rendering requires a Vulkan or D3D12 device. Defaulting to compatibility mode." );
                 }
                 else {

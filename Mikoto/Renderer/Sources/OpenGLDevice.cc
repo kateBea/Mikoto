@@ -185,10 +185,61 @@ namespace mikoto::renderer::opengl {
     }
 
 
+    auto DeviceState::IsOwner() const -> bool {
+        return mOwner == std::this_thread::get_id();
+    }
+
     auto DeviceState::RequireOwner() const -> void {
-        if ( !mAlive || mOwner != std::this_thread::get_id() ) {
-            MKT_THROW_LOGIC_ERROR(
-                "OpenGL requires the live device's context thread. Only command recording and resource release may run on workers." );
+        if ( !mAlive || !IsOwner() ) {
+            MKT_THROW_LOGIC_ERROR( "OpenGL can only do this on the thread of the live device's context." );
+        }
+    }
+
+    auto DeviceState::Enter() -> void {
+        RequireOwner();
+
+        // SDL returns at once when it is current already.
+        if ( !mContext->MakeCurrent() ) {
+            MKT_THROW_RUNTIME_ERROR( "The window backend could not make the OpenGL context current." );
+        }
+
+        if ( mIsCatchingUp || !mHasWaiting ) {
+            return;
+        }
+
+        eastl::vector<eastl::function<void()>> waiting{};
+        {
+            std::lock_guard lock{ mWaitingMutex };
+            waiting.swap( mWaiting );
+            mHasWaiting = false;
+        }
+
+        mIsCatchingUp = true;
+
+        for ( const auto &work: waiting ) {
+            try {
+                work();
+            } catch ( const std::exception &error ) {
+                // Whoever asked for it went on long ago.
+                MKT_CORE_LOGGER_ERROR( "OpenGL work of another thread failed: {}", error.what() );
+            }
+        }
+
+        mIsCatchingUp = false;
+    }
+
+    auto DeviceState::Perform( eastl::function<void()> work ) -> void {
+        if ( IsOwner() ) {
+            Enter();
+            work();
+            return;
+        }
+
+        std::lock_guard lock{ mWaitingMutex };
+
+        if ( mAlive ) {
+            mWaiting.push_back( eastl::move( work ) );
+            mHasWaiting = true;
         }
     }
 
@@ -201,7 +252,7 @@ namespace mikoto::renderer::opengl {
     }
 
     auto DeviceState::Collect() -> void {
-        RequireOwner();
+        Enter();
         eastl::vector<eastl::function<void()>> deletions{};
         {
             std::lock_guard lock{ mDeletionMutex };
@@ -241,8 +292,11 @@ namespace mikoto::renderer::opengl {
             MKT_CORE_LOGGER_WARN( "Requested BC formats, ray tracing, mesh shaders or bindless descriptor tables whcih are not supported the current OGL version." );
         }
 
-        MakeCurrent();
-        auto *context{ mInfo.mWindow->GetOpenGLContext() };
+        auto *context{ mInfo.mWindow ? mInfo.mWindow->GetOpenGLContext() : nullptr };
+
+        if ( !context || !context->MakeCurrent() ) {
+            MKT_THROW_RUNTIME_ERROR( "The OpenGL device requires a current window context." );
+        }
 
         // Resolve functions through the context's window backend.
         // https://wiki.libsdl.org/SDL3/SDL_GL_GetProcAddress
@@ -257,12 +311,15 @@ namespace mikoto::renderer::opengl {
 
         // Capture context ownership and driver identity for all child resources.
         mState = eastl::make_shared<DeviceState>();
+        mState->mContext = context;
         mName = reinterpret_cast<const char *>( glGetString( GL_RENDERER ) );
         mVendor = reinterpret_cast<const char *>( glGetString( GL_VENDOR ) );
         mVersion = reinterpret_cast<const char *>( glGetString( GL_VERSION ) );
 
-        // Match the RHI depth range and avoid seams between cubemap faces.
-        glClipControl( GL_LOWER_LEFT, GL_ZERO_TO_ONE );
+        // Depth from 0 to 1 and the first row at the top, as on the other APIs. Only the swap chain
+        // has to know that a window's first row is at the bottom.
+        // https://registry.khronos.org/OpenGL-Refpages/gl4/html/glClipControl.xhtml
+        glClipControl( GL_UPPER_LEFT, GL_ZERO_TO_ONE );
         glEnable( GL_TEXTURE_CUBE_MAP_SEAMLESS );
 
         // Logical RHI queues all submit to this one OpenGL context stream.
@@ -284,12 +341,10 @@ namespace mikoto::renderer::opengl {
     }
 
     auto Device::Shutdown() -> void {
-        // The thread that's owns the context is the one responsible for shutting it down
-        if ( !mState || !mState->mAlive || mState->mOwner != std::this_thread::get_id() ) {
+        // The thread that owns the context is the one responsible for shutting it down.
+        if ( !mState || !mState->mAlive || !mState->IsOwner() ) {
             return;
         }
-
-        mState->RequireOwner();
 
         WaitIdle();
 
@@ -302,6 +357,14 @@ namespace mikoto::renderer::opengl {
             std::lock_guard lock{ mState->mDeletionMutex };
             mState->mAlive = false;
             mState->mDeletions.clear();
+        }
+
+        // What still waits holds resources, which come back to the state when they go.
+        eastl::vector<eastl::function<void()>> waiting{};
+        {
+            std::lock_guard lock{ mState->mWaitingMutex };
+            waiting.swap( mState->mWaiting );
+            mState->mHasWaiting = false;
         }
 
         mInitialized = false;
@@ -612,7 +675,7 @@ namespace mikoto::renderer::opengl {
         if ( !mInitialized || !texture || texture->GetOwningDevice() != this ) {
             return false;
         }
-        mState->RequireOwner();
+        mState->Enter();
 
         const auto rowSize{ rhi::GetTextureReadbackRowSize( *texture, region, destination.size() ) };
         if ( !rowSize ) {
@@ -628,7 +691,6 @@ namespace mikoto::renderer::opengl {
 
         const auto format{ opengl::GetFormat( texture->GetFormat() ) };
         const auto name{ texture->GetNativeHandle( rhi::ObjectType::GL_Texture ) };
-        const auto bottom{ texture->GetHeight() - core::as<core::u32>( region.mMaxY ) };
 
         // Read into CPU memory with tightly packed rows, regardless of the current pack state.
         // https://registry.khronos.org/OpenGL/extensions/ARB/ARB_get_texture_sub_image.txt
@@ -653,7 +715,7 @@ namespace mikoto::renderer::opengl {
             glPixelStorei( setting.mName, setting.mValue );
         }
 
-        glGetTextureSubImage( core::as<GLuint>( name.mInteger ), 0, region.mMinX, core::as<GLint>( bottom ), 0,
+        glGetTextureSubImage( core::as<GLuint>( name.mInteger ), 0, region.mMinX, region.mMinY, 0,
             width, height, 1, format.mExternal, format.mType, core::as<GLsizei>( byteSize ), destination.data() );
         const bool read{ glGetError() == GL_NO_ERROR };
 
@@ -661,17 +723,7 @@ namespace mikoto::renderer::opengl {
             glPixelStorei( setting.mName, setting.mPrevious );
         }
         glBindBuffer( GL_PIXEL_PACK_BUFFER, core::as<GLuint>( packBuffer ) );
-        if ( !read ) {
-            return false;
-        }
-
-        // The RHI returns the top row first; GL gives us the bottom row first.
-        for ( core::usize row{}; row < core::as<core::usize>( height / 2 ); ++row ) {
-            auto *first{ destination.data() + row * rowSize };
-            auto *last{ destination.data() + byteSize - ( row + 1 ) * rowSize };
-            eastl::swap_ranges( first, first + rowSize, last );
-        }
-        return true;
+        return read;
     }
 
     auto Device::CreateAccelStructure( const renderer::rhi::AccelStructureCreateDescription & ) -> renderer::rhi::AccelStructureHandle {
@@ -786,14 +838,6 @@ namespace mikoto::renderer::opengl {
         return ( mInfo.mFeatureSupportFlags & requestFlags ) == requestFlags;
     }
 
-    auto Device::MakeCurrent() -> void {
-        auto *context{ mInfo.mWindow ? mInfo.mWindow->GetOpenGLContext() : nullptr };
-
-        if ( !context || !context->MakeCurrent() ) {
-            MKT_THROW_RUNTIME_ERROR( "The OpenGL device requires a current window context." );
-        }
-    }
-
     auto Device::SetupDebugCallback() -> void {
         if ( mInfo.mValidation == rhi::ValidationLevel::eOff ) {
             return;
@@ -831,8 +875,7 @@ namespace mikoto::renderer::opengl {
 
     auto Device::RunGarbageCollection() -> void {
         if ( mState ) {
-            // Another window may have used its own context since the last frame.
-            MakeCurrent();
+            mState->Enter();
 
             for ( auto queue: mQueues ) {
                 core::checked_cast<Queue *>( queue.GetPtr() )->CollectGarbage();
@@ -847,8 +890,7 @@ namespace mikoto::renderer::opengl {
     }
 
     auto Device::WaitIdle() -> void {
-        MakeCurrent();
-        mState->RequireOwner();
+        mState->Enter();
         glFinish();
         RunGarbageCollection();
     }
@@ -882,7 +924,7 @@ namespace mikoto::renderer::opengl {
     }
 
     auto Device::GetQueryCapabilities( renderer::rhi::QueryType type, renderer::rhi::QueueType queue ) const -> renderer::rhi::QueryCapabilities {
-        mState->RequireOwner();
+        mState->Enter();
         return QueryPool::GetCapabilities( type, queue );
     }
 
@@ -1302,11 +1344,11 @@ namespace mikoto::renderer::opengl {
     }
 
     auto Fence::GetCompletionValue() const -> core::u64 {
-        if ( mState->mOwner != std::this_thread::get_id() ) {
+        if ( !mState->IsOwner() ) {
             return mCompleted.load();
         }
 
-        mState->RequireOwner();
+        mState->Enter();
 
         while ( !mPending.empty() ) {
             const auto result{ glClientWaitSync( mPending.front().mSync, 0, 0 ) };
@@ -1328,7 +1370,7 @@ namespace mikoto::renderer::opengl {
     }
 
     auto Fence::Signal( core::u64 value ) -> bool {
-        mState->RequireOwner();
+        mState->Enter();
 
         if ( value <= mLastSignal ) {
             return false;
@@ -1366,7 +1408,7 @@ namespace mikoto::renderer::opengl {
     }
 
     auto Fence::Wait( core::u64 value, core::u64 timeoutMs ) -> bool {
-        mState->RequireOwner();
+        mState->Enter();
 
         if ( GetCompletionValue() >= value ) {
             return true;
@@ -1467,7 +1509,7 @@ namespace mikoto::renderer::opengl {
         if ( value <= GetCurrentTimeline() ) {
             return;
         }
-        mState->RequireOwner();
+        mState->Enter();
         constexpr GLuint64 kCompletionPollNanoseconds{ 1'000'000 };
         // Flush the producer and wait only for the requested submission. The
         // recording contexts remain owned by their recorder throughout this wait.
@@ -1504,20 +1546,28 @@ namespace mikoto::renderer::opengl {
     }
 
     auto Queue::ExecuteCommandLists( const renderer::rhi::SubmitInfo &info ) -> void {
-        mState->RequireOwner();
+        eastl::vector<CommandListRecording> recordings{};
+        recordings.reserve( info.mCommands.size() );
+
+        // A list that is in there twice has nothing to give the second time, and throws.
+        for ( auto command: info.mCommands ) {
+            recordings.push_back( core::checked_cast<CommandList *>( command.GetPtr() )->TakeRecording( this ) );
+        }
+
+        mState->Perform( [queue = core::Ref<Queue>{ this }, info, recordings = eastl::move( recordings )]() mutable {
+            queue->Submit( info, recordings );
+        } );
+    }
+
+    auto Queue::Submit( const rhi::SubmitInfo &info, const eastl::span<const CommandListRecording> recordings ) -> void {
         CollectGarbage();
         CompletionMarker pending{ .mValue = mSubmissionValue + 1 };
-
-        eastl::vector<const CommandList*> recordings{};
-        recordings.reserve( info.mCommands.size() );
-        for ( auto command: info.mCommands ) {
-            core::checked_cast<CommandList *>( command.GetPtr() )->ValidateSubmission( this );
-            const auto* recording{ core::checked_cast<const CommandList*>( command.GetPtr() ) };
-            if ( eastl::find( recordings.begin(), recordings.end(), recording ) != recordings.end() ) {
-                MKT_THROW_INVALID_ARGUMENT( "A submission cannot contain the same recording twice." );
+        const auto complete{ [&info, recordings]( const core::u64 submission ) {
+            for ( core::usize index{}; index < recordings.size(); ++index ) {
+                auto command{ info.mCommands[index] };
+                core::checked_cast<CommandList *>( command.GetPtr() )->CompleteRecording( recordings[index], submission );
             }
-            recordings.push_back( recording );
-        }
+        } };
 
         mCompletionMarkers.reserve( mCompletionMarkers.size() + 1 );
 
@@ -1527,8 +1577,9 @@ namespace mikoto::renderer::opengl {
                 dynamic_cast<Fence &>( *wait.mSignalFence ).WaitOnGpu( wait.mSignalValue );
             }
 
-            for ( auto command: info.mCommands ) {
-                core::checked_cast<CommandList *>( command.GetPtr() )->Execute();
+            for ( core::usize index{}; index < recordings.size(); ++index ) {
+                auto command{ info.mCommands[index] };
+                core::checked_cast<CommandList *>( command.GetPtr() )->Execute( recordings[index] );
             }
 
             for ( auto signal: info.mSignals ) {
@@ -1553,16 +1604,14 @@ namespace mikoto::renderer::opengl {
                 glDeleteSync( pending.mCompletion );
             }
 
+            complete( 0 );
             throw;
         }
 
         mSubmissionValue = pending.mValue;
         mCompletionMarkers.push_back( eastl::move( pending ) );
         mSubmittedWork.Add( mSubmissionValue, info );
-
-        for ( auto command: info.mCommands ) {
-            core::checked_cast<CommandList *>( command.GetPtr() )->MarkExecuted( this, mSubmissionValue );
-        }
+        complete( mSubmissionValue );
     }
 
     CommandList::CommandList( renderer::rhi::QueueType type, eastl::shared_ptr<DeviceState> state )
@@ -1660,6 +1709,11 @@ namespace mikoto::renderer::opengl {
     }
 
     auto CommandList::Open( const renderer::rhi::CommandListBeginDescription & ) -> void {
+        // Other threads may have submitted this list before; then its recordings are numbered now.
+        if ( mState->IsOwner() ) {
+            mState->Enter();
+        }
+
         std::lock_guard lock{ mRecordingMutex };
 
         if ( mRecording || mExecutable ) {
@@ -1671,8 +1725,6 @@ namespace mikoto::renderer::opengl {
         mStatistics = {};
         mCommands.clear();
 
-        mBoundPipeline = nullptr;
-        mBoundTables.clear();
         mRecording = true;
         mExecutable = false;
         mInsidePass = false;
@@ -1687,13 +1739,29 @@ namespace mikoto::renderer::opengl {
         mExecutable = true;
     }
 
-    auto CommandList::MarkExecuted( Queue* queue, core::u64 submission ) -> void {
+    auto CommandList::TakeRecording( const Queue* queue ) -> CommandListRecording {
         std::lock_guard lock{ mRecordingMutex };
+
         if ( queue != mQueue.GetPtr() || !mExecutable ) {
-            MKT_THROW_LOGIC_ERROR( "Command recording must be submitted once to its owning queue." );
+            MKT_THROW_RUNTIME_ERROR( "The closed recording must be submitted once to its owning queue." );
         }
-        GetRecordingContext().mSubmissionID = submission;
+
         mExecutable = false;
+        mCurrentRecordingContext->mSubmissionID = kNotSubmitted;
+
+        return {
+            .mCommands = eastl::exchange( mCommands, {} ),
+            .mContext = mCurrentRecordingContext,
+        };
+    }
+
+    auto CommandList::CompleteRecording( const CommandListRecording& recording, const core::u64 submission ) -> void {
+        std::lock_guard lock{ mRecordingMutex };
+        recording.mContext->mSubmissionID = submission;
+
+        if ( submission == 0 ) {
+            recording.mContext->mResources.Clear();
+        }
     }
 
     auto CommandList::GetRecordingContext() -> RecordingContext& {
@@ -1743,7 +1811,7 @@ namespace mikoto::renderer::opengl {
         // Bound native recordings on the submission thread. OpenGL workers
         // cannot wait on a context-thread GL sync, so they may grow CPU slots
         // until the owner next polls completion; they never execute GL here.
-        if ( mRecordingContexts.size() >= mSelfManagedCommandListCount && mState->mOwner == std::this_thread::get_id() ) {
+        if ( mRecordingContexts.size() >= mSelfManagedCommandListCount && mState->IsOwner() ) {
             auto oldest{ mRecordingContexts.front() };
             for ( const auto& context: mRecordingContexts ) {
                 if ( context->mSubmissionID < oldest->mSubmissionID ) {
@@ -1762,12 +1830,6 @@ namespace mikoto::renderer::opengl {
         mCurrentRecordingContext = eastl::move( context );
     }
 
-    auto CommandList::ValidateSubmission( const Queue* queue ) const -> void {
-        if ( queue != mQueue.GetPtr() || !mExecutable ) {
-            MKT_THROW_RUNTIME_ERROR( "The closed recording must be submitted once to its owning queue." );
-        }
-    }
-
     auto CommandList::Record( eastl::function<void()> command ) -> void {
         if ( !mRecording ) {
             MKT_THROW_LOGIC_ERROR( "OpenGL command list is not recording." );
@@ -1776,12 +1838,8 @@ namespace mikoto::renderer::opengl {
         mCommands.emplace_back( eastl::move( command ) );
     }
 
-    auto CommandList::Execute() -> void {
+    auto CommandList::Execute( const CommandListRecording& recording ) -> void {
         mState->RequireOwner();
-
-        if ( !mExecutable ) {
-            MKT_THROW_LOGIC_ERROR( "Command list must be ended before submission." );
-        }
 
         if ( !mVertexArray ) {
             glCreateVertexArrays( 1, &mVertexArray );
@@ -1806,18 +1864,15 @@ namespace mikoto::renderer::opengl {
 
         // Establish the fixed context state expected by the recorded RHI commands.
         glBindVertexArray( mVertexArray );
-        glClipControl( GL_LOWER_LEFT, GL_ZERO_TO_ONE );
+        glClipControl( GL_UPPER_LEFT, GL_ZERO_TO_ONE );
         glBindBuffer( GL_PIXEL_PACK_BUFFER, 0 );
         glBindBuffer( GL_PIXEL_UNPACK_BUFFER, 0 );
         glDisable( GL_FRAMEBUFFER_SRGB );
 
-        for ( auto &command: mCommands ) {
+        for ( const auto &command: recording.mCommands ) {
             command();
         }
 
-        // Replay consumed the CPU closures. Resource and descriptor-snapshot
-        // references remain in this recording's context until its timeline retires.
-        mCommands.clear();
         mBoundTables.clear();
         mBoundPipeline = nullptr;
         CheckError( "command list submission" );
@@ -2236,7 +2291,7 @@ namespace mikoto::renderer::opengl {
                 glDepthRangeIndexed( i, v.mMinZ, v.mMaxZ );
             }
 
-            glClipControl( copy[0].mFlip ? GL_UPPER_LEFT : GL_LOWER_LEFT, GL_ZERO_TO_ONE );
+            glClipControl( copy[0].mFlip ? GL_LOWER_LEFT : GL_UPPER_LEFT, GL_ZERO_TO_ONE );
         } );
     }
 

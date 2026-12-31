@@ -70,10 +70,8 @@ namespace mikoto::renderer {
         /** Declares what DrawWorldText reads. */
         auto DeclareReads( FGTask &task ) const -> void;
 
-        /** Lays out this frame's texts and wakes the passes they need.
-         * @param isFlipped whether the display image is upside down in clip space, as OpenGL's previews are.
-         */
-        auto Prepare( FrameGraph &graph, const scene::World *world, const scene::Camera *camera, rhi::Extent2D size, bool isFlipped ) -> void;
+        /** Lays out this frame's texts and wakes the passes they need. */
+        auto Prepare( FrameGraph &graph, const scene::World *world, const scene::Camera *camera, rhi::Extent2D size ) -> void;
 
         /** Draws the world's text into the running scene pass. */
         auto DrawWorldText( RasterContext &context, const CompatibilityTargets &targets ) const -> void;
@@ -103,7 +101,7 @@ namespace mikoto::renderer {
 
         auto AddText( const CanvasText &text ) -> void;
         auto AddQuad( const CompatibilityTextQuad &quad, const eastl::array<rhi::TextureHandle, 3> &textures, bool isLetters ) -> bool;
-        auto AddScreenTexts( const scene::Camera *camera, rhi::Extent2D size, bool isFlipped ) -> void;
+        auto AddScreenTexts( const scene::Camera *camera, rhi::Extent2D size ) -> void;
 
         auto Draw( RasterContext &context, const CompatibilityTargets &targets, const Pipelines &pipelines, eastl::span<const Batch> batches, bool isEncoded ) const -> void;
 

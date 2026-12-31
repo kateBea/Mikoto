@@ -206,7 +206,7 @@ namespace mikoto::editor {
         auto &settings{ context.mSettings };
         const bool isMultisampled{ GetSceneMultisampling( settings ) != rhi::Multisampling::eMsaaX1 };
         const auto *device{ RenderSystem::Get()->GetGpuDevice() };
-        const bool isSupported{ device->IsGraphicsApi( rhi::GraphicsAPI::eVulkan ) || device->IsGraphicsApi( rhi::GraphicsAPI::eD3D12 ) };
+        const bool isSupported{ device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::BindlessDescriptorTables ) };
         const SettingsForm::Enabled choosable{ form, !isMultisampled && isSupported };
         auto path{ isSupported ? GetShadingPath( settings ) : ShadingPath::eForward };
 
@@ -318,7 +318,7 @@ namespace mikoto::editor {
             device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
             device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
         };
-        const bool isModern{ device->IsGraphicsApi( rhi::GraphicsAPI::eVulkan ) || device->IsGraphicsApi( rhi::GraphicsAPI::eD3D12 ) };
+        const bool isModern{ device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::BindlessDescriptorTables ) };
         auto &renderer{ *state.mEditorRenderer };
 
         return {

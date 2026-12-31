@@ -92,7 +92,7 @@ namespace mikoto::renderer {
 
     // The statistics overlay: editor viewports and the Game preview, never captures or thumbnails.
     static auto IsInfoOverlayShown( const SceneViewOptions &view ) -> bool {
-        return view.mInfoOverlay && ( view.mEditorOverlays || view.mOutputForPreview );
+        return view.mInfoOverlay && ( view.mEditorOverlays || view.mIsEditorView );
     }
 
     // Views of a buffer as a pass left it: with a moving film they would tremble.

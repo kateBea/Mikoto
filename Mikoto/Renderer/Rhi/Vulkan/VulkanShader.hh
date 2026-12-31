@@ -43,6 +43,7 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType object ) const -> renderer::rhi::Object override;
 
         MKT_NODISCARD auto GetPipelineInfo() const -> const VkPipelineShaderStageCreateInfo&;
+        MKT_NODISCARD auto GetSourceName() const -> const eastl::string&;
 
         MKT_NODISCARD auto GetInterface() const -> const rhi::ShaderInterface& override;
         MKT_NODISCARD auto GetContents() const -> const void* override;

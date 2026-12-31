@@ -58,7 +58,7 @@ namespace mikoto::renderer {
         rhi::ShaderLanguage mLanguage{ rhi::ShaderLanguage::eInvalid };
         rhi::ShaderType mStage{ rhi::ShaderType::eInvalid };
         
-        eastl::string mEntryPoint{};
+        eastl::string mEntryPoint{}; /**< as the generated code calls it: SPIR-V and GLSL always say "main" */
         eastl::string mSourceName{};
     };
 

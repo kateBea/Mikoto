@@ -59,6 +59,27 @@ namespace mikoto::renderer::vulkan {
         return result;
     }
 
+    // Names the shaders of a pipeline that the driver refuses: its error code alone doesn't tell which one it was.
+    static auto CheckPipeline( const VkResult result, const eastl::span<const renderer::rhi::ShaderModuleHandle> shaders ) -> void {
+        if ( result == VK_SUCCESS ) {
+            return;
+        }
+
+        eastl::string names{};
+
+        for ( const auto& shader: shaders ) {
+            if ( shader.IsEmpty() ) {
+                continue;
+            }
+
+            names += names.empty() ? "" : ", ";
+            names += core::checked_cast<const Shader*>( shader.GetPtr() )->GetSourceName();
+        }
+
+        MKT_FILE_LOGGER_ERROR( "The driver refused the pipeline of {}: {}", names.c_str(), GetResultString( result ) );
+        MKT_THROW_RUNTIME_ERROR( string::Format( "The driver refused the pipeline of {}: {}", names.c_str(), GetResultString( result ) ) );
+    }
+
     GraphicsPipeline::GraphicsPipeline( const renderer::rhi::GraphicsPipelineDescription& info, VkPipelineCache pipelineCache )
         : rhi::GraphicsPipeline{ info }, mPipelineCache{ pipelineCache } {
         MKT_BEGIN_PROFILER();
@@ -291,7 +312,7 @@ namespace mikoto::renderer::vulkan {
             nullptr,
             MKT_ADDRESSOF( mPipeline ) ) };
         device->ReportDeviceFault( result, "vkCreateGraphicsPipelines" );
-        MKT_VK_CHECK( result );
+        CheckPipeline( result, shaders );
 
         mIsAllocated = true;
     }
@@ -387,7 +408,7 @@ namespace mikoto::renderer::vulkan {
             nullptr,
             MKT_ADDRESSOF( mPipeline ) ) };
         device->ReportDeviceFault( result, "vkCreateComputePipelines" );
-        MKT_VK_CHECK( result );
+        CheckPipeline( result, shaders );
 
         mIsAllocated = true;
     }
@@ -500,7 +521,7 @@ namespace mikoto::renderer::vulkan {
 
         const auto result{ vkCreateRayTracingPipelinesKHR( device->GetDevice(), VK_NULL_HANDLE, mPipelineCache, 1, &pipelineInfo, nullptr, &mPipeline ) };
         device->ReportDeviceFault( result, "vkCreateRayTracingPipelinesKHR" );
-        MKT_VK_CHECK( result );
+        CheckPipeline( result, eastl::array{ mDescription.mRayGeneration, mDescription.mMiss, mDescription.mClosestHit } );
 
         mIsAllocated = true;
     }

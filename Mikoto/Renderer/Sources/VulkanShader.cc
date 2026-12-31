@@ -169,6 +169,10 @@ namespace mikoto::renderer::vulkan {
         return mStageCreateInfo;
     }
 
+    auto Shader::GetSourceName() const -> const eastl::string& {
+        return mSourceName;
+    }
+
     auto Shader::GetInterface() const -> const rhi::ShaderInterface& {
         MKT_BEGIN_PROFILER();
         std::call_once( mReflected, [this] {

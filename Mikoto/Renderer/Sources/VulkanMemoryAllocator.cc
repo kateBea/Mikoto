@@ -235,6 +235,7 @@ namespace mikoto::renderer::vulkan {
 
         for ( core::u32 index{}; index < properties->memoryHeapCount; ++index ) {
             const auto& heap{ properties->memoryHeaps[index] };
+
             // On integrated GPUs, device-local memory can also be shared RAM.
             if ( heap.flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT ) {
                 total += heap.size;

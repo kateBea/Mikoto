@@ -176,6 +176,12 @@ namespace mikoto::renderer {
         return ShaderLanguage::eInvalid;
     }
 
+    // What an entry point is called in the generated code: Slang names the one of a SPIR-V or GLSL module "main",
+    // whatever it is called in the source, and HLSL keeps its name. Vulkan refuses a pipeline that asks for another.
+    static auto GetNativeEntryPoint( const ShaderLanguage language, const eastl::string_view entryPoint ) -> eastl::string_view {
+        return language == ShaderLanguage::eSPIRV || language == ShaderLanguage::eGLSL ? eastl::string_view{ "main" } : entryPoint;
+    }
+
     // The language a backend's finished module holds, when it can be stored and
     // handed back later: Vulkan keeps SPIR-V, D3D12 keeps the DXIL its DXC produced.
     static auto GetCachedLanguage( GraphicsAPI api ) -> ShaderLanguage {
@@ -452,11 +458,13 @@ namespace mikoto::renderer {
             *dependencies = eastl::move( compiled.mDependencies );
         }
 
+        const auto language{ GetLanguage( request.mTarget.mTarget ) };
+
         return NativeShaderCode{
             .mCode = eastl::move( compiled.mCode ),
-            .mLanguage = GetLanguage( request.mTarget.mTarget ),
+            .mLanguage = language,
             .mStage = stage,
-            .mEntryPoint = eastl::string{ entryPoint },
+            .mEntryPoint = eastl::string{ GetNativeEntryPoint( language, entryPoint ) },
             .mSourceName = eastl::string{ path.GetPath() },
         };
     }
@@ -493,7 +501,7 @@ namespace mikoto::renderer {
                         .SetContents( const_cast<ubyte *>( cached.data() ), cached.size() )
                         .SetLanguage( cachedLanguage )
                         .SetStage( stage )
-                        .SetEntryPoint( entryPoint )
+                        .SetEntryPoint( GetNativeEntryPoint( cachedLanguage, entryPoint ) )
                         .SetSourceName( absolute ) );
             }
         }
@@ -505,7 +513,7 @@ namespace mikoto::renderer {
                 .SetContents( native.mCode.data(), native.mCode.size() )
                 .SetLanguage( native.mLanguage )
                 .SetStage( stage )
-                .SetEntryPoint( entryPoint )
+                .SetEntryPoint( native.mEntryPoint )
                 .SetSourceName( absolute ) ) };
 
         if ( mCacheShaders && module && module->GetContents() && module->GetContentsByteSize() > 0 ) {

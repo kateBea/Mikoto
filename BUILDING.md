@@ -266,6 +266,22 @@ cmake --build build/windows-relwithdebinfo --target MikotoDistribution
 The demos are about 2 GB of it. `-DMIKOTO_DISTRIBUTION_DEMOS=OFF` leaves them out. The editor needs nothing
 installed on Windows but a graphics driver; C# scripts need the .NET 10 SDK and C++ scripts a compiler, as here.
 
+### Making a release
+
+GitHub builds it. Push the commit to `develop`, wait until *Windows* and *Linux* are green, then tag it:
+
+```powershell
+git tag v0.1.0-alpha
+git push origin v0.1.0-alpha
+```
+
+*Release* on the Actions page builds `windows-distribution` and `linux-distribution`, and makes a draft release
+with the editor and player for each system, the demos, and the `.pdb` files. The tag is the version in the files'
+names; one with a `-` in it becomes a pre-release. Only people who can write to the repository see the draft.
+Try it, then press **Publish**.
+
+*Run workflow* on the same page builds the files without a release. They are kept for 7 days.
+
 ## Resources
 
 | Folder | What it holds | Copied to |

@@ -1,0 +1,82 @@
+# A tag such as v0.1.0-alpha builds the editor for others and puts it into a draft release. Nobody else sees
+# the draft until it is published by hand. Started by hand on a branch, it only builds and keeps the files.
+# The tag is the version in the files' names. With a "-" in it ( -alpha, -beta.2 ), it is a pre-release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Windows
+    uses: ./.github/workflows/build.yml
+    with:
+      os: windows-2025-vs2026
+      preset: windows-distribution
+      compiler: msvc-2026
+      cc: cl
+      cxx: cl
+      package: true
+      version: ${{ github.ref_type == 'tag' && github.ref_name || 'test' }}
+
+  linux:
+    name: Linux
+    uses: ./.github/workflows/build.yml
+    with:
+      os: ubuntu-26.04
+      preset: linux-distribution
+      compiler: gcc-15
+      cc: gcc-15
+      cxx: g++-15
+      package: true
+      version: ${{ github.ref_type == 'tag' && github.ref_name || 'test' }}
+
+  draft:
+    name: Draft release
+    if: github.ref_type == 'tag'
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Get the files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: release
+          merge-multiple: true
+
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cat > notes.md <<'NOTES'
+          **Windows:** unzip `windows-x86_64.zip` and open `MikotoEditor.exe`.
+
+          **Linux:** made on Ubuntu 26.04; older systems may not start it. In a terminal:
+          ```
+          tar xf Mikoto-*-linux-x86_64.tar.gz
+          cd Mikoto
+          ./MikotoEditor
+          ```
+
+          Both need a current graphics driver.
+
+          **Demos, for both:** unzip `demos.zip` into the folder that has `MikotoEditor` in it.
+
+          `windows-x86_64-symbols.zip` is only for reading crash reports.
+          NOTES
+          options=(--draft --verify-tag --title "Mikoto ${TAG#v}" --notes-file notes.md)
+          case "$TAG" in *-*) options+=(--prerelease) ;; esac
+          gh release create "$TAG" release/* "${options[@]}"

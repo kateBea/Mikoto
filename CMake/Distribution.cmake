@@ -28,6 +28,7 @@ function(mikoto_distribute target folder)
 
     install(DIRECTORY "${output}/Resources" "${output}/Licenses" DESTINATION "${folder}"
         COMPONENT MikotoDistribution EXCLUDE_FROM_ALL
+        USE_SOURCE_PERMISSIONS
         PATTERN ".cache" EXCLUDE
         PATTERN ".mikoto" EXCLUDE
         PATTERN "*.pdb" EXCLUDE

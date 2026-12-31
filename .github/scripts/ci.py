@@ -16,6 +16,10 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
+PRESETS = ["windows-release", "linux-release", "windows-distribution", "linux-distribution"]
+# GitHub refuses larger files in a release.
+RELEASE_FILE_LIMIT = 2 * 1024 ** 3
+DEMOS = "Mikoto-Editor/Resources/Demos"
 SLANG_VERSION = "2026.24.2"
 SLANG_SHA256 = {
     "windows": "fb138ece3d9d67ecd34006a19cd08e60e089e3bbe2fab6949f6ae7f09bada757",
@@ -171,6 +175,8 @@ def configure(preset, build_type):
         "-DMIKOTO_BUILD_RUNTIME=ON",
         "-DMKT_BUILD_SLANG=OFF",
         f"-DMIKOTO_SLANG_ROOT={os.environ['MIKOTO_CI_SLANG_ROOT']}",
+        # The demos are packed straight from the repository ( package ).
+        *(["-DMIKOTO_DISTRIBUTION_DEMOS=OFF"] if preset.endswith("-distribution") else []),
         f"-DVK_OIDN_SLANGC={Path(os.environ['MIKOTO_CI_SLANG_ROOT']) / 'bin' / ('slangc.exe' if sys.platform == 'win32' else 'slangc')}",
     ], check=True, cwd=ROOT)
 
@@ -178,10 +184,90 @@ def configure(preset, build_type):
 def build(preset):
     # Override the editor-only target list of the existing build presets so the
     # runtime stays a first-class CI consumer of the same engine library.
+    # MikotoDistribution builds both, too, and puts them into a folder.
+    targets = ["MikotoDistribution"] if preset.endswith("-distribution") else ["MikotoEditor", "MikotoRuntime"]
     subprocess.run([
-        "cmake", "--build", "--preset", preset,
-        "--target", "MikotoEditor", "MikotoRuntime", "--parallel", "2",
+        "cmake", "--build", "--preset", preset, "--target", *targets, "--parallel", "2",
     ], check=True, cwd=ROOT)
+
+
+def write_archive(archive, files):
+    """Packs ( file, name in the archive ) pairs, and checks that a release can hold the result."""
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as output:
+            for file, name in files:
+                output.write(file, name)
+    else:
+        # Keeps which files may be run, which not every program for zips does.
+        with tarfile.open(archive, "w:gz", compresslevel=6) as output:
+            for file, name in files:
+                output.add(file, name, recursive=False)
+    size = archive.stat().st_size
+    free = shutil.disk_usage(archive.parent).free
+    print(f"{archive.name}: {len(files)} files, {size / 1e6:.0f} MB; {free / 1e9:.1f} GB free", flush=True)
+    if size >= RELEASE_FILE_LIMIT:
+        raise ValueError(f"{archive.name} is too large for a release: GitHub takes less than 2 GiB for each file")
+
+
+def check_linux_libraries(program):
+    """Refuses a program whose libraries are only found on this machine, where it was built."""
+    # The SDKs' folders are in it here, but on nobody else's computer.
+    environment = {name: value for name, value in os.environ.items() if name != "LD_LIBRARY_PATH"}
+    output = subprocess.run(["ldd", str(program)], check=True, env=environment, stdout=subprocess.PIPE, text=True).stdout
+    built = [ROOT.resolve(), Path(os.environ["RUNNER_TEMP"]).resolve()]
+    system, missing = [], []
+    for name, path in re.findall(r"^\s*(\S+) => (not found|/\S+)", output, re.MULTILINE):
+        if (program.parent / Path(name).name).exists():
+            continue
+        if path == "not found" or any(Path(path).resolve().is_relative_to(folder) for folder in built):
+            missing.append(name)
+        else:
+            system.append(name)
+    print(f"{program.name} needs from the system: {', '.join(sorted(system))}", flush=True)
+    if missing:
+        raise FileNotFoundError(f"{program.name} needs libraries that aren't beside it: {', '.join(missing)}")
+
+
+def package(preset, version):
+    if not re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z._-]*", version):
+        raise ValueError(f"Not a name for a release: {version}")
+    windows = preset.startswith("windows-")
+    suffix = ".exe" if windows else ""
+    binaries = ROOT / "build" / preset
+    distribution = binaries / "Distribution/Mikoto"
+    programs = [distribution / f"MikotoEditor{suffix}", distribution / f"Player/MikotoRuntime{suffix}"]
+    symbols = [binaries / "Mikoto-Editor/MikotoEditor.pdb", binaries / "Mikoto-Runtime/MikotoRuntime.pdb"] if windows else []
+    for path in [*programs, distribution / "app-config.toml", *symbols]:
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing in the distribution: {path}")
+    if not windows:
+        for program in programs:
+            check_linux_libraries(program)
+
+    release = ROOT / "build/release"
+    shutil.rmtree(release, ignore_errors=True)
+    release.mkdir(parents=True)
+
+    # The names of the files in a release. The version is the tag.
+    name = f"Mikoto-{version}-{'windows' if windows else 'linux'}-x86_64"
+    write_archive(release / f"{name}{'.zip' if windows else '.tar.gz'}", [
+        (path, f"Mikoto/{path.relative_to(distribution).as_posix()}")
+        for path in sorted(distribution.rglob("*")) if path.is_file()])
+
+    # The demos are the same for both systems, and a pdb is only made on Windows.
+    if not windows:
+        return
+    write_archive(release / f"{name}-symbols.zip", [(path, path.name) for path in symbols])
+
+    # Only what Git knows, so nothing private in the folder gets in. The names start where MikotoEditor.exe is.
+    # The files beside the demos' folders, such as Groups.yaml, come with the editor.
+    listed = subprocess.run(["git", "ls-files", "-z", "--", DEMOS], check=True, cwd=ROOT, stdout=subprocess.PIPE)
+    demos = [Path(demo).relative_to(DEMOS) for demo in listed.stdout.decode("utf-8").split("\0") if demo]
+    demos = [demo for demo in demos if len(demo.parts) > 1]
+    if not demos:
+        raise FileNotFoundError(f"No demos in {DEMOS}")
+    write_archive(release / f"Mikoto-{version}-demos.zip", [
+        (ROOT / DEMOS / demo, f"Resources/Editor/Demos/{demo.as_posix()}") for demo in demos])
 
 
 def main():
@@ -191,10 +277,13 @@ def main():
     commands.add_parser("cache-state")
     commands.add_parser("sdk")
     config = commands.add_parser("configure")
-    config.add_argument("--preset", choices=["windows-release", "linux-release"], required=True)
+    config.add_argument("--preset", choices=PRESETS, required=True)
     config.add_argument("--build-type", choices=["Release", "RelWithDebInfo", "Debug"], required=True)
     compile_command = commands.add_parser("build")
-    compile_command.add_argument("--preset", choices=["windows-release", "linux-release"], required=True)
+    compile_command.add_argument("--preset", choices=PRESETS, required=True)
+    package_command = commands.add_parser("package")
+    package_command.add_argument("--preset", choices=["windows-distribution", "linux-distribution"], required=True)
+    package_command.add_argument("--version", required=True)
     args = parser.parse_args()
     if args.command == "pins":
         prepare_pins()
@@ -205,6 +294,8 @@ def main():
         install_slang()
     elif args.command == "configure":
         configure(args.preset, args.build_type)
+    elif args.command == "package":
+        package(args.preset, args.version)
     else:
         build(args.preset)
 

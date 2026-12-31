@@ -25,6 +25,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <Renderer/Rhi/GpuMemory.hh>
 #include <Renderer/Rhi/DeviceObject.hh>
 
 namespace mikoto::renderer::vulkan {
@@ -46,11 +47,16 @@ namespace mikoto::renderer::vulkan {
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 
+        auto BindMemory() -> void;
+
     private:
         const VkVideoProfileInfoKHR *mProfile{};
         VkImageCreateInfo mImageInfo{};
         VkImage mImage{};
-        VkDeviceMemory mMemory{};
+
+        // One of the two: a block, or memory of its own where the driver insists on it.
+        rhi::GpuMemoryBlockHandle mMemory{};
+        VmaAllocation mDedicatedMemory{};
     };
 
     /** H.264's level as Vulkan names it; @p level is ten times the level. */
@@ -59,8 +65,8 @@ namespace mikoto::renderer::vulkan {
     /** @throws core::RuntimeException Without optimal NV12 images of this profile and usage. */
     auto RequireVideoFormat( Device &device, const VkVideoProfileInfoKHR &profile, VkImageUsageFlags usage ) -> void;
 
-    /** Allocates and binds the memory a new session asks for. */
-    MKT_NODISCARD auto BindSessionMemory( Device &device, VkVideoSessionKHR session ) -> eastl::vector<VmaAllocation>;
+    /** Allocates and binds the memory a new session asks for. It has to outlive the session. */
+    MKT_NODISCARD auto BindSessionMemory( Device &device, VkVideoSessionKHR session ) -> eastl::vector<rhi::GpuMemoryBlockHandle>;
 }// namespace mikoto::renderer::vulkan
 
 #endif// MIKOTO_RENDERER_VULKAN_VIDEO_SESSION_HH

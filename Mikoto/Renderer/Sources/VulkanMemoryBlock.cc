@@ -21,12 +21,17 @@
 
 #include <Logging/Logger.hh>
 
+#include <Memory/Allocator.hh>
+
 #include <Renderer/Rhi/Vulkan/VulkanDevice.hh>
 #include <Renderer/Rhi/Vulkan/VulkanHelpers.hh>
 #include <Renderer/Rhi/Vulkan/VulkanMemoryAllocator.hh>
 #include <Renderer/Rhi/Vulkan/VulkanMemoryBlock.hh>
 
 namespace mikoto::renderer::vulkan {
+
+    // Large blocks get memory of their own; VMA may put small ones together.
+    static constexpr core::usize kDedicatedBytes{ MKT_MIBIBYTES( 1 ) };
 
     MemoryBlock::MemoryBlock( const rhi::GpuMemoryBlockDescription& description )
         : mDescription{ description } {
@@ -50,18 +55,26 @@ namespace mikoto::renderer::vulkan {
             .memoryTypeBits = mDescription.mMemoryTypeBits,
         };
 
-        // One VkDeviceMemory per block: transient images are bound at offsets
-        // computed by the frame graph, never sub-allocated by VMA.
+        const bool isLarge{ mDescription.mSize >= kDedicatedBytes };
+
         VmaAllocationCreateInfo allocationInfo{};
-        allocationInfo.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
+        allocationInfo.flags = isLarge ? VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT : 0;
         allocationInfo.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
         allocationInfo.priority = 1.0f;
 
         auto* allocator{ core::checked_cast<Device*>( mDevice )->GetAllocator() };
-        const auto result{ allocator->AllocateMemory( requirements, allocationInfo, mAllocation, mAllocationInfo ) };
+        auto result{ allocator->AllocateMemory( requirements, allocationInfo, mAllocation, mAllocationInfo ) };
+
+        // None of the allowed memory types is on the GPU Device: take what the driver allows. A full one is
+        // another error, so nothing moves to system memory unnoticed.
+        if ( result == VK_ERROR_FEATURE_NOT_PRESENT ) {
+            allocationInfo.requiredFlags = 0;
+            result = allocator->AllocateMemory( requirements, allocationInfo, mAllocation, mAllocationInfo );
+        }
 
         if ( result == VK_ERROR_OUT_OF_DEVICE_MEMORY ) {
-            MKT_CORE_LOGGER_WARN( "The graphics card has no {} MiB in one piece for '{}'.", mDescription.mSize >> 20u, mDebugName );
+            MKT_CORE_LOGGER_WARN( "The graphics card has no {} {} in one piece for '{}'.",
+                isLarge ? mDescription.mSize >> 20u : mDescription.mSize >> 10u, isLarge ? "MiB" : "KiB", mDebugName );
             mAllocation = VK_NULL_HANDLE;
             return;
         }
@@ -99,5 +112,9 @@ namespace mikoto::renderer::vulkan {
 
     auto MemoryBlock::GetAllocation() const -> VmaAllocation {
         return mAllocation;
+    }
+
+    auto MemoryBlock::GetAllocationInfo() const -> const VmaAllocationInfo& {
+        return mAllocationInfo;
     }
 }// namespace mikoto::renderer::vulkan

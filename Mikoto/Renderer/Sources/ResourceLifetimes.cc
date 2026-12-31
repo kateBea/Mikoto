@@ -49,15 +49,12 @@ namespace mikoto::renderer::rhi {
         }
     }
 
-    auto ResourceLifetimes::Retire( const DeviceObject &object ) -> void {
+    auto ResourceLifetimes::Retire( const DeviceObject *object ) -> void {
         const std::lock_guard lock{ mMutex };
 
         // One that was taken back from here and let go of again waits in its old place, but longer.
-        const bool isWaiting{ object.mRetiredAt != DeviceObject::kNotRetired };
-        object.mRetiredAt = mLatest;
-
-        if ( !isWaiting ) {
-            mObjects.push_back( &object );
+        if ( mRetiredAt.insert_or_assign( object, mLatest ).second ) {
+            mObjects.push_back( object );
         }
     }
 
@@ -67,10 +64,10 @@ namespace mikoto::renderer::rhi {
         {
             const std::lock_guard lock{ mMutex };
 
-            while ( !mObjects.empty() && mObjects.front()->mRetiredAt < end ) {
+            while ( !mObjects.empty() && mRetiredAt.at( mObjects.front() ) < end ) {
                 const auto *object{ mObjects.front() };
                 mObjects.pop_front();
-                object->mRetiredAt = DeviceObject::kNotRetired;
+                mRetiredAt.erase( object );
 
                 if ( object->GetRefCount() == 0 ) {
                     ready.push_back( object );

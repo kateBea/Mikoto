@@ -22,6 +22,8 @@
 #include <EASTL/string_view.h>
 #include <EASTL/vector.h>
 
+#include <ankerl/unordered_dense.h>
+
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
@@ -56,8 +58,8 @@ namespace mikoto::renderer::rhi {
         /** The GPU Device is done with a recording, or it was thrown away. Zero is no recording. */
         auto EndRecording( core::u64 recording ) -> void;
 
-        /** The last handle to an object went. From any thread. */
-        auto Retire( const DeviceObject &object ) -> void;
+        /** The last handle to an object went. From any thread. One that somebody holds after all is left alone. */
+        auto Retire( const DeviceObject *object ) -> void;
 
         /** Destroys what is out of reach. Once a frame; reports a recording that never ends. */
         auto Collect() -> void;
@@ -90,7 +92,9 @@ namespace mikoto::renderer::rhi {
         eastl::vector<Recording> mRecordings{};
         core::u64 mLatest{};
 
+        // In the order they came, and the newest recording when each did.
         eastl::deque<const DeviceObject *> mObjects{};
+        ankerl::unordered_dense::map<const DeviceObject *, core::u64> mRetiredAt{};
     };
 }
 

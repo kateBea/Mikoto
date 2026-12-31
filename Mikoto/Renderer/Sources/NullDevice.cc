@@ -42,10 +42,6 @@ namespace mikoto::renderer::null {
     auto Device::ReleaseDescriptorTableIndex( DescriptorTableHandle, core::u32, DescriptorTableIndex ) -> void {
     }
 
-    auto Device::Retire( const DeviceObject & object ) -> void {
-        delete &object;
-    }
-
     auto Device::RunGarbageCollection() -> void {
     }
 
@@ -286,8 +282,8 @@ namespace mikoto::renderer::null {
         return {};
     }
 
-    auto Device::GetLifetimeStatistics() const -> LifetimeStatistics {
-        return {};
+    auto Device::GetLifetimes() -> ResourceLifetimes * {
+        return nullptr;
     }
 
     auto Device::GetCrashDiagnostics() -> ICrashDiagnostics& {

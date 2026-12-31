@@ -67,6 +67,9 @@ namespace mikoto::renderer::vulkan {
 
         auto GetProcessMemoryUsage() const -> rhi::ProcessGpuMemory override;
 
+        // Memory that is told which image it is for. Binds nothing; FreeMemory gives it back.
+        auto AllocateImageMemory( VkImage image, const VmaAllocationCreateInfo& description, VmaAllocation& allocation, VmaAllocationInfo& info ) -> VkResult;
+
         // Allocates memory for objects such as video sessions that have no buffer or image.
         auto FreeMemory( VmaAllocation allocation ) -> void;
         auto AllocateMemory( const VkMemoryRequirements& requirements, const VmaAllocationCreateInfo& description, VmaAllocation& allocation, VmaAllocationInfo& info ) -> VkResult;

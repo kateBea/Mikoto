@@ -38,12 +38,14 @@ namespace mikoto::renderer::rhi {
     }
 
     auto DeviceObject::OnUnreferenced() const noexcept -> void {
-        if ( !mDevice || mIsDestroyedAtOnce ) {
+        auto *lifetimes{ mDevice && !mIsDestroyedAtOnce ? mDevice->GetLifetimes() : nullptr };
+
+        if ( !lifetimes ) {
             delete this;
             return;
         }
 
-        mDevice->Retire( *this );
+        lifetimes->Retire( this );
     }
     
     auto DeviceObject::SetDebugName( eastl::string_view name ) -> void {

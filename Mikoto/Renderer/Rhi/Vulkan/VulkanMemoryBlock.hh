@@ -25,12 +25,16 @@
 
 namespace mikoto::renderer::vulkan {
 
-    /** Dedicated device-local VMA allocation that placed images alias. */
+    /** Memory from VMA, on the GPU Device where the allowed types have any: placed images alias it, video sessions bind it. */
     class MemoryBlock final : public rhi::IGpuMemoryBlock {
     public:
         explicit MemoryBlock( const rhi::GpuMemoryBlockDescription& description );
 
         MKT_NODISCARD auto GetAllocation() const -> VmaAllocation;
+
+        /** Where the memory is, for what binds it without VMA. */
+        MKT_NODISCARD auto GetAllocationInfo() const -> const VmaAllocationInfo&;
+
         MKT_NODISCARD auto GetSize() const -> core::usize override;
         MKT_NODISCARD auto GetMemoryClass() const -> rhi::GpuMemoryClass override;
 

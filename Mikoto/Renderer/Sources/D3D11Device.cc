@@ -2077,13 +2077,9 @@ namespace mikoto::renderer::d3d11 {
         return graphicsPipeline;
     }
 
-    auto Device::Retire( const rhi::DeviceObject &object ) -> void {
+    auto Device::GetLifetimes() -> rhi::ResourceLifetimes * {
         // Direct3D 11 keeps what its commands use.
-        delete &object;
-    }
-
-    auto Device::GetLifetimeStatistics() const -> rhi::LifetimeStatistics {
-        return {};
+        return nullptr;
     }
 
     auto Device::RunGarbageCollection() -> void {

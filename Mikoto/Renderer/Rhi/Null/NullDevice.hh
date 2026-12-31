@@ -40,7 +40,6 @@ namespace mikoto::renderer::null {
         auto UnMap( IBuffer* buffer ) -> void override;
         auto UpdateBindingTable( const BindingTableDescription& desc, BindingTableHandle table ) -> void override;
         auto ReleaseDescriptorTableIndex( DescriptorTableHandle descriptorTable, core::u32 bindingIndex, DescriptorTableIndex index ) -> void override;
-        auto Retire( const DeviceObject & object ) -> void override;
         auto RunGarbageCollection() -> void override;
         auto WaitIdle() -> void override;
         auto SavePipelines() -> void override;
@@ -99,7 +98,7 @@ namespace mikoto::renderer::null {
         MKT_NODISCARD auto GetVendorID() const -> eastl::string_view override;
         MKT_NODISCARD auto GetDriverVersion() const -> eastl::string_view override;
         MKT_NODISCARD auto GetClocks() const -> GpuClocks override;
-        MKT_NODISCARD auto GetLifetimeStatistics() const -> LifetimeStatistics override;
+        MKT_NODISCARD auto GetLifetimes() -> ResourceLifetimes * override;
         MKT_NODISCARD auto GetCrashDiagnostics() -> ICrashDiagnostics& override;
 
     private:

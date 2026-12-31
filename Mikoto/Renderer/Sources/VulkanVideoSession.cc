@@ -18,23 +18,14 @@
 
 #include <Renderer/Rhi/Vulkan/VulkanDevice.hh>
 #include <Renderer/Rhi/Vulkan/VulkanHelpers.hh>
+#include <Renderer/Rhi/Vulkan/VulkanMemoryAllocator.hh>
+#include <Renderer/Rhi/Vulkan/VulkanMemoryBlock.hh>
 #include <Renderer/Rhi/Vulkan/VulkanVideoSession.hh>
 
 namespace mikoto::renderer::vulkan {
 
     using namespace mikoto::core;
     using namespace mikoto::renderer::rhi;
-
-    static auto FindVideoMemory( const PhysicalDevice &device, u32 bits, VkMemoryPropertyFlags properties ) -> u32 {
-        for ( u32 index{}; index < device.mMemoryProperties.memoryTypeCount; ++index ) {
-            if ( ( bits & ( 1u << index ) ) &&
-                 ( device.mMemoryProperties.memoryTypes[index].propertyFlags & properties ) == properties ) {
-                return index;
-            }
-        }
-
-        MKT_THROW_RUNTIME_ERROR( "No compatible memory type for Vulkan video resources." );
-    }
 
     auto GetH264Level( const int level ) -> StdVideoH264LevelIdc {
         constexpr int levels[]{ 10, 11, 12, 13, 20, 21, 22, 30, 31, 32, 40, 41, 42, 50, 51, 52, 60, 61, 62 };
@@ -70,29 +61,38 @@ namespace mikoto::renderer::vulkan {
         }
     }
 
-    auto BindSessionMemory( Device &device, const VkVideoSessionKHR session ) -> eastl::vector<VmaAllocation> {
+    auto BindSessionMemory( Device &device, const VkVideoSessionKHR session ) -> eastl::vector<GpuMemoryBlockHandle> {
         u32 count{};
         MKT_VK_CHECK( vkGetVideoSessionMemoryRequirementsKHR( device.GetDevice(), session, &count, nullptr ) );
         eastl::vector<VkVideoSessionMemoryRequirementsKHR> requirements( count, initializers::VideoSessionMemoryRequirementsKHR() );
         MKT_VK_CHECK( vkGetVideoSessionMemoryRequirementsKHR( device.GetDevice(), session, &count, requirements.data() ) );
         eastl::vector<VkBindVideoSessionMemoryInfoKHR> bindings( count, initializers::BindVideoSessionMemoryInfoKHR() );
-        eastl::vector<VmaAllocation> memory( count );
-
-        // Prefer device-local storage while respecting each binding's memory requirements.
-        auto *allocator{ device.GetAllocator() };
-        VmaAllocationCreateInfo allocation{};
-        allocation.preferredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+        eastl::vector<GpuMemoryBlockHandle> memory{};
+        memory.reserve( count );
 
         for ( u32 index{}; index < count; ++index ) {
-            const auto &requirement{ requirements[index] };
-            VmaAllocationInfo info{};
+            const auto &needs{ requirements[index].memoryRequirements };
 
-            MKT_VK_CHECK( allocator->AllocateMemory( requirement.memoryRequirements, allocation, memory[index], info ) );
+            auto handle{ device.CreateMemoryBlock( GpuMemoryBlockDescription{
+                .mName = "Video session",
+                .mSize = needs.size,
+                .mAlignment = needs.alignment,
+                .mMemoryTypeBits = needs.memoryTypeBits,
+            } ) };
 
-            bindings[index].memoryBindIndex = requirement.memoryBindIndex;
+            if ( !handle ) {
+                MKT_THROW_RUNTIME_ERROR( "The graphics card has no memory for a video session." );
+            }
+
+            const auto *block{ core::checked_cast<const MemoryBlock *>( handle.GetPtr() ) };
+            const auto &info{ block->GetAllocationInfo() };
+
+            bindings[index].memoryBindIndex = requirements[index].memoryBindIndex;
             bindings[index].memory = info.deviceMemory;
             bindings[index].memoryOffset = info.offset;
-            bindings[index].memorySize = requirement.memoryRequirements.size;
+            bindings[index].memorySize = block->GetSize();
+
+            memory.push_back( eastl::move( handle ) );
         }
 
         MKT_VK_CHECK( vkBindVideoSessionMemoryKHR( device.GetDevice(), session, count, bindings.data() ) );
@@ -103,6 +103,9 @@ namespace mikoto::renderer::vulkan {
     // =================================================
     // VideoImageStorage
     // =================================================
+
+    // In the memory statistics.
+    static constexpr const char *kVideoImageName{ "Video image" };
 
     VideoImageStorage::VideoImageStorage( const VkVideoProfileInfoKHR &profile, const VkExtent2D extent, const VkImageUsageFlags usage, const u32 layers )
         : mProfile{ &profile } {
@@ -136,38 +139,79 @@ namespace mikoto::renderer::vulkan {
         formats.pViewFormats = planeFormats;
         mImageInfo.pNext = mImageInfo.flags ? static_cast<const void *>( &formats ) : &profiles;
 
-        // Query the actual video image before binding its memory, as in the Vulkan samples.
-        // https://github.com/KhronosGroup/Vulkan-Tutorial/blob/main/attachments/24_texture_image.cpp
         auto *device{ core::checked_cast<Device *>( mDevice ) };
 
         MKT_VK_CHECK( vkCreateImage( device->GetDevice(), &mImageInfo, nullptr, &mImage ) );
 
-        VkMemoryRequirements requirements{};
-        vkGetImageMemoryRequirements( device->GetDevice(), mImage, &requirements );
-
-        auto dedicated{ initializers::MemoryDedicatedAllocateInfo() };
-        dedicated.image = mImage;
-
-        auto memory{ initializers::MemoryAllocateInfo() };
-        memory.pNext = &dedicated;
-        memory.allocationSize = requirements.size;
-        memory.memoryTypeIndex = FindVideoMemory( *device->GetPhysicalDevice(), requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT );
-
-        MKT_VK_CHECK( vkAllocateMemory( device->GetDevice(), &memory, nullptr, &mMemory ) );
-        MKT_VK_CHECK( vkBindImageMemory( device->GetDevice(), mImage, mMemory, 0 ) );
+        BindMemory();
 
         mImageInfo.pNext = nullptr;
         mProfile = nullptr;
         mIsAllocated = true;
     }
 
+    auto VideoImageStorage::BindMemory() -> void {
+        auto *device{ core::checked_cast<Device *>( mDevice ) };
+
+        VkMemoryDedicatedRequirements dedicated{ .sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_REQUIREMENTS };
+        VkMemoryRequirements2 requirements{
+            .sType = VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2,
+            .pNext = &dedicated,
+        };
+        const VkImageMemoryRequirementsInfo2 image{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_REQUIREMENTS_INFO_2,
+            .image = mImage,
+        };
+        vkGetImageMemoryRequirements2( device->GetDevice(), &image, &requirements );
+
+        VmaAllocationInfo info{};
+
+        if ( dedicated.requiresDedicatedAllocation == VK_TRUE ) {
+            VmaAllocationCreateInfo allocation{};
+            allocation.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
+            allocation.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+
+            auto *allocator{ device->GetAllocator() };
+            MKT_VK_CHECK( allocator->AllocateImageMemory( mImage, allocation, mDedicatedMemory, info ) );
+            allocator->SetAllocationName( mDedicatedMemory, kVideoImageName );
+            mMemoryRecord.Set( kVideoImageName, info.size );
+        }
+        else {
+            const auto &needs{ requirements.memoryRequirements };
+
+            mMemory = device->CreateMemoryBlock( GpuMemoryBlockDescription{
+                .mName = kVideoImageName,
+                .mSize = needs.size,
+                .mAlignment = needs.alignment,
+                .mMemoryTypeBits = needs.memoryTypeBits,
+            } );
+
+            if ( !mMemory ) {
+                MKT_THROW_RUNTIME_ERROR( "The graphics card has no memory for a video image." );
+            }
+
+            info = core::checked_cast<const MemoryBlock *>( mMemory.GetPtr() )->GetAllocationInfo();
+        }
+
+        MKT_VK_CHECK( vkBindImageMemory( device->GetDevice(), mImage, info.deviceMemory, info.offset ) );
+    }
+
     auto VideoImageStorage::Destroy() -> void {
-        if ( mImage ) {
-            auto device{ core::checked_cast<Device *>( mDevice )->GetDevice() };
-            vkDestroyImage( device, mImage, nullptr );
-            vkFreeMemory( device, mMemory, nullptr );
-            mMemory = VK_NULL_HANDLE;
-            mImage = VK_NULL_HANDLE;
+        if ( !mImage ) {
+            return;
+        }
+
+        auto *device{ core::checked_cast<Device *>( mDevice ) };
+        vkDestroyImage( device->GetDevice(), mImage, nullptr );
+        mImage = VK_NULL_HANDLE;
+
+        // Memory goes after the image that is bound to it.
+        mMemory.Reset();
+
+        if ( mDedicatedMemory ) {
+            device->GetAllocator()->FreeMemory( mDedicatedMemory );
+            mMemoryRecord.Clear();
+            mDedicatedMemory = VK_NULL_HANDLE;
         }
     }
 

@@ -241,22 +241,9 @@ namespace mikoto::renderer::vulkan {
         return mCrashReporter;
     }
 
-    auto Device::GetLifetimes() -> rhi::ResourceLifetimes & {
-        return mLifetimes;
-    }
-
-    auto Device::GetLifetimeStatistics() const -> rhi::LifetimeStatistics {
-        return mLifetimes.GetStatistics();
-    }
-
-    auto Device::Retire( const rhi::DeviceObject &object ) -> void {
+    auto Device::GetLifetimes() -> rhi::ResourceLifetimes * {
         // Once the device is gone nothing is collected any more.
-        if ( mIsInitialized ) {
-            mLifetimes.Retire( object );
-        }
-        else {
-            delete &object;
-        }
+        return mIsInitialized ? MKT_ADDRESSOF( mLifetimes ) : nullptr;
     }
 
     auto Device::GetCrashReporter() -> rhi::CrashReporter & {
@@ -474,14 +461,14 @@ namespace mikoto::renderer::vulkan {
 
     auto Device::CreateBuffer( const BufferCreateDescription &description, const VkVideoProfileInfoKHR &profile ) -> BufferHandle {
         MKT_BEGIN_PROFILER();
-        auto buffer{ Ref<Buffer>::New( description ) };
+        BufferHandle buffer{ Ref<Buffer>::New( description, MKT_ADDRESSOF( profile ) ) };
 
         if ( buffer.IsEmpty() ) {
             MKT_CORE_LOGGER_ERROR( "Failed to allocate video buffer resource." );
             return BufferHandle::CreateEmpty();
         }
 
-        buffer->Initialize( this, profile );
+        buffer->Initialize( this );
         return buffer;
     }
 
@@ -2054,7 +2041,7 @@ namespace mikoto::renderer::vulkan {
         
         mRecording = true;
         mRecordingScopeName = desc.mScopeName.empty() ? "UnnamedScope" : desc.mScopeName.c_str();
-        mRecordingContext[selected].mNumber = device->GetLifetimes().BeginRecording( mRecordingScopeName );
+        mRecordingContext[selected].mNumber = device->GetLifetimes()->BeginRecording( mRecordingScopeName );
 
         // Must be in recording state
         // https://docs.vulkan.org/spec/latest/chapters/debugging.html
@@ -4104,7 +4091,10 @@ namespace mikoto::renderer::vulkan {
             }
 
             item.mInFlightSubAllocations.clear();
-            pDevice->GetLifetimes().EndRecording( item.mNumber );
+
+            if ( auto *lifetimes{ pDevice->GetLifetimes() } ) {
+                lifetimes->EndRecording( item.mNumber );
+            }
         }
 
         mRecordingContext.clear();
@@ -4129,7 +4119,10 @@ namespace mikoto::renderer::vulkan {
         context.mInFlightSubAllocations.clear();
         context.mUsages.Clear();
 
-        core::checked_cast<Device *>( mDevice )->GetLifetimes().EndRecording( context.mNumber );
+        if ( auto *lifetimes{ core::checked_cast<Device *>( mDevice )->GetLifetimes() } ) {
+            lifetimes->EndRecording( context.mNumber );
+        }
+
         context.mNumber = 0;
 
 #if defined( MIKOTO_ENABLE_TRACY )
@@ -4241,7 +4234,7 @@ namespace mikoto::renderer::vulkan {
 #if defined( MIKOTO_ENABLE_TRACY )
         mGpuProfiler.reset();
 #endif
-        mSubmittedWork.Clear( &device->GetLifetimes() );
+        mSubmittedWork.Clear( device->GetLifetimes() );
         mTimelineSemaphore.Reset();
 
         mIsAllocated = false;
@@ -4468,10 +4461,10 @@ namespace mikoto::renderer::vulkan {
 
         // A lost device finishes nothing, and Vulkan lets go of its pending work.
         if ( device->IsDeviceLost() ) {
-            mSubmittedWork.Clear( &device->GetLifetimes() );
+            mSubmittedWork.Clear( device->GetLifetimes() );
         }
         else {
-            mSubmittedWork.Collect( GetCurrentTimeline(), &device->GetLifetimes() );
+            mSubmittedWork.Collect( GetCurrentTimeline(), device->GetLifetimes() );
         }
     }
 

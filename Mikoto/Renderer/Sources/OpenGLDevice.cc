@@ -824,13 +824,9 @@ namespace mikoto::renderer::opengl {
         glDebugMessageControl( GL_DONT_CARE, GL_DONT_CARE, GL_DONT_CARE, 0, nullptr, GL_TRUE );
     }
 
-    auto Device::Retire( const rhi::DeviceObject &object ) -> void {
+    auto Device::GetLifetimes() -> rhi::ResourceLifetimes * {
         // The destructors leave the GL names to the context's thread ( DeviceState::Collect ).
-        delete &object;
-    }
-
-    auto Device::GetLifetimeStatistics() const -> rhi::LifetimeStatistics {
-        return {};
+        return nullptr;
     }
 
     auto Device::RunGarbageCollection() -> void {

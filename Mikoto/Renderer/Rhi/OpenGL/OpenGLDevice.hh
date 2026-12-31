@@ -454,7 +454,6 @@ namespace mikoto::renderer::opengl {
 
         auto ReleaseDescriptorTableIndex( rhi::DescriptorTableHandle descriptorTable, core::u32 bindingIndex, rhi::DescriptorTableIndex index ) -> void override;
 
-        auto Retire( const rhi::DeviceObject &object ) -> void override;
         auto RunGarbageCollection() -> void override;
 
         auto WaitIdle() -> void override;
@@ -532,7 +531,7 @@ namespace mikoto::renderer::opengl {
         MKT_NODISCARD auto GetDeviceName() const -> eastl::string_view override;
         MKT_NODISCARD auto GetDriverVersion() const -> eastl::string_view override;
         MKT_NODISCARD auto GetClocks() const -> rhi::GpuClocks override;
-        MKT_NODISCARD auto GetLifetimeStatistics() const -> rhi::LifetimeStatistics override;
+        MKT_NODISCARD auto GetLifetimes() -> rhi::ResourceLifetimes * override;
         MKT_NODISCARD auto GetCrashDiagnostics() -> renderer::rhi::ICrashDiagnostics& override;
         MKT_NODISCARD auto GetGraphicsApi() const -> renderer::rhi::GraphicsAPI override;
         MKT_NODISCARD auto IsGraphicsApi( renderer::rhi::GraphicsAPI api ) const -> bool override;

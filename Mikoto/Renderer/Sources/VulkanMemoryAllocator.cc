@@ -158,6 +158,11 @@ namespace mikoto::renderer::vulkan {
         return vmaAllocateMemory( mAllocator, &requirements, &description, &allocation, &info );
     }
 
+    auto GpuMemoryAllocator::AllocateImageMemory( VkImage image, const VmaAllocationCreateInfo& description, VmaAllocation& allocation, VmaAllocationInfo& info ) -> VkResult {
+        MKT_BEGIN_PROFILER();
+        return vmaAllocateMemoryForImage( mAllocator, image, &description, &allocation, &info );
+    }
+
     auto GpuMemoryAllocator::FreeMemory( VmaAllocation allocation ) -> void {
         MKT_BEGIN_PROFILER();
         vmaFreeMemory( mAllocator, allocation );

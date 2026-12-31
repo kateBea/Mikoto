@@ -15,7 +15,6 @@
 #ifndef MIKOTO_RENDERER_VULKAN_VIDEO_DECODER_HH
 #define MIKOTO_RENDERER_VULKAN_VIDEO_DECODER_HH
 
-#include <vk_mem_alloc.h>
 #include <volk.h>
 
 #include <vk_video/vulkan_video_codec_h264std_decode.h>
@@ -94,7 +93,7 @@ namespace mikoto::renderer::vulkan {
         VkVideoDecodeCapabilitiesKHR mDecodeCapabilities{};
         VkVideoDecodeH264CapabilitiesKHR mH264Capabilities{};
 
-        eastl::vector<VmaAllocation> mSessionMemory{};
+        eastl::vector<rhi::GpuMemoryBlockHandle> mSessionMemory{};
 
         VkExtent2D mExtent{};
         core::u32 mMaxReferences{};

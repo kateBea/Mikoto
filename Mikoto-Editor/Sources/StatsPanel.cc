@@ -257,7 +257,8 @@ namespace mikoto::editor {
         mSystem.mProcessVram = process.mLocalBytes;
         mSystem.mProcessSharedRam = process.mSharedBytes;
         mSystem.mSubmissions = CountPendingSubmissions( *device );
-        mSystem.mWaitingObjects = device->GetLifetimeStatistics().mWaitingObjects;
+        const auto *lifetimes{ device->GetLifetimes() };
+        mSystem.mWaitingObjects = lifetimes ? lifetimes->GetStatistics().mWaitingObjects : 0;
 
         if ( const auto *heap{ device->GetDescriptorHeap() } ) {
             const auto statistics{ heap->GetStatistics() };

@@ -35,14 +35,15 @@ namespace mikoto::renderer::vulkan {
         return mAllocation.mBuffer;
     }
 
-    Buffer::Buffer( const renderer::rhi::BufferCreateDescription& createInfo )
+    Buffer::Buffer( const renderer::rhi::BufferCreateDescription& createInfo, const VkVideoProfileInfoKHR* videoProfile )
         : mElementCount{ createInfo.mElementCount },
           mElementSize{ createInfo.mElementSize },
           mDataType{ createInfo.mDataType },
           mUsage{ createInfo.mUsageFlags },
           mIsVolatile{ createInfo.mIsVolatile },
           mMaxVersions{ createInfo.mMaxVersions },
-          mFormat{ createInfo.mFormat } {
+          mFormat{ createInfo.mFormat },
+          mVideoProfile{ videoProfile } {
         mHeapType = createInfo.mHeapType;
         mResourceType = createInfo.mResourceType;
         mAllocation.mAllocationCreateInfo.priority = 1.0f;
@@ -232,24 +233,27 @@ namespace mikoto::renderer::vulkan {
         mIsAllocated = false;
     }
 
-    auto Buffer::Initialize( IGpuDevice* device, const VkVideoProfileInfoKHR& profile ) -> void {
-        // Video buffers must declare their codec profile when VMA creates the native buffer.
-        // https://docs.vulkan.org/refpages/latest/refpages/source/VkBufferCreateInfo.html#VUID-VkBufferCreateInfo-usage-04813
-        auto profiles{ initializers::VideoProfileListInfoKHR() };
-        profiles.profileCount = 1;
-        profiles.pProfiles = &profile;
-        mAllocation.mBufferCreateInfo.pNext = &profiles;
-        DeviceObject::Initialize( device );
-        mAllocation.mBufferCreateInfo.pNext = nullptr;
-    }
-
     auto Buffer::Initialize() -> void {
         MKT_BEGIN_PROFILER();
         MKT_ASSERT( mAllocation.mBufferCreateInfo.usage != MKT_VK_FLAGS_NONE, "Buffer usage must be specified" );
         MKT_ASSERT( mAllocation.mBufferCreateInfo.size != 0, "Buffer size must be different than 0" );
 
+        auto profiles{ initializers::VideoProfileListInfoKHR() };
+
+        // Video buffers must declare their codec profile when VMA creates the native buffer.
+        // https://docs.vulkan.org/refpages/latest/refpages/source/VkBufferCreateInfo.html#VUID-VkBufferCreateInfo-usage-04813
+        if ( mVideoProfile ) {
+            profiles.profileCount = 1;
+            profiles.pProfiles = mVideoProfile;
+            mAllocation.mBufferCreateInfo.pNext = &profiles;
+        }
+
         auto* allocator{ core::checked_cast<Device*>( mDevice )->GetAllocator() };
         MKT_VK_CHECK( allocator->AllocateBuffer( mAllocation ) );
+
+        // Neither outlives this call.
+        mAllocation.mBufferCreateInfo.pNext = nullptr;
+        mVideoProfile = nullptr;
 
         allocator->SetAllocationName( mAllocation.mAllocation, mDebugName.c_str() );
 

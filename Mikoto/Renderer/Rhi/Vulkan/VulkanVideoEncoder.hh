@@ -18,7 +18,6 @@
 #include <EASTL/array.h>
 #include <EASTL/vector.h>
 
-#include <vk_mem_alloc.h>
 #include <volk.h>
 
 #include <vk_video/vulkan_video_codec_h264std_encode.h>
@@ -111,7 +110,7 @@ namespace mikoto::renderer::vulkan {
         VkExtent2D mExtent{};
         VkVideoSessionKHR mSession{};
         VkVideoSessionParametersKHR mParameters{};
-        eastl::vector<VmaAllocation> mSessionMemory{};
+        eastl::vector<rhi::GpuMemoryBlockHandle> mSessionMemory{};
         eastl::vector<core::ubyte> mParameterSets{};
 
         // The pictures later ones are predicted from: layers of one image, which every device takes.

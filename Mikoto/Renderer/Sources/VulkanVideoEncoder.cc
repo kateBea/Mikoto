@@ -540,10 +540,7 @@ namespace mikoto::renderer::vulkan {
         mParameters = VK_NULL_HANDLE;
         mSession = VK_NULL_HANDLE;
 
-        for ( const auto allocation: mSessionMemory ) {
-            device->GetAllocator()->FreeMemory( allocation );
-        }
-
+        // After the session that is bound to it.
         mSessionMemory.clear();
     }
 

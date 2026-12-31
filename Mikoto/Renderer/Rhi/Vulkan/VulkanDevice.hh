@@ -792,7 +792,6 @@ namespace mikoto::renderer::vulkan {
 
         auto ReleaseDescriptorTableIndex( rhi::DescriptorTableHandle descriptorTable, core::u32 bindingIndex, rhi::DescriptorTableIndex index ) -> void override;
 
-        auto Retire( const rhi::DeviceObject& object ) -> void override;
         auto RunGarbageCollection() -> void override;
 
         auto SetDebugName( VkObjectType objectType, core::u64 handle, eastl::string_view name ) -> void;
@@ -887,9 +886,8 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetClocks() const -> rhi::GpuClocks override;
         MKT_NODISCARD auto GetCrashDiagnostics() -> rhi::ICrashDiagnostics& override;
 
-        MKT_NODISCARD auto GetLifetimes() -> rhi::ResourceLifetimes&;
+        MKT_NODISCARD auto GetLifetimes() -> rhi::ResourceLifetimes* override;
         MKT_NODISCARD auto GetCrashReporter() -> rhi::CrashReporter&;
-        MKT_NODISCARD auto GetLifetimeStatistics() const -> rhi::LifetimeStatistics override;
 
         // VK_NV_device_diagnostic_checkpoints is on.
         MKT_NODISCARD auto HasCheckpoints() const -> bool;

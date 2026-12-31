@@ -30,12 +30,9 @@ namespace mikoto::renderer::vulkan {
 
     class Buffer final : public rhi::IBuffer {
     public:
-        explicit Buffer( const rhi::BufferCreateDescription& createInfo );
+        /** @param videoProfile For a video buffer. Has to live until the buffer is initialized. */
+        explicit Buffer( const rhi::BufferCreateDescription& createInfo, const VkVideoProfileInfoKHR* videoProfile = nullptr );
 
-        MKT_NODISCARD operator VkBuffer() const;
-
-        // The video profile is consumed during allocation and is not retained.
-        auto Initialize( rhi::IGpuDevice* device, const VkVideoProfileInfoKHR& profile ) -> void;
 
         auto SetDebugName( eastl::string_view name) -> void override;
 
@@ -43,6 +40,8 @@ namespace mikoto::renderer::vulkan {
         auto PersistentUnmap() -> void;
         auto InvalidateHostReads() -> void;
         auto FlushHostWrites( core::usize offset, core::usize size ) -> void;
+
+        MKT_NODISCARD operator VkBuffer() const;
 
         MKT_NODISCARD auto GetCount() const -> core::usize override;
         MKT_NODISCARD auto GetFormat() const -> rhi::Format override;
@@ -87,6 +86,8 @@ namespace mikoto::renderer::vulkan {
 
         BufferAllocation mAllocation{};
 
+        // Only until the buffer is created.
+        const VkVideoProfileInfoKHR* mVideoProfile{};
     };
 }
 

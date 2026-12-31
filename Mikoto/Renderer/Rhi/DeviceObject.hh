@@ -144,7 +144,7 @@ namespace mikoto::renderer::rhi {
          */
         auto Initialize() -> void override = 0;
 
-        /** Hands the object to its device, which destroys it once no recording can use it. */
+        /** Destroys the object once no recording can use it ( ResourceLifetimes ), or at once where the API looks after that. */
         auto OnUnreferenced() const noexcept -> void override;
 
         /**
@@ -167,15 +167,6 @@ namespace mikoto::renderer::rhi {
 
         /** Lists the memory of an object that has some of its own on the GPU Device, for the Stats panel. */
         memory::GpuAllocationRecord mMemoryRecord{};
-
-    private:
-        friend class ResourceLifetimes;
-
-        static constexpr core::u64 kNotRetired{ ~core::u64{} };
-
-    private:
-        // The newest recording when the last handle went, under the lock of ResourceLifetimes.
-        mutable core::u64 mRetiredAt{ kNotRetired };
     };
 
     using DeviceObjectHandle = core::Ref<DeviceObject>;

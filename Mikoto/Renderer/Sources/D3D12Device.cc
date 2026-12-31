@@ -1188,7 +1188,7 @@ namespace mikoto::renderer::d3d12 {
 
     auto Queue::CollectGarbage() -> void {
         // A removed device reports every value as reached, so a lost one is let go of as well.
-        mSubmittedWork.Collect( GetCurrentTimeline(), &core::checked_cast<Device*>( mDevice )->GetLifetimes() );
+        mSubmittedWork.Collect( GetCurrentTimeline(), core::checked_cast<Device*>( mDevice )->GetLifetimes() );
     }
 
     auto Queue::GetTimestampCalibration() const -> rhi::TimestampCalibration {
@@ -1393,7 +1393,7 @@ namespace mikoto::renderer::d3d12 {
 
         mRecording = true;
         mRecordingScopeName = desc.mScopeName.empty() ? "UnnamedScope" : desc.mScopeName.c_str();
-        mCurrentRecordingContext->mNumber = core::checked_cast<Device*>( mDevice )->GetLifetimes().BeginRecording( mRecordingScopeName );
+        mCurrentRecordingContext->mNumber = core::checked_cast<Device*>( mDevice )->GetLifetimes()->BeginRecording( mRecordingScopeName );
 
         mCrashLabels.Clear();
         BeginDebugLabel( mRecordingScopeName, mLabelColor );
@@ -3355,7 +3355,11 @@ namespace mikoto::renderer::d3d12 {
         context.mInFlightSubAllocations.clear();
         context.mUsages.Clear();
 
-        core::checked_cast<Device*>( mDevice )->GetLifetimes().EndRecording( context.mNumber );
+        // A list may go after the device was shut down.
+        if ( auto* lifetimes{ core::checked_cast<Device*>( mDevice )->GetLifetimes() } ) {
+            lifetimes->EndRecording( context.mNumber );
+        }
+
         context.mNumber = 0;
 
 #if defined( MIKOTO_ENABLE_TRACY )
@@ -4787,22 +4791,9 @@ namespace mikoto::renderer::d3d12 {
         return *mPipelineLibrary;
     }
 
-    auto Device::GetLifetimes() -> rhi::ResourceLifetimes& {
-        return mLifetimes;
-    }
-
-    auto Device::GetLifetimeStatistics() const -> rhi::LifetimeStatistics {
-        return mLifetimes.GetStatistics();
-    }
-
-    auto Device::Retire( const rhi::DeviceObject& object ) -> void {
+    auto Device::GetLifetimes() -> rhi::ResourceLifetimes* {
         // Once the device is gone nothing is collected any more.
-        if ( mIsInitialized ) {
-            mLifetimes.Retire( object );
-        }
-        else {
-            delete &object;
-        }
+        return mIsInitialized ? MKT_ADDRESSOF( mLifetimes ) : nullptr;
     }
 
     auto Device::CreateBuffer( const renderer::rhi::BufferCreateDescription& description ) -> renderer::rhi::BufferHandle {

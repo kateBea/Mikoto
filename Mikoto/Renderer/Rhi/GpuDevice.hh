@@ -139,12 +139,6 @@ namespace mikoto::renderer::rhi {
         virtual auto ReleaseDescriptorTableIndex( DescriptorTableHandle descriptorTable, core::u32 bindingIndex, DescriptorTableIndex index ) -> void = 0;
 
         /**
-         * Destroys an object of this device whose last handle went, as soon as nothing recorded can use
-         * it. From any thread.
-         */
-        virtual auto Retire( const DeviceObject &object ) -> void = 0;
-
-        /**
          * Destroys what waited for finished work. Once a frame.
          */
         virtual auto RunGarbageCollection() -> void = 0;
@@ -636,8 +630,9 @@ namespace mikoto::renderer::rhi {
         /** How fast the GPU Device runs right now. Zero where the system doesn't say. */
         MKT_NODISCARD virtual auto GetClocks() const -> GpuClocks = 0;
 
-        /** What waits to be destroyed. Empty where the API takes care of it. */
-        MKT_NODISCARD virtual auto GetLifetimeStatistics() const -> LifetimeStatistics = 0;
+        /** Destroys what nobody holds any more, once no recording can use it. Null where the API takes care of that, and
+         * while the device isn't running. */
+        MKT_NODISCARD virtual auto GetLifetimes() -> ResourceLifetimes * = 0;
 
         /** The reports written when the device is lost. */
         MKT_NODISCARD virtual auto GetCrashDiagnostics() -> ICrashDiagnostics& = 0;

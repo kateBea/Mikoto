@@ -293,12 +293,7 @@ namespace mikoto::renderer::vulkan {
         vkDestroyVideoSessionParametersKHR( device, mParameters, nullptr );
         vkDestroyVideoSessionKHR( device, mSession, nullptr );
 
-        auto *allocator{ core::checked_cast<Device *>( mDevice )->GetAllocator() };
-
-        for ( const auto allocation: mSessionMemory ) {
-            allocator->FreeMemory( allocation );
-        }
-
+        // After the session that is bound to it.
         mSessionMemory.clear();
     }
 

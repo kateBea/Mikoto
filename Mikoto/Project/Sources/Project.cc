@@ -31,7 +31,11 @@
 #include <Filesystem/File.hh>
 #include <Filesystem/FileService.hh>
 
+#include <Logging/Logger.hh>
+
 #include <Project/Project.hh>
+
+#include <Renderer/Rhi/Utility.hh>
 
 #include <Scene/SceneCamera.hh>
 #include <Scene/Component.hh>
@@ -781,6 +785,11 @@ namespace mikoto::project {
         out << yaml::kKey << "Scene" << yaml::kValue << relative( mScenePath );
         out << yaml::kKey << "CompressTextures" << yaml::kValue << mCompressTextures;
         out << yaml::kKey << "PhysicsStepRate" << yaml::kValue << mPhysicsStepRate;
+
+        if ( mGraphicsApi ) {
+            out << yaml::kKey << "GraphicsApi" << yaml::kValue << renderer::rhi::GetGraphicsApiKey( *mGraphicsApi );
+        }
+
         out << yaml::kKey << "InputActions" << yaml::kValue;
         mInputActions.Serialize( out );
         out << yaml::kKey << "ExecutionOrder" << yaml::kValue << yaml::kBeginSequence;
@@ -825,6 +834,19 @@ namespace mikoto::project {
         mSerializedRevision = GetRevision();
     }
 
+    // Empty without one, and for one that games can't run with.
+    MKT_NODISCARD static auto FindGraphicsApi( const yaml::Node &document ) -> eastl::optional<renderer::rhi::GraphicsAPI> {
+        using renderer::rhi::GraphicsAPI;
+        const auto api{ renderer::rhi::InferAPI( document["GraphicsApi"].as<std::string>( "" ).c_str() ) };
+        return api == GraphicsAPI::eVulkan || api == GraphicsAPI::eD3D12 ? eastl::optional<GraphicsAPI>{ api } : eastl::nullopt;
+    }
+
+    auto Project::ReadGraphicsApi( const filesystem::Path &file ) -> eastl::optional<renderer::rhi::GraphicsAPI> {
+        MKT_BEGIN_PROFILER();
+        const auto document{ core::YamlParser::ParseFile( file.GetPathTyped<std::filesystem::path>() ) };
+        return document.IsMap() ? FindGraphicsApi( document ) : eastl::nullopt;
+    }
+
     auto Project::Deserialize( const filesystem::Path &filename ) -> void {
         MKT_BEGIN_PROFILER();
         const auto document{ core::YamlParser::ParseFile( filename.GetPathTyped<std::filesystem::path>() ) };
@@ -855,6 +877,11 @@ namespace mikoto::project {
 
         loaded.mCompressTextures = document["CompressTextures"].as<bool>( true );
         loaded.SetPhysicsStepRate( document["PhysicsStepRate"].as<core::u32>( physics::kDefaultFixedStepRate ) );
+        loaded.mGraphicsApi = FindGraphicsApi( document );
+
+        if ( const auto api{ document["GraphicsApi"] }; api && !loaded.mGraphicsApi ) {
+            MKT_CORE_LOGGER_ERROR( "The project asks for the graphics API '{}', which doesn't exist here. It counts as automatic.", api.as<std::string>( "" ) );
+        }
 
         // A project saved before input actions existed gets the default set.
         if ( const auto actions{ document["InputActions"] } ) {
@@ -901,6 +928,7 @@ namespace mikoto::project {
         project.mScenePath = eastl::move( loaded.mScenePath );
         project.mCompressTextures = loaded.mCompressTextures;
         project.mPhysicsStepRate = loaded.mPhysicsStepRate;
+        project.mGraphicsApi = loaded.mGraphicsApi;
         project.mInputActions = eastl::move( loaded.mInputActions );
         project.mExecutionOrder = eastl::move( loaded.mExecutionOrder );
         project.mGameClasses = eastl::move( loaded.mGameClasses );
@@ -962,6 +990,17 @@ namespace mikoto::project {
             mPhysicsStepRate = rate;
             BumpRevision();
         }
+    }
+
+    auto Project::SetGraphicsApi( const eastl::optional<renderer::rhi::GraphicsAPI> api ) -> void {
+        if ( mGraphicsApi != api ) {
+            mGraphicsApi = api;
+            BumpRevision();
+        }
+    }
+
+    auto Project::GetGraphicsApi() const -> eastl::optional<renderer::rhi::GraphicsAPI> {
+        return mGraphicsApi;
     }
 
     auto Project::GetPhysicsStepRate() const -> core::u32 {

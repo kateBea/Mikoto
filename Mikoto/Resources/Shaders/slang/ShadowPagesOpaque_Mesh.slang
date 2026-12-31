@@ -25,23 +25,20 @@ MKT_DECLARE_PUSH_CONSTANT( ShadowDrawParams, parameters );
 void main( uint thread : SV_GroupIndex, uint3 group : SV_GroupID, OutputVertices<ShadowPagesVertex, kVirtualMaxVertices> vertices,
     OutputIndices<uint3, kVirtualMaxTriangles> triangles ) {
     uint2 entry;
-    if ( !LoadVirtualDraw( parameters.mInstances, parameters.mPositions, parameters.mCapacity, group, entry ) ) {
-        SetMeshOutputCounts( 0, 0 );
-        return;
-    }
+    bool isDrawn = LoadVirtualDraw( parameters.mInstances, parameters.mPositions, parameters.mCapacity, group, entry );
 
     GeometrySceneRecord scene = LoadGeometryScene( parameters.mScene );
     GeometryInstance instance = LoadVirtualDrawInstance( scene, entry );
-    uint vertexCount = instance.mVirtual.mCluster.GetVertexCount();
-    uint triangleCount = instance.mVirtual.mCluster.GetTriangleCount();
-    SetMeshOutputCounts( vertexCount, triangleCount );
+    uint2 counts = GetVirtualDrawCounts( instance, isDrawn );
+    SetMeshOutputCounts( counts.x, counts.y );
+
     float standOff = LoadVirtualClusterError( scene, instance.mVirtual ) * LoadGeometryInstanceRecord( scene, instance.mSlot ).mScale;
 
-    for ( uint vertex = thread; vertex < vertexCount; vertex += kVirtualDrawThreads ) {
+    for ( uint vertex = thread; vertex < counts.x; vertex += kVirtualDrawThreads ) {
         vertices[vertex] = GetShadowPagesVertex( GetOpaqueDirectionalShadowOutput( float4( LoadVirtualPosition( instance.mVirtual, vertex ), 1.0 ), instance, standOff, parameters ), parameters );
     }
 
-    for ( uint triangle = thread; triangle < triangleCount; triangle += kVirtualDrawThreads ) {
+    for ( uint triangle = thread; triangle < counts.y; triangle += kVirtualDrawThreads ) {
         triangles[triangle] = LoadVirtualTriangle( instance.mVirtual, triangle );
     }
 }

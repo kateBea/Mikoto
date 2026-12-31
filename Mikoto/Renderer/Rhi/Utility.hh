@@ -38,6 +38,12 @@ namespace mikoto::renderer::rhi {
     /** Returns the API display name, or null for an unknown backend. */
     MKT_NODISCARD auto GetGraphicsApiName( GraphicsAPI api ) -> core::cstr;
 
+    /** Returns the API's name in files, which InferAPI reads, or null for an unknown backend. */
+    MKT_NODISCARD auto GetGraphicsApiKey( GraphicsAPI api ) -> core::cstr;
+
+    /** Whether this platform has the API at all. The driver may still refuse it. */
+    MKT_NODISCARD auto IsGraphicsApiAvailable( GraphicsAPI api ) -> bool;
+
     /**
      * Returns the value produced by GetFormatInfo.
      */

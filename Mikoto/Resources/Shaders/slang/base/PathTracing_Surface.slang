@@ -704,6 +704,12 @@ float3 GetOffsetRayOrigin( Surface surface, float3 direction ) {
     return OffsetRayOrigin( surface.mPosition, surface.mPositionError, surface.mGeometricNormal, direction );
 }
 
+#if defined( MKT_SHADER_EXECUTION_REORDERING ) && !defined( MKT_PATH_COMPUTE ) && defined( MKT_SUPPORT_D3D12 )
+void LoadHitAttributes( HitObject hitObject, out BuiltInTriangleIntersectionAttributes attributes ) {
+    __intrinsic_asm "($0).GetAttributes($1)";
+}
+#endif
+
 // Trace into a hit object, reorder, then read the triangle in ray generation. This keeps SER
 // without invoking a separate closest-hit or miss shader for surface rays.
 // https://github.com/nvpro-samples/vk_gltf_renderer/blob/eca1c838ab42d35b8a87cb6fb84f57fa78a13681/shaders/raytracer_interface.h.slang#L207-L229
@@ -712,6 +718,20 @@ static const uint kReorderHintBits = 16;
 // One-sided surfaces are open from behind. Instances of the others turn culling off
 // ( RayTracingModule::AppendInstance ), so the test is the hardware's.
 static const uint kSurfaceRayFlags = RAY_FLAG_CULL_BACK_FACING_TRIANGLES;
+
+#if defined( MKT_SHADER_EXECUTION_REORDERING ) && !defined( MKT_PATH_COMPUTE )
+BuiltInTriangleIntersectionAttributes GetHitAttributes( HitObject hitObject ) {
+#if defined( MKT_SUPPORT_D3D12 )
+    // Slang writes the call as DXR 1.2's preview had it; since then the attributes are an output parameter.
+    // https://github.com/microsoft/hlsl-specs/blob/main/proposals/0027-shader-execution-reordering.md
+    BuiltInTriangleIntersectionAttributes attributes;
+    LoadHitAttributes( hitObject, attributes );
+    return attributes;
+#else
+    return hitObject.GetAttributes<BuiltInTriangleIntersectionAttributes>();
+#endif
+}
+#endif
 
 void TraceSurfaceRay( RayDesc ray, uint instances, inout Hit hit ) {
 #if defined( MKT_PATH_COMPUTE )
@@ -760,7 +780,7 @@ void TraceSurfaceRay( RayDesc ray, uint instances, inout Hit hit ) {
         return;
     }
 
-    hit.mBarycentrics = hitObject.GetAttributes<BuiltInTriangleIntersectionAttributes>().barycentrics;
+    hit.mBarycentrics = GetHitAttributes( hitObject ).barycentrics;
 #else
     TraceRay( OpenRayScene( Parameters.mScene ), kSurfaceRayFlags, instances, kSurfaceHitGroupOffset, kGeometryHitGroupStride, kSurfaceMissShaderIndex, ray, hit );
 #endif

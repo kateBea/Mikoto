@@ -64,6 +64,9 @@ namespace mikoto::renderer {
     using namespace rhi;
     using namespace scene;
 
+    // https://github.com/nvpro-samples/vk_lod_clusters
+    // https://zeux.io/2026/09/30/billions-of-triangles-redux/
+
     using CachedMeshGeometry = WorldRayTracingData::CachedMeshGeometry;
 
     // Repeat + bilinear sampling matches the material sampler's level-zero height.

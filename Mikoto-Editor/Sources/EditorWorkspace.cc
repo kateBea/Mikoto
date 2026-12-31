@@ -92,6 +92,8 @@
 #include <Platform/CoreEvents.hh>
 #include <Platform/InputSystem.hh>
 
+#include <Panels/PreferencesPanel.hh>
+
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Gui/CanvasInput.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
@@ -349,7 +351,7 @@ namespace mikoto::editor {
 
     auto EditorWorkspace::IsWorkspaceBusy() const -> bool {
         MKT_BEGIN_PROFILER();
-        return mContext.mNewProjectDialog.IsOpen() || mSceneViewerDialog.IsOpen() || mContext.mWorkspaceOperation.IsVisible() ||
+        return mContext.mNewProjectDialog.IsOpen() || mSceneViewerDialog.IsOpen() || mProjectApiDialog.IsOpen() || mContext.mWorkspaceOperation.IsVisible() ||
                mContext.mPendingWorkspaceAction != WorkspaceAction::eNone || mDeferredWorkspaceAction != WorkspaceAction::eNone;
     }
 
@@ -711,21 +713,32 @@ namespace mikoto::editor {
         mWorkspaceChangeApproved = true;
 
         if ( eastl::find( files.begin(), files.end(), projectFile ) != files.end() ) {
-            OpenProject( project );
+            LeaveForProject( project );
         }
         else {
             OpenScene( mContext.mEditorState->mActiveScenePath );
         }
     }
 
+    // The graphics API that a project asks for, if it isn't the one that runs.
+    MKT_NODISCARD static auto FindOtherGraphicsApi( const filesystem::Path &project ) -> eastl::optional<renderer::rhi::GraphicsAPI> {
+        try {
+            const auto api{ project::Project::ReadGraphicsApi( project ) };
+
+            if ( api && renderer::rhi::IsGraphicsApiAvailable( *api ) && !renderer::RenderSystem::Get()->IsApiActive( *api ) ) {
+                return api;
+            }
+        } catch ( const std::exception & ) {
+            // Opening the project says what is wrong with its file.
+        }
+
+        return {};
+    }
+
     auto EditorWorkspace::OpenProject( filesystem::Path path ) -> void {
         MKT_BEGIN_PROFILER();
 
-        if ( !ConfirmWorkspaceChange( WorkspaceAction::eOpenProject, path ) ) {
-            return;
-        }
-
-        if ( mContext.mEditorState->mRuntimeActive ) {
+        if ( mContext.mEditorState->mRuntimeActive || IsWorkspaceBusy() ) {
             return;
         }
 
@@ -736,6 +749,76 @@ namespace mikoto::editor {
         if ( path.IsEmpty() ) {
             return;
         }
+
+        const auto api{ FindOtherGraphicsApi( path ) };
+        const auto answer{ mContext.mEditorState->mProjectApiAnswer };
+
+        if ( api && answer == ProjectApiAnswer::eAsk ) {
+            mProjectApiDialog.Ask( path, *api );
+            return;
+        }
+
+        LeaveForProject( path, answer == ProjectApiAnswer::eRestart ? api : eastl::nullopt );
+    }
+
+    auto EditorWorkspace::DrawProjectApiQuestion() -> void {
+        const auto answer{ mProjectApiDialog.Draw() };
+
+        if ( answer == ProjectApiAnswer::eAsk ) {
+            return;
+        }
+
+        if ( mProjectApiDialog.IsRemembered() ) {
+            mContext.mEditorState->mProjectApiAnswer = answer;
+            mContext.mPanelRegistry.Get<PreferencesPanel>()->SaveChanges();
+        }
+
+        const eastl::optional<renderer::rhi::GraphicsAPI> api{ mProjectApiDialog.GetGraphicsApi() };
+        LeaveForProject( mProjectApiDialog.GetProject(), answer == ProjectApiAnswer::eRestart ? api : eastl::nullopt );
+    }
+
+    auto EditorWorkspace::LeaveForProject( const filesystem::Path &path, const eastl::optional<renderer::rhi::GraphicsAPI> restartApi ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        // The question about the scene may come in between.
+        mRestartApi = restartApi;
+
+        if ( !ConfirmWorkspaceChange( WorkspaceAction::eOpenProject, path ) ) {
+            return;
+        }
+
+        if ( !restartApi ) {
+            LoadProject( path );
+            return;
+        }
+
+        RequestRestart( {
+            .mProject = path,
+            .mApi = restartApi,
+        } );
+        mContext.mWindow->RequestClose();
+    }
+
+    auto EditorWorkspace::RestartWithProjectApi() -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( !mContext.mProject || !mContext.mProject->GetGraphicsApi() || mContext.mEditorState->mRuntimeActive || IsWorkspaceBusy() ) {
+            return;
+        }
+
+        try {
+            // Whoever starts again for a setting wants to keep it, whatever becomes of the scene.
+            PersistEditorCamera();
+        } catch ( const std::exception &error ) {
+            mContext.mWorkflowError = error.what();
+            return;
+        }
+
+        LeaveForProject( mContext.mProject->GetLocation(), mContext.mProject->GetGraphicsApi() );
+    }
+
+    auto EditorWorkspace::LoadProject( const filesystem::Path &path ) -> void {
+        MKT_BEGIN_PROFILER();
 
         struct LoadState {
             project::ProjectHandle mProject{};
@@ -1190,8 +1273,11 @@ namespace mikoto::editor {
         }
 
         if ( auto startup{ TakeStartupProject() }; !startup.IsEmpty() ) {
-            OpenProject( eastl::move( startup ) );
+            // A restart has chosen the graphics API already.
+            LeaveForProject( startup );
         }
+
+        DrawProjectApiQuestion();
 
         if ( mSceneViewerDialog.Draw( mContext.mDevice ) == SceneViewerAction::eOpen &&
              ConfirmWorkspaceChange( WorkspaceAction::eOpenSceneViewer, mSceneViewerDialog.GetFile() ) ) {
@@ -1372,7 +1458,7 @@ namespace mikoto::editor {
                 CreateProject();
                 break;
             case WorkspaceAction::eOpenProject:
-                OpenProject( path );
+                LeaveForProject( path, mRestartApi );
                 break;
             case WorkspaceAction::eCreateScene:
                 CreateScene();

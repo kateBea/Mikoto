@@ -1958,13 +1958,19 @@ namespace mikoto::renderer::d3d12 {
 
         eastl::fixed_vector<D3D12_GLOBAL_BARRIER, 4> memory{};
         for ( const auto &barrier: description.mMemory ) {
+            const auto accessBefore{ d3d12::GetBarrierAccess( barrier.mAccessBefore ) };
+
+            // The debug layer takes COMMON, every kind of access, before a global barrier only with COMMON after it.
+            const auto accessAfter{ accessBefore == D3D12_BARRIER_ACCESS_COMMON ? D3D12_BARRIER_ACCESS_COMMON : d3d12::GetBarrierAccess( barrier.mAccessAfter ) };
+
             memory.push_back( D3D12_GLOBAL_BARRIER{
                 .SyncBefore = d3d12::GetBarrierSync( barrier.mStageBefore ),
                 .SyncAfter = d3d12::GetBarrierSync( barrier.mStageAfter ),
-                .AccessBefore = d3d12::GetBarrierAccess( barrier.mAccessBefore ),
-                .AccessAfter = d3d12::GetBarrierAccess( barrier.mAccessAfter ),
+                .AccessBefore = accessBefore,
+                .AccessAfter = accessAfter,
             } );
         }
+
         if ( !memory.empty() ) {
             D3D12_BARRIER_GROUP group{};
             group.Type = D3D12_BARRIER_TYPE_GLOBAL;
@@ -4064,6 +4070,7 @@ namespace mikoto::renderer::d3d12 {
         }
 
         texture->Initialize( this );
+        texture->SetDebugName( description.mName );
 
         return texture;
     }
@@ -4806,6 +4813,7 @@ namespace mikoto::renderer::d3d12 {
         }
 
         buffer->Initialize( this );
+        buffer->SetDebugName( description.mName );
 
         return buffer;
     }

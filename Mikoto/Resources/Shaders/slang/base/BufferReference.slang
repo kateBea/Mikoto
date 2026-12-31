@@ -24,6 +24,11 @@
 // a native device address. D3D12 packs an SRV descriptor + 1 in the high word
 // and a byte offset in the low word; the paired UAV follows the SRV descriptor.
 // Native addresses used to build acceleration structures are a separate API.
+//
+// The loads are inlined by Slang, which then only loads the members that the caller uses. On its own, D3D12's function
+// loads all of a record, one number at a time, for each member that somebody asks for: thousands of times over in the
+// path tracer, whose compiler didn't come to an end.
+[ForceInline]
 T LoadBufferValue<T>( uint64_t address, uint byteOffset ) {
 #if defined( MKT_SUPPORT_D3D12 )
     ByteAddressBuffer buffer = ResourceDescriptorHeap[NonUniformResourceIndex( uint( address >> 32 ) - 1 )];
@@ -39,6 +44,7 @@ T LoadBufferValue<T>( uint64_t address, uint byteOffset ) {
 // Both paths read exactly 12 bytes, including at the last vertex in a stream.
 // https://docs.shader-slang.org/en/stable/external/slang/docs/language-reference/types-pointer.html
 // https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/sm5-object-byteaddressbuffer-load3
+[ForceInline]
 float3 LoadBufferFloat3( uint64_t address, uint byteOffset ) {
 #if defined( MKT_SUPPORT_D3D12 )
     ByteAddressBuffer buffer = ResourceDescriptorHeap[NonUniformResourceIndex( uint( address >> 32 ) - 1 )];
@@ -48,6 +54,7 @@ float3 LoadBufferFloat3( uint64_t address, uint byteOffset ) {
 #endif
 }
 
+[ForceInline]
 T LoadRWBufferValue<T>( uint64_t address, uint byteOffset ) {
 #if defined( MKT_SUPPORT_D3D12 )
     RWByteAddressBuffer buffer = ResourceDescriptorHeap[NonUniformResourceIndex( uint( address >> 32 ) )];

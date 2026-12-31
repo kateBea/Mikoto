@@ -19,6 +19,7 @@
 
 #include "base/Base.slang"
 
+// Direct3D 12 matches stages by register: a fragment stage names both, in this order, even if it only needs one.
 struct VSOutput {
     float2 mUV : TEXCOORD0;
     float4 mPosition : SV_Position;

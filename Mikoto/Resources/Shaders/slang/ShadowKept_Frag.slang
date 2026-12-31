@@ -28,7 +28,7 @@ MKT_DECLARE_PUSH_CONSTANT( Parameters, parameters );
 MKT_DECLARE_TEXTURE_SRV( Texture2D<float4> ) maps;
 
 [shader( "fragment" )]
-float main( float4 position : SV_Position ) : SV_Depth {
+float main( float2 uv : TEXCOORD0, float4 position : SV_Position ) : SV_Depth {
     uint2 texel = ( uint2( position.xy ) + parameters.mShift ) % parameters.mSize;
     return maps[parameters.mMap].Load( int3( texel, 0 ) ).r;
 }

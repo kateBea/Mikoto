@@ -32,6 +32,7 @@
 
 namespace mikoto::renderer {
 
+    // https://graphics-programming.org/blog/virtual-shadow-maps
     // https://gamedev.net/tutorials/programming/graphics/contact-hardening-soft-shadows-made-fast-r4906#section-1
 
     using namespace mikoto::core;

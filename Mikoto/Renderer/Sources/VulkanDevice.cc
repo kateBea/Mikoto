@@ -455,6 +455,7 @@ namespace mikoto::renderer::vulkan {
         }
 
         buffer->Initialize( this );
+        buffer->SetDebugName( description.mName );
 
         return buffer;
     }
@@ -482,6 +483,7 @@ namespace mikoto::renderer::vulkan {
         }
 
         texture->Initialize( this );
+        texture->SetDebugName( description.mName );
 
         return texture;
     }

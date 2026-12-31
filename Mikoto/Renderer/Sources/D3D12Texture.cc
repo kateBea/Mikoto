@@ -116,8 +116,12 @@ namespace mikoto::renderer::d3d12 {
     }
 
     auto Texture::GetInitialLayout() const -> rhi::TextureLayoutFlags {
-        // COMMON, which AllocateImage gives an image for enhanced barriers. Images from elsewhere come as they are.
-        return mIsExternalImage ? rhi::TextureLayoutBits::Unknown : rhi::TextureLayoutBits::General;
+        // What passes draw into has no contents yet, so its first barrier discards them. D3D12 wants such an image
+        // initialized as a whole before a part of it is cleared or drawn, as with the tiles of a shadow atlas.
+        const auto drawnInto{ rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::DepthTarget | rhi::TextureUsageFlagsBits::DepthStencilTarget };
+
+        // Other images are in COMMON, where AllocateImage creates them. Images from elsewhere come as they are.
+        return mIsExternalImage || ( mTextureUsage & drawnInto ) ? rhi::TextureLayoutBits::Unknown : rhi::TextureLayoutBits::General;
     }
 
     Texture::Texture( const renderer::rhi::TextureCreateDescription &desc, DeviceResources &resources )
@@ -637,8 +641,6 @@ namespace mikoto::renderer::d3d12 {
 
                 mImageAllocation.mOptimizedClearValue = MKT_ADDRESSOF( mOptimizedClearValue );
             }
-
-            mImageAllocation.mInitialLayout = d3d12::GetBarrierLayout( GetInitialLayout() );
 
             auto *allocator{ device->GetAllocator() };
 

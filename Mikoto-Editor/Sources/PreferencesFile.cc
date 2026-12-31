@@ -328,6 +328,9 @@ namespace mikoto::editor {
         const auto fileDropAnswer{ table["assets"]["dropped_files"].value_or( 0 ) };
         mState->mFileDropAnswer = static_cast<FileDropAnswer>( glm::clamp( fileDropAnswer, 0, static_cast<i32>( FileDropAnswer::eCount ) - 1 ) );
 
+        const auto projectApiAnswer{ table["rendering"]["project_api"].value_or( 0 ) };
+        mState->mProjectApiAnswer = static_cast<ProjectApiAnswer>( glm::clamp( projectApiAnswer, 0, static_cast<i32>( ProjectApiAnswer::eCount ) - 1 ) );
+
         const auto textures{ table["textures"] };
         mState->mTextureResidency = {
             .mStreamTextures = textures["stream"].value_or( asset::ResidencySettings{}.mStreamTextures ),
@@ -401,6 +404,7 @@ namespace mikoto::editor {
                                     { "import_memory_gigabytes", static_cast<i32>( mState->mImportMemoryGigabytes ) } } },
             { "saving", toml::table{ { "automatic", mState->mAutoSave.mIsEnabled }, { "minutes", mState->mAutoSave.mMinutes } } },
             { "assets", toml::table{ { "dropped_files", static_cast<i32>( mState->mFileDropAnswer ) } } },
+            { "rendering", toml::table{ { "project_api", static_cast<i32>( mState->mProjectApiAnswer ) } } },
             { "textures", toml::table{
                               { "stream", mState->mTextureResidency.mStreamTextures },
                               { "limit_megabytes", static_cast<i32>( mState->mTextureResidency.mTextureLimitBytes / kBytesPerMegabyte ) } } }
@@ -412,7 +416,7 @@ namespace mikoto::editor {
         }
 
         if ( !mGraphicsApi.empty() ) {
-            table.insert( "rendering", toml::table{ { "graphics_api", mGraphicsApi.c_str() } } );
+            table["rendering"].as_table()->insert( "graphics_api", mGraphicsApi.c_str() );
         }
 
         std::ostringstream contents;

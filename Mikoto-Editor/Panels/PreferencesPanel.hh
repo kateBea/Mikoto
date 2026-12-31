@@ -175,6 +175,7 @@ namespace mikoto::editor {
         auto DrawPlatform( SettingsForm &form ) -> void;
 
         // Parts of the pages.
+        auto DrawProjectApi( SettingsForm &form ) -> void;
         auto LoadSystemFonts() -> void;
         auto DrawTextSample() const -> void;
         auto DrawServer() -> void;
@@ -184,6 +185,10 @@ namespace mikoto::editor {
 
         MKT_NODISCARD static auto DrawLanguages() -> bool;
         MKT_NODISCARD auto DrawGraphicsApis( renderer::rhi::GraphicsAPI picked ) -> bool;
+
+        /** Offers to start again while the editor doesn't run with @p wanted.
+         * @returns Whether to do so now. */
+        MKT_NODISCARD auto DrawApiRestart( SettingsForm &form, renderer::rhi::GraphicsAPI wanted ) -> bool;
 
         MKT_NODISCARD auto DrawFonts( core::usize &index ) -> bool;
         MKT_NODISCARD auto DrawAssistantTools() -> bool;

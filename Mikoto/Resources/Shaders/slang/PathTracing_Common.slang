@@ -481,12 +481,10 @@ void ReconstructHit( float3 a, float3 b, float3 c, float2 barycentrics,
     precise float3 edge2 = c - a;
     precise float3 objectPosition = a + mad( barycentrics.x, edge1, barycentrics.y * edge2 );
 
-    precise float3 worldPosition;
-    for ( uint axis = 0; axis < 3; ++axis ) {
-        worldPosition[axis] = objectToWorld[axis][3] +
-                              mad( objectToWorld[axis][0], objectPosition.x,
-                                  mad( objectToWorld[axis][1], objectPosition.y, objectToWorld[axis][2] * objectPosition.z ) );
-    }
+    // M's columns, not an axis at a time: DXC crashes on an indexed precise vector in shader model 6.9.
+    float3x3 axes = transpose( ( float3x3 )objectToWorld );
+    float3 translation = float3( objectToWorld[0][3], objectToWorld[1][3], objectToWorld[2][3] );
+    precise float3 worldPosition = translation + mad( axes[0], objectPosition.xxx, mad( axes[1], objectPosition.yyy, axes[2] * objectPosition.zzz ) );
 
     const float c0 = 5.9604644775390625e-8;
     const float c1 = 1.7881397695873602e-7;
@@ -495,7 +493,6 @@ void ReconstructHit( float3 a, float3 b, float3 c, float2 barycentrics,
     float3 extents = abs( edge1 ) + abs( edge2 ) + abs( abs( edge1 ) - abs( edge2 ) );
     float extent = max( extents.x, max( extents.y, extents.z ) );
     float3 objectError = c0 * abs( a ) + c1 * extent;
-    float3 translation = float3( objectToWorld[0][3], objectToWorld[1][3], objectToWorld[2][3] );
     float3 worldError = c1 * mul( abs( ( float3x3 )objectToWorld ), abs( objectPosition ) ) + c2 * abs( translation );
     objectError += c2 * mul( abs( worldToObject ), float4( abs( worldPosition ), 1.0 ) );
 

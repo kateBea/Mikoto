@@ -853,9 +853,17 @@ namespace mikoto::editor {
             mContext.mPanelRegistry.Get<FrameGraphPanel>()->ShowPass( pass );
         };
 
-        mContext.mEditorState->mCommands.mRestart = [this]( const renderer::FrameDebuggerType debugger ) {
-            RequestRestart( debugger, mContext.mProject ? mContext.mProject->GetLocation() : filesystem::Path{} );
+        mContext.mEditorState->mCommands.mRestart = [this]( const renderer::FrameDebuggerType debugger, const eastl::optional<renderer::rhi::GraphicsAPI> api ) {
+            RequestRestart( {
+                .mDebugger = debugger,
+                .mProject = mContext.mProject ? mContext.mProject->GetLocation() : filesystem::Path{},
+                .mApi = api,
+            } );
             mContext.mWindow->RequestClose();
+        };
+
+        mContext.mEditorState->mCommands.mRestartWithProjectApi = [this] {
+            mContext.mWorkspace->RestartWithProjectApi();
         };
 
         mContext.mEditorState->mCommands.mGetTextureCompression = [this] {
@@ -876,6 +884,16 @@ namespace mikoto::editor {
             if ( mContext.mProject ) {
                 mContext.mProject->SetPhysicsStepRate( stepsPerSecond );
                 physics::PhysicSystem::Get()->SetFixedStepRate( mContext.mProject->GetPhysicsStepRate() );
+            }
+        };
+
+        mContext.mEditorState->mCommands.mGetProjectGraphicsApi = [this] {
+            return mContext.mProject ? mContext.mProject->GetGraphicsApi() : eastl::nullopt;
+        };
+
+        mContext.mEditorState->mCommands.mSetProjectGraphicsApi = [this]( const eastl::optional<renderer::rhi::GraphicsAPI> api ) {
+            if ( mContext.mProject ) {
+                mContext.mProject->SetGraphicsApi( api );
             }
         };
 

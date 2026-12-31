@@ -385,23 +385,49 @@ namespace mikoto::editor {
         return hasChanged;
     }
 
+    auto PreferencesPanel::DrawApiRestart( SettingsForm &form, const renderer::rhi::GraphicsAPI wanted ) -> bool {
+        // The device is made once, when the editor starts.
+        const auto running{ renderer::RenderSystem::Get()->GetActiveGraphicsApi() };
+
+        if ( !form.IsDrawing() || wanted == running ) {
+            return false;
+        }
+
+        form.Warning( string::Format( fmt::runtime( MKT_LOC( "preferences_graphics_api_waits" ).c_str() ),
+            GetApiName( running ), GetApiName( wanted ) ) );
+
+        if ( !form.Action( "preferences_restart", "preferences_restart_now", "preferences_restart_help" ) ) {
+            return false;
+        }
+
+        SaveChanges();
+        return true;
+    }
+
     auto PreferencesPanel::DrawRendering( SettingsForm &form ) -> void {
         const auto configured{ core::CVarRegistry::Get()->GetValue<eastl::string>( "renderer.api", kGraphicsApis.front().mName ) };
         const auto picked{ renderer::rhi::InferAPI( mGraphicsApi.empty() ? configured : mGraphicsApi ) };
-        ( void )form.Row( "stats_graphics_api", mGraphicsApi.empty(), "preferences_graphics_api_help",
-            [&] { return DrawGraphicsApis( picked ); }, [this] { mGraphicsApi.clear(); } );
 
-        // The device is made once, when the editor starts.
-        if ( const auto running{ renderer::RenderSystem::Get()->GetActiveGraphicsApi() }; form.IsDrawing() && picked != running ) {
-            form.Warning( string::Format( fmt::runtime( MKT_LOC( "preferences_graphics_api_waits" ).c_str() ),
-                GetApiName( running ), GetApiName( picked ) ) );
-
-            if ( form.Action( "preferences_restart", "preferences_restart_now", "preferences_restart_help" ) && mState->mCommands.mRestart ) {
-                SaveChanges();
-                mState->mCommands.mRestart( renderer::FrameDebuggerType::eNone );
-            }
+        // The open project's own comes first, as whoever looks for one of the two should see both. It belongs to the
+        // project's Renderer page, which finds it in a search and brings back its standard value.
+        if ( mState->mHasProject && form.IsDrawing() && !form.IsSearching() ) {
+            DrawProjectApi( form );
         }
 
+        ( void )form.Row( "preferences_editor_api", mGraphicsApi.empty(), "preferences_graphics_api_help",
+            [&] { return DrawGraphicsApis( picked ); }, [this] { mGraphicsApi.clear(); } );
+
+        const auto &commands{ mState->mCommands };
+
+        // With one of its own, the project says what the editor should run with, and offers to start again itself.
+        if ( const auto api{ commands.mGetProjectGraphicsApi ? commands.mGetProjectGraphicsApi() : eastl::nullopt } ) {
+            form.Note( string::Format( fmt::runtime( MKT_LOC( "preferences_project_uses_api" ).c_str() ), GetApiName( *api ) ) );
+        }
+        else if ( DrawApiRestart( form, picked ) && commands.mRestart ) {
+            commands.mRestart( renderer::FrameDebuggerType::eNone, {} );
+        }
+
+        form.List( "preferences_project_api", mState->mProjectApiAnswer, ProjectApiAnswer::eAsk, "preferences_project_api_options", "preferences_project_api_help" );
         ( void )form.Switch( "preferences_vertical_sync", mVsync, true );
     }
 

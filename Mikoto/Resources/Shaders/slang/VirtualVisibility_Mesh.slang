@@ -39,15 +39,11 @@ groupshared float3 gWorld[kVirtualMaxVertices];
 void main( uint thread : SV_GroupIndex, uint3 group : SV_GroupID, OutputVertices<VisibilityVertexOutput, kVirtualMaxVertices> vertices,
     OutputIndices<uint3, kVirtualMaxTriangles> triangles, OutputPrimitives<VisibilityPrimitiveOutput, kVirtualMaxTriangles> primitives ) {
     uint2 entry;
-    if ( !LoadVirtualDraw( parameters.mInstances, parameters.mHead, parameters.mCapacity, group, entry ) ) {
-        SetMeshOutputCounts( 0, 0 );
-        return;
-    }
+    bool isDrawn = LoadVirtualDraw( parameters.mInstances, parameters.mHead, parameters.mCapacity, group, entry );
 
     GeometryInstance instance = LoadVirtualDrawInstance( LoadGeometryScene( parameters.mScene ), entry );
-    uint vertexCount = instance.mVirtual.mCluster.GetVertexCount();
-    uint triangleCount = instance.mVirtual.mCluster.GetTriangleCount();
-    SetMeshOutputCounts( vertexCount, triangleCount );
+    uint2 counts = GetVirtualDrawCounts( instance, isDrawn );
+    SetMeshOutputCounts( counts.x, counts.y );
 
     VisibilityDrawParams draw;
     draw.mScene = parameters.mScene;
@@ -56,7 +52,7 @@ void main( uint thread : SV_GroupIndex, uint3 group : SV_GroupID, OutputVertices
     draw.mMaterialsPtr = parameters.mMaterials;
     draw.mBasicSamplerID = parameters.mSampler;
 
-    for ( uint vertex = thread; vertex < vertexCount; vertex += kVirtualDrawThreads ) {
+    for ( uint vertex = thread; vertex < counts.x; vertex += kVirtualDrawThreads ) {
         VisibilityVertexOutput output = GetVisibilityVertex( vertex, instance, draw );
         gWorld[vertex] = output.mGraphPosition;
         vertices[vertex] = output;
@@ -65,7 +61,7 @@ void main( uint thread : SV_GroupIndex, uint3 group : SV_GroupID, OutputVertices
     GroupMemoryBarrierWithGroupSync();
 
     float3 eye = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 ).mViewPosition.xyz;
-    for ( uint triangle = thread; triangle < triangleCount; triangle += kVirtualDrawThreads ) {
+    for ( uint triangle = thread; triangle < counts.y; triangle += kVirtualDrawThreads ) {
         uint3 corners = LoadVirtualTriangle( instance.mVirtual, triangle );
         triangles[triangle] = corners;
         primitives[triangle].mTriangle = entry.y | triangle;

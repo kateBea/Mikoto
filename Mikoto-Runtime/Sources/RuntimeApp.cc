@@ -43,6 +43,7 @@
 #include <Physics/PhysicSystem.hh>
 
 #include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/Rhi/Utility.hh>
 
 #include <Scripting/ScriptingService.hh>
 #include <Scripting/Game/GameFlow.hh>
@@ -84,6 +85,7 @@ namespace mikoto::runtime {
             return;
         }
 
+        MKT_CORE_LOGGER_INFO( "{} runs with {}.", mProject->GetName(), renderer::rhi::GetGraphicsApiName( renderer::RenderSystem::Get()->GetActiveGraphicsApi() ) );
         mGame = mLayers.PushLayer<RuntimeLayer>( mWindow, *mProject, mNetwork );
     }
 

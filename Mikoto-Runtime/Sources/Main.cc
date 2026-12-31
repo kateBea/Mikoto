@@ -17,6 +17,7 @@
 #include <iostream>
 #include <filesystem>
 
+#include <EASTL/optional.h>
 #include <EASTL/string.h>
 #include <EASTL/unique_ptr.h>
 #include <EASTL/string_view.h>
@@ -28,6 +29,8 @@
 
 #include <Platform/WindowsService.hh>
 #include <Platform/Windows/Windows.hh>
+
+#include <Renderer/Rhi/Utility.hh>
 
 #include <Application/RuntimeApp.hh>
 #include <Application/PackageGame.hh>
@@ -41,7 +44,7 @@ struct StartupOptions {
     fs::path mProject{};
     fs::path mPackageDirectory{};
     fs::path mResources{};
-    renderer::rhi::GraphicsAPI mApi{ renderer::rhi::GraphicsAPI::eVulkan };
+    eastl::optional<renderer::rhi::GraphicsAPI> mApi{}; /**< without it, the project's */
     mikoto::core::i32 mWidth{ 1280 };
     mikoto::core::i32 mHeight{ 720 };
     bool mFullscreen{};
@@ -217,14 +220,29 @@ static auto ShowFailure( const char* reason ) -> void {
 #endif
 }
 
-        MKT_CORE_LOGGER_ERROR( "MikotoRuntime: the project asks for {}, which this system doesn't have. It runs with Vulkan.\n";
+// The command line goes over the project, and Vulkan is for projects that leave it open.
+MKT_NODISCARD static auto GetGraphicsApi( const project::Project& project, const StartupOptions& options ) -> renderer::rhi::GraphicsAPI {
+    const auto api{ options.mApi ? options.mApi : project.GetGraphicsApi() };
+
+    if ( !api ) {
+        return renderer::rhi::GraphicsAPI::eVulkan;
+    }
+
+    if ( !renderer::rhi::IsGraphicsApiAvailable( *api ) ) {
+        std::cerr << "MikotoRuntime: the project asks for " << renderer::rhi::GetGraphicsApiName( *api ) << ", which this system doesn't have. It runs with Vulkan.\n";
+        return renderer::rhi::GraphicsAPI::eVulkan;
+    }
+
+    return *api;
+}
+
 MKT_NODISCARD static auto CreateGameWindow( platform::WindowsService& windows, const project::Project& project,
     const StartupOptions& options ) -> platform::IWindow* {
     auto* window{ windows.Create( platform::WindowProperties{
         .mTitle = eastl::string{ project.GetName() },
         .mWidth = options.mWidth,
         .mHeight = options.mHeight,
-        .mBackend = options.mApi,
+        .mBackend = GetGraphicsApi( project, options ),
         .mResizable = true,
         .mCustomTitleBar = false } ) };
 
@@ -272,6 +290,7 @@ auto main( int argc, char** argv ) -> int {
             std::cout << "MikotoRuntime [--project FILE] [--api vulkan|d3d12] [--width N] [--height N] [--fullscreen]\n"
                          "              [--resources DIRECTORY] [--package NEW_DIRECTORY] [--scene FILE]\n"
                          "              [--server | --host | --connect ADDRESS[:PORT]] [--port N]\n"
+                         "Without --api, the project's graphics API counts, or Vulkan if it names none.\n"
                          "--server runs the game for others without a window or a graphics card, --host also plays.\n"
                          "Without --project, loads game.yaml beside the executable. --package creates a distributable game folder,\n"
                          "whose game does what the network options beside it say.\n";

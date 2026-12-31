@@ -193,18 +193,18 @@ namespace mikoto::editor {
         }
     }
 
-    static auto DrawRemember( FileDrop &drop ) -> void {
-        imgui::widget::CheckBox( "##Remember", drop.mIsRemembered );
+    auto DrawRememberedAnswer( bool &isRemembered, const cstr helpKey ) -> void {
+        imgui::widget::CheckBox( "##Remember", isRemembered );
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
         ImGui::TextDisabled( "%s", MKT_LOC( "file_drop_remember" ).c_str() );
 
         // The words belong to the box.
         if ( ImGui::IsItemClicked() ) {
-            drop.mIsRemembered = !drop.mIsRemembered;
+            isRemembered = !isRemembered;
         }
 
-        imgui::widget::TooltipText( MKT_LOC( "file_drop_remember_help" ) );
+        imgui::widget::TooltipText( MKT_LOC( helpKey ) );
     }
 
     auto DrawFileDropContents( FileDrop &drop ) -> FileDropAction {
@@ -223,7 +223,7 @@ namespace mikoto::editor {
         DrawMessage( drop, isImportable, missingBytes );
         ImGui::Spacing();
         DrawFolder( drop );
-        DrawRemember( drop );
+        DrawRememberedAnswer( drop.mIsRemembered, "file_drop_remember_help" );
         ImGui::Spacing();
 
         // Each button is an answer, so nothing has to be confirmed.

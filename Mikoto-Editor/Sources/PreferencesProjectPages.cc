@@ -24,6 +24,8 @@
 
 #include <Physics/PhysicsStep.hh>
 
+#include <Renderer/Rhi/Utility.hh>
+
 #include <Scene/World.hh>
 
 #include <Text/LocalizationService.hh>
@@ -47,8 +49,58 @@ namespace mikoto::editor {
     // =================================================
     // Renderer
 
+    // What games can run with, on every platform: the project is the same on all of them.
+    static constexpr eastl::array kProjectApis{ renderer::rhi::GraphicsAPI::eVulkan, renderer::rhi::GraphicsAPI::eD3D12 };
+
+    MKT_NODISCARD static auto DrawProjectApis( eastl::optional<renderer::rhi::GraphicsAPI> &api ) -> bool {
+        const auto &automatic{ MKT_LOC( "project_api_automatic" ) };
+
+        if ( !imgui::widget::BeginDropdown( "##Value", api ? renderer::rhi::GetGraphicsApiName( *api ) : automatic.c_str() ) ) {
+            return false;
+        }
+
+        bool hasChanged{};
+
+        if ( ImGui::Selectable( automatic.c_str(), !api ) ) {
+            api.reset();
+            hasChanged = true;
+        }
+
+        for ( const auto choice: kProjectApis ) {
+            if ( ImGui::Selectable( renderer::rhi::GetGraphicsApiName( choice ), api == choice ) ) {
+                api = choice;
+                hasChanged = true;
+            }
+        }
+
+        ImGui::EndCombo();
+        return hasChanged;
+    }
+
+    auto PreferencesPanel::DrawProjectApi( SettingsForm &form ) -> void {
+        const auto &commands{ mState->mCommands };
+
+        if ( !commands.mGetProjectGraphicsApi || !commands.mSetProjectGraphicsApi ) {
+            return;
+        }
+
+        const SettingsForm::Enabled isEditable{ form, mState->mHasProject && !mState->mRuntimeActive };
+        auto api{ commands.mGetProjectGraphicsApi() };
+
+        if ( form.Row( "project_api", !api, "project_api_help", [&] { return DrawProjectApis( api ); }, [&] { api.reset(); } ) ) {
+            commands.mSetProjectGraphicsApi( api );
+        }
+
+        if ( api && renderer::rhi::IsGraphicsApiAvailable( *api ) && DrawApiRestart( form, *api ) && commands.mRestartWithProjectApi ) {
+            commands.mRestartWithProjectApi();
+        }
+    }
+
     // The Renderer panel's topics without what waits behind Advanced there. Both show the same settings.
     auto PreferencesPanel::DrawRenderer( SettingsForm &form ) -> void {
+        // First, and without a renderer too: that may be why somebody wants another one.
+        DrawProjectApi( form );
+
         if ( !mState->mEditorRenderer || !mState->mEditorRenderer->IsRenderAvailable() ) {
             form.Note( MKT_LOC( "renderer_scene_rendering_is_unavailable_with_the_selected_graphics_backend_you" ) );
             return;
@@ -250,6 +302,7 @@ namespace mikoto::editor {
         using imgui::widget::Segment;
         static constexpr eastl::array kPlatforms{ Segment{ .mName = "Windows" }, Segment{ .mName = "Linux" }, Segment{ .mName = "Android" } };
         static constexpr eastl::array kBuilds{ Segment{ .mName = "Debug" }, Segment{ .mName = "Release" } };
+        static constexpr usize kWindows{ 0 };
         static constexpr usize kAndroid{ 2 };
 
         if ( !form.IsDrawing() ) {
@@ -267,7 +320,9 @@ namespace mikoto::editor {
 
         const bool isAndroid{ mPlatformPreview == kAndroid };
         const SettingsForm::Enabled isReady{ form, false };
-        form.Metric( "platform_graphics_api", "Vulkan" );
+        const auto &commands{ mState->mCommands };
+        const auto api{ mPlatformPreview == kWindows && commands.mGetProjectGraphicsApi ? commands.mGetProjectGraphicsApi() : eastl::nullopt };
+        form.Metric( "platform_graphics_api", renderer::rhi::GetGraphicsApiName( api.value_or( renderer::rhi::GraphicsAPI::eVulkan ) ) );
         form.Metric( "platform_architecture", isAndroid ? "ARM64" : "x86_64" );
         usize build{ 1 };
         ( void )form.Segments( "platform_configuration", kBuilds, build );

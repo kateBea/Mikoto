@@ -84,8 +84,11 @@ mikoto::platform::WindowsService* gWindowsService{ nullptr };
 eastl::unique_ptr<mikoto::editor::SplashWindow> gSplash{};
 eastl::string gStartupError{};
 
-// From the preferences; empty when the configuration decides.
+// From the preferences; empty when the configuration or a restart decides.
 eastl::string gPreferredGraphicsApi{};
+
+// From a restart for a project; empty when the editor was started by hand.
+eastl::optional<mikoto::renderer::rhi::GraphicsAPI> gRestartGraphicsApi{};
 
 constexpr eastl::string_view kConfigPath{ "app-config.toml" };
 mikoto::editor::BaseConfiguration gConfiguration{};
@@ -385,7 +388,8 @@ auto InitWindow() -> bool {
     const mikoto::core::i32 defaultWidth{ configuredWidth > 0 && configuredWidth <= eastl::numeric_limits<mikoto::core::i32>::max() ? mikoto::core::as<mikoto::core::i32>( configuredWidth ) : 1280 };
     const mikoto::core::i32 defaultHeight{ configuredHeight > 0 && configuredHeight <= eastl::numeric_limits<mikoto::core::i32>::max() ? mikoto::core::as<mikoto::core::i32>( configuredHeight ) : 720 };
     
-    gPreferredGraphicsApi = mikoto::editor::ReadGraphicsApiPreference();
+    gRestartGraphicsApi = mikoto::editor::GetStartupGraphicsApi();
+    gPreferredGraphicsApi = gRestartGraphicsApi ? eastl::string{} : mikoto::editor::ReadGraphicsApiPreference();
     const auto graphicsApi{ gPreferredGraphicsApi.empty() ? gConfiguration.Get<eastl::string>( "renderer.api" ) : gPreferredGraphicsApi };
 
     // Create the main window
@@ -393,7 +397,7 @@ auto InitWindow() -> bool {
         .mTitle = gConfiguration.Get<eastl::string>( "application.title", "Mikoto - Engine" ),
         .mWidth = gConfiguration.Get<mikoto::core::i32>( "application.width", defaultWidth ),
         .mHeight = gConfiguration.Get<mikoto::core::i32>( "application.height", defaultHeight ),
-        .mBackend = mikoto::renderer::rhi::InferAPI( graphicsApi ),
+        .mBackend = gRestartGraphicsApi ? *gRestartGraphicsApi : mikoto::renderer::rhi::InferAPI( graphicsApi ),
         .mResizable = gConfiguration.Get<bool>( "application.resizable" ),
         .mCustomTitleBar = true,
         .mStartHidden = gSplash != nullptr,
@@ -573,8 +577,13 @@ auto RunEditor( const int argc, char** argv ) -> int {
     InitCVariables();
 
     if ( !InitEditor() ) {
+        // The preference has nothing to do with a restart for a project, which must not happen by itself again.
+        if ( gRestartGraphicsApi ) {
+            mikoto::editor::ForgetProjectApiRestart();
+            gStartupError += "\nThe next start uses the graphics API of the preferences again.";
+        }
         // Otherwise the preference could only be changed back by hand.
-        if ( !gPreferredGraphicsApi.empty() ) {
+        else if ( !gPreferredGraphicsApi.empty() ) {
             mikoto::editor::ForgetGraphicsApiPreference();
             gStartupError += "\nThe graphics API picked in the preferences was set back to the standard one.";
         }

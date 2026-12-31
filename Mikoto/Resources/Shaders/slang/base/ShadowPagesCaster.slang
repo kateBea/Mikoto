@@ -20,27 +20,32 @@
 #include "ShadowOpaque_Helpers.slang"
 #include "ShadowPagesDraw.slang"
 
-static const uint kShadowClipPlanes = 4;
-
-// The clip distances come last: pixel shaders leave them out.
+// The clip distances come last: pixel shaders leave them out. One vector, because each entry of an array takes a
+// register of its own, and D3D12 has two for them.
 struct ShadowPagesVertex {
     ShadowOpaqueDirectionalOutput mVertex;
-    float mClip[kShadowClipPlanes] : SV_ClipDistance;
+    float mClip0 : SV_ClipDistance0;
+    float mClip1 : SV_ClipDistance1;
+    float mClip2 : SV_ClipDistance2;
+    float mClip3 : SV_ClipDistance3;
 };
 
 struct ShadowPagesCoverageVertex {
     ShadowVertexOutput mVertex;
-    float mClip[kShadowClipPlanes] : SV_ClipDistance;
+    float mClip0 : SV_ClipDistance0;
+    float mClip1 : SV_ClipDistance1;
+    float mClip2 : SV_ClipDistance2;
+    float mClip3 : SV_ClipDistance3;
 };
 
 ShadowPagesVertex GetShadowPagesVertex( ShadowOpaqueDirectionalOutput vertex, ShadowDrawParams draw ) {
     ShadowPagesVertex output;
     output.mVertex = vertex;
     float4 clip = GetShadowPagesClip( draw.mPages, draw.mLevel, vertex.mPosition );
-    for ( uint plane = 0; plane < kShadowClipPlanes; ++plane ) {
-        output.mClip[plane] = clip[plane];
-    }
-
+    output.mClip0 = clip.x;
+    output.mClip1 = clip.y;
+    output.mClip2 = clip.z;
+    output.mClip3 = clip.w;
     return output;
 }
 
@@ -48,9 +53,9 @@ ShadowPagesCoverageVertex GetShadowPagesCoverageVertex( ShadowVertexOutput verte
     ShadowPagesCoverageVertex output;
     output.mVertex = vertex;
     float4 clip = GetShadowPagesClip( draw.mPages, draw.mLevel, vertex.mPosition );
-    for ( uint plane = 0; plane < kShadowClipPlanes; ++plane ) {
-        output.mClip[plane] = clip[plane];
-    }
-
+    output.mClip0 = clip.x;
+    output.mClip1 = clip.y;
+    output.mClip2 = clip.z;
+    output.mClip3 = clip.w;
     return output;
 }

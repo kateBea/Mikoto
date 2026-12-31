@@ -33,7 +33,7 @@ struct MergedPixel {
 };
 
 [shader( "fragment" )]
-MergedPixel main( float4 position : SV_Position ) {
+MergedPixel main( float2 uv : TEXCOORD0, float4 position : SV_Position ) {
     uint2 pixel = uint2( position.xy );
     uint64_t packed = LoadBufferValue<uint64_t>( parameters.mTarget, ( pixel.y * parameters.mWidth + pixel.x ) * sizeof( uint64_t ) );
     if ( packed == kVirtualRasterEmpty ) {

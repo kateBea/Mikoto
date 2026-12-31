@@ -17,10 +17,13 @@
 
 #include <filesystem>
 
+#include <EASTL/array.h>
+#include <EASTL/optional.h>
+
 #include <Application/HomeScreen.hh>
+#include <Application/ProjectApiDialog.hh>
 #include <Application/SceneViewer.hh>
 #include <Application/StarterWorld.hh>
-#include <EASTL/array.h>
 
 #include <Layers/EditorContext.hh>
 
@@ -40,6 +43,9 @@ namespace mikoto::editor {
 
         auto PersistEditorCamera() -> void;
 
+        /** Saves the project's settings and starts the editor again with the graphics API they name. */
+        auto RestartWithProjectApi() -> void;
+
         /** Gives the editor camera the look of the scene's main camera ( gamma, exposure and its metering, background, lens effects ). */
         auto ApplySceneLook( scene::World &scene ) -> void;
 
@@ -53,6 +59,7 @@ namespace mikoto::editor {
         /** Makes the new project a Git repository if the settings say so. */
         auto CreateRepository( const ProjectCreationSettings &settings, const std::filesystem::path &folder ) -> void;
 
+        /** An empty path opens the project file picker. Asks first if the project wants another graphics API. */
         auto OpenProject( filesystem::Path path = filesystem::Path{} ) -> void;
 
         /** Reads the open project or its scene again after git has changed these files. */
@@ -153,6 +160,16 @@ namespace mikoto::editor {
     private:
         // [Internal usage]
 
+        /** Leaves the open project for another one, once its changes are saved or thrown away.
+         * @param restartApi Has the editor start again with it for that. */
+        auto LeaveForProject( const filesystem::Path &path, eastl::optional<renderer::rhi::GraphicsAPI> restartApi = {} ) -> void;
+
+        /** Reads the project and its scene, over the next frames. */
+        auto LoadProject( const filesystem::Path &path ) -> void;
+
+        /** Asks about the project's graphics API, and does what the answer says. */
+        auto DrawProjectApiQuestion() -> void;
+
         /** Names the scene, its file and its baked light. Throws when that name can't be used. */
         auto SetSceneName( const eastl::string &name ) -> void;
 
@@ -193,6 +210,10 @@ namespace mikoto::editor {
         WorkspaceAction mDeferredWorkspaceAction{ WorkspaceAction::eNone };
         filesystem::Path mDeferredWorkspacePath{};
         filesystem::Path mPendingWorkspacePath{};
+
+        // The question about a project's graphics API, and the one that the editor starts again with after a workspace change.
+        ProjectApiDialog mProjectApiDialog{};
+        eastl::optional<renderer::rhi::GraphicsAPI> mRestartApi{};
 
         project::ProjectSerializer mProjectSerializer{};
 

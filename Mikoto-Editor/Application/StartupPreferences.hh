@@ -34,6 +34,9 @@ namespace mikoto::editor {
 
     /** Takes the picked graphics API back, for when the editor couldn't start with it. */
     auto ForgetGraphicsApiPreference() -> void;
+
+    /** Has the editor ask again before it restarts for a project's graphics API, for when it couldn't start with that. */
+    auto ForgetProjectApiRestart() -> void;
 }// namespace mikoto::editor
 
 #endif// MIKOTO_EDITOR_APPLICATION_STARTUP_PREFERENCES_HH

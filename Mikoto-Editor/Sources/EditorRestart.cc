@@ -33,6 +33,8 @@
 
 #include <Logging/Logger.hh>
 
+#include <Renderer/Rhi/Utility.hh>
+
 #include <Application/EditorRestart.hh>
 
 #if defined( MIKOTO_PLATFORM_WINDOWS )
@@ -44,11 +46,7 @@ namespace mikoto::editor {
 
     // Everything goes through the environment: a debugger that starts the editor for us passes that on as it is.
     static constexpr cstr kProjectVariable{ "MIKOTO_STARTUP_PROJECT" };
-
-    struct RestartRequest {
-        renderer::FrameDebuggerType mDebugger{ renderer::FrameDebuggerType::eNone };
-        filesystem::Path mProject{};
-    };
+    static constexpr cstr kGraphicsApiVariable{ "MIKOTO_STARTUP_API" };
 
     static auto GetRequest() -> eastl::optional<RestartRequest> & {
         static eastl::optional<RestartRequest> request{};
@@ -73,11 +71,8 @@ namespace mikoto::editor {
 #endif
     }
 
-    auto RequestRestart( const renderer::FrameDebuggerType debugger, const filesystem::Path &project ) -> void {
-        GetRequest() = RestartRequest{
-            .mDebugger = debugger,
-            .mProject = project,
-        };
+    auto RequestRestart( RestartRequest request ) -> void {
+        GetRequest() = eastl::move( request );
     }
 
     auto CancelRestart() -> void {
@@ -93,6 +88,12 @@ namespace mikoto::editor {
 
     auto HasStartupProject() -> bool {
         return !sIsStartupProjectTaken && SDL_getenv( kProjectVariable ) != nullptr;
+    }
+
+    auto GetStartupGraphicsApi() -> eastl::optional<renderer::rhi::GraphicsAPI> {
+        const auto *name{ SDL_getenv( kGraphicsApiVariable ) };
+        const auto api{ renderer::rhi::InferAPI( name ? name : "" ) };
+        return api == renderer::rhi::GraphicsAPI::eInvalid ? eastl::nullopt : eastl::optional<renderer::rhi::GraphicsAPI>{ api };
     }
 
     auto RunRequestedRestart() -> void {
@@ -131,7 +132,9 @@ namespace mikoto::editor {
         }
 
         const auto project{ request->mProject.IsEmpty() ? std::string{} : ToUtf8( request->mProject.GetPathTyped<std::filesystem::path>() ) };
+        const auto *api{ request->mApi ? renderer::rhi::GetGraphicsApiKey( *request->mApi ) : nullptr };
         ( void )SDL_SetEnvironmentVariable( environment.get(), kProjectVariable, project.c_str(), true );
+        ( void )SDL_SetEnvironmentVariable( environment.get(), kGraphicsApiVariable, api ? api : "", true );
         ( void )SDL_SetEnvironmentVariable( environment.get(), renderer::kFrameDebuggerVariable, renderer::GetFrameDebuggerKey( request->mDebugger ), true );
 
         SDL_SetPointerProperty( properties, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, pointers.data() );

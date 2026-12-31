@@ -30,8 +30,8 @@ MKT_DECLARE_TEXTURE_SRV( Texture2D<float4> ) images;
 MKT_DECLARE_SAMPLERS imageSamplers;
 
 struct FSInput {
-    float4 mPosition : SV_Position;
     float2 mUv : TEXCOORD0;
+    float4 mPosition : SV_Position;
 };
 
 // The slope and thickness of one layer of drops.

@@ -36,6 +36,7 @@
 #include <Application/SequencePreview.hh>
 #include <Application/AssetImportDialog.hh>
 #include <Application/FileDropDialog.hh>
+#include <Application/ProjectApiDialog.hh>
 #include <Application/ProjectCreationDialog.hh>
 #include <Application/TerrainTools.hh>
 #include <Application/TileTools.hh>
@@ -210,8 +211,12 @@ namespace mikoto::editor {
         eastl::function<void( const filesystem::Path & )> mOpenProject{};
         eastl::function<void( eastl::string_view )> mShowPass{}; /**< In the Frame Graph panel, by the pass's name. */
 
-        /** Closes the editor and starts it again, with a debugger watching if one is given. Asks to save first. */
-        eastl::function<void( renderer::FrameDebuggerType )> mRestart{};
+        /** Closes the editor and starts it again, with a debugger watching if one is given, and with the preferences' graphics
+         * API unless another one is. Asks to save first. */
+        eastl::function<void( renderer::FrameDebuggerType, eastl::optional<renderer::rhi::GraphicsAPI> )> mRestart{};
+
+        /** Saves the project's settings and opens the project again with the graphics API they name. Asks to save the scene first. */
+        eastl::function<void()> mRestartWithProjectApi{};
 
         // Viewport and texture settings.
         eastl::function<void( scene::ProjectionType )> mRequestEditorProjection{};
@@ -221,6 +226,8 @@ namespace mikoto::editor {
         /** Project settings, read and written by the Preferences panel. */
         eastl::function<core::u32()> mGetPhysicsStepRate{};
         eastl::function<void( core::u32 )> mSetPhysicsStepRate{};
+        eastl::function<eastl::optional<renderer::rhi::GraphicsAPI>()> mGetProjectGraphicsApi{};
+        eastl::function<void( eastl::optional<renderer::rhi::GraphicsAPI> )> mSetProjectGraphicsApi{};
         eastl::function<const platform::InputActionMap *()> mGetInputActions{};
         eastl::function<void( platform::InputActionMap )> mSetInputActions{};
         eastl::function<eastl::span<const scripting::ExecutionOrderEntry>()> mGetExecutionOrder{};
@@ -354,6 +361,7 @@ namespace mikoto::editor {
 
         /** What happens with files that are dropped from outside ( Preferences > Storage ). */
         FileDropAnswer mFileDropAnswer{ FileDropAnswer::eAsk };
+        ProjectApiAnswer mProjectApiAnswer{ ProjectApiAnswer::eAsk };
 
         /** Opening a script goes to the Script workspace ( Preferences > Script editor ). */
         bool mOpensScriptWorkspace{};

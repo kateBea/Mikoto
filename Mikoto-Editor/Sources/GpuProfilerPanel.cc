@@ -582,7 +582,8 @@ namespace mikoto::editor {
             ImGui::CloseCurrentPopup();
 
             if ( restarts && mEditorState->mCommands.mRestart ) {
-                mEditorState->mCommands.mRestart( wanted );
+                // It may run with a project's API, which the preferences don't know.
+                mEditorState->mCommands.mRestart( wanted, RenderSystem::Get()->GetActiveGraphicsApi() );
             }
         }
 

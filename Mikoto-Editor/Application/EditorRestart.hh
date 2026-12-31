@@ -16,19 +16,26 @@
 #ifndef MIKOTO_EDITOR_APPLICATION_EDITOR_RESTART_HH
 #define MIKOTO_EDITOR_APPLICATION_EDITOR_RESTART_HH
 
+#include <EASTL/optional.h>
+
 #include <Core/Core.hh>
 
 #include <Filesystem/Path.hh>
 
 #include <Renderer/Core/FrameDebugger.hh>
+#include <Renderer/Rhi/Types.hh>
 
 namespace mikoto::editor {
 
-    /**
-     * Has the editor start again once it is closed, with a frame debugger that watches it from the start and
-     * with the project open. Closing is up to the caller.
-     */
-    auto RequestRestart( renderer::FrameDebuggerType debugger, const filesystem::Path &project ) -> void;
+    /** How the editor starts again. */
+    struct RestartRequest {
+        renderer::FrameDebuggerType mDebugger{ renderer::FrameDebuggerType::eNone }; /**< watches it from the start */
+        filesystem::Path mProject{}; /**< to open then */
+        eastl::optional<renderer::rhi::GraphicsAPI> mApi{}; /**< empty for the one in the preferences */
+    };
+
+    /** Has the editor start again once it is closed. Closing is up to the caller. */
+    auto RequestRestart( RestartRequest request ) -> void;
 
     /** The editor stays open after all. */
     auto CancelRestart() -> void;
@@ -41,6 +48,9 @@ namespace mikoto::editor {
 
     /** Whether TakeStartupProject still has one to give. */
     MKT_NODISCARD auto HasStartupProject() -> bool;
+
+    /** The graphics API a restart asked for, which goes over the preferences; empty when it left that open. */
+    MKT_NODISCARD auto GetStartupGraphicsApi() -> eastl::optional<renderer::rhi::GraphicsAPI>;
 }// namespace mikoto::editor
 
 #endif// MIKOTO_EDITOR_APPLICATION_EDITOR_RESTART_HH

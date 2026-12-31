@@ -22,6 +22,7 @@
 
 #include <Core/Core.hh>
 #include <Core/Exception.hh>
+#include <Core/Platform.hh>
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
 
@@ -170,6 +171,34 @@ namespace mikoto::renderer::rhi {
             case GraphicsAPI::eOpenGL: return "OpenGL";
             case GraphicsAPI::eNull: return "None";
             default: return nullptr;
+        }
+    }
+
+    auto GetGraphicsApiKey( const GraphicsAPI api ) -> core::cstr {
+        switch ( api ) {
+            case GraphicsAPI::eVulkan: return "vulkan";
+            case GraphicsAPI::eD3D12: return "d3d12";
+            case GraphicsAPI::eD3D11: return "d3d11";
+            case GraphicsAPI::eOpenGL: return "opengl";
+            default: return nullptr;
+        }
+    }
+
+    auto IsGraphicsApiAvailable( const GraphicsAPI api ) -> bool {
+        switch ( api ) {
+            case GraphicsAPI::eVulkan:
+            case GraphicsAPI::eOpenGL:
+            case GraphicsAPI::eNull:
+                return true;
+            case GraphicsAPI::eD3D12:
+            case GraphicsAPI::eD3D11:
+#if defined( MIKOTO_PLATFORM_WINDOWS )
+                return true;
+#else
+                return false;
+#endif
+            default:
+                return false;
         }
     }
 

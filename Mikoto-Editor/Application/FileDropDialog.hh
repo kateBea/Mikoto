@@ -71,6 +71,9 @@ namespace mikoto::editor {
         eCancel,
     };
 
+    /** The tick under a question that makes its answer the rule. @param helpKey Says where that can be changed. */
+    auto DrawRememberedAnswer( bool &isRemembered, core::cstr helpKey ) -> void;
+
     /** Starts to measure the files. */
     auto MeasureFileDrop( FileDrop &drop ) -> void;
 

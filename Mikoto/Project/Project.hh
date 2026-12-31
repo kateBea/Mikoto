@@ -15,6 +15,7 @@
 #ifndef MIKOTO_PROJECT_PROJECT_HH
 #define MIKOTO_PROJECT_PROJECT_HH
 
+#include <EASTL/optional.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 
@@ -37,6 +38,7 @@
 #include <Assets/Utility.hh>
 
 #include <Renderer/Core/SceneRenderer.hh>
+#include <Renderer/Rhi/Types.hh>
 
 #include <Scene/World.hh>
 #include <Scene/Camera.hh>
@@ -70,6 +72,9 @@ namespace mikoto::project {
         auto SetName( eastl::string_view name ) -> void;
 
         auto SetPhysicsStepRate( core::u32 stepsPerSecond ) -> void;
+
+        /** What the project and its exported game run with. Empty leaves it to the editor's preferences, and a game to Vulkan. */
+        auto SetGraphicsApi( eastl::optional<renderer::rhi::GraphicsAPI> api ) -> void;
 
         /** The input actions scripts and the game UI read ( Project Settings ). */
         auto SetInputActions( platform::InputActionMap actions ) -> void;
@@ -122,6 +127,10 @@ namespace mikoto::project {
         MKT_NODISCARD auto GetCompressTextures() const -> bool;
         MKT_NODISCARD auto GetName() const -> eastl::string_view;
         MKT_NODISCARD auto GetPhysicsStepRate() const -> core::u32;
+        MKT_NODISCARD auto GetGraphicsApi() const -> eastl::optional<renderer::rhi::GraphicsAPI>;
+
+        /** The same from a project's file, without opening the project. Throws if the file can't be read. */
+        MKT_NODISCARD static auto ReadGraphicsApi( const filesystem::Path &file ) -> eastl::optional<renderer::rhi::GraphicsAPI>;
 
         MKT_NODISCARD auto GetScriptProjectPath() const -> filesystem::Path;
         MKT_NODISCARD auto EnsureScriptProject( const filesystem::Path& scriptCore ) const -> filesystem::Path;
@@ -151,6 +160,7 @@ namespace mikoto::project {
         filesystem::Path mCacheDirectory{};// what can be rebuilt ( CacheDirectories )
 
         bool mCompressTextures{ true };
+        eastl::optional<renderer::rhi::GraphicsAPI> mGraphicsApi{};
 
         core::u32 mPhysicsStepRate{ physics::kDefaultFixedStepRate };// Fixed simulation steps per second
         platform::InputActionMap mInputActions{ platform::InputActionMap::CreateDefault() };

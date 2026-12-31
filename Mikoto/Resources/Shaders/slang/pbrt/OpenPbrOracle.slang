@@ -28,6 +28,9 @@
 #define OPENPBR_LANGUAGE_TARGET_SLANG 1
 #define OPENPBR_USE_CUSTOM_SATURATE 1
 
+// Its one use with textures is where openpbr_sample_lobe finds no lobe: the outputs get values there, as D3D12's compiler wants.
+#define OPENPBR_ASSERT_UNREACHABLE( message ) openpbr_clear_lobe_sampling_output( light_direction, weight, pdf, sampled_type )
+
 // Texture mode on OpenPbrTablesModule's textures: Adobe's LUT ids are material::OpenPbrTable's order,
 // and its texel-centre coordinates are the ones OpenPbrSamplePlane / OpenPbrSampleVolume compute.
 #define OPENPBR_USE_TEXTURE_LUTS 1

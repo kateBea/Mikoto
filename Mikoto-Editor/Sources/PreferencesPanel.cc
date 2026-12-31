@@ -542,6 +542,7 @@ namespace mikoto::editor {
         mState->mCacheLimitGigabytes = EditorState::kDefaultCacheLimitGigabytes;
         mState->mImportMemoryGigabytes = 0;
         mState->mFileDropAnswer = FileDropAnswer::eAsk;
+        mState->mProjectApiAnswer = ProjectApiAnswer::eAsk;
         mState->mAutoSave = {};
         mState->mShowsNotices = true;
         mState->mTextureResidency = {};

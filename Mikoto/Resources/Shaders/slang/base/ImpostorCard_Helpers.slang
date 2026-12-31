@@ -66,7 +66,9 @@ struct ImpostorVertex {
     nointerpolation uint3 mCells : TEXCOORD3;// x | y << 16 of each picture
     nointerpolation float3 mWeights : TEXCOORD4;
     nointerpolation float3 mToCamera : TEXCOORD5;// in the model's space
-    float4 mPosition : SV_Position;
+
+    // D3D12 wants a position at the centroid in pixel shaders that write SV_DepthGreaterEqual.
+    noperspective centroid float4 mPosition : SV_Position;
 };
 
 /** A model where it stands: from its own space, in radii around its middle, to the world. */

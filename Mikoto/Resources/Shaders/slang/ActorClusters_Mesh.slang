@@ -40,22 +40,18 @@ void main( uint thread : SV_GroupIndex, uint3 group : SV_GroupID, OutputVertices
     uint2 entry;
     bool isDrawn = LoadVirtualDraw( parameters.mClusters, parameters.mHead, parameters.mCapacity, group, entry );
     uint value = isDrawn ? LoadActorMark( parameters.mMarks, entry.x & kVirtualDrawSlotMask ) : 0;
-    if ( value == 0 || ( parameters.mOnlyValue != 0 && value != parameters.mOnlyValue ) ) {
-        SetMeshOutputCounts( 0, 0 );
-        return;
-    }
+    isDrawn = value != 0 && ( parameters.mOnlyValue == 0 || value == parameters.mOnlyValue );
 
     GeometryInstance instance = LoadVirtualDrawInstance( LoadGeometryScene( parameters.mScene ), entry );
-    uint vertexCount = instance.mVirtual.mCluster.GetVertexCount();
-    uint triangleCount = instance.mVirtual.mCluster.GetTriangleCount();
-    SetMeshOutputCounts( vertexCount, triangleCount );
+    uint2 counts = GetVirtualDrawCounts( instance, isDrawn );
+    SetMeshOutputCounts( counts.x, counts.y );
 
     CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
-    for ( uint vertex = thread; vertex < vertexCount; vertex += kVirtualDrawThreads ) {
+    for ( uint vertex = thread; vertex < counts.x; vertex += kVirtualDrawThreads ) {
         vertices[vertex] = GetActorVertex( instance, vertex, value, camera );
     }
 
-    for ( uint triangle = thread; triangle < triangleCount; triangle += kVirtualDrawThreads ) {
+    for ( uint triangle = thread; triangle < counts.y; triangle += kVirtualDrawThreads ) {
         triangles[triangle] = LoadVirtualTriangle( instance.mVirtual, triangle );
     }
 }

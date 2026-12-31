@@ -17,7 +17,10 @@
 #include <string>
 #include <string_view>
 
+#include <Core/Types.hh>
+
 #include <Application/Configuration.hh>
+#include <Application/ProjectApiDialog.hh>
 #include <Application/StartupPreferences.hh>
 
 namespace mikoto::editor {
@@ -25,6 +28,7 @@ namespace mikoto::editor {
 
     static constexpr std::string_view kRendering{ "rendering" };
     static constexpr std::string_view kGraphicsApi{ "graphics_api" };
+    static constexpr std::string_view kProjectApi{ "project_api" };
 
     auto GetUserDirectory() -> std::filesystem::path {
 #if defined( _WIN32 )
@@ -63,11 +67,23 @@ namespace mikoto::editor {
         return preferences[kRendering][kGraphicsApi].value_or( std::string{} ).c_str();
     }
 
-    auto ForgetGraphicsApiPreference() -> void {
+    static auto ForgetRenderingPreference( const std::string_view name ) -> void {
         auto preferences{ ReadPreferences() };
 
-        if ( auto *rendering{ preferences[kRendering].as_table() }; rendering && rendering->erase( kGraphicsApi ) > 0 ) {
+        if ( auto *rendering{ preferences[kRendering].as_table() }; rendering && rendering->erase( name ) > 0 ) {
             std::ofstream{ GetPreferencesPath() } << preferences;
+        }
+    }
+
+    auto ForgetGraphicsApiPreference() -> void {
+        ForgetRenderingPreference( kGraphicsApi );
+    }
+
+    auto ForgetProjectApiRestart() -> void {
+        const auto preferences{ ReadPreferences() };
+
+        if ( preferences[kRendering][kProjectApi].value_or( 0 ) == static_cast<i32>( ProjectApiAnswer::eRestart ) ) {
+            ForgetRenderingPreference( kProjectApi );
         }
     }
 }// namespace mikoto::editor

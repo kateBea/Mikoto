@@ -60,10 +60,10 @@ namespace mikoto::editor {
 
     /** A list of the ways to smooth edges, MSAA once for each number of samples the device has.
      * Give it the row's width. @return Whether another was chosen. */
-    auto DrawAntiAliasingCombo( core::cstr id, renderer::rhi::IGpuDevice *device, renderer::SceneRenderSettings &settings ) -> bool;
+    auto DrawAntiAliasingCombo( core::cstr id, renderer::rhi::IGpuDevice *device, renderer::QualityDescription &quality ) -> bool;
 
     /** The render resolution and anti-aliasing rows, shared by New Project and the scene viewer. */
-    auto DrawRendererSetupRows( renderer::rhi::IGpuDevice *device, renderer::SceneRenderSettings &settings ) -> void;
+    auto DrawRendererSetupRows( renderer::rhi::IGpuDevice *device, renderer::QualityDescription &quality ) -> void;
 
     /** What the user chose this frame. */
     enum class ProjectCreationAction {

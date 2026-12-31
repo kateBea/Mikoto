@@ -137,11 +137,9 @@ namespace mikoto::editor {
         mRenderer = renderer::ISceneRenderer::Create()
                         .SetName( "Character preview" )
                         .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
-                        .SetRenderResolution( renderer::rhi::RenderResolution::e720P )
+                        .SetQuality( GetPreviewQuality() )
+                        .SetFlags( renderer::SceneRendererFlagsBits::EnableDebugInfo | renderer::SceneRendererFlagsBits::EnablePicking | renderer::SceneRendererFlagsBits::EnableEditorOverlays )
                         .Build();
-        EditRendererSettings( *mRenderer, []( renderer::SceneRenderSettings &settings ) {
-            settings.mAmbientOcclusion.mMethod = renderer::AmbientOcclusionMethod::eNone;
-        } );
         mRenderer->Initialize();
     }
 

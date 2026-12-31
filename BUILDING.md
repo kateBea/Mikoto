@@ -228,6 +228,15 @@ window, no graphics card and no sound card:
 .\MikotoRuntime.exe --project C:\path\to\Game.mktprj --connect 192.168.0.7
 ```
 
+Two options look into a game, a packaged one as well. `--perf` shows over the picture what a frame costs the
+graphics card. `--debug-view` shows what the renderer sees: `wireframe`, `overdraw`, `normals`, `color`, `depth`,
+`motion`, `lods` or `lights`. It needs Vulkan or DirectX 12, and it is refused together with `--server`, `--host` and
+`--connect`, because some views show what is behind walls:
+
+```powershell
+.\MikotoRuntime.exe --project C:\path\to\Game.mktprj --perf --debug-view wireframe
+```
+
 To package a game into a new directory:
 
 ```powershell

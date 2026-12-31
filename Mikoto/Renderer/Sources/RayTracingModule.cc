@@ -1389,7 +1389,7 @@ namespace mikoto::renderer {
     }
 
     // Suns may have a pass of their own, so that only lamps are left. Before the first scene, there may be some.
-    auto RayTracingModule::TracesDirectLight( const RayTracingConfiguration &settings ) const -> bool {
+    auto RayTracingModule::TracesDirectLight( const RayTracingSetup &settings ) const -> bool {
         const bool hasLamps{ !mSharedRay || mSharedRay->mPackedScene.mHasLamps };
         return settings.mShadowsEnabled && ( mSunShadowPipeline.mHandle == 0 || hasLamps );
     }
@@ -1398,12 +1398,12 @@ namespace mikoto::renderer {
         return !mTracePassUsesPathTracing && ( mRestirFlags & kRestirDirect ) != 0 && TracesDirectLight( mConfiguration );
     }
 
-    auto RayTracingModule::TracesPixels( const RayTracingConfiguration &settings ) const -> bool {
+    auto RayTracingModule::TracesPixels( const RayTracingSetup &settings ) const -> bool {
         return mTracePassUsesPathTracing || TracesDirectLight( settings ) || settings.mReflectionsEnabled || settings.TracesIndirectLight() ||
                settings.mAmbientOcclusionEnabled || mAmbientOcclusionDebugEnabled;
     }
 
-    auto RayTracingModule::SamplesEmitters( const RayTracingConfiguration &settings ) const -> bool {
+    auto RayTracingModule::SamplesEmitters( const RayTracingSetup &settings ) const -> bool {
         return mTracePassUsesPathTracing || settings.mReflectionsEnabled || settings.TracesIndirectLight() || mTracePassFillsAmbientVolume || mTracePassBakesProbes;
     }
 
@@ -1753,11 +1753,11 @@ namespace mikoto::renderer {
         } );
     }
 
-    auto RayTracingConfiguration::TracesIndirectLight() const -> bool {
+    auto RayTracingSetup::TracesIndirectLight() const -> bool {
         return mIndirectLighting == IndirectLighting::eRayTraced && mIndirectQuality != IndirectLightingQuality::eFast;
     }
 
-    auto RayTracingConfiguration::SamplesLamps() const -> bool {
+    auto RayTracingSetup::SamplesLamps() const -> bool {
         return mShadowsEnabled && mSampledLampsEnabled;
     }
 
@@ -1775,7 +1775,7 @@ namespace mikoto::renderer {
         mAdaptiveSamplingThreshold = glm::clamp( mAdaptiveSamplingThreshold, kMinAdaptiveSamplingThreshold, kMaxAdaptiveSamplingThreshold );
     }
 
-    auto RayTracingModule::Prepare( const scene::World *scene, const scene::Camera *camera, const RayTracingConfiguration &settings,
+    auto RayTracingModule::Prepare( const scene::World *scene, const scene::Camera *camera, const RayTracingSetup &settings,
         rhi::TextureHandle environment, float environmentScale ) -> void {
         mCanTraceFrame = false;
         // Ordinary camera motion keeps the previous rendered view. A different

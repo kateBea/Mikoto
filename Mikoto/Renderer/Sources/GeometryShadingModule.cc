@@ -2124,6 +2124,10 @@ namespace mikoto::renderer {
     auto GeometryShadingModule::RegisterWireframe( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
+        if ( !graph.GetFlags().Has( FrameGraphFlagsBits::EnableDebugResources ) ) {
+            return;
+        }
+
         auto &info{ graph.GetOrCreate<WireframeData>() };
 
         auto dimensions{ InferDimensions( mResolution ) };

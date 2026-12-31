@@ -151,26 +151,26 @@ namespace mikoto::scene {
             return views.Acquire( kCaptureResolutions[index], slot );
         }
 
-        auto view{ renderer::ISceneRenderer::Create()
-            .SetName( "Reflection probe" )
-            .SetDevice( device )
-            .SetRenderResolution( kCaptureResolutions[index] )
-            .Build() };
-
         // Linear radiance straight from shading: no screen-space or temporal effect may carry
         // anything from one face to the next, and no post effect belongs in a reflection. A face
         // of at most 512 needs no large shadow maps, which a view keeps whatever its size.
+        auto view{ renderer::ISceneRenderer::Create()
+            .SetName( "Reflection probe" )
+            .SetDevice( device )
+            .SetQuality( renderer::QualityDescription{}
+                .SetResolution( kCaptureResolutions[index] )
+                .SetAntiAliasing( renderer::AntiAliasing::eNone )
+                .SetShadowQuality( kCaptureShadowQuality )
+                .SetBloom( false )
+                .SetDepthOfField( renderer::DepthOfFieldQuality::eOff ) )
+            .Build() };
+
         auto settings{ view->GetSettings() };
-        settings.mResolution = kCaptureResolutions[index];
         settings.mSceneRadianceOutput = true;
-        settings.mAntiAliasing = renderer::AntiAliasing::eNone;
-        settings.mShadowQuality = kCaptureShadowQuality;
         settings.mScreenSpaceReflections.mEnabled = false;
         settings.mOcclusionCullingEnabled = false;
         settings.mRayTracing.mPathTracingEnabled = false;
         settings.mDenoiser.mEnabled = false;
-        settings.mBloom.mEnabled = false;
-        settings.mDepthOfFieldQuality = renderer::DepthOfFieldQuality::eOff;
         settings.mChromaticAberration.mEnabled = false;
         settings.mView = {};
         view->ApplySettings( settings );

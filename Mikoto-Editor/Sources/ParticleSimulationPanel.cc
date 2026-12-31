@@ -124,11 +124,9 @@ namespace mikoto::editor {
         auto renderer{ ISceneRenderer::Create()
                 .SetName( "Particle Preview" )
                 .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
-                .SetRenderResolution( renderer::rhi::RenderResolution::e720P )
+                .SetQuality( GetPreviewQuality() )
+                .SetFlags( renderer::SceneRendererFlagsBits::EnableEditorOverlays )
                 .Build() };
-        EditRendererSettings( *renderer, []( renderer::SceneRenderSettings &settings ) {
-            settings.mAmbientOcclusion.mMethod = renderer::AmbientOcclusionMethod::eNone;
-        } );
         entity->GetComponent<particles::ParticleSimulatorComponent>().SetSimulationMode( mMode );
         renderer->Initialize();
         mRenderer = eastl::move( renderer );

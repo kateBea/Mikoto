@@ -158,7 +158,7 @@ namespace mikoto::material {
         LensDistortionSettings mLensDistortion{};
         bool mFilmGrainEnabled{};
 
-        renderer::BloomSettings mBloom{ .mEnabled = false };
+        renderer::BloomSettings mBloom{ renderer::BloomLook{}, false };
         renderer::ChromaticAberrationSettings mChromaticAberration{};
 
         PostProcessStage mStage{ PostProcessStage::eBeforeToneMapping };

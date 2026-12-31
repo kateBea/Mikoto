@@ -248,6 +248,11 @@ namespace mikoto::engine {
                     .mWindow = mWindow,
                     .mPresentMode = renderer::rhi::PresentMode::eVSync,
                     .mApi = mWindow ? mWindow->GetApi() : renderer::rhi::GraphicsAPI::eNull,
+
+                    // For the panels that look into frame graphs. Without ImGui there are none.
+                    .mFrameGraphFlags = mEnableImGui ? renderer::FrameGraphFlagsBits::EnableStatistics | renderer::FrameGraphFlagsBits::EnableDebugNames |
+                                                           renderer::FrameGraphFlagsBits::EnableHooks
+                                                     : renderer::FrameGraphFlagsBits::None,
                 } );
 #endif
 

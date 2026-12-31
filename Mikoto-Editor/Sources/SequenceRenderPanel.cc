@@ -180,7 +180,8 @@ namespace mikoto::editor {
                 mRenderer = renderer::ISceneRenderer::Create()
                     .SetName( "Sequence render" )
                     .SetDevice( mDevice )
-                    .SetRenderResolution( resolution )
+                    .SetQuality( renderer::QualityDescription{}.SetResolution( resolution ).SetAntiAliasing( renderer::AntiAliasing::eNone ) )
+                    .SetFlags( renderer::SceneRendererFlagsBits::EnableCaptures )
                     .Build();
                 mRenderer->Initialize();
                 mRendererResolution = resolution;
@@ -206,7 +207,7 @@ namespace mikoto::editor {
         // The editor's view settings with the path tracer on and nothing after the accumulation, as
         // the Reference Renders panel does; EXR frames have the AOVs beside the beauty.
         auto settings{ mState->mEditorRenderer ? mState->mEditorRenderer->GetSettings() : renderer::SceneRenderSettings{} };
-        settings.mResolution = resolution;
+        settings.mQuality.mResolution = resolution;
         settings.mRayTracing.mPathTracingEnabled = true;
         settings.mRayTracing.mPathMaxSamples = static_cast<u32>( mTargetSamples );
         settings.mRayTracing.mPathSamplesPerFrame = static_cast<u32>( mSamplesPerFrame );

@@ -373,7 +373,7 @@ namespace mikoto::editor {
             SetupPropertyRow( "project_setup_graphics_api" );
             ( void )DrawProjectApiList( "##ProjectGraphicsApi", mSettings.mGraphicsApi );
             imgui::widget::TooltipText( MKT_LOC( "project_api_help" ) );
-            DrawRendererSetupRows( device, mSettings.mRenderer );
+            DrawRendererSetupRows( device, mSettings.mRenderer.mQuality );
             SetupPropertyRow( "preferences_compress_textures" );
             imgui::widget::ToggleSwitch( "##ProjectCompressTextures", mSettings.mCompressTextures );
             SetupPropertyRow( "project_setup_compress_scene" );
@@ -522,20 +522,20 @@ namespace mikoto::editor {
         }
     }
 
-    auto DrawAntiAliasingCombo( const core::cstr id, renderer::rhi::IGpuDevice *device, renderer::SceneRenderSettings &settings ) -> bool {
+    auto DrawAntiAliasingCombo( const core::cstr id, renderer::rhi::IGpuDevice *device, renderer::QualityDescription &quality ) -> bool {
         bool changed{};
 
-        if ( !imgui::widget::BeginDropdown( id, GetAntiAliasingLabel( settings.mAntiAliasing, settings.mMultisampling ).c_str() ) ) {
+        if ( !imgui::widget::BeginDropdown( id, GetAntiAliasingLabel( quality.mAntiAliasing, quality.mMultisampling ).c_str() ) ) {
             return changed;
         }
 
         for ( const auto method: { renderer::AntiAliasing::eNone, renderer::AntiAliasing::eTemporal, renderer::AntiAliasing::eDlaa, renderer::AntiAliasing::eSmaa } ) {
             // TAA stands in where the network doesn't run, so a project that has it keeps it.
             const bool isMissing{ method == renderer::AntiAliasing::eDlaa && device && renderer::GetDlaaSupport( *device ) == renderer::rhi::DenoiserSupport::eUnavailable };
-            ImGui::BeginDisabled( isMissing && settings.mAntiAliasing != method );
+            ImGui::BeginDisabled( isMissing && quality.mAntiAliasing != method );
 
-            if ( ImGui::Selectable( GetAntiAliasingLabel( method, settings.mMultisampling ).c_str(), settings.mAntiAliasing == method ) ) {
-                settings.mAntiAliasing = method;
+            if ( ImGui::Selectable( GetAntiAliasingLabel( method, quality.mMultisampling ).c_str(), quality.mAntiAliasing == method ) ) {
+                quality.mAntiAliasing = method;
                 changed = true;
             }
 
@@ -553,11 +553,11 @@ namespace mikoto::editor {
                 continue;
             }
 
-            const bool selected{ settings.mAntiAliasing == renderer::AntiAliasing::eMsaa && settings.mMultisampling == samples };
+            const bool selected{ quality.mAntiAliasing == renderer::AntiAliasing::eMsaa && quality.mMultisampling == samples };
 
             if ( ImGui::Selectable( GetAntiAliasingLabel( renderer::AntiAliasing::eMsaa, samples ).c_str(), selected ) ) {
-                settings.mAntiAliasing = renderer::AntiAliasing::eMsaa;
-                settings.mMultisampling = samples;
+                quality.mAntiAliasing = renderer::AntiAliasing::eMsaa;
+                quality.mMultisampling = samples;
                 changed = true;
             }
         }
@@ -566,18 +566,18 @@ namespace mikoto::editor {
         return changed;
     }
 
-    auto DrawRendererSetupRows( renderer::rhi::IGpuDevice *device, renderer::SceneRenderSettings &settings ) -> void {
+    auto DrawRendererSetupRows( renderer::rhi::IGpuDevice *device, renderer::QualityDescription &quality ) -> void {
         SetupPropertyRow( "project_setup_resolution" );
 
         // In the order of RenderResolution.
         static constexpr eastl::array<core::cstr, 4> kResolutions{ "1280 x 720", "1920 x 1080", "2560 x 1440", "3840 x 2160" };
 
-        if ( imgui::widget::BeginDropdown( "##SetupResolution", kResolutions[core::as<core::usize>( settings.mResolution )] ) ) {
+        if ( imgui::widget::BeginDropdown( "##SetupResolution", kResolutions[core::as<core::usize>( quality.mResolution )] ) ) {
             for ( core::usize index{}; index < kResolutions.size(); ++index ) {
                 const auto resolution{ core::as<renderer::rhi::RenderResolution>( index ) };
 
-                if ( ImGui::Selectable( kResolutions[index], settings.mResolution == resolution ) ) {
-                    settings.mResolution = resolution;
+                if ( ImGui::Selectable( kResolutions[index], quality.mResolution == resolution ) ) {
+                    quality.mResolution = resolution;
                 }
             }
 
@@ -585,7 +585,7 @@ namespace mikoto::editor {
         }
 
         SetupPropertyRow( "renderer_anti_aliasing" );
-        ( void )DrawAntiAliasingCombo( "##SetupAntiAliasing", device, settings );
+        ( void )DrawAntiAliasingCombo( "##SetupAntiAliasing", device, quality );
     }
 
     auto ProjectCreationDialog::Draw( renderer::rhi::IGpuDevice *device, asset::ModelHandle cube, GitRepository &git ) -> ProjectCreationAction {

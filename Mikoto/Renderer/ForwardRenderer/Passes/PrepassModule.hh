@@ -170,7 +170,7 @@ namespace mikoto::renderer {
         const core::u32 *mCpuLightBodies{};  /**< WorldLightData::mBodyIDs */
         core::u32 mShadowRecordCount{};
         // Depth prepass
-        FGTextureHandle mDepthPrepassColorTarget{};
+        FGTextureHandle mDepthPrepassColorTarget{}; /**< the depth view; none where it is only for debugging and nobody asked for that */
         FGTextureHandle mPrepassDepthTarget{};
         GeometryPipelines mDepthPipelines{};
 

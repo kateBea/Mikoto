@@ -102,6 +102,13 @@ namespace mikoto::editor {
         ankerl::unordered_dense::map<eastl::string, renderer::FGNodeStatistics> mStatistics{};
     };
 
+    auto GetPreviewQuality() -> renderer::QualityDescription {
+        return renderer::QualityDescription{}
+            .SetResolution( renderer::rhi::RenderResolution::e720P )
+            .SetAntiAliasing( renderer::AntiAliasing::eNone )
+            .SetAmbientOcclusion( renderer::AmbientOcclusionMethod::eNone );
+    }
+
     auto SetHoverHighlight( renderer::ISceneRenderer &renderer, const core::u32 id ) -> void {
         EditRendererSettings( renderer, [id]( renderer::SceneRenderSettings &settings ) {
             settings.mView.mHoverHighlight = id;

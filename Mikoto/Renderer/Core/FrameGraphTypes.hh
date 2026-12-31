@@ -33,6 +33,7 @@
 
 #include <Core/Blackboard.hh>
 #include <Core/Core.hh>
+#include <Core/Flag.hh>
 #include <Core/Profiler.hh>
 #include <Core/Resource.hh>
 #include <Core/Types.hh>
@@ -53,6 +54,29 @@
 #include <Shaders/ShaderCompiler.hh>
 
 namespace mikoto::renderer {
+
+    struct FrameGraphFlagsProperties {
+        using Data = core::u32;
+    };
+
+    using FrameGraphFlags = core::Flags<FrameGraphFlagsProperties>;
+
+    /** What a graph has besides what a picture needs. What isn't asked for isn't made. */
+    struct FrameGraphFlagsBits {
+        static constexpr FrameGraphFlags None{ 0 };
+
+        /** Modules make the images, pipelines and passes that only debug outputs need. */
+        static constexpr FrameGraphFlags EnableDebugResources{ BIT_SET( 0 ) };
+
+        /** Times and draw calls of each pass, for the Stats and Frame Graph panels. */
+        static constexpr FrameGraphFlags EnableStatistics{ BIT_SET( 1 ) };
+
+        /** Labels of passes and names of pipelines in frame debuggers and validation messages. */
+        static constexpr FrameGraphFlags EnableDebugNames{ BIT_SET( 2 ) };
+
+        /** An IFrameGraphObserver may look at what each pass wrote, right after it. */
+        static constexpr FrameGraphFlags EnableHooks{ BIT_SET( 3 ) };
+    };
 
     // Shader define
     typedef core::u64 SPointer;

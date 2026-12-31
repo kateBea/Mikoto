@@ -37,7 +37,7 @@ namespace mikoto::runtime {
      */
     class RuntimeLayer final : public engine::ILayer {
     public:
-        RuntimeLayer( platform::IWindow* window, project::Project& project, const NetworkStart &network );
+        RuntimeLayer( platform::IWindow* window, project::Project& project, const NetworkStart &network, const DebugStart &debug );
 
         auto OnCreate() -> void override;
         auto OnDestroy() -> void override;
@@ -62,6 +62,7 @@ namespace mikoto::runtime {
         platform::IWindow* mWindow{};
         project::Project* mProject{};
         NetworkStart mNetwork{};
+        DebugStart mDebug{};
         scene::World* mScene{};
         scene::SceneCamera mCamera{};
         eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};

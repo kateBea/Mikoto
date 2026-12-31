@@ -25,6 +25,7 @@
 #include <EASTL/vector.h>
 
 #include <Core/Core.hh>
+#include <Core/Flag.hh>
 #include <Core/Types.hh>
 
 #include <Filesystem/Path.hh>
@@ -39,6 +40,7 @@
 #include <Renderer/Core/LightMeter.hh>
 #include <Renderer/Core/InfiniteGrid.hh>
 #include <Renderer/Core/OutlineSet.hh>
+#include <Renderer/Core/QualityDescription.hh>
 #include <Renderer/Core/Renderer.hh>
 #include <Renderer/Core/SparseBufferUpload.hh>
 #include <Renderer/Denoising/Denoiser.hh>
@@ -81,6 +83,29 @@ namespace mikoto::renderer {
         eForwardPlus
     };
 
+    struct SceneRendererFlagsProperties {
+        using Data = core::u32;
+    };
+
+    using SceneRendererFlags = core::Flags<SceneRendererFlagsProperties>;
+
+    /** What a renderer has to be able to do besides drawing the scene. What isn't asked for isn't made. */
+    struct SceneRendererFlagsBits {
+        static constexpr SceneRendererFlags None{ 0 };
+
+        /** Other outputs than the finished image, wireframe, physics lines, volumes, armatures. */
+        static constexpr SceneRendererFlags EnableDebugInfo{ BIT_SET( 0 ) };
+
+        /** Which actor is under the mouse, and the highlight of the one something is dragged over. */
+        static constexpr SceneRendererFlags EnablePicking{ BIT_SET( 1 ) };
+
+        /** The grid and the outline of the selection. The scene's own outlines are always there. */
+        static constexpr SceneRendererFlags EnableEditorOverlays{ BIT_SET( 2 ) };
+
+        /** Pictures in files, and reference renders ( ISceneCapture ). */
+        static constexpr SceneRendererFlags EnableCaptures{ BIT_SET( 3 ) };
+    };
+
     /** How a scene renderer starts. */
     struct SceneRendererCreateInfo {
         rhi::IGpuDevice *mDevice{};
@@ -88,28 +113,36 @@ namespace mikoto::renderer {
         eastl::string_view mShaderBasePath{};
 
         SceneRendererType mType{ SceneRendererType::eForwardPlus };
+        SceneRendererFlags mFlags{ SceneRendererFlagsBits::None };
 
-        rhi::Multisampling mMultisampling{ rhi::Multisampling::eMsaaX1 };
-        rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
+        QualityDescription mQuality{};
         rhi::ViewportConvention mViewportConvention{ rhi::ViewportConvention::eRightHanded_OriginBottomLeft };
 
         auto SetName( eastl::string_view name ) -> SceneRendererCreateInfo &;
         auto SetDevice( rhi::IGpuDevice *device ) -> SceneRendererCreateInfo &;
         auto SetRendererType( SceneRendererType type ) -> SceneRendererCreateInfo &;
 
-        auto SetMultisampling( rhi::Multisampling multisampling ) -> SceneRendererCreateInfo &;
-        auto SetRenderResolution( rhi::RenderResolution resolution ) -> SceneRendererCreateInfo &;
+        /** Without any, the renderer draws the scene and nothing else, as a game needs it. */
+        auto SetFlags( SceneRendererFlags flags ) -> SceneRendererCreateInfo &;
+
+        /** Without one, the Medium preset. */
+        auto SetQuality( const QualityDescription &quality ) -> SceneRendererCreateInfo &;
+
         auto SetViewportConvention( rhi::ViewportConvention convention ) -> SceneRendererCreateInfo &;
 
         MKT_NODISCARD auto Build() const -> eastl::unique_ptr<ISceneRenderer>;
     };
 
     /**
-     * Display options of one view. They change no graph unless noted, and they are not
-     * saved with the project: each view sets its own after copying another view's settings.
+     * Display options of one view: what is shown at the moment, of what the renderer's flags
+     * make possible. They change no graph unless noted, and they are not saved with the project:
+     * each view sets its own after copying another view's settings.
      */
     struct SceneViewOptions {
-        /** Image presented by GetFinalImage(). Meshlet views and DLSS guide images rebuild the graph. */
+        /**
+         * Image presented by GetFinalImage(). Meshlet views and DLSS guide images rebuild the graph.
+         * Any but the finished one needs SceneRendererFlagsBits::EnableDebugInfo.
+         */
         FinalImageType mFinalImage{ FinalImageType::eTonemap_Output };
 
         /** Armatures and the overlays below; off for game views and previews. */
@@ -152,9 +185,6 @@ namespace mikoto::renderer {
         SceneVolumeSettings mSceneVolumes{};
     };
 
-    /** The largest SceneRenderSettings::mLodError, in pixels. */
-    inline constexpr core::f32 kMaximumLodError{ 8.0f };
-
     // SceneRenderSettings::mClusterMemoryShare.
     inline constexpr core::f32 kDefaultClusterMemoryShare{ 0.4f };
     inline constexpr core::f32 kSmallestClusterMemoryShare{ 0.05f };
@@ -183,25 +213,21 @@ namespace mikoto::renderer {
          */
         math::CoordinateSystem mCoordinateSystem{ math::kEngineCoordinateSystem };
 
-        // Quality.
-        rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
-        AntiAliasing mAntiAliasing{ AntiAliasing::eTemporal };
-        rhi::Multisampling mMultisampling{ rhi::Multisampling::eMsaaX4 }; /**< used with AntiAliasing::eMsaa ( GetSceneMultisampling ) */
+        /** What costs time, and what players may choose. The rest is how the project looks. */
+        QualityDescription mQuality{};
+
         TemporalAntiAliasingSettings mTemporalAntiAliasing{};
         MotionBlurSettings mMotionBlur{};
         bool mOutlinesEnabled{ true }; /**< of materials that have one: toon, cell and anime */
         bool mGlintsSoftened{}; /**< bumps smaller than a pixel count as roughness */
         bool mSharedLightEnabled{}; /**< deferred path: one pixel of four is lit where the light hardly changes */
-        ShadowMapQuality mShadowQuality{ ShadowMapQuality::eMedium };
         ShadowMethod mShadowMethod{ ShadowMethod::eConventional }; /**< of the sun; Vulkan and Direct3D 12 */
         core::f32 mShadowDistance{ 120.0f };
         bool mContactShadowsEnabled{ true };      /**< small ones of the sun, from the picture itself */
         core::f32 mContactShadowLength{ 0.2f };   /**< meters */
 
-        bool mCascadedShadowsEnabled{ true };
         AmbientOcclusionSettings mAmbientOcclusion{};
-        BloomSettings mBloom{};
-        DepthOfFieldQuality mDepthOfFieldQuality{ DepthOfFieldQuality::eHigh };
+        BloomLook mBloom{};
         FogQuality mFogQuality{ FogQuality::eMedium };
 
         ChromaticAberrationSettings mChromaticAberration{};
@@ -210,12 +236,6 @@ namespace mikoto::renderer {
         bool mVisualizeFrustum{};
         bool mFrustumCullingEnabled{ true };
         bool mOcclusionCullingEnabled{ true };
-
-        /**
-         * How far a simplified mesh may be off on screen, in pixels, before a finer level of detail
-         * takes over. Zero always draws full meshes, and so does path tracing.
-         */
-        core::f32 mLodError{ 1.0f };
 
         /** Meshes that were imported with clusters are drawn from them, at about a triangle a pixel. Deferred only. */
         bool mVirtualGeometryEnabled{ true };
@@ -278,8 +298,8 @@ namespace mikoto::renderer {
         auto Sanitize() -> void;
     };
 
-    /** The samples meshes are drawn with: one, unless MSAA is chosen. */
-    MKT_NODISCARD auto GetSceneMultisampling( const SceneRenderSettings &settings ) -> rhi::Multisampling;
+    /** The ray tracing configuration, with what the quality decides. */
+    MKT_NODISCARD auto GetRayTracingSetup( const SceneRenderSettings &settings ) -> RayTracingSetup;
 
     /** Whether NVIDIA's network runs here; AntiAliasing::eDlaa falls back to our own TAA otherwise. */
     MKT_NODISCARD auto GetDlaaSupport( rhi::IGpuDevice &device ) -> rhi::DenoiserSupport;
@@ -512,6 +532,18 @@ namespace mikoto::renderer {
          */
         virtual auto ApplySettings( SceneRenderSettings settings ) -> void = 0;
 
+        /**
+         * Changes the quality alone, from the next frame on. It is a part of the settings, so
+         * ApplySettings replaces it.
+         */
+        virtual auto SetQuality( const QualityDescription &quality ) -> void = 0;
+
+        /**
+         * Changes what the renderer is able to do. A graph with it is built in the background, and starts
+         * the histories of pictures over: for switching something on now and then, not for every frame.
+         */
+        virtual auto SetFlags( SceneRendererFlags flags ) -> void = 0;
+
         /** Restarts progressive path-tracing accumulation. */
         virtual auto ResetPathAccumulation() -> void = 0;
 
@@ -523,6 +555,11 @@ namespace mikoto::renderer {
 
         /** The settings, including changes not yet built. */
         MKT_NODISCARD virtual auto GetSettings() const -> SceneRenderSettings = 0;
+
+        MKT_NODISCARD virtual auto GetQuality() const -> QualityDescription = 0;
+
+        /** What was asked for, including what isn't built yet. */
+        MKT_NODISCARD virtual auto GetFlags() const -> SceneRendererFlags = 0;
 
         /**
          * Gets the image selected by SceneViewOptions::mFinalImage.
@@ -540,8 +577,10 @@ namespace mikoto::renderer {
         /** True once initialized and able to produce an image. */
         MKT_NODISCARD virtual auto IsRenderAvailable() const -> bool = 0;
 
+        // Null as long as the graph in use lacks what the flags ask for: ask each time.
         MKT_NODISCARD virtual auto GetPicking() -> IScenePicking * { return nullptr; }
         MKT_NODISCARD virtual auto GetCapture() -> ISceneCapture * { return nullptr; }
+
         MKT_NODISCARD virtual auto GetDiagnostics() const -> const ISceneDiagnostics * { return nullptr; }
         MKT_NODISCARD virtual auto GetGraphInspection() const -> const IGraphInspection * { return nullptr; }
 

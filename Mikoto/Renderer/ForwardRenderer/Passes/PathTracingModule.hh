@@ -57,7 +57,7 @@ namespace mikoto::renderer {
         auto Prepare(
             const scene::World* scene,
             const scene::Camera* camera,
-            const RayTracingConfiguration& settings,
+            const RayTracingSetup& settings,
             rhi::TextureHandle environment,
             float environmentScale ) -> void;
 

@@ -59,8 +59,11 @@ void main( uint3 thread : SV_DispatchThreadID, uint3 group : SV_GroupID, uint la
     if ( all( pixel < uint2( camera.mScreenDimensions.xy ) ) ) {
         float depth = depths[parameters.mDepth].Load( int3( pixel, 0 ) ).r;
         uint2 packed = visibility[parameters.mVisibility].Load( int3( pixel, 0 ) );
-        images[parameters.mDepthColor][pixel] = depth >= 1.0 ? float4( 0.0, 0.0, 0.0, 1.0 )
-            : GetDepthViewColor( LinearDepth( depth, camera.mPlanes.xy ), camera.mPlanes.xy );
+
+        if ( parameters.mDepthColor != kNoSurfaceTexture ) {
+            images[parameters.mDepthColor][pixel] = depth >= 1.0 ? float4( 0.0, 0.0, 0.0, 1.0 )
+                : GetDepthViewColor( LinearDepth( depth, camera.mPlanes.xy ), camera.mPlanes.xy );
+        }
 
         if ( depth >= 1.0 || IsVisibilityForeign( packed ) ) {
             WriteBackground( pixel );

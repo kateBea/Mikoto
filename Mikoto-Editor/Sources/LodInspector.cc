@@ -118,12 +118,12 @@ namespace mikoto::editor {
     //   h = allowed pixels / view height * box height / error
     auto GetLevelHeights( const renderer::MeshRenderData &mesh, const renderer::MeshLodSettings &lods, const renderer::SceneRenderSettings &settings ) -> eastl::vector<f32> {
         const auto levels{ mesh.GetLods() };
-        const auto viewHeight{ as<f32>( renderer::rhi::GetRenderDimensions( settings.mResolution ).y ) };
+        const auto viewHeight{ as<f32>( renderer::rhi::GetRenderDimensions( settings.mQuality.mResolution ).y ) };
         const auto size{ mesh.GetBoundsExtent().y * 2.0f };
         eastl::vector<f32> heights( eastl::max<usize>( levels.size(), 1 ), 1.0f );
 
         for ( usize level{ 1 }; level < levels.size(); ++level ) {
-            const auto automatic{ levels[level].mError > 0.0f ? settings.mLodError / viewHeight * size / levels[level].mError : 1.0f };
+            const auto automatic{ levels[level].mError > 0.0f ? settings.mQuality.mLodError / viewHeight * size / levels[level].mError : 1.0f };
             const auto height{ lods.mMode == renderer::MeshLodMode::eCustom ? lods.mScreenHeights[level] : automatic };
             heights[level] = glm::clamp( height, kSmallestHeight, heights[level - 1] );
         }

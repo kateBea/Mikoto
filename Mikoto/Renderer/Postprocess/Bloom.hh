@@ -29,8 +29,8 @@ namespace mikoto::renderer {
         eCount,
     };
 
-    /** The light that spreads around bright things. */
-    struct BloomSettings {
+    /** How the light spreads around bright things. */
+    struct BloomLook {
         BloomMethod mMethod{ BloomMethod::eLens };
 
         core::f32 mSpread{ 0.04f }; /**< Lens: the part of its light that a pixel gives away. */
@@ -40,7 +40,10 @@ namespace mikoto::renderer {
 
         core::f32 mScatter{ 0.85f };
         core::f32 mRadius{ 1.0f };
+    };
 
+    /** A look, and whether there is bloom at all. */
+    struct BloomSettings : BloomLook {
         bool mEnabled{ true };
     };
 
@@ -59,7 +62,7 @@ namespace mikoto::renderer {
     }
 
     /** The light a pixel needs before it glows, in the renderer's units, under this exposure. */
-    MKT_NODISCARD inline auto GetBloomThreshold( const BloomSettings &settings, const core::f32 exposure ) -> core::f32 {
+    MKT_NODISCARD inline auto GetBloomThreshold( const BloomLook &settings, const core::f32 exposure ) -> core::f32 {
         return settings.mMethod == BloomMethod::eLens ? 0.0f : std::exp2( settings.mThreshold ) / exposure;
     }
 

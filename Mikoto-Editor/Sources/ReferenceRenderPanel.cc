@@ -252,7 +252,8 @@ namespace mikoto::editor {
                 mRenderer = renderer::ISceneRenderer::Create()
                     .SetName( "Reference render" )
                     .SetDevice( mDevice )
-                    .SetRenderResolution( resolution )
+                    .SetQuality( renderer::QualityDescription{}.SetResolution( resolution ).SetAntiAliasing( renderer::AntiAliasing::eNone ) )
+                    .SetFlags( renderer::SceneRendererFlagsBits::EnableCaptures )
                     .Build();
                 mRenderer->Initialize();
                 mRendererResolution = resolution;
@@ -268,7 +269,7 @@ namespace mikoto::editor {
         // Compare raster keeps the editor's raster settings instead: what it measures is the
         // view as users see it.
         auto settings{ mState->mEditorRenderer ? mState->mEditorRenderer->GetSettings() : renderer::SceneRenderSettings{} };
-        settings.mResolution = resolution;
+        settings.mQuality.mResolution = resolution;
         settings.mRayTracing.mPathTracingEnabled = mode == RenderMode::ePathTraced;
         settings.mRayTracing.mPathMaxSamples = static_cast<u32>( mTargetSamples );
         settings.mRayTracing.mPathSamplesPerFrame = static_cast<u32>( mSamplesPerFrame );

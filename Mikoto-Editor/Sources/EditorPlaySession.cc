@@ -42,6 +42,7 @@
 #include <Animation/AnimationWorld.hh>
 
 #include <Application/ProjectCreationDialog.hh>
+#include <Application/RendererTools.hh>
 #include <Application/StarterWorld.hh>
 
 #include <Assets/AssetRegistryService.hh>
@@ -200,8 +201,8 @@ namespace mikoto::editor {
             guest.mRenderer = ISceneRenderer::Create()
                 .SetName( GetPlayerName( index ) )
                 .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
-                .SetRenderResolution( mContext.mEditorRenderer->GetSettings().mResolution )
-                .SetMultisampling( renderer::GetSceneMultisampling( mContext.mEditorRenderer->GetSettings() ) )
+                .SetQuality( mContext.mEditorRenderer->GetQuality() )
+                .SetFlags( kGameViewFlags )
                 .Build();
         }
     }

@@ -202,7 +202,10 @@ namespace mikoto::renderer {
 
         if ( isSorting ) {
             mTiles.DeclareSort( task );
-            task.Writes( prepass.mDepthPrepassColorTarget );
+
+            if ( prepass.mDepthPrepassColorTarget.mHandle != 0 ) {
+                task.Writes( prepass.mDepthPrepassColorTarget );
+            }
         }
         else {
             // Each pixel's triangle is fetched again: the scene's tables, and its indices.
@@ -244,7 +247,7 @@ namespace mikoto::renderer {
                 u32 mColor{};
                 u32 mEmissive{};
                 u32 mContour{};
-                u32 mDepthColor{};
+                u32 mDepthColor{ kNoTexture };
                 u32 mSampler{};
                 u32 mPadding{};
             } parameters{
@@ -264,10 +267,10 @@ namespace mikoto::renderer {
                 .mSampler = context.GetSampler( scene.mMaterialSampler ),
             };
 
-            if ( isSorting ) {
+            if ( isSorting && prepass.mDepthPrepassColorTarget.mHandle != 0 ) {
                 parameters.mDepthColor = context.GetUAV( prepass.mDepthPrepassColorTarget );
             }
-            else if ( isDeferred ) {
+            else if ( !isSorting && isDeferred ) {
                 parameters.mLayers = context.GetAddress( surface.mLayers );
                 parameters.mLayerCount = context.GetAddress( surface.mLayerCount );
             }

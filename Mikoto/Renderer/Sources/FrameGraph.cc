@@ -135,8 +135,10 @@ namespace mikoto::renderer {
         return taskID;
     }
 
-    FrameGraph::FrameGraph( renderer::rhi::IGpuDevice *device, ShaderLibrary *library )
-        : mDevice{ device }, mShaderLibrary{ library } {
+    FrameGraph::FrameGraph( renderer::rhi::IGpuDevice *device, ShaderLibrary *library, const FrameGraphFlags flags )
+        : mDevice{ device },
+          mShaderLibrary{ library },
+          mFlags{ flags } {
         MKT_BEGIN_PROFILER();
         mNodeControl = eastl::make_unique<FGNodeControl>();
         mResourceManager = eastl::make_unique<FGResourceManager>( mDevice );
@@ -598,9 +600,13 @@ namespace mikoto::renderer {
         return mBlackboard;
     }
 
-    auto FrameGraph::Create( renderer::rhi::IGpuDevice *device, ShaderLibrary *shaderLibrary ) -> eastl::unique_ptr<FrameGraph> {
+    auto FrameGraph::Create( renderer::rhi::IGpuDevice *device, ShaderLibrary *shaderLibrary, const FrameGraphFlags flags ) -> eastl::unique_ptr<FrameGraph> {
         MKT_BEGIN_PROFILER_NAMED();
-        return eastl::make_unique<FrameGraph>( device, shaderLibrary );
+        return eastl::make_unique<FrameGraph>( device, shaderLibrary, flags | RenderSystem::Get()->GetFrameGraphFlags() );
+    }
+
+    auto FrameGraph::GetFlags() const -> FrameGraphFlags {
+        return mFlags;
     }
 
     auto FrameGraph::RegisterReadback( FGReadbackTask::Callback && execute, bool runEveryFrame ) -> void {

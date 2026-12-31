@@ -1101,21 +1101,23 @@ namespace mikoto::renderer {
         // longer depends on mesh shaders.
         info.mVisibilityBufferEnabled = mVisibilityBufferRequested;
 
-        // The depth view. From the visibility buffer a compute shader writes it.
-        auto colorUsage{ renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource };
+        // The depth view. Without a visibility buffer the prepass draws into it, so it is there in any case.
+        // With one, a compute shader writes it for whoever wants to look at it ( SurfaceModule ).
+        if ( !info.mVisibilityBufferEnabled || graph.GetFlags().Has( FrameGraphFlagsBits::EnableDebugResources ) ) {
+            auto colorUsage{ renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource };
 
-        if ( info.mVisibilityBufferEnabled ) {
-            colorUsage |= renderer::rhi::TextureUsageFlagsBits::UnorderedAccess;
+            if ( info.mVisibilityBufferEnabled ) {
+                colorUsage |= renderer::rhi::TextureUsageFlagsBits::UnorderedAccess;
+            }
+
+            info.mDepthPrepassColorTarget = graph.Create( FGTextureDescription{}
+                .SetName( "DepthPrepass_ColorImage01" )
+                .SetWidth( core::as<core::i32>( dimensions.first ) )
+                .SetHeight( core::as<core::i32>( dimensions.second ) )
+                .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
+                .SetUsage( colorUsage )
+                .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) );
         }
-
-        auto colorImage{ FGTextureDescription{}
-            .SetName( "DepthPrepass_ColorImage01" )
-            .SetWidth( core::as<core::i32>( dimensions.first ) )
-            .SetHeight( core::as<core::i32>( dimensions.second ) )
-            .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-            .SetUsage( colorUsage )
-            .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) };
-        info.mDepthPrepassColorTarget = graph.Create( colorImage );
 
         if ( info.mVisibilityBufferEnabled ) {
             info.mVisibilityTarget = graph.Create( FGTextureDescription{}

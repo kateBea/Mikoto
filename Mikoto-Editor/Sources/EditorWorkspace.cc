@@ -441,7 +441,7 @@ namespace mikoto::editor {
         }
         mContext.mProject->SetMainCamera( mContext.mEditorCamera.get() );
         mContext.mEditorState->mEditorRenderer->ApplySettings( mContext.mProject->GetSceneRendererSettings() );
-        mContext.mEditorState->mResolution = mContext.mProject->GetSceneRendererSettings().mResolution;
+        mContext.mEditorState->mResolution = mContext.mProject->GetSceneRendererSettings().mQuality.mResolution;
         physics::PhysicSystem::Get()->SetFixedStepRate( mContext.mProject->GetPhysicsStepRate() );
 
         if ( auto *input{ platform::InputSystem::GetPtr() } ) {

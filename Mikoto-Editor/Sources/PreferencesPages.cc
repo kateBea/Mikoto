@@ -38,7 +38,10 @@
 
 #include <Renderer/Core/FrameDebugger.hh>
 #include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/Core/SceneRenderer.hh>
 #include <Renderer/Rhi/Utility.hh>
+
+#include <Scripting/Game/GameSettings.hh>
 
 #include <Text/LocalizationService.hh>
 
@@ -404,6 +407,11 @@ namespace mikoto::editor {
         return true;
     }
 
+    MKT_NODISCARD static auto GetQualityName( const renderer::RenderQuality quality ) -> eastl::string {
+        static constexpr eastl::array<cstr, 5> kKeys{ "quality_low", "quality_medium", "quality_high", "quality_ultra", "quality_custom" };
+        return MKT_LOC( kKeys[static_cast<usize>( quality )] );
+    }
+
     auto PreferencesPanel::DrawRendering( SettingsForm &form ) -> void {
         const auto configured{ core::CVarRegistry::Get()->GetValue<eastl::string>( "renderer.api", kGraphicsApis.front().mName ) };
         const auto picked{ renderer::rhi::InferAPI( mGraphicsApi.empty() ? configured : mGraphicsApi ) };
@@ -412,6 +420,25 @@ namespace mikoto::editor {
         // project's Renderer page, which finds it in a search and brings back its standard value.
         if ( mState->mHasProject && form.IsDrawing() && !form.IsSearching() ) {
             DrawProjectApi( form );
+        }
+
+        if ( mState->mHasProject && mState->mEditorRenderer ) {
+            const auto quality{ mState->mEditorRenderer->GetQuality().GetPreset( scripting::GameSettings::IsRayTracingSupported() ) };
+
+            // It follows from the settings of the Renderer panel, so there is nothing to pick here.
+            ( void )form.Row( "renderer_quality", true, "preferences_quality_help",
+                [quality] {
+                    ImGui::BeginDisabled();
+
+                    if ( imgui::widget::BeginDropdown( "##Value", GetQualityName( quality ).c_str() ) ) {
+                        ImGui::EndCombo();
+                    }
+
+                    ImGui::EndDisabled();
+                    return false;
+                },
+                [] {} );
+            form.Warning( MKT_LOC( "preferences_quality_read_only" ) );
         }
 
         ( void )form.Row( "preferences_editor_api", mGraphicsApi.empty(), "preferences_graphics_api_help",

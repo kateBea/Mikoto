@@ -204,7 +204,7 @@ namespace mikoto::editor {
     // How meshes are lit. MSAA draws forward whatever is chosen, so there is nothing to choose then.
     static auto DrawShadingPath( SettingsForm &form, const RendererTopicContext &context ) -> void {
         auto &settings{ context.mSettings };
-        const bool isMultisampled{ GetSceneMultisampling( settings ) != rhi::Multisampling::eMsaaX1 };
+        const bool isMultisampled{ settings.mQuality.GetSceneMultisampling() != rhi::Multisampling::eMsaaX1 };
         const auto *device{ RenderSystem::Get()->GetGpuDevice() };
         const bool isSupported{ device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::BindlessDescriptorTables ) };
         const SettingsForm::Enabled choosable{ form, !isMultisampled && isSupported };
@@ -220,17 +220,17 @@ namespace mikoto::editor {
         auto &settings{ context.mSettings };
         const auto &standard{ context.mStandard };
 
-        form.List( "renderer_resolution", settings.mResolution, standard.mResolution, "renderer_resolutions" );
+        form.List( "renderer_resolution", settings.mQuality.mResolution, standard.mQuality.mResolution, "renderer_resolutions" );
 
         if ( context.mMode == RendererMode::eRaster ) {
             DrawShadingPath( form, context );
         }
 
-        form.Row( "renderer_anti_aliasing", settings.mAntiAliasing == standard.mAntiAliasing, GetAntiAliasingHelpKey( settings.mAntiAliasing ),
-            [&] { return DrawAntiAliasingCombo( "##Value", RenderSystem::Get()->GetGpuDevice(), settings ); },
-            [&] { settings.mAntiAliasing = standard.mAntiAliasing; } );
+        form.Row( "renderer_anti_aliasing", settings.mQuality.mAntiAliasing == standard.mQuality.mAntiAliasing, GetAntiAliasingHelpKey( settings.mQuality.mAntiAliasing ),
+            [&] { return DrawAntiAliasingCombo( "##Value", RenderSystem::Get()->GetGpuDevice(), settings.mQuality ); },
+            [&] { settings.mQuality.mAntiAliasing = standard.mQuality.mAntiAliasing; } );
 
-        if ( settings.mAntiAliasing == AntiAliasing::eTemporal ) {
+        if ( settings.mQuality.mAntiAliasing == AntiAliasing::eTemporal ) {
             auto &temporal{ settings.mTemporalAntiAliasing };
             form.List( "renderer_temporal_quality", temporal.mQuality, standard.mTemporalAntiAliasing.mQuality, "renderer_temporal_qualities", "renderer_temporal_quality_help" );
 
@@ -279,7 +279,7 @@ namespace mikoto::editor {
 
         const bool isClustered{ settings.mVirtualGeometryEnabled && isSupported && isDeferred };
         form.Switch( "renderer_plant_clusters", settings.mPlantClustersEnabled, standard.mPlantClustersEnabled, "renderer_plant_clusters_help", isClustered );
-        form.Slider( "renderer_lod_error", settings.mLodError, standard.mLodError, { .mMaximum = kMaximumLodError, .mFormat = "%.2f px" }, "renderer_lod_error_help" );
+        form.Slider( "renderer_lod_error", settings.mQuality.mLodError, standard.mQuality.mLodError, { .mMaximum = kMaximumLodError, .mFormat = "%.2f px" }, "renderer_lod_error_help" );
 
         {
             const SettingsForm::Enabled clustered{ form, isClustered };
@@ -337,7 +337,7 @@ namespace mikoto::editor {
         // A pick under way would read a picture of the old size.
         GetPicking( *state.mEditorRenderer ).CancelPick();
         state.mEditorRenderer->ApplySettings( settings );
-        state.mResolution = settings.mResolution;
+        state.mResolution = settings.mQuality.mResolution;
     }
 
 }// namespace mikoto::editor

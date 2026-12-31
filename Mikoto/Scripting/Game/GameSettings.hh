@@ -26,6 +26,8 @@
 
 #include <Filesystem/Path.hh>
 
+#include <Renderer/Core/RenderQuality.hh>
+
 namespace mikoto::platform {
     class IWindow;
 }
@@ -41,15 +43,6 @@ namespace mikoto::scripting {
         eWindowed,
         eFullscreen,
         eBorderless,
-    };
-
-    /** A set of graphics settings. */
-    enum class GameQualityPreset : core::u8 {
-        eLow,
-        eMedium,
-        eHigh,
-        eUltra,
-        eCustom,
     };
 
     /** How sharp shadows are. */
@@ -118,7 +111,7 @@ namespace mikoto::scripting {
         /** Frames per second at most; 0 is no cap. */
         core::i32 mFrameCap{};
 
-        GameQualityPreset mPreset{ GameQualityPreset::eHigh };
+        renderer::RenderQuality mPreset{ renderer::RenderQuality::eHigh };
 
         // Shadows and occlusion.
         GameShadowQuality mShadowQuality{ GameShadowQuality::eMedium };
@@ -166,8 +159,8 @@ namespace mikoto::scripting {
         /** Takes @p values, applies them and counts a revision. */
         static auto Set( const GameSettingsValues &values ) -> void;
 
-        /** The values a preset sets, the rest of @p base kept. */
-        MKT_NODISCARD static auto WithPreset( GameSettingsValues base, GameQualityPreset preset ) -> GameSettingsValues;
+        /** The values that a preset stands for ( renderer::QualityDescription ), the rest of @p base kept. */
+        MKT_NODISCARD static auto WithPreset( GameSettingsValues base, renderer::RenderQuality preset ) -> GameSettingsValues;
 
         /** Counts every change, so renderers know to apply the settings again. */
         MKT_NODISCARD static auto GetRevision() -> core::u64;

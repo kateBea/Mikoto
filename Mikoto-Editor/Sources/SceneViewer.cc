@@ -121,9 +121,7 @@ namespace mikoto::editor {
     }
 
     auto SceneViewerSettings::ApplyTo( renderer::SceneRenderSettings &settings ) const -> void {
-        settings.mResolution = mResolution;
-        settings.mAntiAliasing = mAntiAliasing;
-        settings.mMultisampling = mMultisampling;
+        settings.mQuality.SetResolution( mResolution ).SetAntiAliasing( mAntiAliasing ).SetMultisampling( mMultisampling );
         settings.mRayTracing.mPathTracingEnabled = mRenderer == ViewerRenderer::ePathTracer && scripting::GameSettings::IsRayTracingSupported();
     }
 
@@ -302,14 +300,11 @@ namespace mikoto::editor {
             ( void )OptionCombo<ViewerRenderer>( "##ViewerRenderer", mSettings.mRenderer, kRenderers, ViewerRenderer::eRaster,
                 [rayTracing]( ViewerRenderer option ) { return option == ViewerRenderer::ePathTracer && !rayTracing; } );
 
-            renderer::SceneRenderSettings rendering{};
-            rendering.mResolution = mSettings.mResolution;
-            rendering.mAntiAliasing = mSettings.mAntiAliasing;
-            rendering.mMultisampling = mSettings.mMultisampling;
-            DrawRendererSetupRows( device, rendering );
-            mSettings.mResolution = rendering.mResolution;
-            mSettings.mAntiAliasing = rendering.mAntiAliasing;
-            mSettings.mMultisampling = rendering.mMultisampling;
+            auto quality{ renderer::QualityDescription{}.SetResolution( mSettings.mResolution ).SetAntiAliasing( mSettings.mAntiAliasing ).SetMultisampling( mSettings.mMultisampling ) };
+            DrawRendererSetupRows( device, quality );
+            mSettings.mResolution = quality.mResolution;
+            mSettings.mAntiAliasing = quality.mAntiAliasing;
+            mSettings.mMultisampling = quality.mMultisampling;
 
             SetupPropertyRow( "preferences_compress_textures" );
             imgui::widget::ToggleSwitch( "##ViewerCompressTextures", mSettings.mCompressTextures );

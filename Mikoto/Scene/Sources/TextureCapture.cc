@@ -66,14 +66,16 @@ namespace mikoto::scene {
             mRenderer = ISceneRenderer::Create()
                                     .SetName( "Camera texture" )
                                     .SetDevice( device )
-                                    .SetRenderResolution( component.GetResolution() )
+                                    .SetQuality( QualityDescription{}
+                                        .SetResolution( component.GetResolution() )
+                                        .SetAntiAliasing( AntiAliasing::eNone ) )
                                     .Build();
             mPicture = mediaplayer::ScreenPictureHandle::New( *device );
         }
 
         auto &renderer{ *mRenderer };
         auto settings{ renderer.GetSettings() };
-        settings.mResolution = component.GetResolution();
+        settings.mQuality.mResolution = component.GetResolution();
         settings.mRayTracing.mPathTracingEnabled = component.GetRenderPath() == TextureRenderPath::ePathTracing;
         settings.mView = {};
         renderer.ApplySettings( settings );

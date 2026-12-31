@@ -43,8 +43,12 @@ namespace mikoto::runtime {
     using namespace renderer;
     using namespace renderer::rhi;
 
-    RuntimeLayer::RuntimeLayer( platform::IWindow* window, project::Project& project, const NetworkStart &network )
-        : mName{ "Game" }, mWindow{ window }, mProject{ &project }, mNetwork{ network } {
+    RuntimeLayer::RuntimeLayer( platform::IWindow* window, project::Project& project, const NetworkStart &network, const DebugStart &debug )
+        : mName{ "Game" },
+          mWindow{ window },
+          mProject{ &project },
+          mNetwork{ network },
+          mDebug{ debug } {
     }
 
     auto RuntimeLayer::OnCreate() -> void {
@@ -58,12 +62,10 @@ namespace mikoto::runtime {
         scripting::GameRendering::SetProject( mProject->GetSceneRendererSettings() );
         scripting::GameSettings::SetWindow( mWindow );
 
-        const auto& settings{ mProject->GetSceneRendererSettings() };
         mRenderer = ISceneRenderer::Create()
             .SetName( "Game view" )
             .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
-            .SetRenderResolution( settings.mResolution )
-            .SetMultisampling( renderer::GetSceneMultisampling( settings ) )
+            .SetQuality( mProject->GetSceneRendererSettings().mQuality )
             .Build();
         ApplyRendererSettings();
         mRenderer->Initialize();
@@ -80,6 +82,19 @@ namespace mikoto::runtime {
         auto settings{ mProject->GetSceneRendererSettings() };
         scripting::GameSettings::ApplyTo( settings );
         scripting::GameRendering::ApplyTo( settings );
+
+        // Last, and only when asked for: a game can have the overlay in a menu of its own.
+        if ( mDebug.mShowsPerformance ) {
+            settings.mView.mGpuOverlay = GpuOverlayDetail::eGroups;
+        }
+
+        settings.mView.mFinalImage = mDebug.mView.value_or( settings.mView.mFinalImage );
+
+        // Scripts can show other outputs too. Once a game has, it stays able to, instead of building its graph anew each time.
+        if ( settings.mView.mFinalImage != FinalImageType::eTonemap_Output ) {
+            mRenderer->SetFlags( mRenderer->GetFlags() | SceneRendererFlagsBits::EnableDebugInfo );
+        }
+
         mRenderer->ApplySettings( settings );
         mSettingsRevision = scripting::GameSettings::GetRevision() + scripting::GameRendering::GetRevision();
     }

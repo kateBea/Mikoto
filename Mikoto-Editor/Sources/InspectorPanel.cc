@@ -3900,16 +3900,16 @@ namespace mikoto::editor {
             auto &settings{ options->mSettings };
 
             if ( component.GetRenderPath() == TextureRenderPath::eRasterization ) {
-                ( void )DrawAntiAliasingCombo( PropertyLabel( MKT_LOC( "renderer_anti_aliasing" ) ).c_str(), renderer::RenderSystem::Get()->GetGpuDevice(), settings );
+                ( void )DrawAntiAliasingCombo( PropertyLabel( MKT_LOC( "renderer_anti_aliasing" ) ).c_str(), renderer::RenderSystem::Get()->GetGpuDevice(), settings.mQuality );
 
-                i32 quality{ as<i32>( settings.mShadowQuality ) };
+                i32 quality{ as<i32>( settings.mQuality.mShadowQuality ) };
 
                 if ( ImGui::Combo( PropertyLabel( MKT_LOC( "renderer_shadow_quality" ) ).c_str(), &quality, MKT_LOC( "renderer_shadow_qualities" ).c_str() ) ) {
-                    settings.mShadowQuality = as<ShadowMapQuality>( quality );
+                    settings.mQuality.mShadowQuality = as<ShadowMapQuality>( quality );
                 }
 
                 DrawFloatProperty( MKT_LOC( "texture_render_shadow_distance" ).c_str(), &settings.mShadowDistance, { 0.1f, 100000.0f }, "%.1f", true );
-                DrawSwitchProperty( MKT_LOC( "renderer_cascaded_shadows" ), settings.mCascadedShadowsEnabled );
+                DrawSwitchProperty( MKT_LOC( "renderer_cascaded_shadows" ), settings.mQuality.mCascadedShadowsEnabled );
                 DrawSwitchProperty( MKT_LOC( "renderer_frustum_culling" ), settings.mFrustumCullingEnabled );
             }
             else {

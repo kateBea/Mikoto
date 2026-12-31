@@ -106,6 +106,11 @@ namespace mikoto::renderer {
 
     auto DebugOverlayModule::RegisterSceneVolumes( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER();
+
+        if ( !graph.GetFlags().Has( FrameGraphFlagsBits::EnableDebugResources ) ) {
+            return;
+        }
+
         mVolumeLinesBuffer = graph.Create( FGBufferDescription{}
             .SetName( "SceneVolumes_Lines" )
             .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured | renderer::rhi::BufferUsageFlagsBits::CopyDest )
@@ -611,6 +616,11 @@ namespace mikoto::renderer {
 
     auto DebugOverlayModule::RegisterPhysicsDebugger( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
+
+        if ( !graph.GetFlags().Has( FrameGraphFlagsBits::EnableDebugResources ) ) {
+            return;
+        }
+
         mPhysicsLines = graph.Create( FGBufferDescription{}
             .SetName( "PhysicsDebug_Lines" )
             .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured | renderer::rhi::BufferUsageFlagsBits::CopyDest )

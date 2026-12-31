@@ -67,11 +67,8 @@ namespace mikoto::editor {
             mRenderer = ISceneRenderer::Create()
                 .SetName( "Text Debug" )
                 .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
-                .SetRenderResolution( renderer::rhi::RenderResolution::e720P )
+                .SetQuality( GetPreviewQuality() )
                 .Build();
-            EditRendererSettings( *mRenderer, []( renderer::SceneRenderSettings &settings ) {
-                settings.mAmbientOcclusion.mMethod = renderer::AmbientOcclusionMethod::eNone;
-            } );
             mRenderer->Initialize();
             mCamera.SetLook( kDefaultViewLook );
 

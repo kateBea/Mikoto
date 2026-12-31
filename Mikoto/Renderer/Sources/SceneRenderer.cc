@@ -96,14 +96,13 @@ namespace mikoto::renderer {
         return *this;
     }
 
-    auto SceneRendererCreateInfo::SetMultisampling( rhi::Multisampling multisampling ) -> SceneRendererCreateInfo & {
-        mMultisampling = multisampling;
+    auto SceneRendererCreateInfo::SetFlags( const SceneRendererFlags flags ) -> SceneRendererCreateInfo & {
+        mFlags = flags;
         return *this;
     }
 
-    auto SceneRendererCreateInfo::SetRenderResolution( renderer::rhi::RenderResolution resolution ) -> SceneRendererCreateInfo & {
-        MKT_BEGIN_PROFILER();
-        mResolution = resolution;
+    auto SceneRendererCreateInfo::SetQuality( const QualityDescription &quality ) -> SceneRendererCreateInfo & {
+        mQuality = quality;
         return *this;
     }
 
@@ -116,10 +115,6 @@ namespace mikoto::renderer {
     // Authoring bounds, not per-pixel checks: positive radii and sensitivities keep the
     // sampling and filter denominators finite.
     static auto SanitizeAmbientOcclusion( AmbientOcclusionSettings &settings ) -> void {
-        if ( static_cast<core::u32>( settings.mMethod ) >= kAmbientOcclusionMethodCount ) {
-            settings.mMethod = AmbientOcclusionMethod::eCortao;
-        }
-
         auto &ssao{ settings.mSsao };
         ssao.mIntensity = glm::clamp( ssao.mIntensity, 0.0f, kMaxAmbientOcclusionIntensity );
         ssao.mSamples = glm::clamp( ssao.mSamples, SsaoSettings::kMinSamples, SsaoSettings::kMaxSamples );
@@ -153,8 +148,8 @@ namespace mikoto::renderer {
         gtao.mDenoiseStrength = glm::clamp( gtao.mDenoiseStrength, 0.0f, 1.0f );
     }
 
-    auto GetSceneMultisampling( const SceneRenderSettings &settings ) -> rhi::Multisampling {
-        return settings.mAntiAliasing == AntiAliasing::eMsaa ? settings.mMultisampling : rhi::Multisampling::eMsaaX1;
+    auto GetRayTracingSetup( const SceneRenderSettings &settings ) -> RayTracingSetup {
+        return RayTracingSetup{ settings.mRayTracing, settings.mQuality.mRayTracedShadows, settings.mQuality.mIndirectQuality };
     }
 
     auto GetDlaaSupport( rhi::IGpuDevice &device ) -> rhi::DenoiserSupport {
@@ -162,13 +157,11 @@ namespace mikoto::renderer {
     }
 
     auto GetShadingPath( const SceneRenderSettings &settings ) -> ShadingPath {
-        return GetSceneMultisampling( settings ) == rhi::Multisampling::eMsaaX1 ? settings.mShadingPath : ShadingPath::eForward;
+        return settings.mQuality.GetSceneMultisampling() == rhi::Multisampling::eMsaaX1 ? settings.mShadingPath : ShadingPath::eForward;
     }
 
     auto SceneRenderSettings::Sanitize() -> void {
-        if ( mAntiAliasing >= AntiAliasing::eCount ) {
-            mAntiAliasing = AntiAliasing::eTemporal;
-        }
+        mQuality.Sanitize();
 
         if ( mTemporalAntiAliasing.mQuality >= TemporalQuality::eCount ) {
             mTemporalAntiAliasing.mQuality = TemporalQuality::eHigh;
@@ -177,16 +170,8 @@ namespace mikoto::renderer {
         mTemporalAntiAliasing.mSharpness = glm::clamp( mTemporalAntiAliasing.mSharpness, 0.0f, 1.0f );
         mMotionBlur.mShutterAngle = glm::clamp( mMotionBlur.mShutterAngle, 0.0f, kFullShutterAngle );
 
-        if ( static_cast<unsigned>( mDepthOfFieldQuality ) > static_cast<unsigned>( DepthOfFieldQuality::eCinematic ) ) {
-            mDepthOfFieldQuality = DepthOfFieldQuality::eHigh;
-        }
-
         if ( static_cast<unsigned>( mFogQuality ) > static_cast<unsigned>( FogQuality::eEpic ) ) {
             mFogQuality = FogQuality::eMedium;
-        }
-
-        if ( static_cast<unsigned>( mShadowQuality ) > static_cast<unsigned>( ShadowMapQuality::eUltra ) ) {
-            mShadowQuality = ShadowMapQuality::eMedium;
         }
 
         if ( mShadowMethod >= ShadowMethod::eCount ) {
@@ -230,19 +215,10 @@ namespace mikoto::renderer {
         reflections.mSamplingBias = glm::clamp( reflections.mSamplingBias, 0.0f, 0.9f );
         reflections.mIntensity = glm::clamp( reflections.mIntensity, 0.0f, 1.0f );
 
-        if ( static_cast<unsigned>( mResolution ) > static_cast<unsigned>( rhi::RenderResolution::eSquare512 ) ) {
-            mResolution = rhi::RenderResolution::e1080P;
-        }
-
-        if ( static_cast<unsigned>( mMultisampling ) > static_cast<unsigned>( rhi::Multisampling::eMsaaX16 ) ) {
-            mMultisampling = rhi::Multisampling::eMsaaX1;
-        }
-
         SanitizeAmbientOcclusion( mAmbientOcclusion );
 
         mShadowDistance = glm::clamp( mShadowDistance, kMinimumShadowDistance, kMaximumShadowDistance );
         mContactShadowLength = glm::clamp( mContactShadowLength, 0.0f, kMaximumContactShadow );
-        mLodError = glm::clamp( mLodError, 0.0f, kMaximumLodError );
         mClusterMemoryShare = glm::clamp( mClusterMemoryShare, kSmallestClusterMemoryShare, kLargestClusterMemoryShare );
         mChromaticAberration = mChromaticAberration.Clamped();
         mSelectionOutlineFade = glm::clamp( mSelectionOutlineFade, 0.0f, 1.0f );

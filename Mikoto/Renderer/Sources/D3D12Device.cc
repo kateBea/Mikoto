@@ -1993,7 +1993,7 @@ namespace mikoto::renderer::d3d12 {
     auto CommandList::SetBarrier( const renderer::rhi::BufferBarrierDescription& desc ) -> void {
         SetBarrier( rhi::BarrierDescription{}.AddBuffer( desc ) );
     }
-
+    
     auto CommandList::SetBarrier( const renderer::rhi::TextureBarrierDescription& desc ) -> void {
         SetBarrier( rhi::BarrierDescription{}.AddTexture( desc ) );
     }

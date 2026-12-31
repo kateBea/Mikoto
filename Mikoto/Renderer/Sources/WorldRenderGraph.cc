@@ -55,7 +55,7 @@ namespace mikoto::renderer {
 
         if ( mRebuild || !mGraph ) {
             auto *system{ RenderSystem::GetPtr() };
-            mGraph = eastl::make_unique<FrameGraph>( system->GetGpuDevice(), system->GetShaderLibrary() );
+            mGraph = FrameGraph::Create( system->GetGpuDevice(), system->GetShaderLibrary() );
 
             // Its passes write shared storages that only other graphs read: nothing may be culled.
             mGraph->SetPassCullingEnabled( false );

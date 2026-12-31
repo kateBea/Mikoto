@@ -51,6 +51,7 @@ struct StartupOptions {
 
     fs::path mScene{};
     runtime::NetworkStart mNetwork{};
+    runtime::DebugStart mDebug{};
 
     bool mShowHelp{};
 };
@@ -157,6 +158,16 @@ MKT_NODISCARD static auto ParseOptions( mikoto::core::i32 argc, char** argv, con
             const auto text{ value() };
             options.mScene = fs::u8path( text.begin(), text.end() );
         }
+        else if ( option == "--perf" ) {
+            options.mDebug.mShowsPerformance = true;
+        }
+        else if ( option == "--debug-view" ) {
+            options.mDebug.mView = runtime::FindDebugView( value() );
+
+            if ( !options.mDebug.mView ) {
+                MKT_THROW_RUNTIME_ERROR( string::Format( "Views to choose from: {}.", runtime::GetDebugViewNames() ) );
+            }
+        }
         else if ( option == "--server" ) {
             options.mNetwork.mRole = multiplayer::NetworkRole::eServer;
         }
@@ -231,6 +242,21 @@ MKT_NODISCARD static auto GetGraphicsApi( const project::Project& project, const
     return *api;
 }
 
+static auto CheckDebugView( const project::Project& project, const StartupOptions& options ) -> void {
+    if ( !options.mDebug.mView ) {
+        return;
+    }
+
+    // Some of them show what is behind walls.
+    if ( options.mNetwork.mRole != multiplayer::NetworkRole::eOffline ) {
+        MKT_THROW_RUNTIME_ERROR( "--debug-view is for games without other players." );
+    }
+
+    if ( const auto api{ GetGraphicsApi( project, options ) }; api != renderer::rhi::GraphicsAPI::eVulkan && api != renderer::rhi::GraphicsAPI::eD3D12 ) {
+        MKT_THROW_RUNTIME_ERROR( string::Format( "--debug-view needs Vulkan or DirectX 12, not {}.", renderer::rhi::GetGraphicsApiName( api ) ) );
+    }
+}
+
 MKT_NODISCARD static auto CreateGameWindow( platform::WindowsService& windows, const project::Project& project,
     const StartupOptions& options ) -> platform::IWindow* {
     auto* window{ windows.Create( platform::WindowProperties{
@@ -285,8 +311,11 @@ auto main( int argc, char** argv ) -> int {
             std::cout << "MikotoRuntime [--project FILE] [--api vulkan|d3d12|d3d11|opengl] [--width N] [--height N] [--fullscreen]\n"
                          "              [--resources DIRECTORY] [--package NEW_DIRECTORY] [--scene FILE]\n"
                          "              [--server | --host | --connect ADDRESS[:PORT]] [--port N]\n"
+                         "              [--perf] [--debug-view NAME]\n"
                          "Without --api, the project's graphics API counts, or Vulkan if it names none.\n"
                          "d3d11 and opengl draw a simpler picture.\n"
+                         "--perf shows what a frame costs. --debug-view shows what the renderer sees, with vulkan and d3d12:\n"
+                         "wireframe, overdraw, normals, color, depth, motion, lods or lights. Not in games with other players.\n"
                          "--server runs the game for others without a window or a graphics card, --host also plays.\n"
                          "Without --project, loads game.yaml beside the executable. --package creates a distributable game folder,\n"
                          "whose game does what the network options beside it say.\n";
@@ -322,6 +351,8 @@ auto main( int argc, char** argv ) -> int {
             return 0;
         }
 
+        CheckDebugView( project, options );
+
         platform::IWindow *window{};
 
         if ( options.mNetwork.mRole != multiplayer::NetworkRole::eServer ) {
@@ -330,7 +361,7 @@ auto main( int argc, char** argv ) -> int {
             window = CreateGameWindow( *windows, project, options );
         }
 
-        app = eastl::make_unique<runtime::RuntimeApp>( window, project, options.mNetwork );
+        app = eastl::make_unique<runtime::RuntimeApp>( window, project, options.mNetwork, options.mDebug );
         app->Init();
         app->Run();
         cleanup();

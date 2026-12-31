@@ -60,6 +60,8 @@ namespace mikoto::renderer {
         auto Render() -> void override;
         auto PrepareView( const ViewInputs &inputs ) -> void override;
 
+        auto SetFlags( SceneRendererFlags flags ) -> void override;
+        auto SetQuality( const QualityDescription &quality ) -> void override;
         auto ApplySettings( SceneRenderSettings settings ) -> void override;
 
         auto ResetPathAccumulation() -> void override;
@@ -70,6 +72,8 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto GetType() const -> SceneRendererType override { return SceneRendererType::eForwardPlus; }
 
+        MKT_NODISCARD auto GetFlags() const -> SceneRendererFlags override;
+        MKT_NODISCARD auto GetQuality() const -> QualityDescription override;
         MKT_NODISCARD auto GetSettings() const -> SceneRenderSettings override;
 
         MKT_NODISCARD auto IsPreparing() const -> bool override;
@@ -77,8 +81,8 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetFinalImage() -> rhi::TextureHandle override;
         MKT_NODISCARD auto GetRenderResolution() const -> rhi::RenderResolution override;
 
-        MKT_NODISCARD auto GetPicking() -> IScenePicking * override { return this; }
-        MKT_NODISCARD auto GetCapture() -> ISceneCapture * override { return this; }
+        MKT_NODISCARD auto GetPicking() -> IScenePicking * override;
+        MKT_NODISCARD auto GetCapture() -> ISceneCapture * override;
         MKT_NODISCARD auto GetDiagnostics() const -> const ISceneDiagnostics * override { return this; }
         MKT_NODISCARD auto GetGraphInspection() const -> const IGraphInspection * override { return this; }
 
@@ -217,13 +221,14 @@ namespace mikoto::renderer {
 
         /** What the picture is multiplied by before tone mapping, given what its camera's settings say. */
         MKT_NODISCARD auto GetSeenExposure( core::f32 configured ) const -> core::f32;
-        MKT_NODISCARD auto GetFrameRayTracing() const -> RayTracingConfiguration;
+        MKT_NODISCARD auto GetFrameRayTracing() const -> RayTracingSetup;
         MKT_NODISCARD auto GetFrameDenoiserSettings() const -> DenoiserSettings;
         MKT_NODISCARD auto GetEnvironmentFaces() const -> eastl::array<rhi::TextureHandle, 6>;
 
     private:
         rhi::IGpuDevice *mDevice{};
         core::u32 mGpuView{};
+        SceneRendererFlags mFlags{};
         SceneRenderSettings mRequested{}; // what ApplySettings was given
         SceneRenderSettings mSettings{};  // what the frame is drawn with: without rays while their shaders are built
         bool mHasDlaaFailed{};

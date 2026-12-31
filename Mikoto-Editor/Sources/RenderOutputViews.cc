@@ -158,8 +158,8 @@ namespace mikoto::editor {
         const bool denoiserInputs{ settings.mRayTracing.mPathTracingEnabled };
         const bool nrdPreview{ MIKOTO_ENABLE_NRD && denoiser.Uses( renderer::DenoiserBackend::eNrd ) && GetDiagnostics( renderer ).IsDenoiserActive() };
         const bool visibilityBuffer{ !settings.mRayTracing.mPathTracingEnabled };
-        const bool motion{ !settings.mRayTracing.mPathTracingEnabled && ( settings.mAntiAliasing == renderer::AntiAliasing::eTemporal ||
-                                                                          settings.mAntiAliasing == renderer::AntiAliasing::eDlaa || settings.mMotionBlur.mEnabled ) };
+        const bool motion{ !settings.mRayTracing.mPathTracingEnabled && ( settings.mQuality.mAntiAliasing == renderer::AntiAliasing::eTemporal ||
+                                                                          settings.mQuality.mAntiAliasing == renderer::AntiAliasing::eDlaa || settings.mMotionBlur.mEnabled ) };
         const bool depthOfField{ GetDiagnostics( renderer ).GetFocus().has_value() };
         const bool ambientLight{ visibilityBuffer && settings.mRayTracing.mIndirectLighting != renderer::IndirectLighting::eEnvironment };
         const bool radianceCache{ visibilityBuffer && rayTracing && ( settings.mRayTracing.mReflectionsEnabled ||

@@ -155,7 +155,7 @@ namespace mikoto::editor {
                 mRenderer = renderer::ISceneRenderer::Create()
                     .SetName( "Video viewer" )
                     .SetDevice( mDevice )
-                    .SetRenderResolution( renderer::rhi::RenderResolution::e720P )
+                    .SetQuality( GetPreviewQuality().SetAmbientOcclusion( renderer::AmbientOcclusionMethod::eCortao ) )
                     .Build();
                 mRenderer->Initialize();
             }

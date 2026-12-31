@@ -185,13 +185,13 @@ namespace mikoto::renderer {
 
         // One chain serves the view: the method with the most weight, to which the other one adds no light.
         method = remaining > largestWeight ? base.mMethod : method;
-        BloomSettings blended{
+        BloomSettings blended{ BloomLook{
             .mMethod = method,
             .mSpread = 0.0f,
             .mIntensity = 0.0f,
             .mScatter = 0.0f,
             .mRadius = 0.0f,
-        };
+        } };
 
         const auto add{ [&blended]( const BloomSettings &settings, const core::f32 weight ) -> void {
             const bool adds{ settings.mEnabled && settings.mMethod == blended.mMethod };

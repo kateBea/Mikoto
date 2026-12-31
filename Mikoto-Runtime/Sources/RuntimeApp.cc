@@ -55,10 +55,11 @@ namespace mikoto::runtime {
     // Ctrl+C, or the system asking a server to end.
     static std::atomic<bool> sStopRequested{};
 
-    RuntimeApp::RuntimeApp( platform::IWindow* window, project::Project& project, const NetworkStart &network )
+    RuntimeApp::RuntimeApp( platform::IWindow* window, project::Project& project, const NetworkStart &network, const DebugStart &debug )
         : mWindow{ window },
           mProject{ &project },
-          mNetwork{ network } {
+          mNetwork{ network },
+          mDebug{ debug } {
     }
 
     auto RuntimeApp::Init() -> void {
@@ -86,7 +87,7 @@ namespace mikoto::runtime {
         }
 
         MKT_CORE_LOGGER_INFO( "{} runs with {}.", mProject->GetName(), renderer::rhi::GetGraphicsApiName( renderer::RenderSystem::Get()->GetActiveGraphicsApi() ) );
-        mGame = mLayers.PushLayer<RuntimeLayer>( mWindow, *mProject, mNetwork );
+        mGame = mLayers.PushLayer<RuntimeLayer>( mWindow, *mProject, mNetwork, mDebug );
     }
 
     auto RuntimeApp::InitEventCallbacks() -> void {

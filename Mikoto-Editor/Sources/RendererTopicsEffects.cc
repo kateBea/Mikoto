@@ -168,11 +168,11 @@ namespace mikoto::editor {
             return;
         }
 
-        form.List( "renderer_quality", settings.mDepthOfFieldQuality, standard.mDepthOfFieldQuality, "renderer_off_low_medium_high_cinematic",
+        form.List( "renderer_quality", settings.mQuality.mDepthOfField, standard.mQuality.mDepthOfField, "renderer_off_low_medium_high_cinematic",
             "renderer_controls_aperture_sampling_higher_settings_improve_bokeh_at_a_greater" );
 
         {
-            const SettingsForm::Enabled focused{ form, settings.mDepthOfFieldQuality != DepthOfFieldQuality::eOff };
+            const SettingsForm::Enabled focused{ form, settings.mQuality.mDepthOfField != DepthOfFieldQuality::eOff };
 
             // One of the render outputs, which the viewport's menu has too.
             auto &output{ settings.mView.mFinalImage };
@@ -191,7 +191,7 @@ namespace mikoto::editor {
         const auto &standard{ context.mStandard };
 
         form.Heading( "renderer_bloom" );
-        DrawBloomRows( form, settings.mBloom, standard.mBloom );
+        DrawBloomRows( form, settings.mQuality.mBloom, settings.mBloom, renderer::BloomSettings{ standard.mBloom, standard.mQuality.mBloom } );
 
         if ( settings.mBloom.mMethod == BloomMethod::eGlow ) {
             form.Note( MKT_LOC( "renderer_bloom_uses_emissive_materials_with_enable_bloom_checked_intensity_sets" ) );

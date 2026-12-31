@@ -66,7 +66,7 @@ namespace mikoto::renderer {
         bool mShadows{ true };
 
         rhi::TextureHandle mEnvironment{};
-        BloomSettings mBloom{ .mMethod = BloomMethod::eGlow };
+        BloomSettings mBloom{ BloomLook{ .mMethod = BloomMethod::eGlow } };
 
         core::Ref<asset::Animation> mAnimation{};
         core::f32 mAnimationRatio{ 0.35f };

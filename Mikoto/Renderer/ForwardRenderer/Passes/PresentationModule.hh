@@ -86,12 +86,8 @@ namespace mikoto::renderer {
 
     /** Resources of the pass that shows a view's result. */
     struct PresentationPassData {
-        /** Textures we will render the final image into */
-        eastl::vector<FGTextureHandle> mPresentTextures{};
-
         FGTextureHandle mColorImage{};
         FGPipelineHandle mPipeline{};
-        FGPipelineHandle mClusterHeatmapPipeline{};
     };
 
     /** Turns a view's result, or one of its render outputs, into the final picture. */
@@ -102,8 +98,9 @@ namespace mikoto::renderer {
 
         explicit PresentationModule( renderer::rhi::RenderResolution resolution );
 
-        /** A supplied display-color source bypasses raster debug-view selection. */
-        auto RegisterFullQuadRender( FrameGraph& graph, FGTextureHandle source = {} ) -> void;
+        /** Shows the finished image, or in a graph with debug resources the one that SetFinalImageTarget chose. */
+        auto RegisterFullQuadRender( FrameGraph& graph ) -> void;
+
         /** Register after editor overlays have finished writing to the final image. */
         auto RegisterTransition( FrameGraph& graph, bool rayTracingConsumers = false ) -> void;
 
@@ -121,6 +118,13 @@ namespace mikoto::renderer {
 
     private:
         // [Internal usage]
+        auto RegisterFinishedImage( FrameGraph& graph ) -> void;
+        auto RegisterChosenImage( FrameGraph& graph ) -> void;
+
+        /** The parameters of FullQuad_Frag. */
+        auto SetImage( RasterContext& ctx, const core::Blackboard& b, FGTextureHandle image ) const -> void;
+        auto Draw( RasterContext& ctx, const core::Blackboard& b, FGPipelineHandle pipeline ) const -> void;
+
         auto GetTargetImage( const core::Blackboard& ctx ) -> FGTextureHandle;
 
     private:

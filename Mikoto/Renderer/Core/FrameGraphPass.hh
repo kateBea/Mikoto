@@ -59,6 +59,7 @@ namespace mikoto::renderer {
         /** Asked once per frame, before the frame is planned ( FGTask::RunsWhen ); empty runs always. */
         eastl::function<bool()> mRunsWhen{};
         bool mHasWork{ true }; /**< This frame's answer. */
+        bool mHasRecorded{};   /**< In this frame. */
 
         FGExecutionPolicy mExecutionPolicy{ FGExecutionPolicy::ePerFrame };
 

@@ -16,6 +16,7 @@
 
 #include <Application/EditorPaths.hh>
 #include <Application/MaterialProperties.hh>
+#include <Application/RendererTools.hh>
 #include <Application/StarterWorld.hh>
 
 #include <Animation/AnimationWorld.hh>
@@ -353,7 +354,7 @@ namespace mikoto::editor {
             auto previewRenderer{ renderer::ISceneRenderer::Create()
                 .SetName( "Starter world preview" )
                 .SetDevice( device )
-                .SetRenderResolution( renderer::rhi::RenderResolution::e720P )
+                .SetQuality( GetPreviewQuality().SetAmbientOcclusion( renderer::AmbientOcclusionMethod::eCortao ) )
                 .Build() };
             previewRenderer->Initialize();
             mRenderer = eastl::move( previewRenderer );

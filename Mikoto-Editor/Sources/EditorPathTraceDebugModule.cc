@@ -120,7 +120,7 @@ namespace mikoto::editor {
             stage = "creating scene renderer";
             mRenderer = ISceneRenderer::Create()
                 .SetDevice( device )
-                .SetRenderResolution( renderer::rhi::RenderResolution::e720P )
+                .SetQuality( GetPreviewQuality() )
                 .Build();
             auto settings{ mRenderer->GetSettings() };
             settings.mRayTracing.mPathTracingEnabled = true;

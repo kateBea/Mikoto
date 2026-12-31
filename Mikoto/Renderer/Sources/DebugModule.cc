@@ -113,6 +113,10 @@ namespace mikoto::renderer {
     }
 
     auto DebugModule::RegisterOverdrawDebugView( FrameGraph &graph ) -> void {
+        if ( !graph.GetFlags().Has( FrameGraphFlagsBits::EnableDebugResources ) ) {
+            return;
+        }
+
         auto &info{ graph.GetOrCreate<OverdrawDebugViewData>() };
         const auto dimensions{ rhi::InferDimensions( mResolution ) };
         info.mCountImage = graph.Create( FGTextureDescription{}
@@ -252,6 +256,10 @@ namespace mikoto::renderer {
     }
 
     auto DebugModule::RegisterMeshletDebugView( FrameGraph &graph ) -> void {
+        if ( !graph.GetFlags().Has( FrameGraphFlagsBits::EnableDebugResources ) ) {
+            return;
+        }
+
         auto &info{ graph.GetOrCreate<MeshletDebugViewData>() };
 
         // Selecting/leaving this diagnostic rebuilds the graph. Normal rendering
@@ -554,6 +562,10 @@ namespace mikoto::renderer {
     }
 
     auto DebugModule::RegisterArmaturePass( FrameGraph& graph ) -> void {
+        if ( !graph.GetFlags().Has( FrameGraphFlagsBits::EnableDebugResources ) ) {
+            return;
+        }
+
         const auto [width, height]{ InferDimensions( mResolution ) };
         const auto vertices{ graph.Create( FGBufferDescription{}
             .SetName( "Armature_BoneMesh" )

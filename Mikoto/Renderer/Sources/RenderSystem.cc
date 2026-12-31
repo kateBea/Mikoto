@@ -48,7 +48,10 @@ namespace mikoto::renderer {
     using namespace mikoto::core;
 
     RenderSystem::RenderSystem( const RenderSystemCreateInfo &options )
-        : mWindow{ options.mWindow }, mApi{ options.mApi }, mPresentMode{ options.mPresentMode } {
+        : mWindow{ options.mWindow },
+          mApi{ options.mApi },
+          mPresentMode{ options.mPresentMode },
+          mFrameGraphFlags{ options.mFrameGraphFlags } {
     }
 
     RenderSystem::~RenderSystem() = default;
@@ -226,6 +229,10 @@ namespace mikoto::renderer {
         return mFrameGraphs;
     }
 
+    auto RenderSystem::GetFrameGraphFlags() const -> FrameGraphFlags {
+        return mFrameGraphFlags;
+    }
+
     auto RenderSystem::GetFrameDebugger() -> FrameDebugger & {
         return *mFrameDebugger;
     }
@@ -301,13 +308,20 @@ namespace mikoto::renderer {
         const bool generalLayout{ mApi == rhi::GraphicsAPI::eVulkan && core::CVarRegistry::Get()->GetValue<bool>( "renderer.general_layout", false ) };
         SetGeneralTextureLayout( generalLayout );
         const auto features{ ReadRequestedFeatures() };
+        const auto validation{ ReadValidationLevel() };
+        const auto crashDiagnostics{ ReadCrashDiagnostics() };
+
+        // Crash reports tell from its label which pass didn't end, in games too.
+        if ( crashDiagnostics != rhi::CrashDiagnosticsLevel::eOff || validation != rhi::ValidationLevel::eOff || mFrameDebugger->GetType() != FrameDebuggerType::eNone ) {
+            mFrameGraphFlags |= FrameGraphFlagsBits::EnableDebugNames;
+        }
 
         auto context{ eastl::make_unique<RenderContext>( RenderContextCreateInfo{
             .mWindow = mWindow,
             .mApi = mApi,
             .mDeviceType = ReadDeviceType(),
-            .mValidation = ReadValidationLevel(),
-            .mCrashDiagnostics = ReadCrashDiagnostics(),
+            .mValidation = validation,
+            .mCrashDiagnostics = crashDiagnostics,
             .mGeneralTextureLayout = generalLayout,
             .mFeatures = features.mFlags,
             .mOptionalFeatures = features.mOptional,

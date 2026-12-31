@@ -49,6 +49,9 @@ namespace mikoto::renderer {
         auto Initialize() -> void override;
         auto PrepareView( const ViewInputs &inputs ) -> void override;
 
+        /** Remembered only: the graph is small enough to have everything in any case. */
+        auto SetFlags( SceneRendererFlags flags ) -> void override;
+        auto SetQuality( const QualityDescription &quality ) -> void override;
         auto ApplySettings( SceneRenderSettings settings ) -> void override;
 
         auto ResetPathAccumulation() -> void override;
@@ -58,6 +61,8 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto GetType() const -> SceneRendererType override { return SceneRendererType::eCompatibility; }
 
+        MKT_NODISCARD auto GetFlags() const -> SceneRendererFlags override;
+        MKT_NODISCARD auto GetQuality() const -> QualityDescription override;
         MKT_NODISCARD auto GetSettings() const -> SceneRenderSettings override;
 
         MKT_NODISCARD auto IsPreparing() const -> bool override;
@@ -131,6 +136,7 @@ namespace mikoto::renderer {
     private:
         rhi::IGpuDevice *mDevice{};
         core::u32 mGpuView{};
+        SceneRendererFlags mFlags{};
         eastl::unique_ptr<Passes> mPasses{};
 
         // The graph, what it draws into and the key it was built for.

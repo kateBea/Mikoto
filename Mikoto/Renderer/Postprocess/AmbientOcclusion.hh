@@ -95,16 +95,15 @@ namespace mikoto::renderer {
 
     inline constexpr core::u32 kAmbientOcclusionMethodCount{ 4 };
 
-    /** Which method darkens corners, and its settings. */
+    /** The settings of each method that darkens corners. */
     struct AmbientOcclusionSettings {
-        AmbientOcclusionMethod mMethod{ AmbientOcclusionMethod::eCortao };
         SsaoSettings mSsao{};
         CortaoSettings mCortao{};
         GtaoSettings mGtao{};
 
-        /** Strength of the method in use; zero when none is. */
-        MKT_NODISCARD auto GetIntensity() const -> core::f32 {
-            switch ( mMethod ) {
+        /** Strength of a method; zero for none. */
+        MKT_NODISCARD auto GetIntensity( const AmbientOcclusionMethod method ) const -> core::f32 {
+            switch ( method ) {
                 case AmbientOcclusionMethod::eSsao: {
                     return mSsao.mIntensity;
                 }

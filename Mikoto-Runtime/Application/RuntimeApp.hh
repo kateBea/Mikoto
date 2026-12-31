@@ -41,7 +41,7 @@ namespace mikoto::runtime {
     class RuntimeApp final : public engine::Application, public platform::Subscriber {
     public:
         /** Without a window it is a dedicated server. */
-        RuntimeApp( platform::IWindow* window, project::Project& project, const NetworkStart &network );
+        RuntimeApp( platform::IWindow* window, project::Project& project, const NetworkStart &network, const DebugStart &debug );
 
         auto Run() -> void override;
         auto Init() -> void override;
@@ -62,6 +62,7 @@ namespace mikoto::runtime {
         platform::IWindow* mWindow{};
         project::Project* mProject{};
         NetworkStart mNetwork{};
+        DebugStart mDebug{};
         eastl::unique_ptr<engine::Engine> mEngine{};
         RuntimeLayer* mGame{};
         std::chrono::steady_clock::time_point mNextStep{};

@@ -552,11 +552,11 @@ namespace mikoto::editor {
     }
 
 
-    auto DrawBloomRows( SettingsForm &form, renderer::BloomSettings &settings, const renderer::BloomSettings &standard ) -> void {
+    auto DrawBloomRows( SettingsForm &form, bool &isEnabled, renderer::BloomLook &settings, const renderer::BloomSettings &standard ) -> void {
         static constexpr core::f32 kPercent{ 100.0f };
 
-        form.Switch( "renderer_enabled", settings.mEnabled, standard.mEnabled );
-        const SettingsForm::Enabled glowing{ form, settings.mEnabled };
+        form.Switch( "renderer_enabled", isEnabled, standard.mEnabled );
+        const SettingsForm::Enabled glowing{ form, isEnabled };
         form.List( "bloom_method", settings.mMethod, standard.mMethod, "bloom_methods", "bloom_method_help" );
 
         if ( settings.mMethod == renderer::BloomMethod::eLens ) {
@@ -580,7 +580,7 @@ namespace mikoto::editor {
         auto settings{ material.GetBloomSettings() };
         SettingsForm form{};
         form.BeginPage( "renderer_bloom" );
-        DrawBloomRows( form, settings, {} );
+        DrawBloomRows( form, settings.mEnabled, settings, {} );
 
         if ( form.HasChanged() ) {
             material.SetBloomSettings( settings );

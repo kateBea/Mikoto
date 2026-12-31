@@ -110,12 +110,8 @@ namespace mikoto::editor {
         mRenderer = ISceneRenderer::Create()
                         .SetName( "Shader Preview" )
                         .SetDevice( device )
-                        .SetRenderResolution( rhi::RenderResolution::e720P )
+                        .SetQuality( GetPreviewQuality() )
                         .Build();
-
-        EditRendererSettings( *mRenderer, []( SceneRenderSettings &settings ) {
-            settings.mAmbientOcclusion.mMethod = AmbientOcclusionMethod::eNone;
-        } );
 
         mRenderer->Initialize();
     }

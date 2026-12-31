@@ -32,11 +32,8 @@ namespace mikoto::editor {
         mRenderer = renderer::ISceneRenderer::Create()
             .SetName( "Material domain preview" )
             .SetDevice( device )
-            .SetRenderResolution( renderer::rhi::RenderResolution::e720P )
+            .SetQuality( GetPreviewQuality() )
             .Build();
-        EditRendererSettings( *mRenderer, []( renderer::SceneRenderSettings &settings ) {
-            settings.mAmbientOcclusion.mMethod = renderer::AmbientOcclusionMethod::eNone;
-        } );
         mRenderer->Initialize();
     }
 

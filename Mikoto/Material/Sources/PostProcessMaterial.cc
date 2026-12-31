@@ -426,15 +426,16 @@ namespace mikoto::material {
             // Materials made before there was a choice were made to glow.
             static constexpr auto kGlow{ static_cast<core::u32>( renderer::BloomMethod::eGlow ) };
 
-            SetBloomSettings( renderer::BloomSettings{
+            const renderer::BloomLook look{
                 .mMethod = static_cast<renderer::BloomMethod>( glm::min( bloom["Method"].as<core::u32>( kGlow ), kGlow ) ),
                 .mSpread = bloom["Spread"].as<core::f32>( mBloom.mSpread ),
                 .mThreshold = bloom["StopsOverWhite"].as<core::f32>( mBloom.mThreshold ),
                 .mIntensity = bloom["Intensity"].as<core::f32>( mBloom.mIntensity ),
                 .mScatter = bloom["Scatter"].as<core::f32>( mBloom.mScatter ),
                 .mRadius = bloom["Radius"].as<core::f32>( mBloom.mRadius ),
-                .mEnabled = bloom["Enabled"].as<bool>( mBloom.mEnabled )
-            } );
+            };
+
+            SetBloomSettings( renderer::BloomSettings{ look, bloom["Enabled"].as<bool>( mBloom.mEnabled ) } );
         }
 
         if ( const auto chromaticAberration{ node["ChromaticAberration"] } ) {

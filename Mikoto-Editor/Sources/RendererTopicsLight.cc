@@ -58,7 +58,7 @@ namespace mikoto::editor {
             return {};
         }
 
-        return MKT_LOC( settings.mRayTracing.mShadowsEnabled ? "renderer_state_rays" :
+        return MKT_LOC( settings.mQuality.mRayTracedShadows ? "renderer_state_rays" :
                         settings.mShadowMethod == ShadowMethod::eVirtual ? "renderer_state_virtual" : "renderer_state_maps" );
     }
 
@@ -140,7 +140,7 @@ namespace mikoto::editor {
         };
 
         if ( context.mMode == RendererMode::eCompatibility ) {
-            form.List( "renderer_quality", settings.mShadowQuality, standard.mShadowQuality, "renderer_shadow_qualities" );
+            form.List( "renderer_quality", settings.mQuality.mShadowQuality, standard.mQuality.mShadowQuality, "renderer_shadow_qualities" );
             form.Slider( "renderer_shadow_distance", settings.mShadowDistance, standard.mShadowDistance, distances );
             form.BeginAdvanced();
             DrawShadowNumbers( form, context.mRenderer );
@@ -148,14 +148,14 @@ namespace mikoto::editor {
         }
 
         form.List( "renderer_shadow_method", settings.mShadowMethod, standard.mShadowMethod, "renderer_shadow_methods", "renderer_shadow_method_help" );
-        form.Switch( "renderer_ray_traced_shadows", tracing.mShadowsEnabled, standard.mRayTracing.mShadowsEnabled,
+        form.Switch( "renderer_ray_traced_shadows", settings.mQuality.mRayTracedShadows, standard.mQuality.mRayTracedShadows,
             context.GetRayHelp( "renderer_ray_shadow_softness_help" ), context.mHasRays );
-        form.List( "renderer_quality", settings.mShadowQuality, standard.mShadowQuality, "renderer_shadow_qualities", "renderer_shadow_quality_help" );
+        form.List( "renderer_quality", settings.mQuality.mShadowQuality, standard.mQuality.mShadowQuality, "renderer_shadow_qualities", "renderer_shadow_quality_help" );
         form.Slider( "renderer_shadow_distance", settings.mShadowDistance, standard.mShadowDistance, distances );
         form.Switch( "renderer_contact_shadows", settings.mContactShadowsEnabled, standard.mContactShadowsEnabled, "renderer_contact_shadows_help" );
 
         form.BeginAdvanced();
-        form.Switch( "renderer_cascaded_shadows", settings.mCascadedShadowsEnabled, standard.mCascadedShadowsEnabled, "renderer_cascaded_shadows_help" );
+        form.Switch( "renderer_cascaded_shadows", settings.mQuality.mCascadedShadowsEnabled, standard.mQuality.mCascadedShadowsEnabled, "renderer_cascaded_shadows_help" );
 
         {
             const SettingsForm::Enabled contact{ form, settings.mContactShadowsEnabled };
@@ -164,7 +164,7 @@ namespace mikoto::editor {
         }
 
         {
-            const SettingsForm::Enabled traced{ form, context.mHasRays && tracing.mShadowsEnabled };
+            const SettingsForm::Enabled traced{ form, context.mHasRays && settings.mQuality.mRayTracedShadows };
             const bool canSample{ RenderSystem::Get()->GetGpuDevice()->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayQueries ) };
             form.Switch( "renderer_sampled_lamps", tracing.mSampledLampsEnabled, standard.mRayTracing.mSampledLampsEnabled, "renderer_sampled_lamps_help", canSample );
 
@@ -226,14 +226,14 @@ namespace mikoto::editor {
 
         {
             const SettingsForm::Enabled traced{ form, tracing.mIndirectLighting == IndirectLighting::eRayTraced };
-            form.Choice( "renderer_indirect_quality", tracing.mIndirectQuality, standard.mIndirectQuality, kIndirectQualities );
+            form.Choice( "renderer_indirect_quality", context.mSettings.mQuality.mIndirectQuality, context.mStandard.mQuality.mIndirectQuality, kIndirectQualities );
         }
 
         DrawBouncedLightView( form, context.mSettings );
         form.BeginAdvanced();
 
         // Fast traces nothing for the pixels themselves.
-        const SettingsForm::Enabled traced{ form, tracing.TracesIndirectLight() };
+        const SettingsForm::Enabled traced{ form, GetRayTracingSetup( context.mSettings ).TracesIndirectLight() };
         form.Count( "renderer_indirect_samples_per_frame", tracing.mRayGiSamplesPerFrame, standard.mRayGiSamplesPerFrame, kIndirectSamples, "renderer_shared_indirect_sampling_help" );
         form.Count( "renderer_gi_indirect_bounces", tracing.mRayGiMaxBounces, standard.mRayGiMaxBounces, kIndirectBounces );
     }
@@ -279,7 +279,7 @@ namespace mikoto::editor {
         auto &tracing{ context.mSettings.mRayTracing };
         const auto &standard{ context.mStandard.mRayTracing };
 
-        form.Choice( "renderer_indirect_quality", tracing.mIndirectQuality, standard.mIndirectQuality, kIndirectQualities );
+        form.Choice( "renderer_indirect_quality", context.mSettings.mQuality.mIndirectQuality, context.mStandard.mQuality.mIndirectQuality, kIndirectQualities );
         form.BeginAdvanced();
         form.Count( "renderer_indirect_samples_per_frame", tracing.mRayGiSamplesPerFrame, standard.mRayGiSamplesPerFrame, kIndirectSamples, "renderer_shared_indirect_sampling_help" );
         form.Count( "renderer_maximum_bounces", tracing.mReflectionMaxBounces, standard.mReflectionMaxBounces, kIndirectBounces );
@@ -333,7 +333,7 @@ namespace mikoto::editor {
             return OcclusionMethod::eRays;
         }
 
-        const auto *found{ eastl::find( kScreenOcclusionMethods.begin(), kScreenOcclusionMethods.end(), settings.mAmbientOcclusion.mMethod ) };
+        const auto *found{ eastl::find( kScreenOcclusionMethods.begin(), kScreenOcclusionMethods.end(), settings.mQuality.mAmbientOcclusion ) };
         return static_cast<OcclusionMethod>( found - kScreenOcclusionMethods.begin() );
     }
 
@@ -435,7 +435,7 @@ namespace mikoto::editor {
 
             // Behind rays the other choice stays, for coming back.
             if ( method != OcclusionMethod::eRays ) {
-                occlusion.mMethod = kScreenOcclusionMethods[static_cast<usize>( method )];
+                settings.mQuality.mAmbientOcclusion = kScreenOcclusionMethods[static_cast<usize>( method )];
             }
         }
 
@@ -481,10 +481,10 @@ namespace mikoto::editor {
                 .mSlices = transparency.mSlices,
                 .mColored = transparency.mColored,
             };
-            const auto megabytes{ as<f32>( GetTransparencyGridBytes( settings.mResolution, layout ) ) / kMegabyte };
+            const auto megabytes{ as<f32>( GetTransparencyGridBytes( settings.mQuality.mResolution, layout ) ) / kMegabyte };
             form.Note( string::Format( fmt::runtime( MKT_LOC( "renderer_transparency_memory" ).c_str() ), megabytes ) );
 
-            if ( settings.mAntiAliasing == AntiAliasing::eMsaa ) {
+            if ( settings.mQuality.mAntiAliasing == AntiAliasing::eMsaa ) {
                 form.Warning( MKT_LOC( "renderer_transparency_msaa" ) );
             }
         }

@@ -288,10 +288,10 @@ namespace mikoto::renderer {
 
     auto FrameGraph::ApplyTextureSwaps() -> void {
         for ( const auto &swap: mTextureSwaps ) {
-            const auto *statistics{ mStatisticsManager->GetNode( swap.mPass ) };
+            const auto pass{ mNodeControl->mNodes.find( swap.mPass ) };
 
             // A skipped pass wrote nothing, so the history stays where it is.
-            if ( !statistics || !statistics->mExecutedThisFrame ) {
+            if ( pass == mNodeControl->mNodes.end() || !pass->second.mHasRecorded ) {
                 continue;
             }
 
@@ -468,7 +468,10 @@ namespace mikoto::renderer {
             MKT_THROW_RUNTIME_ERROR( string::Format( "Failed to create frame graph resource '{}'.", node.mName ).c_str() );
         }
 
-        core::checked_cast<rhi::DeviceObject *>( resource.GetPtr() )->SetDebugName( node.mName );
+        if ( mFlags.Has( FrameGraphFlagsBits::EnableDebugNames ) ) {
+            core::checked_cast<rhi::DeviceObject *>( resource.GetPtr() )->SetDebugName( node.mName );
+        }
+
         return resource;
     }
 

@@ -58,9 +58,9 @@ namespace mikoto::renderer {
 
     CompatibilityRenderer::CompatibilityRenderer( const SceneRendererCreateInfo &createInfo )
         : mDevice{ createInfo.mDevice },
-          mGpuView{ RenderSystem::Get()->GetContext()->GetGpuProfiler().AddView( createInfo.mName ) } {
-        mSettings.mResolution = createInfo.mResolution;
-        mSettings.mMultisampling = createInfo.mMultisampling;
+          mGpuView{ RenderSystem::Get()->GetContext()->GetGpuProfiler().AddView( createInfo.mName ) },
+          mFlags{ createInfo.mFlags } {
+        mSettings.mQuality = createInfo.mQuality;
     }
 
     CompatibilityRenderer::~CompatibilityRenderer() = default;
@@ -90,13 +90,13 @@ namespace mikoto::renderer {
     }
 
     auto CompatibilityRenderer::GetGraphKey() const -> GraphKey {
-        const auto [width, height]{ rhi::InferDimensions( mSettings.mResolution, 0 ) };
+        const auto [width, height]{ rhi::InferDimensions( mSettings.mQuality.mResolution, 0 ) };
 
         return GraphKey{
             .mSize = { width, height },
-            .mShadowResolution = CompatibilityShadowModule::GetResolution( mSettings.mShadowQuality ),
+            .mShadowResolution = CompatibilityShadowModule::GetResolution( mSettings.mQuality.mShadowQuality ),
             // The only smoothing there is here, so it stands in for all the others.
-            .mSmaa = mSettings.mAntiAliasing != AntiAliasing::eNone,
+            .mSmaa = mSettings.mQuality.mAntiAliasing != AntiAliasing::eNone,
             .mAberration = mSettings.mChromaticAberration.IsActive(),
         };
     }
@@ -237,7 +237,7 @@ namespace mikoto::renderer {
             auto &outlines{ passes.mSelection.GetSceneOutlines() };
             selection.SetSelection( scene, view.mSelection, { .mColor = mSettings.mSelectionOutlineColor, .mWidth = mSettings.mSelectionOutlineWidth, .mFade = mSettings.mSelectionOutlineFade } );
             outlines.SetComponents( scene );
-            passes.mGeometry.SetLevelsOfDetail( mSettings.mLodError, { mTargets.mSize.mWidth, mTargets.mSize.mHeight }, view.mForcedLod );
+            passes.mGeometry.SetLevelsOfDetail( mSettings.mQuality.mLodError, { mTargets.mSize.mWidth, mTargets.mSize.mHeight }, view.mForcedLod );
             passes.mGeometry.Prepare( *scene, *camera, view.mHoverHighlight, selection, outlines, passes.mMeshes );
             shadowed = passes.mShadows.Prepare( *scene, *camera, passes.mGeometry.GetDrawCount(), mSettings, mTargets.mShadowResolution );
         }
@@ -342,10 +342,28 @@ namespace mikoto::renderer {
         mHasSceneOutput = true;
     }
 
+    auto CompatibilityRenderer::SetFlags( const SceneRendererFlags flags ) -> void {
+        mFlags = flags;
+    }
+
+    auto CompatibilityRenderer::GetFlags() const -> SceneRendererFlags {
+        return mFlags;
+    }
+
+    auto CompatibilityRenderer::SetQuality( const QualityDescription &quality ) -> void {
+        auto settings{ mSettings };
+        settings.mQuality = quality;
+        ApplySettings( settings );
+    }
+
+    auto CompatibilityRenderer::GetQuality() const -> QualityDescription {
+        return mSettings.mQuality;
+    }
+
     auto CompatibilityRenderer::ApplySettings( SceneRenderSettings settings ) -> void {
         settings.Sanitize();
 
-        if ( settings.mResolution != mSettings.mResolution ) {
+        if ( settings.mQuality.mResolution != mSettings.mQuality.mResolution ) {
             CancelPick();
         }
 
@@ -362,7 +380,7 @@ namespace mikoto::renderer {
     }
 
     auto CompatibilityRenderer::GetRenderResolution() const -> rhi::RenderResolution {
-        return mSettings.mResolution;
+        return mSettings.mQuality.mResolution;
     }
 
     auto CompatibilityRenderer::IsPreparing() const -> bool {

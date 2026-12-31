@@ -364,7 +364,7 @@ namespace mikoto::renderer {
         auto RegisterUpscalePass( FrameGraph &graph ) -> void;
 
         /** Refresh view constants and invalidate the packed scene only when its inputs change. */
-        auto Prepare( const scene::World *scene, const scene::Camera *camera, const RayTracingConfiguration &settings,
+        auto Prepare( const scene::World *scene, const scene::Camera *camera, const RayTracingSetup &settings,
             rhi::TextureHandle environment, float environmentScale ) -> void;
 
         auto SetMeshesVisible( bool visible ) -> void;
@@ -989,16 +989,16 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetFrameDimensions() const -> core::uint2;
 
         /** Whether each pixel's direct light is traced. */
-        MKT_NODISCARD auto TracesDirectLight( const RayTracingConfiguration &settings ) const -> bool;
+        MKT_NODISCARD auto TracesDirectLight( const RayTracingSetup &settings ) const -> bool;
 
         /** Whether the light of lamps is sampled with the indirect light instead ( RayTracingConfiguration::mSampledLampsEnabled ). */
         MKT_NODISCARD auto SamplesLamps() const -> bool;
 
         /** Whether anything needs a ray for each pixel. */
-        MKT_NODISCARD auto TracesPixels( const RayTracingConfiguration &settings ) const -> bool;
+        MKT_NODISCARD auto TracesPixels( const RayTracingSetup &settings ) const -> bool;
 
         /** Whether glowing triangles are picked as lights. Shadows and occlusion only follow rays to a lamp, or nowhere. */
-        MKT_NODISCARD auto SamplesEmitters( const RayTracingConfiguration &settings ) const -> bool;
+        MKT_NODISCARD auto SamplesEmitters( const RayTracingSetup &settings ) const -> bool;
         MKT_NODISCARD auto PackScene( SceneInputs &inputs ) -> GeometryData;
         /** The packed scene with descriptors in place of its textures' numbers. */
         MKT_NODISCARD auto ResolveSceneTextures( eastl::span<const core::u32> textures ) const -> eastl::vector<core::ubyte>;
@@ -1198,7 +1198,7 @@ namespace mikoto::renderer {
 
         FrameConstants mFrameConstants{};
         ViewEffects mViewEffects{};
-        RayTracingConfiguration mConfiguration{};
+        RayTracingSetup mConfiguration{};
         bool mMeshesVisible{ true };
         eastl::array<rhi::TextureHandle, 3> mAtmosphereTextures{};
         eastl::array<rhi::TextureHandle, 6> mEnvironmentFaces{};

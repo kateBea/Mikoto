@@ -966,8 +966,12 @@ namespace mikoto::editor {
         // Editor renderer
         mContext.mEditorRenderer = ISceneRenderer::Create()
             .SetName( "Scene view" )
-            .SetRenderResolution( mContext.mEditorState->mResolution )
             .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
+            .SetQuality( renderer::QualityDescription{}.SetResolution( mContext.mEditorState->mResolution ) )
+            .SetFlags( SceneRendererFlagsBits::EnableDebugInfo |
+                       SceneRendererFlagsBits::EnablePicking |
+                       SceneRendererFlagsBits::EnableEditorOverlays |
+                       SceneRendererFlagsBits::EnableCaptures )
             .Build();
         if ( mContext.mEditorRenderer ) {
             mContext.mEditorRenderer->Initialize();
@@ -975,12 +979,11 @@ namespace mikoto::editor {
         mShowRenderingUnavailableNotice = !mContext.mEditorRenderer || !mContext.mEditorRenderer->IsRenderAvailable();
 
         // Game renderer
-        const auto settings{ mContext.mEditorRenderer->GetSettings() };
         mContext.mGameRenderer = ISceneRenderer::Create()
             .SetName( "Game view" )
             .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
-            .SetRenderResolution( settings.mResolution )
-            .SetMultisampling( renderer::GetSceneMultisampling( settings ) )
+            .SetQuality( mContext.mEditorRenderer->GetQuality() )
+            .SetFlags( kGameViewFlags )
             .Build();
 
         // Thumbnails renderer

@@ -81,7 +81,7 @@ namespace mikoto::scripting {
             .mPathTracing = traced.mPathTracingEnabled,
             .mDeferredShading = project.mShadingPath == renderer::ShadingPath::eDeferred,
             .mVirtualGeometry = project.mVirtualGeometryEnabled,
-            .mLodError = project.mLodError,
+            .mLodError = project.mQuality.mLodError,
             .mVirtualShadowMaps = project.mShadowMethod == renderer::ShadowMethod::eVirtual,
             .mContactShadows = project.mContactShadowsEnabled,
             .mSampledLamps = traced.mSampledLampsEnabled,
@@ -132,7 +132,7 @@ namespace mikoto::scripting {
             settings.mShadingPath = value ? renderer::ShadingPath::eDeferred : renderer::ShadingPath::eForward;
         } );
         apply( &GameRenderingValues::mVirtualGeometry, [&]( const bool value ) { settings.mVirtualGeometryEnabled = value; } );
-        apply( &GameRenderingValues::mLodError, [&]( const core::f32 value ) { settings.mLodError = value; } );
+        apply( &GameRenderingValues::mLodError, [&]( const core::f32 value ) { settings.mQuality.mLodError = value; } );
 
         apply( &GameRenderingValues::mVirtualShadowMaps, [&]( const bool value ) {
             settings.mShadowMethod = value ? renderer::ShadowMethod::eVirtual : renderer::ShadowMethod::eConventional;

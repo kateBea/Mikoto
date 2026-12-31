@@ -89,11 +89,11 @@ namespace mikoto::editor {
         mRenderer = renderer::ISceneRenderer::Create()
                         .SetName( "Particle Material Preview" )
                         .SetDevice( device )
-                        .SetRenderResolution( renderer::rhi::RenderResolution::e720P )
+                        .SetQuality( GetPreviewQuality() )
+                        .SetFlags( renderer::SceneRendererFlagsBits::EnableEditorOverlays )
                         .Build();
 
         EditRendererSettings( *mRenderer, []( renderer::SceneRenderSettings &settings ) {
-            settings.mAmbientOcclusion.mMethod = renderer::AmbientOcclusionMethod::eNone;
             settings.mView.mInfiniteGrid = true;
         } );
 

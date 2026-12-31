@@ -69,6 +69,11 @@ namespace mikoto::renderer {
 
     // Steps. Each registers a group of passes that always appear together, in this order.
 
+    // Things a client asks the renderer for, and the graph has no word for.
+    static auto IsAskedFor( const PipelineContext &context, const SceneRendererFlags flag ) -> bool {
+        return context.mKey.mFlags.Has( flag );
+    }
+
     static auto RegisterVideoDecode( PipelineContext &context ) -> void {
         context.mState.mMediaPlayer.RegisterPasses( context.mGraph );
     }
@@ -337,7 +342,9 @@ namespace mikoto::renderer {
 
     // After everything the actor drawers read ( terrain patches, water surfaces, hair ).
     static auto RegisterSelection( PipelineContext &context ) -> void {
-        context.mState.mMousePickingModule.RegisterSelectionBuffer( context.mGraph );
+        if ( IsAskedFor( context, SceneRendererFlagsBits::EnablePicking ) ) {
+            context.mState.mMousePickingModule.RegisterSelectionBuffer( context.mGraph );
+        }
     }
 
 
@@ -698,6 +705,10 @@ namespace mikoto::renderer {
     // Reads the accumulation back for reference renders ( ISceneCapture::RequestReferenceCapture ), or what the
     // denoiser made of it when one runs: that is how denoisers are measured.
     static auto RegisterReferenceCapture( PipelineContext &context ) -> void {
+        if ( !IsAskedFor( context, SceneRendererFlagsBits::EnableCaptures ) ) {
+            return;
+        }
+
         const auto &tracing{ context.mState.mPathTracing->GetRayTracingModule() };
         const auto light{ GetReferenceFormat( context.mGraph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat ) };
         const auto aovs{ context.mKey.mPathAovs ? tracing.GetAovs() : PathAovs{} };
@@ -716,6 +727,10 @@ namespace mikoto::renderer {
     // is in and depth of field has blurred it, as the path tracer's lens does, before post effects
     // and tone mapping, at the render size.
     static auto RegisterRasterReferenceCapture( PipelineContext &context ) -> void {
+        if ( !IsAskedFor( context, SceneRendererFlagsBits::EnableCaptures ) ) {
+            return;
+        }
+
         context.mState.mReferenceCapture.RegisterCapture( context.mGraph, context.mGraph.GetData<DepthOfFieldModuleInfo>().mColor,
             rhi::GetRenderDimensions( context.mState.mTargetResolution ), GetReferenceFormat( context.mGraph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat ) );
     }
@@ -776,7 +791,9 @@ namespace mikoto::renderer {
     }
 
     static auto RegisterInfiniteGrid( PipelineContext &context ) -> void {
-        context.mState.mPostEffectsPasses.RegisterInfiniteGrid( context.mGraph );
+        if ( IsAskedFor( context, SceneRendererFlagsBits::EnableEditorOverlays ) ) {
+            context.mState.mPostEffectsPasses.RegisterInfiniteGrid( context.mGraph );
+        }
     }
 
     static auto RegisterDisplayEffects( PipelineContext &context ) -> void {
@@ -812,12 +829,20 @@ namespace mikoto::renderer {
     // Over the final image, so atmosphere and fog cannot cover them: the scene's outlines, then
     // the editor's selection.
     static auto RegisterOutlines( PipelineContext &context ) -> void {
-        for ( auto *outlines: { &context.mState.mSceneOutlines, &context.mState.mSelectionOutline } ) {
-            outlines->RegisterMasks( context.mGraph, context.GetMultisampling() );
-            outlines->RegisterOverlay( context.mGraph );
+        const auto draw{ [&context]( OutlineModule &outlines ) {
+            outlines.RegisterMasks( context.mGraph, context.GetMultisampling() );
+            outlines.RegisterOverlay( context.mGraph );
+        } };
+
+        draw( context.mState.mSceneOutlines );
+
+        if ( IsAskedFor( context, SceneRendererFlagsBits::EnableEditorOverlays ) ) {
+            draw( context.mState.mSelectionOutline );
         }
 
-        context.mState.mMousePickingModule.RegisterDropHover( context.mGraph );
+        if ( IsAskedFor( context, SceneRendererFlagsBits::EnablePicking ) ) {
+            context.mState.mMousePickingModule.RegisterDropHover( context.mGraph );
+        }
     }
 
     static auto RegisterDebugOverlays( PipelineContext &context ) -> void {
@@ -843,7 +868,9 @@ namespace mikoto::renderer {
 
     // After presentation and before the info overlay: captures show the scene without statistics.
     static auto RegisterCapture( PipelineContext &context ) -> void {
-        context.mState.mCaptureModule.RegisterCapture( context.mGraph );
+        if ( IsAskedFor( context, SceneRendererFlagsBits::EnableCaptures ) ) {
+            context.mState.mCaptureModule.RegisterCapture( context.mGraph );
+        }
     }
 
     static auto RegisterOverlays( PipelineContext &context ) -> void {

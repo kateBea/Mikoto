@@ -46,6 +46,9 @@ namespace mikoto::renderer {
         platform::IWindow* mWindow{ nullptr };
         renderer::rhi::PresentMode mPresentMode{ renderer::rhi::PresentMode::eVSync };
         renderer::rhi::GraphicsAPI mApi{ renderer::rhi::GraphicsAPI::eVulkan };
+
+        /** What every frame graph of the program has, whoever makes it. */
+        FrameGraphFlags mFrameGraphFlags{ FrameGraphFlagsBits::None };
     };
 
     /** Owns the graphics device and what every renderer shares: shaders, uploads and presenting the frame. */
@@ -92,6 +95,9 @@ namespace mikoto::renderer {
 
         /** The frame graphs of every renderer, for whoever shows them. */
         MKT_NODISCARD auto GetFrameGraphs() -> FrameGraphList&;
+
+        /** What every frame graph has besides what its owner asks for. */
+        MKT_NODISCARD auto GetFrameGraphFlags() const -> FrameGraphFlags;
 
         /** RenderDoc, PIX or Nsight, when one of them watches this program. */
         MKT_NODISCARD auto GetFrameDebugger() -> FrameDebugger&;
@@ -156,6 +162,7 @@ namespace mikoto::renderer {
         eastl::unique_ptr<RenderContext> mContext{};
         MemoryShares mMemoryShares{};
         FrameGraphList mFrameGraphs{};
+        FrameGraphFlags mFrameGraphFlags{};
         mediaplayer::VideoBitstreamCache mVideoBitstreams{};
 
         eastl::unique_ptr<ShaderLibrary> mShaderLibrary{};

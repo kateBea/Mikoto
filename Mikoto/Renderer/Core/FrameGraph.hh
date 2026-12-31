@@ -148,8 +148,6 @@ namespace mikoto::renderer {
         core::f64 mMaxExecutionTime{};
         core::f64 mMinExecutionTime{};
         core::f64 mLastExecutionTime{};
-
-        bool mExecutedThisFrame{};
     };
 
     /** Collects the statistics of every pass. */
@@ -265,7 +263,7 @@ namespace mikoto::renderer {
      */
     class FrameGraph final {
     public:
-        explicit FrameGraph( rhi::IGpuDevice *device, ShaderLibrary *shaderLibrary );
+        explicit FrameGraph( rhi::IGpuDevice *device, ShaderLibrary *shaderLibrary, FrameGraphFlags flags );
 
         /** Resolves imports and cooks CPU data before rendering, without GPU commands.
          * Buffer replacements retain the graph's normal retirement and access history.
@@ -348,6 +346,9 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetPassQueue( eastl::string_view passName ) const -> rhi::QueueType;
 
         MKT_NODISCARD auto IsBindless() const -> bool;
+
+        /** What modules ask before they register something that only debug outputs need. */
+        MKT_NODISCARD auto GetFlags() const -> FrameGraphFlags;
 
         MKT_NODISCARD auto GetAsyncComputePassCount() const -> core::u32;
         MKT_NODISCARD auto GetAsyncComputeWindowCount() const -> core::u32;
@@ -432,7 +433,8 @@ namespace mikoto::renderer {
             return mBlackboard.TryGet<T>();
         }
 
-        MKT_NODISCARD static auto Create( renderer::rhi::IGpuDevice *device, ShaderLibrary *shaderLibrary ) -> eastl::unique_ptr<FrameGraph>;
+        /** @param flags What it has besides what a picture needs. What the program wants of every graph comes on top. */
+        MKT_NODISCARD static auto Create( renderer::rhi::IGpuDevice *device, ShaderLibrary *shaderLibrary, FrameGraphFlags flags = {} ) -> eastl::unique_ptr<FrameGraph>;
 
         ~FrameGraph();
 
@@ -493,6 +495,7 @@ namespace mikoto::renderer {
 
         /** Records one pass; returns the kind of work it recorded ( FGWorkload ). */
         auto RecordPass( core::u32 index, const FGBatch &batch ) -> FGWorkload;
+        auto UpdateStatistics( const FrameGraphPass &pass, const rhi::CommandListStatistics &work, core::f64 elapsed ) -> void;
 
         /** Lets the observer see what a pass wrote. */
         auto ShowWrites( const FrameGraphPass &pass, rhi::ICommandList &commands ) -> void;
@@ -542,6 +545,7 @@ namespace mikoto::renderer {
     private:
         rhi::IGpuDevice *mDevice{};
         ShaderLibrary *mShaderLibrary{};
+        FrameGraphFlags mFlags{};
 
         core::Blackboard mBlackboard{};
 

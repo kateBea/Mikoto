@@ -173,6 +173,7 @@ namespace mikoto::renderer {
         rhi::RayReconstructionPreset mDlssPreset{};
 
         // Views and overlays.
+        SceneRendererFlags mFlags{};
         MeshletDebugMode mMeshletView{};
         bool mSceneRadianceOutput{}; /**< capture views: the final image is HDR radiance */
         bool mOverlays{}; /**< the text panels' passes ( OverlayModule ) */

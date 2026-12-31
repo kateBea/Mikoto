@@ -16,6 +16,7 @@
 #include <string>
 
 #include <EASTL/algorithm.h>
+#include <EASTL/array.h>
 #include <EASTL/iterator.h>
 #include <EASTL/string_view.h>
 
@@ -53,6 +54,38 @@ namespace mikoto::runtime {
     static constexpr const char *kRoleKey{ "Role" };
     static constexpr const char *kAddressKey{ "Address" };
     static constexpr const char *kPortKey{ "Port" };
+
+    struct DebugView {
+        eastl::string_view mName{};
+        renderer::FinalImageType mImage{};
+    };
+
+    static constexpr eastl::array kDebugViews{
+        DebugView{ "wireframe", renderer::FinalImageType::eWireframe },
+        DebugView{ "overdraw", renderer::FinalImageType::eOverdraw },
+        DebugView{ "normals", renderer::FinalImageType::eGBuffer_Normals },
+        DebugView{ "color", renderer::FinalImageType::eGBuffer_Color },
+        DebugView{ "depth", renderer::FinalImageType::eDepthPrepass },
+        DebugView{ "motion", renderer::FinalImageType::eMotion },
+        DebugView{ "lods", renderer::FinalImageType::eLevelsOfDetail },
+        DebugView{ "lights", renderer::FinalImageType::eLightContributionOverlay },
+    };
+
+    auto FindDebugView( const eastl::string_view name ) -> eastl::optional<renderer::FinalImageType> {
+        const auto *found{ eastl::find_if( kDebugViews.begin(), kDebugViews.end(), [name]( const DebugView &view ) { return view.mName == name; } ) };
+        return found == kDebugViews.end() ? eastl::nullopt : eastl::make_optional( found->mImage );
+    }
+
+    auto GetDebugViewNames() -> eastl::string {
+        eastl::string names{};
+
+        for ( const auto &view: kDebugViews ) {
+            names += names.empty() ? "" : ", ";
+            names.append( view.mName.data(), view.mName.size() );
+        }
+
+        return names;
+    }
 
     auto ReadNetworkStart( const yaml::Node &node ) -> NetworkStart {
         NetworkStart start{};

@@ -16,7 +16,9 @@
 #ifndef MIKOTO_RUNTIME_GAME_START_HH
 #define MIKOTO_RUNTIME_GAME_START_HH
 
+#include <EASTL/optional.h>
 #include <EASTL/string.h>
+#include <EASTL/string_view.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
@@ -25,6 +27,8 @@
 #include <Multiplayer/NetworkTypes.hh>
 
 #include <Project/Project.hh>
+
+#include <Renderer/Core/SceneRenderer.hh>
 
 namespace mikoto::scene {
     class World;
@@ -38,6 +42,18 @@ namespace mikoto::runtime {
         core::u16 mPort{ multiplayer::kDefaultNetworkPort };
         eastl::string mAddress{}; /**< a client's server */
     };
+
+    /** What to show of the renderer's work, for looking into a game. */
+    struct DebugStart {
+        bool mShowsPerformance{};
+        eastl::optional<renderer::FinalImageType> mView{};
+    };
+
+    /** The render output that goes by this name on the command line. */
+    MKT_NODISCARD auto FindDebugView( eastl::string_view name ) -> eastl::optional<renderer::FinalImageType>;
+
+    /** Every name FindDebugView knows, with commas between them. */
+    MKT_NODISCARD auto GetDebugViewNames() -> eastl::string;
 
     /** What the Network entry of a game.yaml says: a Role ( Client, Host or Server ), an Address and a Port. Throws for a role there isn't. */
     MKT_NODISCARD auto ReadNetworkStart( const yaml::Node &node ) -> NetworkStart;

@@ -35,6 +35,10 @@ namespace mikoto::editor {
         .mClearColor = { 0.0f, 0.0f, 1.0f, 1.0f },
     };
 
+    /** What the Game view needs, and those of guests: lines of physics, and pictures for the Assistant. */
+    inline constexpr renderer::SceneRendererFlags kGameViewFlags{ renderer::SceneRendererFlagsBits::EnableDebugInfo |
+                                                                  renderer::SceneRendererFlagsBits::EnableCaptures };
+
     /** Reads a renderer's settings, lets @p edit change them and applies the result. */
     template<typename Edit>
     auto EditRendererSettings( renderer::ISceneRenderer &renderer, Edit &&edit ) -> void {
@@ -42,6 +46,9 @@ namespace mikoto::editor {
         edit( settings );
         renderer.ApplySettings( settings );
     }
+
+    /** For small pictures of one thing: 1280 x 720, without anti-aliasing and ambient occlusion. */
+    MKT_NODISCARD auto GetPreviewQuality() -> renderer::QualityDescription;
 
     /** Highlights the entity a dragged texture or material would land on; zero clears it. */
     auto SetHoverHighlight( renderer::ISceneRenderer &renderer, core::u32 id ) -> void;

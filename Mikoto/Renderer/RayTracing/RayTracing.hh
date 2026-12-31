@@ -107,7 +107,6 @@ namespace mikoto::renderer {
 
         bool mPathTracingEnabled{};
 
-        bool mShadowsEnabled{};
         bool mReflectionsEnabled{};
         bool mAmbientOcclusionEnabled{};
 
@@ -118,15 +117,14 @@ namespace mikoto::renderer {
         core::u32 mShadowSamplesPerFrame{ 1 };
 
         /**
-         * With mShadowsEnabled: a pixel tries a few lamps, reuses what its neighbors and the last frames found, and
+         * With ray-traced shadows: a pixel tries a few lamps, reuses what its neighbors and the last frames found, and
          * traces one ray, however many lamps there are ( ReSTIR DI ). Needs ray queries and a denoiser with a memory.
          */
         bool mSampledLampsEnabled{};
         core::u32 mReflectionMaxBounces{ 4 };
 
-        /** Chosen for a project; only its quality is the player's choice. */
+        /** Chosen for a project; only its quality is the player's choice ( QualityDescription::mIndirectQuality ). */
         IndirectLighting mIndirectLighting{ IndirectLighting::eEnvironment };
-        IndirectLightingQuality mIndirectQuality{ IndirectLightingQuality::eBalanced };
 
         /** Shared indirect sampling budget for hybrid reflections and diffuse GI. */
         core::u32 mRayGiSamplesPerFrame{ 1 };
@@ -234,13 +232,19 @@ namespace mikoto::renderer {
         /** Hair is made of tubes instead of crossed strips. Only where RayTracingModule::CanTraceTubes. */
         bool mHairTubesEnabled{};
 
+        auto Sanitize() -> void;
+    };
+
+    /** What a view traces: the configuration, with what its quality decides. */
+    struct RayTracingSetup : RayTracingConfiguration {
+        bool mShadowsEnabled{};
+        IndirectLightingQuality mIndirectQuality{ IndirectLightingQuality::eBalanced };
+
         /** Whether raster traces rays for diffuse indirect light at each pixel. */
         MKT_NODISCARD auto TracesIndirectLight() const -> bool;
 
         /** Whether lamps are sampled, where the device and the denoiser can. */
         MKT_NODISCARD auto SamplesLamps() const -> bool;
-
-        auto Sanitize() -> void;
     };
 
     inline constexpr core::u64 kRevisionHashSeed{ 1469598103934665603ull };

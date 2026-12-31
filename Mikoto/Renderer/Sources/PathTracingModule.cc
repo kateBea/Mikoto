@@ -46,7 +46,7 @@ namespace mikoto::renderer {
         mRayTracing.SetEnvironmentFaces( textures );
     }
 
-    auto PathTracingModule::Prepare( const scene::World* scene, const scene::Camera* camera, const RayTracingConfiguration& settings,
+    auto PathTracingModule::Prepare( const scene::World* scene, const scene::Camera* camera, const RayTracingSetup& settings,
         renderer::rhi::TextureHandle environment, float environmentScale ) -> void {
         mRayTracing.Prepare( scene, camera, settings, environment, environmentScale );
     }

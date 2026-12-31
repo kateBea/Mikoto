@@ -177,12 +177,12 @@ namespace mikoto::project {
         settings.mDenoiseStrength = gtao["DenoiseStrength"].as<float>( settings.mDenoiseStrength );
     }
 
-    static auto WriteAmbientOcclusion( yaml::Emitter &out, const renderer::AmbientOcclusionSettings &settings ) -> void {
+    static auto WriteAmbientOcclusion( yaml::Emitter &out, const renderer::AmbientOcclusionSettings &settings, const renderer::AmbientOcclusionMethod method ) -> void {
         const auto &ssao{ settings.mSsao };
         const auto &cortao{ settings.mCortao };
 
         out << yaml::kKey << "AmbientOcclusion" << yaml::kValue << yaml::kBeginMap;
-        out << yaml::kKey << "Method" << yaml::kValue << core::as<unsigned>( settings.mMethod );
+        out << yaml::kKey << "Method" << yaml::kValue << core::as<unsigned>( method );
         out << yaml::kKey << "SSAO" << yaml::kValue << yaml::kBeginMap;
         out << yaml::kKey << "Intensity" << yaml::kValue << ssao.mIntensity;
         out << yaml::kKey << "Samples" << yaml::kValue << ssao.mSamples;
@@ -207,11 +207,11 @@ namespace mikoto::project {
 
     // Projects saved before the method choice stored an SSAO toggle with its intensity and a
     // GTAO toggle, which took precedence, inside the GTAO map.
-    static auto ReadAmbientOcclusion( const yaml::Node &node, renderer::AmbientOcclusionSettings &settings ) -> void {
+    static auto ReadAmbientOcclusion( const yaml::Node &node, renderer::AmbientOcclusionSettings &settings, renderer::AmbientOcclusionMethod &method ) -> void {
         using renderer::AmbientOcclusionMethod;
 
         if ( const auto occlusion{ node["AmbientOcclusion"] }; occlusion && occlusion.IsMap() ) {
-            settings.mMethod = static_cast<AmbientOcclusionMethod>( occlusion["Method"].as<unsigned>( core::as<unsigned>( settings.mMethod ) ) );
+            method = static_cast<AmbientOcclusionMethod>( occlusion["Method"].as<unsigned>( core::as<unsigned>( method ) ) );
 
             if ( const auto ssao{ occlusion["SSAO"] }; ssao && ssao.IsMap() ) {
                 auto &values{ settings.mSsao };
@@ -244,10 +244,10 @@ namespace mikoto::project {
         settings.mSsao.mIntensity = node["SsaoIntensity"].as<float>( settings.mSsao.mIntensity );
 
         if ( legacyGtao && legacyGtao.IsMap() && legacyGtao["Enabled"].as<bool>( false ) ) {
-            settings.mMethod = AmbientOcclusionMethod::eGtao;
+            method = AmbientOcclusionMethod::eGtao;
         }
         else if ( node["SsaoEnabled"] ) {
-            settings.mMethod = node["SsaoEnabled"].as<bool>( true ) ? AmbientOcclusionMethod::eSsao : AmbientOcclusionMethod::eNone;
+            method = node["SsaoEnabled"].as<bool>( true ) ? AmbientOcclusionMethod::eSsao : AmbientOcclusionMethod::eNone;
         }
     }
 
@@ -255,9 +255,9 @@ namespace mikoto::project {
         settings.Sanitize();
         out << yaml::kKey << "Renderer" << yaml::kValue << yaml::kBeginMap;
         out << yaml::kKey << "Version" << yaml::kValue << 1;
-        out << yaml::kKey << "Resolution" << yaml::kValue << static_cast<unsigned>( settings.mResolution );
+        out << yaml::kKey << "Resolution" << yaml::kValue << static_cast<unsigned>( settings.mQuality.mResolution );
         out << yaml::kKey << "ShadingPath" << yaml::kValue << static_cast<unsigned>( settings.mShadingPath );
-        out << yaml::kKey << "AntiAliasing" << yaml::kValue << static_cast<unsigned>( settings.mAntiAliasing );
+        out << yaml::kKey << "AntiAliasing" << yaml::kValue << static_cast<unsigned>( settings.mQuality.mAntiAliasing );
         out << yaml::kKey << "TemporalQuality" << yaml::kValue << static_cast<unsigned>( settings.mTemporalAntiAliasing.mQuality );
         out << yaml::kKey << "TemporalSharpness" << yaml::kValue << settings.mTemporalAntiAliasing.mSharpness;
         out << yaml::kKey << "MotionBlur" << yaml::kValue << settings.mMotionBlur.mEnabled;
@@ -265,24 +265,24 @@ namespace mikoto::project {
         out << yaml::kKey << "GlintsSoftened" << yaml::kValue << settings.mGlintsSoftened;
         out << yaml::kKey << "SharedLight" << yaml::kValue << settings.mSharedLightEnabled;
         out << yaml::kKey << "Outlines" << yaml::kValue << settings.mOutlinesEnabled;
-        out << yaml::kKey << "Samples" << yaml::kValue << ( 1u << static_cast<unsigned>( settings.mMultisampling ) );
-        out << yaml::kKey << "ShadowQuality" << yaml::kValue << static_cast<unsigned>( settings.mShadowQuality );
+        out << yaml::kKey << "Samples" << yaml::kValue << ( 1u << static_cast<unsigned>( settings.mQuality.mMultisampling ) );
+        out << yaml::kKey << "ShadowQuality" << yaml::kValue << static_cast<unsigned>( settings.mQuality.mShadowQuality );
         out << yaml::kKey << "ShadowMethod" << yaml::kValue << static_cast<unsigned>( settings.mShadowMethod );
         out << yaml::kKey << "ShadowDistance" << yaml::kValue << settings.mShadowDistance;
         out << yaml::kKey << "ContactShadows" << yaml::kValue << settings.mContactShadowsEnabled;
         out << yaml::kKey << "ContactShadowLength" << yaml::kValue << settings.mContactShadowLength;
-        out << yaml::kKey << "LodError" << yaml::kValue << settings.mLodError;
+        out << yaml::kKey << "LodError" << yaml::kValue << settings.mQuality.mLodError;
         out << yaml::kKey << "VirtualGeometry" << yaml::kValue << settings.mVirtualGeometryEnabled;
         out << yaml::kKey << "PlantClusters" << yaml::kValue << settings.mPlantClustersEnabled;
         out << yaml::kKey << "ComputeClusters" << yaml::kValue << settings.mComputeClustersEnabled;
         out << yaml::kKey << "ClusterMemoryShare" << yaml::kValue << settings.mClusterMemoryShare;
-        out << yaml::kKey << "CascadedShadows" << yaml::kValue << settings.mCascadedShadowsEnabled;
+        out << yaml::kKey << "CascadedShadows" << yaml::kValue << settings.mQuality.mCascadedShadowsEnabled;
         // Persist tracing modes beside the sampling budgets they control.
         out << yaml::kKey << "PathTracing" << yaml::kValue << settings.mRayTracing.mPathTracingEnabled;
-        out << yaml::kKey << "RayTracedShadows" << yaml::kValue << settings.mRayTracing.mShadowsEnabled;
+        out << yaml::kKey << "RayTracedShadows" << yaml::kValue << settings.mQuality.mRayTracedShadows;
         out << yaml::kKey << "RayTracedReflections" << yaml::kValue << settings.mRayTracing.mReflectionsEnabled;
         out << yaml::kKey << "IndirectLighting" << yaml::kValue << static_cast<core::u32>( settings.mRayTracing.mIndirectLighting );
-        out << yaml::kKey << "IndirectQuality" << yaml::kValue << static_cast<core::u32>( settings.mRayTracing.mIndirectQuality );
+        out << yaml::kKey << "IndirectQuality" << yaml::kValue << static_cast<core::u32>( settings.mQuality.mIndirectQuality );
         out << yaml::kKey << "RayTracedAmbientOcclusion" << yaml::kValue << settings.mRayTracing.mAmbientOcclusionEnabled;
         out << yaml::kKey << "AoCosineSampling" << yaml::kValue << settings.mRayTracing.mUseCosineWeightedAoSampling;
         out << yaml::kKey << "AoSamplesPerFrame" << yaml::kValue << settings.mRayTracing.mAoSamplesPerFrame;
@@ -402,10 +402,10 @@ namespace mikoto::project {
         out << yaml::kEndMap;
 
         // Persist display effects independently of the lighting technique.
-        WriteAmbientOcclusion( out, settings.mAmbientOcclusion );
+        WriteAmbientOcclusion( out, settings.mAmbientOcclusion, settings.mQuality.mAmbientOcclusion );
         out << yaml::kKey << "FogQuality" << yaml::kValue << static_cast<unsigned>( settings.mFogQuality );
-        out << yaml::kKey << "DepthOfFieldQuality" << yaml::kValue << static_cast<unsigned>( settings.mDepthOfFieldQuality );
-        out << yaml::kKey << "BloomEnabled" << yaml::kValue << settings.mBloom.mEnabled;
+        out << yaml::kKey << "DepthOfFieldQuality" << yaml::kValue << static_cast<unsigned>( settings.mQuality.mDepthOfField );
+        out << yaml::kKey << "BloomEnabled" << yaml::kValue << settings.mQuality.mBloom;
         out << yaml::kKey << "BloomMethod" << yaml::kValue << core::as<core::u32>( settings.mBloom.mMethod );
         out << yaml::kKey << "BloomSpread" << yaml::kValue << settings.mBloom.mSpread;
         out << yaml::kKey << "BloomStopsOverWhite" << yaml::kValue << settings.mBloom.mThreshold;
@@ -433,31 +433,31 @@ namespace mikoto::project {
             return settings;
         }
 
-        settings.mResolution = static_cast<renderer::rhi::RenderResolution>( node["Resolution"].as<unsigned>( 1 ) );
+        settings.mQuality.mResolution = static_cast<renderer::rhi::RenderResolution>( node["Resolution"].as<unsigned>( 1 ) );
         settings.mShadingPath = static_cast<renderer::ShadingPath>( node["ShadingPath"].as<unsigned>( static_cast<unsigned>( settings.mShadingPath ) ) );
-        settings.mShadowQuality = static_cast<renderer::ShadowMapQuality>( node["ShadowQuality"].as<unsigned>( static_cast<unsigned>( settings.mShadowQuality ) ) );
+        settings.mQuality.mShadowQuality = static_cast<renderer::ShadowMapQuality>( node["ShadowQuality"].as<unsigned>( static_cast<unsigned>( settings.mQuality.mShadowQuality ) ) );
         settings.mShadowMethod = static_cast<renderer::ShadowMethod>( node["ShadowMethod"].as<unsigned>( static_cast<unsigned>( settings.mShadowMethod ) ) );
         settings.mShadowDistance = node["ShadowDistance"].as<float>( settings.mShadowDistance );
         settings.mContactShadowsEnabled = node["ContactShadows"].as<bool>( settings.mContactShadowsEnabled );
         settings.mContactShadowLength = node["ContactShadowLength"].as<float>( settings.mContactShadowLength );
-        settings.mLodError = node["LodError"].as<float>( settings.mLodError );
+        settings.mQuality.mLodError = node["LodError"].as<float>( settings.mQuality.mLodError );
         settings.mVirtualGeometryEnabled = node["VirtualGeometry"].as<bool>( settings.mVirtualGeometryEnabled );
         settings.mPlantClustersEnabled = node["PlantClusters"].as<bool>( settings.mPlantClustersEnabled );
         settings.mComputeClustersEnabled = node["ComputeClusters"].as<bool>( settings.mComputeClustersEnabled );
         settings.mClusterMemoryShare = node["ClusterMemoryShare"].as<float>( settings.mClusterMemoryShare );
-        settings.mCascadedShadowsEnabled = node["CascadedShadows"].as<bool>( settings.mCascadedShadowsEnabled );
+        settings.mQuality.mCascadedShadowsEnabled = node["CascadedShadows"].as<bool>( settings.mQuality.mCascadedShadowsEnabled );
         const auto samples{ node["Samples"].as<unsigned>( 1 ) };
 
         for ( unsigned index{}; index <= core::as<unsigned>( renderer::rhi::Multisampling::eMsaaX16 ); ++index ) {
             if ( samples == ( 1u << index ) ) {
-                settings.mMultisampling = static_cast<renderer::rhi::Multisampling>( index );
+                settings.mQuality.mMultisampling = static_cast<renderer::rhi::Multisampling>( index );
                 break;
             }
         }
 
         // A project from before there was a choice looks as it did: MSAA, or nothing.
         const auto formerChoice{ samples > 1 ? renderer::AntiAliasing::eMsaa : renderer::AntiAliasing::eNone };
-        settings.mAntiAliasing = static_cast<renderer::AntiAliasing>( node["AntiAliasing"].as<unsigned>( static_cast<unsigned>( formerChoice ) ) );
+        settings.mQuality.mAntiAliasing = static_cast<renderer::AntiAliasing>( node["AntiAliasing"].as<unsigned>( static_cast<unsigned>( formerChoice ) ) );
         settings.mTemporalAntiAliasing.mQuality = static_cast<renderer::TemporalQuality>(
             node["TemporalQuality"].as<unsigned>( static_cast<unsigned>( settings.mTemporalAntiAliasing.mQuality ) ) );
         settings.mTemporalAntiAliasing.mSharpness = node["TemporalSharpness"].as<core::f32>( settings.mTemporalAntiAliasing.mSharpness );
@@ -469,14 +469,14 @@ namespace mikoto::project {
 
         // Missing keys retain current defaults so older projects keep valid tracing budgets.
         settings.mRayTracing.mPathTracingEnabled = node["PathTracing"].as<bool>( settings.mRayTracing.mPathTracingEnabled );
-        settings.mRayTracing.mShadowsEnabled = node["RayTracedShadows"].as<bool>( settings.mRayTracing.mShadowsEnabled );
+        settings.mQuality.mRayTracedShadows = node["RayTracedShadows"].as<bool>( settings.mQuality.mRayTracedShadows );
         settings.mRayTracing.mReflectionsEnabled = node["RayTracedReflections"].as<bool>( settings.mRayTracing.mReflectionsEnabled );
         // Older projects have a switch for ray-traced global illumination and one for half resolution.
         const auto indirectLighting{ node["RayTracedGlobalIllumination"].as<bool>( false ) ? renderer::IndirectLighting::eRayTraced : settings.mRayTracing.mIndirectLighting };
-        const auto indirectQuality{ node["RayGiHalfResolution"].as<bool>( true ) ? settings.mRayTracing.mIndirectQuality : renderer::IndirectLightingQuality::eBest };
+        const auto indirectQuality{ node["RayGiHalfResolution"].as<bool>( true ) ? settings.mQuality.mIndirectQuality : renderer::IndirectLightingQuality::eBest };
         settings.mRayTracing.mIndirectLighting = static_cast<renderer::IndirectLighting>( glm::min(
             node["IndirectLighting"].as<core::u32>( static_cast<core::u32>( indirectLighting ) ), static_cast<core::u32>( renderer::IndirectLighting::eRayTraced ) ) );
-        settings.mRayTracing.mIndirectQuality = static_cast<renderer::IndirectLightingQuality>( glm::min(
+        settings.mQuality.mIndirectQuality = static_cast<renderer::IndirectLightingQuality>( glm::min(
             node["IndirectQuality"].as<core::u32>( static_cast<core::u32>( indirectQuality ) ), static_cast<core::u32>( renderer::IndirectLightingQuality::eBest ) ) );
         settings.mRayTracing.mAmbientOcclusionEnabled = node["RayTracedAmbientOcclusion"].as<bool>( settings.mRayTracing.mAmbientOcclusionEnabled );
         settings.mRayTracing.mUseCosineWeightedAoSampling = node["AoCosineSampling"].as<bool>( settings.mRayTracing.mUseCosineWeightedAoSampling );
@@ -616,10 +616,10 @@ namespace mikoto::project {
             values.mShadowMapRange = clouds["ShadowMapRange"].as<float>( values.mShadowMapRange );
         }
 
-        ReadAmbientOcclusion( node, settings.mAmbientOcclusion );
+        ReadAmbientOcclusion( node, settings.mAmbientOcclusion, settings.mQuality.mAmbientOcclusion );
         settings.mFogQuality = static_cast<renderer::FogQuality>( node["FogQuality"].as<unsigned>( static_cast<unsigned>( settings.mFogQuality ) ) );
-        settings.mDepthOfFieldQuality = static_cast<renderer::DepthOfFieldQuality>( node["DepthOfFieldQuality"].as<unsigned>( static_cast<unsigned>( settings.mDepthOfFieldQuality ) ) );
-        settings.mBloom.mEnabled = node["BloomEnabled"].as<bool>( settings.mBloom.mEnabled );
+        settings.mQuality.mDepthOfField = static_cast<renderer::DepthOfFieldQuality>( node["DepthOfFieldQuality"].as<unsigned>( static_cast<unsigned>( settings.mQuality.mDepthOfField ) ) );
+        settings.mQuality.mBloom = node["BloomEnabled"].as<bool>( settings.mQuality.mBloom );
         settings.mBloom.mMethod = static_cast<renderer::BloomMethod>(
             glm::min( node["BloomMethod"].as<core::u32>( 0u ), static_cast<core::u32>( renderer::BloomMethod::eGlow ) ) );
         settings.mBloom.mSpread = node["BloomSpread"].as<float>( settings.mBloom.mSpread );
@@ -1205,10 +1205,10 @@ namespace mikoto::project {
         // Compare the fields written by WriteRendererSettings, excluding transient
         // renderer diagnostics. Reapplying unchanged settings must not dirty a project.
         const auto persistentFields{ []( const renderer::SceneRenderSettings &value ) {
-            return std::tie( value.mResolution, value.mShadingPath, value.mAntiAliasing, value.mTemporalAntiAliasing, value.mMotionBlur, value.mOutlinesEnabled, value.mGlintsSoftened, value.mSharedLightEnabled, value.mMultisampling, value.mShadowQuality,
-                value.mShadowMethod, value.mShadowDistance, value.mContactShadowsEnabled, value.mContactShadowLength, value.mLodError, value.mVirtualGeometryEnabled, value.mPlantClustersEnabled, value.mComputeClustersEnabled, value.mClusterMemoryShare, value.mCascadedShadowsEnabled, value.mRayTracing.mPathTracingEnabled,
-                value.mRayTracing.mShadowsEnabled, value.mRayTracing.mReflectionsEnabled,
-                value.mRayTracing.mIndirectLighting, value.mRayTracing.mIndirectQuality, value.mRayTracing.mAmbientOcclusionEnabled,
+            return std::tie( value.mQuality, value.mShadingPath, value.mTemporalAntiAliasing, value.mMotionBlur, value.mOutlinesEnabled, value.mGlintsSoftened, value.mSharedLightEnabled,
+                value.mShadowMethod, value.mShadowDistance, value.mContactShadowsEnabled, value.mContactShadowLength, value.mVirtualGeometryEnabled, value.mPlantClustersEnabled, value.mComputeClustersEnabled, value.mClusterMemoryShare, value.mRayTracing.mPathTracingEnabled,
+                value.mRayTracing.mReflectionsEnabled,
+                value.mRayTracing.mIndirectLighting, value.mRayTracing.mAmbientOcclusionEnabled,
                 value.mRayTracing.mUseCosineWeightedAoSampling, value.mRayTracing.mAoSamplesPerFrame, value.mRayTracing.mAoMaxDistance,
                 value.mRayTracing.mShadowSamplesPerFrame, value.mRayTracing.mReflectionMaxBounces,
                 value.mRayTracing.mRayGiSamplesPerFrame,
@@ -1222,8 +1222,8 @@ namespace mikoto::project {
                 value.mRayTracing.mRestirIndirectMode, value.mRayTracing.mPathDensity, value.mRayTracing.mSampledLampsEnabled, value.mRayTracing.mRadianceCacheEnabled,
                 value.mRayTracing.mPathGuidingEnabled,
                 value.mDisplay.mEncoding, value.mDisplay.mPaperWhite, value.mDisplay.mPeak,
-                value.mAmbientOcclusion, value.mFogQuality, value.mDepthOfFieldQuality,
-                value.mBloom.mEnabled, value.mBloom.mMethod, value.mBloom.mSpread, value.mBloom.mThreshold, value.mBloom.mIntensity,
+                value.mAmbientOcclusion, value.mFogQuality,
+                value.mBloom.mMethod, value.mBloom.mSpread, value.mBloom.mThreshold, value.mBloom.mIntensity,
                 value.mBloom.mScatter, value.mBloom.mRadius, value.mChromaticAberration.mEnabled,
                 value.mChromaticAberration.mIntensity, value.mChromaticAberration.mStartOffset,
                 value.mVisualizeCascades, value.mSelectionOutlineWidth, value.mSelectionOutlineFade, value.mSelectionOutlineColor,

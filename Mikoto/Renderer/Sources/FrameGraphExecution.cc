@@ -147,7 +147,7 @@ namespace mikoto::renderer {
         mExecutedPassCount = 0;
         mRecordedThisFrame = false;
         mLastFrame = RenderSystem::Get()->GetFrameIndex();
-        mObserver = RenderSystem::Get()->GetFrameGraphs().GetObserver( *this );
+        mObserver = mFlags.Has( FrameGraphFlagsBits::EnableHooks ) ? RenderSystem::Get()->GetFrameGraphs().GetObserver( *this ) : nullptr;
 
         // Nothing may run beside a pass that is measured alone.
         if ( const bool isAlone{ mGpuProfiler && mGpuProfiler->IsMeasuringAlone() }; isAlone != mIsMeasuredAlone ) {
@@ -187,9 +187,10 @@ namespace mikoto::renderer {
         // After the schedule: a read group stays on one queue.
         PlanReadGroups();
 
-        for ( const auto &[name, node]: mNodeControl->mNodes ) {
-            if ( auto *statistics{ mStatisticsManager->GetNode( name ) } ) {
-                statistics->mExecutedThisFrame = false;
+        for ( auto &[name, node]: mNodeControl->mNodes ) {
+            node.mHasRecorded = false;
+
+            if ( auto *statistics{ mFlags.Has( FrameGraphFlagsBits::EnableStatistics ) ? mStatisticsManager->GetNode( name ) : nullptr } ) {
                 statistics->mCommands = {};
                 statistics->mDrawCallCount = 0;
                 statistics->mDispatchCallCount = 0;
@@ -613,7 +614,11 @@ namespace mikoto::renderer {
         const tracy::ScopedZone cpuZone{ pass.mSourceLocation.line(), file.data(), file.size(), function.data(), function.size(), pass.mName.data(), pass.mName.size(), core::u32{}, MIKOTO_TRACY_CALLSTACK_DEPTH, true };
 #endif
 
-        commands.BeginDebugLabel( pass.mDebugLabel, rhi::kColorTransparent );
+        const bool isLabeled{ mFlags.Has( FrameGraphFlagsBits::EnableDebugNames ) };
+
+        if ( isLabeled ) {
+            commands.BeginDebugLabel( pass.mDebugLabel, rhi::kColorTransparent );
+        }
 
         // Resource transitions count towards the GPU cost of the pass.
 #if defined( MIKOTO_ENABLE_TRACY )
@@ -648,13 +653,41 @@ namespace mikoto::renderer {
         }
 #endif
 
-        const double elapsed{ timer.GetCurrentProgress( core::TimeUnit::eMilliseconds ) };
+        if ( mFlags.Has( FrameGraphFlagsBits::EnableStatistics ) ) {
+            UpdateStatistics( pass, work, timer.GetCurrentProgress( core::TimeUnit::eMilliseconds ) );
+        }
+
+        pass.mHasRecorded = true;
+        ++mExecutedPassCount;
+
+        if ( isLabeled ) {
+            commands.EndDebugLabel();
+        }
+
+        if ( pass.mExecutionPolicy == FGExecutionPolicy::eOnce || pass.mExecutionPolicy == FGExecutionPolicy::eOnWake ) {
+            pass.mIsAlive = false;
+        }
+
+        // What the pass recorded decides its kind of work; a pass mixing draws and dispatches
+        // counts as drawing.
+        if ( work.mDrawCallCount + work.mIndirectDrawCallCount > 0 ) {
+            return FGWorkload::eGraphics;
+        }
+
+        if ( work.mDispatchCallCount + work.mRayDispatchCallCount > 0 ) {
+            return FGWorkload::eCompute;
+        }
+
+        return pass.mType == FGPassType::eTransfer ? FGWorkload::eCopy : FGWorkload::eNone;
+    }
+
+    auto FrameGraph::UpdateStatistics( const FrameGraphPass &pass, const rhi::CommandListStatistics &work, const core::f64 elapsed ) -> void {
         auto &statistics{ *mStatisticsManager->GetNode( pass.mName ) };
 
         statistics.mLastExecutionTime = elapsed;
         statistics.mCommands = work;
-        statistics.mDrawCallCount = core::as<core::u32>( statistics.mCommands.mDrawCallCount );
-        statistics.mDispatchCallCount = core::as<core::u32>( statistics.mCommands.mDispatchCallCount );
+        statistics.mDrawCallCount = core::as<core::u32>( work.mDrawCallCount );
+        statistics.mDispatchCallCount = core::as<core::u32>( work.mDispatchCallCount );
 
         if ( statistics.mExecutionCount == 0 || elapsed < statistics.mMinExecutionTime ) {
             statistics.mMinExecutionTime = elapsed;
@@ -665,28 +698,6 @@ namespace mikoto::renderer {
         }
 
         ++statistics.mExecutionCount;
-        statistics.mExecutedThisFrame = true;
-        ++mExecutedPassCount;
-
-        commands.EndDebugLabel();
-
-        if ( pass.mExecutionPolicy == FGExecutionPolicy::eOnce || pass.mExecutionPolicy == FGExecutionPolicy::eOnWake ) {
-            pass.mIsAlive = false;
-        }
-
-        // What the pass recorded decides its kind of work; a pass mixing draws and dispatches
-        // counts as drawing.
-        const auto &recorded{ statistics.mCommands };
-
-        if ( recorded.mDrawCallCount + recorded.mIndirectDrawCallCount > 0 ) {
-            return FGWorkload::eGraphics;
-        }
-
-        if ( recorded.mDispatchCallCount + recorded.mRayDispatchCallCount > 0 ) {
-            return FGWorkload::eCompute;
-        }
-
-        return pass.mType == FGPassType::eTransfer ? FGWorkload::eCopy : FGWorkload::eNone;
     }
 
     // Afterwards everything is as the pass left it, so that the plan of the frame still holds.

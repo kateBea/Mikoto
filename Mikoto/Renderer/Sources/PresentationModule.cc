@@ -56,6 +56,23 @@ namespace mikoto::renderer {
     static constexpr auto kRadianceCopyPass{ "SceneRadiance_Copy" };
     static constexpr auto kRadianceTransitionPass{ "SceneRadiance_Transition" };
 
+    static constexpr auto kResolvePass{ "FinalImage_Resolve" };
+    static constexpr auto kFinalImageFormat{ Format::eBGRA8_UNORM };
+
+    static auto CreateFullQuadPipeline( FrameGraph& graph, const core::cstr name, const core::cstr pixelShader ) -> FGPipelineHandle {
+        return graph.Create( FGPipelineDescription{}
+            .SetName( name )
+            .SetPipelineType( PipelineType::eGraphics )
+            .SetTopology( PrimitiveTopology::eTriangleList )
+            .SetCullMode( CullMode::eNone )
+            .SetDepthTest( false )
+            .SetDepthWrite( false )
+            .SetBlendEnable( false )
+            .AddColorFormat( kFinalImageFormat )
+            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
+            .PushShader( pixelShader, FGStageType::ePixel ) );
+    }
+
     // How a radiance target arrives and leaves: sampled by any stage ( ReflectionProbeWorld's faces ).
     static constexpr ResourceUsage kRadianceSampledUsage{
         .mStages = PipelineStageFlagsBits::AllCommands,
@@ -293,177 +310,94 @@ namespace mikoto::renderer {
         return { FGResourceManager::kInvalidResourceHandle };
     }
 
-    auto PresentationModule::RegisterFullQuadRender( FrameGraph& graph, FGTextureHandle source ) -> void {
+    auto PresentationModule::RegisterFullQuadRender( FrameGraph& graph ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
-        // Create the resources
         auto& info{ graph.GetOrCreate<PresentationPassData>() };
-
         const auto dimensions{ InferDimensions( mResolution ) };
 
-        auto colorImage{ FGTextureDescription{}
+        info.mColorImage = graph.Create( FGTextureDescription{}
             .SetName( "PresentationPassData_ColorImage01" )
             .SetWidth( core::as<core::i32>( dimensions.first ) )
             .SetHeight( core::as<core::i32>( dimensions.second ) )
             .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
             .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
             .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-            .SetFormat( renderer::rhi::Format::eBGRA8_UNORM ) };
-        info.mColorImage = graph.Create( colorImage );
+            .SetFormat( kFinalImageFormat ) );
         mFinalImageHandle = info.mColorImage;
 
-        auto pipelineBuilder{ FGPipelineDescription{}
-            .SetName( "ResourceTransition_Pipeline01" )
-            .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
-            .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleStrip )
-            .SetDepthTest( false )
-            .SetDepthWrite( false )
-            .SetBlendEnable( false )
-            .AddColorFormat( renderer::rhi::Format::eBGRA8_UNORM )
-            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
-            .PushShader( "FullQuad_Frag.slang", FGStageType::ePixel ) };
-        info.mPipeline = graph.Create( pipelineBuilder );
+        info.mPipeline = CreateFullQuadPipeline( graph, "FinalImage_Pipeline", "FullQuad_Frag.slang" );
 
-        info.mClusterHeatmapPipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "ClusterHeatmap_Pipeline" )
-            .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
-            .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
-            .SetCullMode( renderer::rhi::CullMode::eNone )
-            .SetDepthTest( false )
-            .SetDepthWrite( false )
-            .SetBlendEnable( false )
-            .AddColorFormat( renderer::rhi::Format::eBGRA8_UNORM )
-            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
-            .PushShader( "ClusterHeatmap_Frag.slang", FGStageType::ePixel ) );
+        // Every image that one can look at is an input. For who can't look, the graph drops what only makes those.
+        if ( graph.GetFlags().Has( FrameGraphFlagsBits::EnableDebugResources ) ) {
+            RegisterChosenImage( graph );
+        }
+        else {
+            RegisterFinishedImage( graph );
+        }
+    }
 
-        const auto ssaoDebugPipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "SSAODebug_Pipeline" )
-            .SetPipelineType( rhi::PipelineType::eGraphics )
-            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
-            .SetCullMode( rhi::CullMode::eNone )
-            .SetDepthTest( false )
-            .SetDepthWrite( false )
-            .SetBlendEnable( false )
-            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
-            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
-            .PushShader( "SSAODebug_Frag.slang", FGStageType::ePixel ) ) };
+    auto PresentationModule::RegisterFinishedImage( FrameGraph& graph ) -> void {
+        const auto source{ graph.GetData<PostProcessModuleInfo>().mAfterToneMapping.mColorImage };
 
-        const auto visibilityDebugPipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "VisibilityBufferDebug_Pipeline" )
-            .SetPipelineType( rhi::PipelineType::eGraphics )
-            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
-            .SetCullMode( rhi::CullMode::eNone )
-            .SetDepthTest( false )
-            .SetDepthWrite( false )
-            .SetBlendEnable( false )
-            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
-            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
-            .PushShader( "VisibilityBufferDebug_Frag.slang", FGStageType::ePixel ) ) };
+        graph.AddTask( FGTask::Raster( kResolvePass, kPassGroup )
+            .Reads( source )
+            .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
+            .Executes( [this, source]( RasterContext& ctx, core::Blackboard& b ) {
+                SetImage( ctx, b, source );
+                Draw( ctx, b, b.Get<PresentationPassData>().mPipeline );
+            } ) );
+    }
 
-        const auto streamingDebugPipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "TextureStreamingDebug_Pipeline" )
-            .SetPipelineType( rhi::PipelineType::eGraphics )
-            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
-            .SetCullMode( rhi::CullMode::eNone )
-            .SetDepthTest( false )
-            .SetDepthWrite( false )
-            .SetBlendEnable( false )
-            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
-            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
-            .PushShader( "TextureStreamingDebug_Frag.slang", FGStageType::ePixel ) ) };
+    auto PresentationModule::SetImage( RasterContext& ctx, const core::Blackboard& b, const FGTextureHandle image ) const -> void {
+        struct Parameters {
+            core::u32 mTexture{};
+            core::u32 mSampler{};
+        } parameters{
+            .mTexture = ctx.GetSRV( image ),
+            .mSampler = ctx.GetSampler( b.Get<GeometrySceneInfo>().mBasicSampler ),
+        };
 
-        const auto indirectDebugPipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "IndirectLightDebug_Pipeline" )
-            .SetPipelineType( rhi::PipelineType::eGraphics )
-            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
-            .SetCullMode( rhi::CullMode::eNone )
-            .SetDepthTest( false )
-            .SetDepthWrite( false )
-            .SetBlendEnable( false )
-            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
-            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
-            .PushShader( "IndirectLightDebug_Frag.slang", FGStageType::ePixel ) ) };
+        ctx.SetParameters( parameters );
+    }
 
-        const auto motionDebugPipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "MotionDebug_Pipeline" )
-            .SetPipelineType( rhi::PipelineType::eGraphics )
-            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
-            .SetCullMode( rhi::CullMode::eNone )
-            .SetDepthTest( false )
-            .SetDepthWrite( false )
-            .SetBlendEnable( false )
-            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
-            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
-            .PushShader( "MotionDebug_Frag.slang", FGStageType::ePixel ) ) };
+    auto PresentationModule::Draw( RasterContext& ctx, const core::Blackboard& b, const FGPipelineHandle pipeline ) const -> void {
+        const auto [width, height]{ InferDimensions( mResolution ) };
 
-        const auto shadowPagesPipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "ShadowPagesDebug_Pipeline" )
-            .SetPipelineType( rhi::PipelineType::eGraphics )
-            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
-            .SetCullMode( rhi::CullMode::eNone )
-            .SetDepthTest( false )
-            .SetDepthWrite( false )
-            .SetBlendEnable( false )
-            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
-            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
-            .PushShader( "ShadowPagesDebug_Frag.slang", FGStageType::ePixel ) ) };
+        ctx.BeginRender( RenderBeginDescription{}
+            .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
+            .AddRenderTarget( b.Get<PresentationPassData>().mColorImage, renderer::rhi::Color{ .0f }, renderer::rhi::LoadOp::eClear ) );
 
-        const auto shadowMapsPipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "ShadowMapsDebug_Pipeline" )
-            .SetPipelineType( rhi::PipelineType::eGraphics )
-            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
-            .SetCullMode( rhi::CullMode::eNone )
-            .SetDepthTest( false )
-            .SetDepthWrite( false )
-            .SetBlendEnable( false )
-            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
-            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
-            .PushShader( "ShadowMapsDebug_Frag.slang", FGStageType::ePixel ) ) };
+        ctx.SetViewport( renderer::rhi::ViewportState{}
+            .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( width ), core::as<core::f32>( height ) ) ) );
 
-        const auto shadingRatePipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "ShadingRateDebug_Pipeline" )
-            .SetPipelineType( rhi::PipelineType::eGraphics )
-            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
-            .SetCullMode( rhi::CullMode::eNone )
-            .SetDepthTest( false )
-            .SetDepthWrite( false )
-            .SetBlendEnable( false )
-            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
-            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
-            .PushShader( "ShadingRateDebug_Frag.slang", FGStageType::ePixel ) ) };
+        ctx.Bind( pipeline );
+        ctx.Draw( 3 );
+        ctx.EndRender();
+    }
 
-        const auto guideDebugPipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "SurfaceGuideDebug_Pipeline" )
-            .SetPipelineType( rhi::PipelineType::eGraphics )
-            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
-            .SetCullMode( rhi::CullMode::eNone )
-            .SetDepthTest( false )
-            .SetDepthWrite( false )
-            .SetBlendEnable( false )
-            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
-            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
-            .PushShader( "SurfaceGuideDebug_Frag.slang", FGStageType::ePixel ) ) };
+    auto PresentationModule::RegisterChosenImage( FrameGraph& graph ) -> void {
+        const auto clusterHeatmapPipeline{ CreateFullQuadPipeline( graph, "ClusterHeatmap_Pipeline", "ClusterHeatmap_Frag.slang" ) };
+        const auto ssaoDebugPipeline{ CreateFullQuadPipeline( graph, "SSAODebug_Pipeline", "SSAODebug_Frag.slang" ) };
+        const auto visibilityDebugPipeline{ CreateFullQuadPipeline( graph, "VisibilityBufferDebug_Pipeline", "VisibilityBufferDebug_Frag.slang" ) };
+        const auto streamingDebugPipeline{ CreateFullQuadPipeline( graph, "TextureStreamingDebug_Pipeline", "TextureStreamingDebug_Frag.slang" ) };
+        const auto indirectDebugPipeline{ CreateFullQuadPipeline( graph, "IndirectLightDebug_Pipeline", "IndirectLightDebug_Frag.slang" ) };
+        const auto motionDebugPipeline{ CreateFullQuadPipeline( graph, "MotionDebug_Pipeline", "MotionDebug_Frag.slang" ) };
+        const auto shadowPagesPipeline{ CreateFullQuadPipeline( graph, "ShadowPagesDebug_Pipeline", "ShadowPagesDebug_Frag.slang" ) };
+        const auto shadowMapsPipeline{ CreateFullQuadPipeline( graph, "ShadowMapsDebug_Pipeline", "ShadowMapsDebug_Frag.slang" ) };
+        const auto shadingRatePipeline{ CreateFullQuadPipeline( graph, "ShadingRateDebug_Pipeline", "ShadingRateDebug_Frag.slang" ) };
+        const auto guideDebugPipeline{ CreateFullQuadPipeline( graph, "SurfaceGuideDebug_Pipeline", "SurfaceGuideDebug_Frag.slang" ) };
 
         FGPipelineHandle denoiserGuidePipeline{};
-        if ( const auto *rays{ graph.GetBlackboard().TryGet<RayTracingInfo>() };
-             rays && rays->mSignals.mColor.mHandle ) {
-            denoiserGuidePipeline = graph.Create( FGPipelineDescription{}
-                .SetName( "DenoiserGuides_Pipeline" )
-                .SetPipelineType( rhi::PipelineType::eGraphics )
-                .SetTopology( rhi::PrimitiveTopology::eTriangleList )
-                .SetCullMode( rhi::CullMode::eNone )
-                .SetDepthTest( false )
-                .SetDepthWrite( false )
-                .SetBlendEnable( false )
-                .AddColorFormat( rhi::Format::eBGRA8_UNORM )
-                .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
-                .PushShader( "DenoiserGuides_Frag.slang", FGStageType::ePixel ) );
+
+        if ( const auto *rays{ graph.TryGetData<RayTracingInfo>() }; rays && rays->mSignals.mColor.mHandle ) {
+            denoiserGuidePipeline = CreateFullQuadPipeline( graph, "DenoiserGuides_Pipeline", "DenoiserGuides_Frag.slang" );
         }
 
         const auto &presentData{ graph.GetData<PresentationPassData>() };
         const auto *rays{ graph.TryGetData<RayTracingInfo>() };
 
-        auto task{ FGTask::Raster( "FinalImage_Resolve", kPassGroup ) };
+        auto task{ FGTask::Raster( kResolvePass, kPassGroup ) };
 
         // NRD alone provides a validation attachment. Declare its read
         // when allocated; readiness is updated later during filtering.
@@ -482,127 +416,116 @@ namespace mikoto::renderer {
             }
         }
 
-        if ( source.mHandle != FGResourceManager::kInvalidResourceHandle ) {
-            task.Reads( source );
+        // Declare all selectable sources up front. Output selection
+        // can then change without rebuilding the graph, while each
+        // source still receives the required read synchronization.
+        const auto &prePassData{ graph.GetData<PrepassModuleInfo>() };
+        const auto &shadingPassData{ graph.GetData<GeomShadingModuleInfo>() };
+        const auto &displayEffectsData{ graph.GetData<DisplayEffectsModuleInfo>() };
+        const auto &postProcessData{ graph.GetData<PostProcessModuleInfo>() };
 
-            if ( rays ) {
-                task.Reads( rays->mAmbientOcclusion );
+        const FGTextureHandle sources[]{
+            prePassData.mGBufferDistanceTarget,
+            prePassData.mGBufferNormalTarget,
+            prePassData.mGBufferColorTarget,
+            prePassData.mGBufferEmissiveTarget,
+
+            displayEffectsData.mVignetteCompositeTarget,
+            postProcessData.mScreenSpaceAoTarget,
+
+            graph.GetData<WireframeData>().mColorImage,
+            graph.GetData<OverdrawDebugViewData>().mColorImage,
+            graph.GetData<MeshletDebugViewData>().mColorImage,
+
+            shadingPassData.mTonemapColor,
+            shadingPassData.mColorImage,
+            shadingPassData.mShadingRates,
+
+            postProcessData.mBeforeToneMapping.mColorImage,
+            postProcessData.mAfterToneMapping.mColorImage,
+
+            prePassData.mDepthPrepassColorTarget,
+            rays ? rays->mAmbientOcclusion : FGTextureHandle{},
+            prePassData.mPrepassDepthTarget,
+            prePassData.mVisibilityTarget,
+        };
+
+        for ( const auto handle: sources ) {
+            if ( handle.mHandle != FGResourceManager::kInvalidResourceHandle ) {
+                task.Reads( handle );
             }
         }
-        else {
-            // Declare all selectable sources up front. Output selection
-            // can then change without rebuilding the graph, while each
-            // source still receives the required read synchronization.
-            const auto &prePassData{ graph.GetData<PrepassModuleInfo>() };
-            const auto &shadingPassData{ graph.GetData<GeomShadingModuleInfo>() };
-            const auto &displayEffectsData{ graph.GetData<DisplayEffectsModuleInfo>() };
-            const auto &postProcessData{ graph.GetData<PostProcessModuleInfo>() };
 
-            const FGTextureHandle sources[]{
-                prePassData.mGBufferDistanceTarget,
-                prePassData.mGBufferNormalTarget,
-                prePassData.mGBufferColorTarget,
-                prePassData.mGBufferEmissiveTarget,
-
-                displayEffectsData.mVignetteCompositeTarget,
-                postProcessData.mScreenSpaceAoTarget,
-
-                graph.GetData<WireframeData>().mColorImage,
-                graph.GetData<OverdrawDebugViewData>().mColorImage,
-                graph.GetData<MeshletDebugViewData>().mColorImage,
-
-                shadingPassData.mTonemapColor,
-                shadingPassData.mColorImage,
-                shadingPassData.mShadingRates,
-
-                postProcessData.mBeforeToneMapping.mColorImage,
-                postProcessData.mAfterToneMapping.mColorImage,
-
-                prePassData.mDepthPrepassColorTarget,
-                rays ? rays->mAmbientOcclusion : FGTextureHandle{},
-                prePassData.mPrepassDepthTarget,
-                prePassData.mVisibilityTarget,
-            };
-
-            for ( const auto handle: sources ) {
-                if ( handle.mHandle != FGResourceManager::kInvalidResourceHandle ) {
-                    task.Reads( handle );
-                }
-            }
-
-            // Ray-traced sun shadows need its frame, but no motion.
-            if ( const auto *temporal{ graph.TryGetData<TemporalModuleInfo>() }; temporal && temporal->mMotion.mHandle ) {
-                task.Reads( temporal->mMotion );
-            }
-
-            if ( const auto *shadows{ graph.TryGetData<ShadowMapInfo>() } ) {
-                ReadShadowMaps( task, *shadows );
-            }
-
-            UseGeometryScene( task, graph.GetData<GeometrySceneInfo>(), FGPipelineStage::ePixelShader );
-
-            // Debug presentation reads the culling result on the GPU. Declare
-            // its compute-to-fragment dependency even though the heatmap
-            // pipeline is selected only when that output is requested.
-            task.Reads( graph.GetData<CameraModuleInfo>().mCameraData );
-            ReadLights( task, graph );
-            ReadAmbientLight( task, graph );
-
-            if ( rays && rays->mRadianceCache.mFrame.mHandle ) {
-                // The lookup reads through writable views.
-                task.Reads( rays->mRadianceCache.mFrame )
-                    .ReadsStorage( FGPipelineStage::ePixelShader, rays->mRadianceCache.mKeys )
-                    .ReadsStorage( FGPipelineStage::ePixelShader, rays->mRadianceCache.mEntries );
-            }
-
-            // The decal heatmap reads the decals' cluster lists the same way.
-            ReadDecals( task, graph );
+        // Ray-traced sun shadows need its frame, but no motion.
+        if ( const auto *temporal{ graph.TryGetData<TemporalModuleInfo>() }; temporal && temporal->mMotion.mHandle ) {
+            task.Reads( temporal->mMotion );
         }
+
+        if ( const auto *shadows{ graph.TryGetData<ShadowMapInfo>() } ) {
+            ReadShadowMaps( task, *shadows );
+        }
+
+        UseGeometryScene( task, graph.GetData<GeometrySceneInfo>(), FGPipelineStage::ePixelShader );
+
+        // Debug presentation reads the culling result on the GPU. Declare
+        // its compute-to-fragment dependency even though the heatmap
+        // pipeline is selected only when that output is requested.
+        task.Reads( graph.GetData<CameraModuleInfo>().mCameraData );
+        ReadLights( task, graph );
+        ReadAmbientLight( task, graph );
+
+        if ( rays && rays->mRadianceCache.mFrame.mHandle ) {
+            // The lookup reads through writable views.
+            task.Reads( rays->mRadianceCache.mFrame )
+                .ReadsStorage( FGPipelineStage::ePixelShader, rays->mRadianceCache.mKeys )
+                .ReadsStorage( FGPipelineStage::ePixelShader, rays->mRadianceCache.mEntries );
+        }
+
+        // The decal heatmap reads the decals' cluster lists the same way.
+        ReadDecals( task, graph );
 
         task.ColorAttachment( presentData.mColorImage );
 
-        graph.AddTask( task.Executes( [this, source, ssaoDebugPipeline, visibilityDebugPipeline, streamingDebugPipeline, guideDebugPipeline, motionDebugPipeline, shadowPagesPipeline, shadowMapsPipeline, shadingRatePipeline, indirectDebugPipeline, denoiserGuidePipeline]( RasterContext& ctx, core::Blackboard& b ) {
+        graph.AddTask( task.Executes( [this, clusterHeatmapPipeline, ssaoDebugPipeline, visibilityDebugPipeline, streamingDebugPipeline, guideDebugPipeline, motionDebugPipeline, shadowPagesPipeline, shadowMapsPipeline, shadingRatePipeline, indirectDebugPipeline, denoiserGuidePipeline]( RasterContext& ctx, core::Blackboard& b ) {
             const auto& presentData{ b.Get<PresentationPassData>() };
             const auto& geometryData{ b.Get<GeometrySceneInfo>() };
 
-            const bool fixedSource{ source.mHandle != FGResourceManager::kInvalidResourceHandle };
             const bool decalHeatmap{ mPresentTarget == FinalImageType::eDecalClusterHeatmap || mPresentTarget == FinalImageType::eDecalClusterHeatmapOverlay };
             const bool contribution{ mPresentTarget == FinalImageType::eLightContribution || mPresentTarget == FinalImageType::eLightContributionOverlay };
             const bool heatmapOverlay{ mPresentTarget == FinalImageType::eClusterHeatmapOverlay || mPresentTarget == FinalImageType::eDecalClusterHeatmapOverlay ||
                 mPresentTarget == FinalImageType::eLightContributionOverlay };
-            const bool heatmap{ !fixedSource && ( mPresentTarget == FinalImageType::eClusterHeatmap || mPresentTarget == FinalImageType::eClusterHeatmapOverlay ||
-                mPresentTarget == FinalImageType::eClusterGrid || decalHeatmap || contribution ) };
+            const bool heatmap{ mPresentTarget == FinalImageType::eClusterHeatmap || mPresentTarget == FinalImageType::eClusterHeatmapOverlay ||
+                mPresentTarget == FinalImageType::eClusterGrid || decalHeatmap || contribution };
             const bool rayAoDebug{ mPresentTarget == FinalImageType::eRayTracedAmbientOcclusion };
-            const bool denoiserDebug{ mPresentTarget == FinalImageType::eDenoiserValidation };
             const bool guideTarget{ mPresentTarget >= FinalImageType::eDenoiserColor && mPresentTarget <= FinalImageType::eDenoiserRoughness };
             const bool denoiserGuideDebug{ guideTarget && b.Contains<RayTracingInfo>() && b.Get<RayTracingInfo>().mTraceOutputsReady && b.Get<RayTracingInfo>().mSignals.mColor.mHandle };
-            const bool ssaoDebug{ rayAoDebug || ( !fixedSource && mPresentTarget == FinalImageType::eSsao &&
+            const bool ssaoDebug{ rayAoDebug || ( mPresentTarget == FinalImageType::eSsao &&
                 b.Get<PostProcessModuleInfo>().mScreenSpaceAoTarget.mHandle ) };
             const bool virtualView{ mPresentTarget >= FinalImageType::eVirtualClusters && mPresentTarget <= FinalImageType::eTriangleSize };
 
             // Without a visibility buffer the finished image shows instead.
-            const bool visibilityDebug{ !fixedSource && ( mPresentTarget == FinalImageType::eVisibilityBuffer || virtualView ) &&
+            const bool visibilityDebug{ ( mPresentTarget == FinalImageType::eVisibilityBuffer || virtualView ) &&
                 b.Get<PrepassModuleInfo>().mVisibilityBufferEnabled };
 
-            const bool streamingDebug{ !fixedSource && mPresentTarget == FinalImageType::eTextureStreaming &&
+            const bool streamingDebug{ mPresentTarget == FinalImageType::eTextureStreaming &&
                 b.Get<PrepassModuleInfo>().mVisibilityBufferEnabled };
 
             const auto* temporal{ b.TryGet<TemporalModuleInfo>() };
-            const bool motionDebug{ !fixedSource && mPresentTarget == FinalImageType::eMotion && temporal && temporal->mMotion.mHandle };
+            const bool motionDebug{ mPresentTarget == FinalImageType::eMotion && temporal && temporal->mMotion.mHandle };
 
             // One without a sun wasn't filled this frame.
             const auto* shadows{ b.TryGet<ShadowMapInfo>() };
-            const bool shadowPagesDebug{ !fixedSource && mPresentTarget == FinalImageType::eShadowPages && shadows && shadows->mHasPages };
+            const bool shadowPagesDebug{ mPresentTarget == FinalImageType::eShadowPages && shadows && shadows->mHasPages };
 
-            const bool shadowMapsDebug{ !fixedSource && mPresentTarget >= FinalImageType::eShadowTexels && mPresentTarget <= FinalImageType::eShadowTiles &&
+            const bool shadowMapsDebug{ mPresentTarget >= FinalImageType::eShadowTexels && mPresentTarget <= FinalImageType::eShadowTiles &&
                 shadows && shadows->mRecordCount != 0 };
 
             const auto rates{ b.Contains<GeomShadingModuleInfo>() ? b.Get<GeomShadingModuleInfo>().mShadingRates : FGTextureHandle{} };
-            const bool rateDebug{ !fixedSource && mPresentTarget == FinalImageType::eShadingRate && rates.mHandle };
+            const bool rateDebug{ mPresentTarget == FinalImageType::eShadingRate && rates.mHandle };
 
-            const bool guideDebug{ !fixedSource && ( mPresentTarget == FinalImageType::eGBuffer_Position || mPresentTarget == FinalImageType::eGBuffer_Normals ) };
+            const bool guideDebug{ mPresentTarget == FinalImageType::eGBuffer_Position || mPresentTarget == FinalImageType::eGBuffer_Normals };
 
-            const bool indirectDebug{ !fixedSource && mPresentTarget >= FinalImageType::eAmbientLight && mPresentTarget <= FinalImageType::eRadianceCacheState };
+            const bool indirectDebug{ mPresentTarget >= FinalImageType::eAmbientLight && mPresentTarget <= FinalImageType::eRadianceCacheState };
 
             if ( indirectDebug ) {
                 const auto& prepass{ b.Get<PrepassModuleInfo>() };
@@ -758,25 +681,8 @@ namespace mikoto::renderer {
                 ctx.SetParameters( parameters );
             }
             else {
-                struct DrawParams {
-                    core::u32 mTextureIndex{};
-                    core::u32 mSamplerIndex{};
-                } params{
-                    .mTextureIndex = ctx.GetSRV( fixedSource && !rayAoDebug && !denoiserDebug && !guideTarget ? source : GetTargetImage( b ) ),
-                    .mSamplerIndex = ctx.GetSampler( geometryData.mBasicSampler )
-                };
-                ctx.SetParameters( params );
+                SetImage( ctx, b, GetTargetImage( b ) );
             }
-
-            const auto dimensions{ InferDimensions( mResolution ) };
-
-            const auto graphicsState{ RenderBeginDescription{}
-                .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
-                .AddRenderTarget( presentData.mColorImage, renderer::rhi::Color{ .0f }, renderer::rhi::LoadOp::eClear ) };
-            ctx.BeginRender( graphicsState );
-
-            ctx.SetViewport( renderer::rhi::ViewportState{}
-                .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
 
             // Debug views select their own fragment shaders within the existing presentation draw.
             auto pipeline{ presentData.mPipeline };
@@ -788,7 +694,7 @@ namespace mikoto::renderer {
                 pipeline = denoiserGuidePipeline;
             }
             else if ( heatmap ) {
-                pipeline = presentData.mClusterHeatmapPipeline;
+                pipeline = clusterHeatmapPipeline;
             }
             else if ( ssaoDebug ) {
                 pipeline = ssaoDebugPipeline;
@@ -815,12 +721,7 @@ namespace mikoto::renderer {
                 pipeline = guideDebugPipeline;
             }
 
-            ctx.Bind( pipeline );
-            ctx.Draw( 3 );
-
-            ctx.EndRender();
+            Draw( ctx, b, pipeline );
         } ) );
-
-
     }
 }// namespace mikoto::renderer

@@ -254,6 +254,10 @@ namespace mikoto::renderer {
     auto ReflectionProbeModule::RegisterDebugOverlay( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER();
 
+        if ( !graph.GetFlags().Has( FrameGraphFlagsBits::EnableDebugResources ) ) {
+            return;
+        }
+
         const auto pipeline{ graph.Create( FGPipelineDescription{}
             .SetName( "ReflectionProbe_Debug" )
             .SetPipelineType( rhi::PipelineType::eGraphics )

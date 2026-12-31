@@ -70,7 +70,7 @@ namespace mikoto::core {
         return true;
     }
 
-    auto CLAParser::GetCVarOverrides() const -> const eastl::vector<eastl::string>& {
+    auto CLAParser::GetUserOptions() const -> const eastl::vector<eastl::string>& {
         return mCVarOverrides;
     }
 

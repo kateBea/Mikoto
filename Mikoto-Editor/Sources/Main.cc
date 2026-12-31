@@ -554,7 +554,7 @@ auto RunEditor( const int argc, char** argv ) -> int {
         return parser.IsHelpRequested() ? EXIT_SUCCESS : EXIT_FAILURE;
     }
 
-    for ( const eastl::string& assignment: parser.GetCVarOverrides() ) {
+    for ( const eastl::string& assignment: parser.GetUserOptions() ) {
         if ( !mikoto::core::CVarRegistry::Get()->SetFromAssignment( assignment ) ) {
             MKT_CORE_LOGGER_ERROR( "Invalid CVar override '{}'. Expected --set name=value.", assignment );
             return EXIT_FAILURE;

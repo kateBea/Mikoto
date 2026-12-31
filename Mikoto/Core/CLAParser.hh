@@ -54,7 +54,7 @@ namespace mikoto::core {
          *
          * @returns Deferred CVar assignments.
          */
-        MKT_NODISCARD auto GetCVarOverrides() const -> const eastl::vector<eastl::string>&;
+        MKT_NODISCARD auto GetUserOptions() const -> const eastl::vector<eastl::string> &;
 
         /**
          * Returns parser help text or the most recent parsing error.

@@ -46,6 +46,7 @@
 #include <Text/LocalizationService.hh>
 
 #include <Application/ChoiceCards.hh>
+#include <Application/RendererTopics.hh>
 #include <Application/SettingsForm.hh>
 
 #include <Layers/EditorMcp.hh>
@@ -412,6 +413,27 @@ namespace mikoto::editor {
         return MKT_LOC( kKeys[static_cast<usize>( quality )] );
     }
 
+    // Custom is what comes out of other settings, so it can't be picked.
+    static auto DrawQualities( renderer::RenderQuality &quality ) -> bool {
+        using renderer::RenderQuality;
+
+        if ( !imgui::widget::BeginDropdown( "##Value", GetQualityName( quality ).c_str() ) ) {
+            return false;
+        }
+
+        bool hasChanged{};
+
+        for ( const auto choice: { RenderQuality::eLow, RenderQuality::eMedium, RenderQuality::eHigh, RenderQuality::eUltra } ) {
+            if ( ImGui::Selectable( GetQualityName( choice ).c_str(), choice == quality ) ) {
+                quality = choice;
+                hasChanged = true;
+            }
+        }
+
+        ImGui::EndCombo();
+        return hasChanged;
+    }
+
     auto PreferencesPanel::DrawRendering( SettingsForm &form ) -> void {
         const auto configured{ core::CVarRegistry::Get()->GetValue<eastl::string>( "renderer.api", kGraphicsApis.front().mName ) };
         const auto picked{ renderer::rhi::InferAPI( mGraphicsApi.empty() ? configured : mGraphicsApi ) };
@@ -423,22 +445,16 @@ namespace mikoto::editor {
         }
 
         if ( mState->mHasProject && mState->mEditorRenderer ) {
-            const auto quality{ mState->mEditorRenderer->GetQuality().GetPreset( scripting::GameSettings::IsRayTracingSupported() ) };
+            using renderer::RenderQuality;
+            auto quality{ mState->mEditorRenderer->GetQuality().GetPreset( scripting::GameSettings::IsRayTracingSupported() ) };
 
-            // It follows from the settings of the Renderer panel, so there is nothing to pick here.
-            ( void )form.Row( "renderer_quality", true, "preferences_quality_help",
-                [quality] {
-                    ImGui::BeginDisabled();
-
-                    if ( imgui::widget::BeginDropdown( "##Value", GetQualityName( quality ).c_str() ) ) {
-                        ImGui::EndCombo();
-                    }
-
-                    ImGui::EndDisabled();
-                    return false;
-                },
-                [] {} );
-            form.Warning( MKT_LOC( "preferences_quality_read_only" ) );
+            // The project's settings, which the Renderer panel shows one by one.
+            if ( form.Row( "renderer_quality", quality == RenderQuality::eMedium, "preferences_quality_help",
+                     [&quality] { return DrawQualities( quality ); }, [&quality] { quality = RenderQuality::eMedium; } ) ) {
+                auto settings{ mState->mEditorRenderer->GetSettings() };
+                settings.mQuality = renderer::QualityDescription::GetPresetDescription( quality );
+                ApplyRendererSettings( *mState, settings );
+            }
         }
 
         ( void )form.Row( "preferences_editor_api", mGraphicsApi.empty(), "preferences_graphics_api_help",

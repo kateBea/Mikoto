@@ -1,8 +1,7 @@
 # Mikoto Features
 
-Mikoto is an experimental C++26 game engine and editor under active development. This page lists what it can do today and,
-section by section, what is still missing. It describes the code as it is, which isn't a promise that every combination
-has been tested on every graphics card.
+Mikoto is still under  active development. This page lists what it can do today and,
+section by section, what is still missing.
 
 - [x] Implemented.
 - [ ] Missing. Not automatically planned; what is next stands at the end.
@@ -32,9 +31,9 @@ renderer of their own; [the table](#graphics-apis) says what it covers.
 
 ---
 
-# 1. Engine
+## 1. Engine
 
-## Scenes and worlds
+### Scenes and worlds
 
 - [x] Entity component system (EnTT) with actors, hierarchies and world transforms
 - [x] Scenes, prefabs, materials and projects as readable YAML files, with paths relative to the project
@@ -55,7 +54,7 @@ Missing
 - [ ] Saving and loading a running game as an engine feature
 - [ ] An actor that is switched off hides itself, but not the actors below it (their scripts do stop)
 
-## Physics
+### Physics
 
 - [x] Jolt for 3D, chosen by default; Box3D as a second 3D engine per scene (EXPERIMENTAL); Box2D for 2D scenes
 - [x] Static, kinematic and dynamic bodies with mass, friction, bounce, damping, gravity per body, frozen
@@ -81,13 +80,13 @@ Missing
 - [ ] Soft bodies, cloth, vehicles and buoyancy on Box3D
 - [ ] Physics on the graphics card
 
-## Destruction
+### Destruction
 
 - [x] Meshes cut into pieces in the editor, by cells, slices, bricks or a picture, in several levels
 - [x] Pieces held together by bonds that break from hits, blasts and their own weight
 - [x] Dust, sounds and debris that disappears again; script class `Destruction`; demo *Demolition*
 
-## Animation
+### Animation
 
 - [x] Skeletal animation through Ozz, with several skeletons per model and up to 1,024 joints each
 - [x] Skinning on the graphics card, and levels of detail for characters
@@ -103,7 +102,7 @@ Missing
 - [ ] Motion matching
 - [ ] Full-body inverse kinematics, and characters that keep their balance
 
-## Sequences and cameras
+### Sequences and cameras
 
 - [x] Sequences (`.mktsequence`): tracks for actors, cameras, clips, sound, events, subtitles and any property, with eases and curves
 - [x] Cameras with priorities and blends, for play and cutscenes alike
@@ -116,7 +115,7 @@ Missing
 - [ ] Split screen
 - [ ] Camera shakes that play a recorded animation
 
-## Scripting
+### Scripting
 
 - [x] C# (.NET 10), Luau and C++, with the same API in all three, modeled on Unity
 - [x] Several behaviors per actor, execution order, coroutines, and `async`/`await` in C#
@@ -133,7 +132,7 @@ Missing
 - [ ] Catching and hiding the mouse pointer from a script
 - [ ] A debugger inside the editor
 
-## Input
+### Input
 
 - [x] Keyboard, mouse, gamepads, touch screens and clipboard
 - [x] Input actions per project, with an editor in Preferences
@@ -143,7 +142,7 @@ Missing
 
 - [ ] A ready-made screen in which players change their keys
 
-## Audio
+### Audio
 
 - [x] Sound sources and listeners in the scene, with distance curves, Doppler and pitch
 - [x] 3D sound for headphones through Steam Audio
@@ -155,7 +154,7 @@ Missing
 - [ ] Sound blocked by walls, and reverb that comes from the shape of a room
 - [ ] Reverb zones, and an effects chain per mixer group
 
-## Video
+### Video
 
 - [x] H.264 video with AAC sound, decoded by the graphics card, on any mesh
 - [x] Video materials: looks of real screens, crop and fit, color, brightness in nits, HDR; a screen lights its surroundings
@@ -167,7 +166,7 @@ Missing
 - [ ] HEVC and AV1
 - [ ] Recording on a graphics card without an H.264 encoder
 
-## Multiplayer and networking
+### Multiplayer and networking
 
 - [x] Games for up to 16 players over GameNetworkingSockets; the server decides
 - [x] One program as server, host or client; a server needs no window, graphics card or sound card
@@ -183,7 +182,7 @@ Missing
 - [ ] Steamworks
 - [ ] Moving a game to another host when the first one leaves
 
-## Game interfaces
+### Game interfaces
 
 - [x] HTML and CSS interfaces through RmlUi, on the screen or as panels in the world: data bindings, transitions, animations,
       filters, blur, shadows and masks; reloaded when saved
@@ -196,7 +195,7 @@ Missing
 - [ ] A visual editor for RmlUi documents
 - [ ] Blur and shadows on panels in the world
 
-## Assets
+### Assets
 
 - [x] glTF, GLB, FBX, OBJ, DAE and more; Draco and meshopt compression, instances and KTX2 textures in glTF
 - [x] MaterialX import and export, OpenPBR export
@@ -215,7 +214,7 @@ Missing
 - [ ] Meshes made by node graphs
 - [ ] A list of what an asset uses and what uses it
 
-## Localization
+### Localization
 
 - [x] Editor in English (US and UK), Spanish, Japanese and Chinese
 - [x] Texts for games by key and language, with fonts for the characters of each
@@ -227,9 +226,9 @@ Missing
 
 ---
 
-# 2. Rendering
+## 2. Rendering
 
-## Foundation
+### Foundation
 
 - [x] A thin layer over the graphics APIs (RHI) that also works on its own, without the engine
 - [x] Bindless resources, buffer addresses, and layouts made from compiled shaders
@@ -256,10 +255,10 @@ Missing
 | OIDN | yes | no | no |
 | Recording video | yes | yes | no |
 
-OpenGL means 4.6 on computers. OpenGL ES 3.2, which phones have, draws the same picture and can be tried on a computer;
+OpenGL means 4.6 on desktops. OpenGL ES 3.2, which phones have, achieves similar results and can be tested on a desktop;
 games for Android use it.
 
-## Geometry
+### Geometry
 
 - [x] Culling and drawing decided by the graphics card, with hidden things left out
 - [x] Instancing (512,000 cubes in the demo) and updates only for what has changed
@@ -274,7 +273,7 @@ Missing
 - [ ] Virtual geometry for characters
 - [ ] Tools to place and paint trees, bushes and rocks
 
-## Materials
+### Materials
 
 - [x] OpenPBR as the one material model, in raster and path tracing: coat, fuzz, thin film, anisotropy, transmission,
       subsurface, dispersion and energy compensation
@@ -296,7 +295,7 @@ Missing
 - [ ] Layers beyond those of OpenPBR, and measured materials
 - [ ] MaterialX files with `<UDIM>` textures and `colorcorrect`
 
-## Light
+### Light
 
 - [x] Directional, point, spot and area lights, in lux, lumens and nits
 - [x] IES profiles, color temperature, and presets for lamps, the sun and the sky
@@ -304,7 +303,7 @@ Missing
 - [x] Light from the sky by an atmosphere or a picture, set in lux
 - [x] Screens and glowing surfaces that light a scene, in path tracing and with ray-traced bounced light
 
-## Shadows
+### Shadows
 
 - [x] Cascades for the sun, kept while nothing in reach moves; terrain casts them too
 - [x] Virtual shadow maps for the sun (EXPERIMENTAL)
@@ -318,7 +317,7 @@ Missing
 - [ ] Virtual shadow maps for lamps
 - [ ] Shadows cast by sprites of particles
 
-## Bounced light and reflections
+### Bounced light and reflections
 
 - [x] Ray-traced bounced light in the manner of Lumen, with a radiance cache, in three qualities
 - [x] Baked probe volumes, which need no ray tracing
@@ -332,13 +331,13 @@ Missing
 - [ ] Lightmaps
 - [ ] Planar reflections
 
-## Ray tracing
+### Ray tracing
 
 - [x] Structures for meshes, characters, plants, water, terrain, grass and hair, updated only where something has changed
 - [x] Opacity micromaps for leaves, and shader execution reordering
 - [x] Rays that meet the clusters of virtual geometry (EXPERIMENTAL)
 
-## Path tracing
+### Path tracing
 
 - [x] Reference mode that builds up without bias, and a real-time mode with a denoiser
 - [x] OpenPBR, volumes, clouds, smoke, hair, water and spectral rendering with dispersion
@@ -353,7 +352,7 @@ Missing
 - [ ] OIDN 3, which isn't released yet
 - [ ] ACEScg as the working color space
 
-## Sky, fog and weather
+### Sky, fog and weather
 
 - [x] Atmosphere with aerial perspective, sky pictures and six-sided skies
 - [x] Volumetric clouds with shadows, lightning, imported shapes and paths to fly through
@@ -368,7 +367,7 @@ Missing
 - [ ] Rainbows and northern lights
 - [ ] Stars and a moon with phases
 
-## Water
+### Water
 
 - [x] Oceans from wave spectra, with foam, spray, caustics, shore waves, and sea states that blend
 - [x] Rivers along splines, with falls and a flow that is simulated in the editor
@@ -380,7 +379,7 @@ Missing
 
 - [ ] Water that fills a container and pours
 
-## Landscape and grass
+### Landscape and grass
 
 - [x] Height fields with a level of detail on the graphics card, a virtual texture, holes and up to eight layers
 - [x] Relief from the layers' height maps as real geometry close to the camera
@@ -392,7 +391,7 @@ Missing
 - [ ] Several kinds of grass on one landscape, each with a look and a place of its own
 - [ ] Caves and overhangs in the landscape itself
 
-## Hair, skin and eyes
+### Hair, skin and eyes
 
 - [x] Strands with guides, wind and physics, fur on any mesh, light scattered between strands, and shadows
 - [x] Cards for far away, and Alembic import
@@ -404,7 +403,7 @@ Missing
 - [ ] Hair on Jolt's solver
 - [ ] Tools to comb and cut hair in the editor
 
-## Particles
+### Particles
 
 - [x] Effects of several emitters, on the processor or the graphics card, built from modules
 - [x] Sprites, flipbooks, sprites lit from six sides, and meshes; born on the surface of a mesh or on the crests of waves
@@ -418,13 +417,13 @@ Missing
 - [ ] Trails and beams
 - [ ] Emitters that start other emitters
 
-## Decals
+### Decals
 
 - [x] Boxes that change color, normal, roughness, metal and emission, on meshes, terrain and glass, also in path tracing
 - [x] Atlases, flipbooks, sorting, layers and fades; placed in the editor or from scripts
 - [x] Decals made of a mesh, and decals with a material graph
 
-## Text, sprites and 2D
+### Text, sprites and 2D
 
 - [x] Text drawn from its curves, sharp at any size, on the screen and in the world, with outline, shadow and glow
 - [x] 3D letters with bevels
@@ -436,7 +435,7 @@ Missing
 - [ ] 2D lights and shadows
 - [ ] A tile map editor
 
-## Anti-aliasing
+### Anti-aliasing
 
 - [x] TAA, DLAA, MSAA with coverage for leaves, and SMAA
 - [x] Motion vectors for everything that moves
@@ -446,7 +445,7 @@ Missing
 - [ ] Rendering at a lower resolution and scaling it up (DLSS, FSR, XeSS or our own)
 - [ ] Generated frames
 
-## Camera and picture
+### Camera and picture
 
 - [x] Exposure in EV: automatic, fixed, or from aperture, shutter and ISO, with a curve that keeps night dark; local exposure
 - [x] Tone mapping: ACES 2.0, AgX, Gran Turismo 7, Khronos PBR Neutral, Uncharted 2 and Reinhard; HDR10 output
@@ -461,7 +460,7 @@ Missing
 - [ ] Lens flares and dirt on the lens
 - [ ] Grading with LUT files
 
-## Your own shaders
+### Your own shaders
 
 - [x] Compute shaders, material shaders and screen effects in Slang, without building the engine
 - [x] Passes, buffers and textures of a script's own, from C#, Luau and C++
@@ -472,9 +471,9 @@ Missing
 
 ---
 
-# 3. Editor
+## 3. Editor
 
-## Workspace
+### Workspace
 
 - [x] Dockable panels, also as windows of their own on another screen, and saved layouts
 - [x] Undo and redo for everything: scenes, assets, settings, files and landscapes, with a history panel
@@ -489,7 +488,7 @@ Missing
 - [ ] A second window with another scene
 - [ ] Automatic saving: the project file has the setting, but nothing uses it yet
 
-## Scene editing
+### Scene editing
 
 - [x] Viewport with move, rotate and scale handles, world and local axes, and an infinite grid
 - [x] Blender's G, R and S keys with axes, planes and typed values
@@ -507,7 +506,7 @@ Missing
 - [ ] Selecting an actor by clicking its icon in the viewport
 - [ ] Modeling: only simple shapes can be made here
 
-## Asset tools
+### Asset tools
 
 - [x] Content browser with thumbnails, filters, search, dragging, and templates for new files
 - [x] Import window with a preview of what a file costs in memory and on disk
@@ -521,7 +520,7 @@ Missing
 - [ ] Tidying up references when files are moved outside the editor
 - [ ] Working together through version control inside the editor
 
-## Specialized editors
+### Specialized editors
 
 - [x] Material graph, material functions and parameter collections, with a live preview
 - [x] Particles
@@ -538,14 +537,14 @@ Missing
 
 - [ ] A full code editor: larger changes are made in Visual Studio, VS Code or another program
 
-## Playing and testing
+### Playing and testing
 
 - [x] Play, pause, step and simulate, in the viewport or in a Game view, with everything back as it was afterwards
 - [x] Several players in one editor, with delay and lost packets to try out
 - [x] Video recording, and sequences rendered to pictures or video, path-traced too
 - [x] Compiler status with errors that open the right line
 
-## Profiling and debugging
+### Profiling and debugging
 
 - [x] GPU profiler: an overlay on the picture and a window with a timeline per queue, history, spikes, and before and after
 - [x] Stats: frame times, main and graphics memory by owner, streaming and scene
@@ -557,7 +556,7 @@ Missing
 - [x] Reports after a crash of the graphics card, with the pass it happened in
 - [x] Console with filters, sources and commands
 
-## Assistants
+### Assistants
 
 - [x] An MCP server, so that AI agents can read and change scenes, assets, scripts and settings, each change one undo step
 - [x] A panel that hosts Claude Code, Codex, Gemini CLI, OpenCode, Cursor or a program of your own
@@ -565,7 +564,7 @@ Missing
 
 ---
 
-# 4. Runtime, platforms and tools
+### 4. Runtime, platforms and tools
 
 - [x] A player for finished games, configured by `game.yaml` or the command line
 - [x] Packaging from the command line: scenes, scripts and textures in the best quality, as a game or as a server
@@ -588,7 +587,7 @@ Missing
 
 ---
 
-# 5. Known limitations
+### 5. Known limitations
 
 - **Direct3D 11 and OpenGL** are there for older machines. They draw a scene and whole 2D games, but [much is missing](#graphics-apis).
 - **Linux** builds on every change and runs on Vulkan, but is tried out far less than Windows.
@@ -601,7 +600,7 @@ Missing
 
 ---
 
-# 6. What may come next
+### 6. What may come next
 
 Nothing here has a date.
 

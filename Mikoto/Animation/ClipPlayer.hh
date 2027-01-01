@@ -160,6 +160,11 @@ namespace mikoto::animation {
         auto Advance( core::f32 loops, const AnimationStep &step, AnimationOutput &output ) -> void;
         auto SetProgress( core::f32 loops ) -> void;
 
+        /** Adds what the curves of the clip say at this time, by @p weight. Advance does so by itself. */
+        auto AddCurves( core::f32 weight, AnimationOutput &output ) const -> void;
+        /** Blends from the curves that are there to those of the clip; the ones it doesn't have stay. */
+        auto BlendCurves( core::f32 weight, AnimationOutput &output ) const -> void;
+
         auto Sample( core::u32 armature, PoseView output ) -> void;
 
         MKT_NODISCARD auto GetClip() const -> const CharacterClip *;
@@ -170,6 +175,9 @@ namespace mikoto::animation {
 
     private:
         // [Internal usage]
+        /** Calls @p visit with the name and the value of each curve, those of the model file first. */
+        template<typename Visitor>
+        auto VisitCurves( const Visitor &visit ) const -> void;
         auto Gather( core::f32 from, core::f32 to, const AnimationStep &step, AnimationOutput &output ) const -> void;
 
     private:

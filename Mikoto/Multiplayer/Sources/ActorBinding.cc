@@ -211,7 +211,7 @@ namespace mikoto::multiplayer {
             values.push_back( PackScale( float3{ 1.0f } ) );
         }
 
-        values.push_back( Bytes{ static_cast<u8>( actor->GetComponent<scene::TagComponent>().IsActive() ? 1 : 0 ) } );
+        values.push_back( Bytes{ static_cast<u8>( actor->GetComponent<scene::TagComponent>().IsActiveSelf() ? 1 : 0 ) } );
         values.push_back( Bytes{ network.mOwner } );
         values.push_back( CaptureAnimator() );
 

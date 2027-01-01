@@ -43,6 +43,21 @@ namespace mikoto::renderer {
         core::float4 mSpot{}; /**< Inner and outer cut-off. */
     };
 
+    /** Fog as the compatibility renderer's shaders read it: even, or thinner with height. */
+    struct CompatibilityFog {
+        core::float4x4 mWorldToLocal{ 1.0f }; /**< a box of side one, or the sphere in it */
+        core::float4 mExtinction{}; /**< Per metre; CompatibilityFogShape in W. */
+        core::float4 mScattering{}; /**< Per metre; the phase function's anisotropy in W. */
+        core::float4 mHeight{}; /**< Falloff per metre ( 0: even ), the height where density is one, and how far the fog reaches. */
+    };
+
+    enum class CompatibilityFogShape : core::u32 {
+        eEverywhere,
+        eBox,
+        eSphere,
+    };
+
+    inline constexpr core::usize kCompatibilityMaxFogs{ 4 };
     inline constexpr core::usize kCompatibilityMaxLights{ 32 };
     inline constexpr core::usize kCompatibilityShadowCascades{ 4 };
 
@@ -58,7 +73,7 @@ namespace mikoto::renderer {
         core::float4 mEnvironment{}; /**< Strength, sky blur, last source mip, source kind. */
 
         // Lights and the shadow of one of them.
-        core::uint4 mLighting{}; /**< Light count, 1-based shadow-casting light ( 0: none ). */
+        core::uint4 mLighting{}; /**< Light count, 1-based shadow-casting light ( 0: none ), fog count. */
         eastl::array<CompatibilityLight, kCompatibilityMaxLights> mLights{};
         CompatibilityShadowMatrices mShadowViewProjections{}; /**< Nearest first, tiles of one 2x2 map. */
 
@@ -67,9 +82,10 @@ namespace mikoto::renderer {
         core::float4 mSunRadiance{}; /**< Of its disk. */
 
         ProbeVolumeShape mProbes{}; /**< Baked light where the camera is; without bricks there is none. */
+        eastl::array<CompatibilityFog, kCompatibilityMaxFogs> mFogs{};
     };
 
-    /** Gathers the camera and the active scene lights into the frame constants. */
+    /** Gathers the camera, the active scene lights and fog into the frame constants. */
     class CompatibilityFrameModule {
     public:
         auto Prepare( const scene::World *scene, const scene::Camera *camera, const core::float4 &environment,
@@ -80,6 +96,7 @@ namespace mikoto::renderer {
     private:
         // [Internal usage]
         auto GatherLights( const scene::World &scene, const CompatibilityAtmosphereModule &atmosphere ) -> void;
+        auto GatherFogs( const scene::World &scene ) -> void;
 
     private:
         CompatibilityFrameConstants mConstants{};

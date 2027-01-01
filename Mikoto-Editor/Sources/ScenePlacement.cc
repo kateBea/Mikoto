@@ -162,6 +162,10 @@ namespace mikoto::editor {
             auto &sprite{ actor->AddComponent<scene::SpriteRendererComponent>() };
             sprite.mSource = picture;
             sprite.mPixelsPerUnit = glm::max( sheet->GetFrames().front().mPixels.y, 1.0f ) / kPictureHeight;
+
+            if ( !sheet->GetAnimations().empty() ) {
+                sprite.mDefaultAnimation = sheet->GetAnimations().front().mName;
+            }
         }
 
         return actor;
@@ -181,7 +185,7 @@ namespace mikoto::editor {
     }
 
     static auto FacesCamera( const filesystem::Path &file ) -> bool {
-        return asset::IsFileVideo( file ) || asset::IsFileImage( file );
+        return asset::IsFileVideo( file ) || asset::IsFileImage( file ) || scene::SpriteSheet::IsSheetFile( file );
     }
 
     static auto GetModelName( const filesystem::Path &file ) -> eastl::string {
@@ -283,7 +287,7 @@ namespace mikoto::editor {
         else if ( asset::IsFileAudio( file ) ) {
             actor = CreateSoundActor( world, file );
         }
-        else if ( asset::IsFileImage( file ) ) {
+        else if ( asset::IsFileImage( file ) || scene::SpriteSheet::IsSheetFile( file ) ) {
             actor = CreatePictureActor( world, file );
         }
 

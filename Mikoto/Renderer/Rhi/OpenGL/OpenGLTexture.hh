@@ -75,6 +75,8 @@ namespace mikoto::renderer::opengl {
 
         /** Takes mips from the bound unpack buffer. */
         auto CopyFromUnpackBuffer( eastl::span<const rhi::BufferTextureRegion> regions ) -> void;
+        auto CopyBlocksFromUnpackBuffer( const rhi::BufferTextureRegion &region ) -> void;
+        auto UploadBlocks( core::u32 mip, core::u32 layer, core::u32 top, core::u32 height, core::usize bytes, const void *blocks ) -> void;
 
         auto SampledView( const renderer::rhi::BindingTableItem &item ) const -> GLuint;
 

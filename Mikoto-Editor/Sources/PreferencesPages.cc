@@ -363,6 +363,7 @@ namespace mikoto::editor {
         GraphicsApiChoice{ "d3d11", renderer::rhi::GraphicsAPI::eD3D11 },
 #endif
         GraphicsApiChoice{ "opengl", renderer::rhi::GraphicsAPI::eOpenGL },
+        GraphicsApiChoice{ "opengles", renderer::rhi::GraphicsAPI::eOpenGLES },
     };
 
     // app-config.toml may name an API that doesn't exist.
@@ -580,6 +581,20 @@ namespace mikoto::editor {
         } );
 
         ( void )form.Switch( "preferences_script_workspace", mState->mOpensScriptWorkspace, false, "preferences_script_workspace_help" );
+
+        // VS Code and its like use the editor's debugger.
+        auto &debugger{ mState->mDebuggerSettings };
+        ( void )form.Switch( "preferences_debugger_serves", debugger.mServesEditors, false, "preferences_debugger_serves_help" );
+        ( void )form.Row( "preferences_debugger_port", debugger.mPort == debugger.kDefaultPort, "preferences_debugger_port_help", [&] {
+            int port{ debugger.mPort };
+
+            if ( !ImGui::InputInt( "##Value", &port, 0 ) ) {
+                return false;
+            }
+
+            debugger.mPort = as<u16>( glm::clamp( port, kSmallestPort, kLargestPort ) );
+            return true;
+        }, [&] { debugger.mPort = debugger.kDefaultPort; } );
 
         const SettingsForm::Enabled hasScripts{ form, mState->mHasProject && !mState->mScriptSolution.IsEmpty() };
 

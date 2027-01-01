@@ -126,6 +126,9 @@ namespace mikoto::shaders {
         core::usize mMaxContexts{};
     };
 
+    /** For the engine's own shaders: where they find one another, from the working directory. */
+    MKT_NODISCARD auto MakeEngineCompilerDescription() -> ShaderCompilerDescription;
+
     /** Thread-safe: concurrent requests borrow separate compiler contexts, because Slang
      * object graphs are not reentrant.
      * https://docs.shader-slang.org/en/latest/external/slang/docs/user-guide/08-compiling.html#multithreading

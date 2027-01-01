@@ -30,6 +30,7 @@ static const uint kGeometryMirroredBit = 1u << 1;
 static const uint kGeometryDebugShift = 2;
 static const uint kGeometryDebugMask = 3u << kGeometryDebugShift;
 static const uint kGeometryCoverageAttributesBit = 1u << 4;
+// Bits 5 to 7: how much of it has faded ( IsFadedAway ).
 static const uint kGeometryFaceFlagsMask = 0xFFu;
 static const uint kGeometryAlphaShift = 8;
 static const uint kGeometryAlphaMask = 3u << kGeometryAlphaShift;
@@ -151,7 +152,7 @@ struct GeometryMeshRecord {
     uint mMeshletTriangleIds;// meshlet of each original triangle ( meshlet debug view )
     uint mVirtualMesh;       // VirtualMeshRecord + 1; 0 without, or while its coarsest clusters aren't in memory
     uint mFullTriangles;     // of the whole mesh, whichever version of it is here
-    uint mPadding;
+    uint mMorphOffset;       // its morph targets, in the attributes; 0 without
 };
 
 // One level of detail of a mesh; level 0 is the full mesh.

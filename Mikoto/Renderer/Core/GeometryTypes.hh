@@ -73,6 +73,8 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kGeometryDebugShift{ 2 };// 2 bits: culling-camera diagnostics
     inline constexpr core::u32 kGeometryDebugMask{ 3u << kGeometryDebugShift };
     inline constexpr core::u32 kGeometryCoverageAttributesBit{ 1u << 4 };// opacity graph reads normals/tangents/RGB
+    inline constexpr core::u32 kGeometryFadeShift{ 5 };// 3 bits: how much of it has faded for the camera ( scene::FadedComponent ), all of it at 7
+    inline constexpr core::u32 kGeometryFadeMask{ 7u << kGeometryFadeShift };
     inline constexpr core::u32 kGeometryFaceFlagsMask{ 0xFFu };
     inline constexpr core::u32 kGeometryAlphaShift{ 8 };// 2 bits: material::AlphaMode
     inline constexpr core::u32 kGeometryAlphaMask{ 3u << kGeometryAlphaShift };
@@ -91,6 +93,13 @@ namespace mikoto::renderer {
 
     inline constexpr core::u32 kGeometryVirtualBit{ 1u << 28 };    // may be drawn as clusters ( VirtualGeometryTypes.hh ) once its mesh has them in memory
     inline constexpr core::u32 kGeometryMovingBit{ 1u << 29 };     // was somewhere else a moment ago: shadow maps that are kept leave it out
+
+    /** The fade bits of an instance. @param faded From 0 to 1. */
+    MKT_NODISCARD constexpr auto GetGeometryFadeBits( const core::f32 faded ) -> core::u32 {
+        constexpr core::u32 kGone{ kGeometryFadeMask >> kGeometryFadeShift };
+        const auto steps{ faded <= 0.0f ? 0u : faded >= 1.0f ? kGone : static_cast<core::u32>( faded * static_cast<core::f32>( kGone ) + 0.5f ) };
+        return steps << kGeometryFadeShift;
+    }
 
     /** Alpha classes, in the order of a view's draw segments. */
     enum class GeometryClass : core::u32 {
@@ -174,7 +183,7 @@ namespace mikoto::renderer {
         core::u32 mVirtualMesh{}; /**< VirtualMeshRecord + 1; 0 without, or while its coarsest clusters aren't in memory */
 
         core::u32 mFullTriangles{}; /**< of the whole mesh, whichever version of it is here ( MeshDetail ) */
-        core::u32 mPadding{};
+        core::u32 mMorphOffset{};   /**< its MorphTargets, behind its streams; 0 without */
     };
 
     /** One level of detail of a mesh; level 0 is the full mesh. */

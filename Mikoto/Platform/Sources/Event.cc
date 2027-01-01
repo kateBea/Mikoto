@@ -24,6 +24,8 @@
 #include <EASTL/utility.h>
 #include <EASTL/vector.h>
 
+#include <Logging/Logger.hh>
+
 #include <Platform/Utility.hh>
 #include <Platform/MainWindow.hh>
 #include <Platform/CoreEvents.hh>
@@ -59,6 +61,32 @@ namespace mikoto::platform {
         }
     }
 
+    static auto GetBackgroundListener() -> eastl::function<void( bool )> & {
+        static eastl::function<void( bool )> listener{};
+        return listener;
+    }
+
+    // While the program is out of sight, SDL only returns from polling once it is back. So this hears it from inside.
+    // https://wiki.libsdl.org/SDL3/README-android
+    static auto SDLCALL WatchBackground( void *, SDL_Event *event ) -> bool {
+        const bool isLeaving{ event->type == SDL_EVENT_DID_ENTER_BACKGROUND || event->type == SDL_EVENT_TERMINATING };
+
+        if ( const auto &listener{ GetBackgroundListener() }; listener && ( isLeaving || event->type == SDL_EVENT_DID_ENTER_FOREGROUND ) ) {
+            listener( isLeaving );
+        }
+
+        return true;
+    }
+
+    auto SetBackgroundListener( eastl::function<void( bool isInBackground )> listener ) -> void {
+        SDL_RemoveEventWatch( &WatchBackground, nullptr );
+        GetBackgroundListener() = eastl::move( listener );
+
+        if ( GetBackgroundListener() && !SDL_AddEventWatch( &WatchBackground, nullptr ) ) {
+            MKT_CORE_LOGGER_ERROR( "The system doesn't say when the game goes out of sight: {}", SDL_GetError() );
+        }
+    }
+
     auto PollWindowEvents() -> void {
         MKT_BEGIN_PROFILER();
         SDL_Event event{};
@@ -75,6 +103,14 @@ namespace mikoto::platform {
                      eastl::string_view{ io.BackendPlatformName }.starts_with( "imgui_impl_sdl3" ) ) {
                     ImGui_ImplSDL3_ProcessEvent( &event );
                 }
+            }
+
+            if ( event.type >= SDL_EVENT_FINGER_DOWN && event.type <= SDL_EVENT_FINGER_CANCELED ) {
+                if ( InputSystem::HasInstance() ) {
+                    InputSystem::Get()->ProcessTouchEvent( event );
+                }
+
+                continue;
             }
 
             if ( event.type == SDL_EVENT_QUIT ) {

@@ -747,11 +747,11 @@ namespace mikoto::editor {
 
                 ImGui::SetCursorPos( { start.x + width - side - padding, start.y + ( rowHeight - side ) * 0.5f } );
 
-                if ( imgui::widget::IconButton( "Eye", tag.IsActive() ? ICON_MD_VISIBILITY : ICON_MD_VISIBILITY_OFF, { side, side } ) ) {
-                    tag.SetActive( !tag.IsActive() );
+                if ( imgui::widget::IconButton( "Eye", tag.IsActiveSelf() ? ICON_MD_VISIBILITY : ICON_MD_VISIBILITY_OFF, { side, side } ) ) {
+                    tag.SetActive( !tag.IsActiveSelf() );
                 }
 
-                imgui::widget::TooltipText( MKT_LOC( tag.IsActive() ? "mesh_preview_hide" : "mesh_preview_show" ) );
+                imgui::widget::TooltipText( MKT_LOC( tag.IsActiveSelf() ? "mesh_preview_hide" : "mesh_preview_show" ) );
                 ImGui::SetCursorPos( start );
                 ImGui::Dummy( { width, rowHeight } );
                 ImGui::PopID();

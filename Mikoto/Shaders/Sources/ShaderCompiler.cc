@@ -12,6 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Core/Platform.hh>
+
+// Slang has no version for phones ( AndroidShaderCompiler.cc ).
+#if !defined( MIKOTO_PLATFORM_ANDROID )
+
 #include <algorithm>
 #include <bit>
 #include <filesystem>
@@ -32,7 +37,6 @@
 
 #include <Core/Core.hh>
 #include <Core/Exception.hh>
-#include <Core/Platform.hh>
 #include <Core/Profiler.hh>
 #include <Core/String.hh>
 #include <Core/Types.hh>
@@ -737,3 +741,5 @@ namespace mikoto::shaders {
         };
     }
 }// namespace mikoto::shaders
+
+#endif// !defined( MIKOTO_PLATFORM_ANDROID )

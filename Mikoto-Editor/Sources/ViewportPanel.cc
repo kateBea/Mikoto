@@ -40,6 +40,7 @@
 #include <Application/ScenePlacement.hh>
 #include <Application/SettingsForm.hh>
 #include <Application/SkyProperties.hh>
+#include <Application/SpriteInspector.hh>
 
 #include <Assets/AssetRegistryService.hh>
 #include <Assets/Prefab.hh>
@@ -902,7 +903,55 @@ namespace mikoto::editor {
             DrawPath();
             DrawWaterArrows();
             DrawPilotBar();
+            DrawPrefabBar();
         }
+    }
+
+    auto ViewportPanel::DrawPrefabBar() -> void {
+        auto &prefab{ mEditorState->mOpenPrefab };
+
+        if ( !prefab.IsOpen() ) {
+            return;
+        }
+
+        const auto &style{ ImGui::GetStyle() };
+        const auto back{ GetLeavePrefabLabel( *mEditorState ) };
+        const auto save{ MKT_LOC( "prefab_stage_save" ) };
+        const core::f32 gap{ style.ItemSpacing.x * 2.0f };
+        const core::f32 height{ ImGui::GetFrameHeight() };
+        const core::f32 backWidth{ imgui::widget::IconLabelButtonWidth( ICON_MD_ARROW_BACK, back ) };
+        const core::f32 nameWidth{ ImGui::CalcTextSize( ICON_MDI_PACKAGE_VARIANT_CLOSED ).x + style.ItemInnerSpacing.x + ImGui::CalcTextSize( prefab.mName.c_str() ).x };
+        const core::f32 saveWidth{ ImGui::CalcTextSize( save.c_str() ).x + 2.0f * style.FramePadding.x };
+        const core::f32 width{ backWidth + nameWidth + saveWidth + 2.0f * gap + 2.0f * style.WindowPadding.x };
+
+        // One above the other when a camera is looked through as well.
+        const core::f32 bar{ height + 2.0f * style.WindowPadding.y };
+        const core::f32 lift{ mEditorState->mCameraPilot.GetCamera() != 0 ? bar + style.ItemSpacing.y : 0.0f };
+        ImGui::SetCursorScreenPos( { mViewport.mX + ( mViewport.mWidth - width ) * 0.5f, mViewport.mY + mViewport.mHeight - height - 4.0f * style.WindowPadding.y - lift } );
+        ImGui::PushStyleColor( ImGuiCol_ChildBg, ImGui::GetStyleColorVec4( ImGuiCol_PopupBg ) );
+
+        if ( ImGui::BeginChild( "##PrefabBar", { width, bar }, ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse ) ) {
+            if ( imgui::widget::IconLabelButton( "##LeavePrefab", ICON_MD_ARROW_BACK, back, false, { backWidth, height } ) ) {
+                prefab.mWantsBack = true;
+            }
+
+            ImGui::SameLine( 0.0f, gap );
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored( imgui::GetColor( imgui::ThemeColor::ePrefab ), "%s", ICON_MDI_PACKAGE_VARIANT_CLOSED );
+            ImGui::SameLine( 0.0f, style.ItemInnerSpacing.x );
+            ImGui::TextUnformatted( prefab.mName.c_str() );
+            ImGui::SameLine( 0.0f, gap );
+            ImGui::BeginDisabled( !mEditorState->mUndo.IsUnsaved( { .mKind = UndoDocumentKind::eScene } ) );
+
+            if ( ImGui::Button( save.c_str(), { saveWidth, height } ) ) {
+                prefab.mWantsSave = true;
+            }
+
+            ImGui::EndDisabled();
+        }
+
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
     }
 
     auto ViewportPanel::DrawPilotBar() -> void {
@@ -1048,6 +1097,13 @@ namespace mikoto::editor {
     }
 
     // The selected probes' influence and proxy volumes, and their capture points; and the boxes of baked light and fog.
+    // Where an actor is, along the axes of the world.
+    static auto GetUprightFrame( const scene::Actor &actor ) -> core::float4x4 {
+        core::float4x4 frame{ 1.0f };
+        frame[3] = actor.GetComponent<scene::TransformComponent>().GetWorldTransform()[3];
+        return frame;
+    }
+
     auto ViewportPanel::DrawReflectionProbeVolumes() -> void {
         auto *scene{ mEditorState->mActiveScene };
         const auto *camera{ mEditorState->mActiveCamera };
@@ -1107,6 +1163,10 @@ namespace mikoto::editor {
             if ( actor && actor->HasComponent<scene::ProbeVolumeComponent>() ) {
                 drawVolume( actor->GetComponent<scene::TransformComponent>().GetWorldTransform(), false,
                     actor->GetComponent<scene::ProbeVolumeComponent>().mSize, 0.0f, imgui::GetColorU32( imgui::ThemeColor::eProbe ) );
+            }
+
+            if ( actor && actor->HasComponent<scene::NavigationSurfaceComponent>() && actor->GetComponent<scene::NavigationSurfaceComponent>().mArea == scene::NavigationArea::eBox ) {
+                drawVolume( GetUprightFrame( *actor ), false, actor->GetComponent<scene::NavigationSurfaceComponent>().mSize, 0.0f, imgui::GetColorU32( imgui::ThemeColor::eVolume ) );
             }
 
             if ( actor && actor->HasComponent<scene::FogComponent>() && actor->GetComponent<scene::FogComponent>().GetShape() != scene::FogShape::eGlobal ) {
@@ -1251,6 +1311,15 @@ namespace mikoto::editor {
                 .mVolume = HandleVolume::eProbeVolume,
                 .mWorld = world,
                 .mSize = actor->GetComponent<scene::ProbeVolumeComponent>().mSize,
+            };
+        }
+
+        if ( actor->HasComponent<scene::NavigationSurfaceComponent>() && actor->GetComponent<scene::NavigationSurfaceComponent>().mArea == scene::NavigationArea::eBox ) {
+            return BoxHandles{
+                .mActor = actor,
+                .mVolume = HandleVolume::eNavigation,
+                .mWorld = GetUprightFrame( *actor ),
+                .mSize = actor->GetComponent<scene::NavigationSurfaceComponent>().mSize,
             };
         }
 
@@ -1462,6 +1531,19 @@ namespace mikoto::editor {
 
         auto &transform{ actor.GetComponent<scene::TransformComponent>() };
         const auto parent{ transform.GetWorldTransform() * glm::inverse( transform.GetTransform() ) };
+
+        // Its box is that of the world: the actor moves, but doesn't turn with it.
+        if ( start.mVolume == HandleVolume::eNavigation ) {
+            auto placed{ transform.GetWorldTransform() };
+            placed[3] = world[3];
+            transform.SetTransform( glm::inverse( parent ) * placed );
+
+            auto &surface{ actor.GetComponent<scene::NavigationSurfaceComponent>() };
+            surface.mSize = size;
+            surface.Sanitize();
+            return true;
+        }
+
         transform.SetTransform( glm::inverse( parent ) * world );
 
         if ( start.mVolume == HandleVolume::eDecal ) {
@@ -1943,7 +2025,7 @@ namespace mikoto::editor {
 
     // What the Content Browser can drop into the scene, at the place under the mouse; with Shift at the world's origin.
     auto ViewportPanel::AcceptAssetDrop() -> void {
-        static constexpr eastl::array<core::cstr, 4> kPayloads{ "CONTENT_BROWSER_TEXT_MODEL", "CONTENT_BROWSER_TEXT_PREFAB", "CONTENT_BROWSER_VIDEO", kAudioDragPayload };
+        static constexpr eastl::array<core::cstr, 5> kPayloads{ "CONTENT_BROWSER_TEXT_MODEL", "CONTENT_BROWSER_TEXT_PREFAB", "CONTENT_BROWSER_VIDEO", kAudioDragPayload, kSpriteSheetDragPayload };
 
         // The thing itself replaces its picture at the mouse.
         const ImGuiDragDropFlags flags{ ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect |
@@ -2503,12 +2585,7 @@ namespace mikoto::editor {
 
         if ( isActive && ImGui::IsMouseClicked( ImGuiMouseButton_Left ) ) {
             if ( isPicking ) {
-                const auto &map{ tilemap->GetComponent<scene::TilemapComponent>() };
-
-                if ( const auto *tile{ map.FindLegend( map.GetTile( cell->x, cell->y ) ) } ) {
-                    tool.mFrame = tile->mFrame;
-                    tool.mTool = tool.mTool == TileTool::ePicker || tool.mTool == TileTool::eEraser ? TileTool::eBrush : tool.mTool;
-                }
+                PickTile( tool, tilemap->GetComponent<scene::TilemapComponent>(), *cell );
             }
             else {
                 gesture.Begin( *mEditorState, *tilemap, *cell, io.KeyShift );
@@ -2548,7 +2625,7 @@ namespace mikoto::editor {
         return core::int2{ glm::floor( place ) };
     }
 
-    // The map's border and its cells, and the tile in the brush where it would go.
+    // The map's border and its cells, and the brush's tiles where they would go.
     auto ViewportPanel::DrawTileCursor( const scene::Actor &tilemap, const core::int2 &cell, const bool isErasing ) const -> void {
         static constexpr i32 kMostGridLines{ 256 };
         static constexpr f32 kGridOpacity{ 0.18f };
@@ -2573,37 +2650,54 @@ namespace mikoto::editor {
         } };
 
         const float2 first{ map.mFirstCell };
-        const core::int2 size{ map.GetWidth(), map.GetHeight() };
-        const auto end{ first + float2{ size } };
+        const core::int2 mapSize{ map.GetWidth(), map.GetHeight() };
+        const auto end{ first + float2{ mapSize } };
 
-        if ( size.x > 0 && size.y > 0 ) {
-            for ( i32 column{ 1 }; column < size.x && size.x <= kMostGridLines; ++column ) {
+        if ( mapSize.x > 0 && mapSize.y > 0 ) {
+            for ( i32 column{ 1 }; column < mapSize.x && mapSize.x <= kMostGridLines; ++column ) {
                 drawLine( { first.x + static_cast<f32>( column ), first.y }, { first.x + static_cast<f32>( column ), end.y }, kGridOpacity, 1.0f );
             }
 
-            for ( i32 row{ 1 }; row < size.y && size.y <= kMostGridLines; ++row ) {
+            for ( i32 row{ 1 }; row < mapSize.y && mapSize.y <= kMostGridLines; ++row ) {
                 drawLine( { first.x, first.y + static_cast<f32>( row ) }, { end.x, first.y + static_cast<f32>( row ) }, kGridOpacity, 1.0f );
             }
 
             drawBox( first, end, kBorderOpacity, 1.5f );
         }
 
-        const float2 low{ cell };
-        const auto high{ low + 1.0f };
         const auto sheet{ isErasing || map.mSource.IsEmpty() ? nullptr : scene::SpriteSheet::Load( map.mSource ) };
-        const auto *frame{ sheet ? sheet->Find( mEditorState->mTileTool.mFrame ) : nullptr };
+        const auto pattern{ sheet ? MakeTilePattern( mEditorState->mTileTool ) : TilePattern{} };
+        const bool isStamp{ !pattern.mCells.empty() && mEditorState->mTileTool.mTool == TileTool::eBrush };
+        const auto size{ isStamp ? pattern.mSize : core::int2{ 1, 1 } };
+        const auto corner{ GetPatternCorner( cell, size ) };
 
-        if ( const auto texture{ frame ? GetSheetTexture( *sheet ) : renderer::rhi::TextureHandle{} } ) {
+        if ( const auto texture{ !pattern.mCells.empty() ? GetSheetTexture( *sheet ) : renderer::rhi::TextureHandle{} } ) {
             const auto getPoint{ [&]( const float2 &corner ) {
                 const auto clip{ getClip( corner ) };
                 return ImVec2{ mViewport.mX + ( clip.x / clip.w * 0.5f + 0.5f ) * mViewport.mWidth, mViewport.mY + ( 0.5f - clip.y / clip.w * 0.5f ) * mViewport.mHeight };
             } };
-            const auto &uv{ frame->mUv };
-            draw->AddImageQuad( imgui::ImGuiService::Get()->GetTextureID( texture ), getPoint( { low.x, high.y } ), getPoint( high ), getPoint( { high.x, low.y } ), getPoint( low ),
-                { uv.x, uv.y }, { uv.z, uv.y }, { uv.z, uv.w }, { uv.x, uv.w }, ImGui::GetColorU32( ImVec4{ 1.0f, 1.0f, 1.0f, kGhostOpacity } ) );
+            const auto sampler{ sheet->GetLook() == scene::SpriteLook::ePixels ? imgui::ImageSampler::ePoint : imgui::ImageSampler::eLinear };
+            const auto id{ imgui::ImGuiService::Get()->GetTextureID( texture, { .mSampler = sampler } ) };
+            const auto tint{ ImGui::GetColorU32( ImVec4{ 1.0f, 1.0f, 1.0f, kGhostOpacity } ) };
+
+            for ( core::int2 place{}; place.y < size.y; ++place.y ) {
+                for ( place.x = 0; place.x < size.x; ++place.x ) {
+                    const auto &[tile, turn]{ pattern.Get( place ) };
+                    const auto *frame{ tile ? sheet->Find( tile->mFrame ) : nullptr };
+
+                    if ( !frame ) {
+                        continue;
+                    }
+
+                    const float2 low{ corner.x + place.x, corner.y - place.y };
+                    const auto high{ low + 1.0f };
+                    const auto uv{ GetTurnedUvs( *frame, turn ) };
+                    draw->AddImageQuad( id, getPoint( { low.x, high.y } ), getPoint( high ), getPoint( { high.x, low.y } ), getPoint( low ), uv[0], uv[1], uv[2], uv[3], tint );
+                }
+            }
         }
 
-        drawBox( low, high, 1.0f, 2.0f );
+        drawBox( { corner.x, corner.y + 1 - size.y }, { corner.x + size.x, corner.y + 1 }, 1.0f, 2.0f );
         draw->PopClipRect();
     }
 
@@ -5065,6 +5159,7 @@ namespace mikoto::editor {
         ( void )form.Switch( "viewport_show_bounding_boxes", view.mShowBounds, standard.mShowBounds );
         ( void )form.Switch( "viewport_show_audio_listeners", view.mShowAudioListeners, standard.mShowAudioListeners, "viewport_show_audio_listeners_help" );
         ( void )form.Switch( "viewport_show_audio_listener_names", view.mShowAudioListenerNames, standard.mShowAudioListenerNames, "viewport_show_audio_listener_names_help" );
+        ( void )form.Switch( "viewport_show_navigation", view.mShowNavigation, standard.mShowNavigation, "viewport_show_navigation_help" );
         ( void )form.Switch( "viewport_renderer_info", mEditorState->mShowRendererInfo, false );
         ( void )form.List( "viewport_gpu_overlay", mEditorState->mGpuOverlay, renderer::GpuOverlayDetail::eOff, "viewport_gpu_overlay_options", "viewport_gpu_overlay_help" );
         ( void )form.Slider( "viewport_line_width", view.mLineWidth, standard.mLineWidth, kLineRange );

@@ -39,6 +39,7 @@ namespace mikoto::sequencer {
         "Attach",
         "Animation",
         "Goal",
+        "Morph",
         "Play",
         "Audio",
         "Event",
@@ -112,6 +113,7 @@ namespace mikoto::sequencer {
             case SequenceTrackType::eFade: return kStrength;
             case SequenceTrackType::eAudio: return kSound;
             case SequenceTrackType::eSlowMotion: return kSpeed;
+            case SequenceTrackType::eMorph: return kValue;
             case SequenceTrackType::eProperty: break;
             default: return {};
         }

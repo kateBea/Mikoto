@@ -490,4 +490,143 @@ namespace mikoto::editor {
         form.Note( MKT_LOC( "audio_group_help" ) );
     }
 
+    // =================================================
+    // Music
+
+    // The names of the sounds right below it.
+    static auto CollectMoods( const scene::World &world, const scene::Actor &actor ) -> eastl::vector<eastl::string> {
+        eastl::vector<eastl::string> moods{};
+
+        for ( const auto id: actor.GetComponent<scene::RelationComponent>().GetChildren() ) {
+            if ( const auto *child{ world.FindByID( id ) }; child && child->HasComponent<scene::AudioSourceComponent>() ) {
+                moods.push_back( child->GetComponent<scene::TagComponent>().GetTag() );
+            }
+        }
+
+        return moods;
+    }
+
+    // @return Whether another one was picked. Empty is silence.
+    static auto DrawMoodList( const eastl::vector<eastl::string> &moods, eastl::string &mood ) -> bool {
+        const auto &silence{ MKT_LOC( "music_silence" ) };
+        bool isEdited{};
+
+        if ( !imgui::widget::BeginDropdown( "##Value", mood.empty() ? silence.c_str() : mood.c_str() ) ) {
+            return false;
+        }
+
+        if ( ImGui::Selectable( silence.c_str(), mood.empty() ) ) {
+            isEdited = !mood.empty();
+            mood.clear();
+        }
+
+        for ( usize index{}; index < moods.size(); ++index ) {
+            ImGui::PushID( as<int>( index ) );
+
+            if ( ImGui::Selectable( moods[index].c_str(), moods[index] == mood ) ) {
+                isEdited = moods[index] != mood;
+                mood = moods[index];
+            }
+
+            ImGui::PopID();
+        }
+
+        ImGui::EndCombo();
+        return isEdited;
+    }
+
+    auto AudioInspector::DrawMusic( const EditorState &state, scene::Actor &actor ) -> void {
+        static constexpr SettingRange kFadeRange{ .mMinimum = 0.0f, .mMaximum = 10.0f, .mFormat = "%.1f s", .mFlags = ImGuiSliderFlags_None };
+        auto &music{ actor.GetComponent<scene::MusicComponent>() };
+        const scene::MusicComponent standard{};
+        const auto moods{ CollectMoods( *state.mActiveScene, actor ) };
+
+        SettingsForm form{};
+        form.BeginPage( "inspector_music" );
+        ( void )form.Row( "music_first", music.mMood.empty(), "music_first_help", [&] { return DrawMoodList( moods, music.mMood ); }, [&] { music.mMood.clear(); } );
+        ( void )form.List( "music_change", music.mChange, standard.mChange, "music_change_options", "music_change_help" );
+        ( void )form.Slider( "music_fade", music.mFadeSeconds, standard.mFadeSeconds, kFadeRange );
+        music.mFadeSeconds = glm::max( music.mFadeSeconds, 0.0f );
+
+        // Another mood can be tried while the game runs.
+        if ( actor.HasComponent<scene::MusicPlayer>() ) {
+            if ( auto &player{ actor.GetComponent<scene::MusicPlayer>() }; player.IsRunning() ) {
+                auto mood{ player.GetMood() };
+
+                if ( form.Row( "music_now", true, nullptr, [&] { return DrawMoodList( moods, mood ); }, [] {} ) ) {
+                    player.SetMood( mood );
+                }
+            }
+        }
+
+        if ( moods.empty() ) {
+            form.Warning( MKT_LOC( "music_no_moods" ) );
+        }
+        else {
+            form.Note( MKT_LOC( "music_help" ) );
+        }
+    }
+
+    // =================================================
+    // Echo area
+
+    // The names of all places to start from, and of values that are none of them.
+    static auto DrawEchoPresets( audio::EchoSettings &echo ) -> bool {
+        static constexpr eastl::array<cstr, static_cast<usize>( audio::EchoPreset::eCount )> kNames{
+            "echo_room", "echo_hall", "echo_cathedral", "echo_cave", "echo_tunnel", "echo_forest"
+        };
+
+        const auto getPreset{ []( const usize index ) { return audio::GetEchoPreset( static_cast<audio::EchoPreset>( index ) ); } };
+        usize picked{};
+
+        while ( picked < kNames.size() && getPreset( picked ) != echo ) {
+            ++picked;
+        }
+
+        bool isEdited{};
+
+        if ( imgui::widget::BeginDropdown( "##Value", MKT_LOC( picked < kNames.size() ? kNames[picked] : "echo_own" ).c_str() ) ) {
+            for ( usize index{}; index < kNames.size(); ++index ) {
+                if ( ImGui::Selectable( MKT_LOC( kNames[index] ).c_str(), index == picked ) ) {
+                    echo = getPreset( index );
+                    isEdited = true;
+                }
+            }
+
+            ImGui::EndCombo();
+        }
+
+        return isEdited;
+    }
+
+    auto AudioInspector::DrawEchoArea( scene::EchoAreaComponent &area ) -> void {
+        static constexpr SettingRange kSecondsRange{ .mMinimum = 0.1f, .mMaximum = 20.0f, .mFormat = "%.1f s", .mFlags = ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic };
+        static constexpr SettingRange kSizeRange{ .mMinimum = 1.0f, .mMaximum = 100.0f, .mFormat = "%.0f m", .mFlags = ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic };
+        static constexpr SettingRange kPartRange{};
+        static constexpr SettingRange kFadeRange{ .mMinimum = 0.0f, .mMaximum = 20.0f, .mFormat = "%.1f m", .mFlags = ImGuiSliderFlags_None };
+        static constexpr f32 kExtentSpeed{ 0.1f };
+        static constexpr f32 kLargestExtent{ 100000.0f };
+        const scene::EchoAreaComponent standard{};
+
+        SettingsForm form{};
+        form.BeginPage( "inspector_echo_area" );
+        ( void )form.Row( "echo_place", true, nullptr, [&] { return DrawEchoPresets( area.mEcho ); }, [] {} );
+        ( void )form.Slider( "echo_seconds", area.mEcho.mSeconds, standard.mEcho.mSeconds, kSecondsRange, "echo_seconds_help" );
+        ( void )form.Slider( "echo_size", area.mEcho.mSize, standard.mEcho.mSize, kSizeRange, "echo_size_help" );
+        ( void )form.Slider( "echo_brightness", area.mEcho.mBrightness, standard.mEcho.mBrightness, kPartRange, "echo_brightness_help" );
+        ( void )form.Slider( "echo_level", area.mEcho.mLevel, standard.mEcho.mLevel, kPartRange, "echo_level_help" );
+        ( void )form.Switch( "echo_everywhere", area.mIsEverywhere, standard.mIsEverywhere, "echo_everywhere_help" );
+
+        {
+            const SettingsForm::Enabled hasBox{ form, !area.mIsEverywhere };
+            ( void )form.Row( "echo_half_extents", area.mHalfExtents == standard.mHalfExtents, "echo_half_extents_help",
+                [&] { return ImGui::DragFloat3( "##Value", &area.mHalfExtents.x, kExtentSpeed, 0.0f, kLargestExtent, "%.2f m", ImGuiSliderFlags_ColorMarkers | ImGuiSliderFlags_AlwaysClamp ); },
+                [&] { area.mHalfExtents = standard.mHalfExtents; } );
+            ( void )form.Slider( "echo_fade", area.mFadeDistance, standard.mFadeDistance, kFadeRange, "echo_fade_help" );
+            area.mFadeDistance = glm::max( area.mFadeDistance, 0.0f );
+        }
+
+        form.Note( MKT_LOC( "echo_help" ) );
+    }
+
 }// namespace mikoto::editor

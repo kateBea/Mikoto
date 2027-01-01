@@ -29,7 +29,7 @@
 namespace mikoto::editor {
     struct EditorState;
 
-    /** The Inspector's sections for sources, listeners, mixers and groups. */
+    /** The Inspector's sections for sources, listeners, mixers, groups, music and echo areas. */
     class AudioInspector {
     public:
         /** Gives a source the clip that was chosen for it once it is loaded. Every frame. */
@@ -40,6 +40,8 @@ namespace mikoto::editor {
         static auto DrawListener( EditorState &state, scene::Actor &actor ) -> void;
         static auto DrawMixer( EditorState &state, scene::Actor &actor ) -> void;
         static auto DrawGroup( EditorState &state, scene::Actor &actor ) -> void;
+        static auto DrawMusic( const EditorState &state, scene::Actor &actor ) -> void;
+        static auto DrawEchoArea( scene::EchoAreaComponent &area ) -> void;
 
     private:
         // [Internal types]

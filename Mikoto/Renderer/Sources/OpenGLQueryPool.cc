@@ -19,6 +19,7 @@
 #include <Core/Exception.hh>
 #include <Core/Profiler.hh>
 
+#include <Renderer/Rhi/OpenGL/OpenGLEsFunctions.hh>
 #include <Renderer/Rhi/OpenGL/OpenGLHelpers.hh>
 #include <Renderer/Rhi/OpenGL/OpenGLQueryPool.hh>
 
@@ -56,7 +57,7 @@ namespace mikoto::renderer::opengl {
         }
         else if ( type == rhi::QueryType::eOcclusion && queue == rhi::QueueType::eGraphics ) {
             result.mSupported = true;
-            result.mPreciseOcclusion = true;
+            result.mPreciseOcclusion = !IsEsContext();
         }
         else if ( type == rhi::QueryType::ePipelineStatistics && queue != rhi::QueueType::eTransfer &&
                   ( GLAD_GL_VERSION_4_6 || GLAD_GL_ARB_pipeline_statistics_query ) ) {
@@ -77,7 +78,7 @@ namespace mikoto::renderer::opengl {
 
             result.mSupported = result.mStatisticsMask != 0;
         }
-        else if ( type == rhi::QueryType::eTransformFeedback && queue == rhi::QueueType::eGraphics ) {
+        else if ( type == rhi::QueryType::eTransformFeedback && queue == rhi::QueueType::eGraphics && !IsEsContext() ) {
             result.mSupported = true;
         }
 

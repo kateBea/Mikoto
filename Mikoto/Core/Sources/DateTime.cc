@@ -770,7 +770,7 @@ namespace mikoto::core {
         }
 
         const auto offset{ LocalOffset( *this, mAmbiguousDaylightTime ) };
-        return DateTime{ glm::clamp( mTicks - offset.count() * kTicksPerSecond, i64{ 0 }, kMaxTicks ), DateTimeKind::eUtc };
+        return DateTime{ glm::clamp( i64{ mTicks - offset.count() * kTicksPerSecond }, i64{ 0 }, kMaxTicks ), DateTimeKind::eUtc };
     }
 
     auto DateTime::FromSystemTime( SystemTime time ) -> DateTime {

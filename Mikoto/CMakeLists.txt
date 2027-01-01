@@ -55,6 +55,7 @@ set(MIKOTO_DEPENDENCY_ORDER
         Audio
         Text
         Physics
+        Navigation
         Assets
         Animation
         Renderer

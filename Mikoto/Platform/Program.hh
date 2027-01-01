@@ -15,7 +15,9 @@
 #ifndef MIKOTO_PLATFORM_PROGRAM_HH
 #define MIKOTO_PLATFORM_PROGRAM_HH
 
+#include <functional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -35,6 +37,12 @@ namespace mikoto::platform {
         bool mKeepsErrors{ true };
     };
 
+    /** What happens while a program runs. Both are called on the thread that waits for it. */
+    struct ProgramListener {
+        std::function<void( std::string_view line )> mOnLine{}; /**< a line that it printed, without its end */
+        std::function<bool()> mIsStopped{};                     /**< asked often; true ends the program */
+    };
+
     /** How a program ended. */
     struct ProgramResult {
         bool mIsStarted{};
@@ -49,6 +57,12 @@ namespace mikoto::platform {
      * https://wiki.libsdl.org/SDL3/SDL_CreateProcessWithProperties
      */
     MKT_NODISCARD auto RunProgram( const ProgramCall &call ) -> ProgramResult;
+
+    /** The same, hearing what it prints as it does. */
+    MKT_NODISCARD auto RunProgram( const ProgramCall &call, const ProgramListener &listener ) -> ProgramResult;
+
+    /** Starts a program that goes on by itself, such as a game, even after this one ends. False if it can't start. */
+    MKT_NODISCARD auto StartProgram( const ProgramCall &call ) -> bool;
 
 }// namespace mikoto::platform
 

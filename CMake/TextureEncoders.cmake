@@ -21,6 +21,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/Download.cmake")
 #   rgbcx        BC4 and BC5
 #   bc7e_scalar  BC7 in plain C++
 #   Intel's ISPC texture compressor  BC7 and BC6H, much faster; needs the ISPC compiler
+#   Arm's astcenc  ASTC, for games on phones
 function(mikoto_add_texture_encoders)
     set(directory "${FETCHCONTENT_BASE_DIR}/mikoto_texture_encoders")
     if(NOT FETCHCONTENT_BASE_DIR)
@@ -85,6 +86,35 @@ function(mikoto_add_texture_encoders)
     else()
         target_compile_definitions(mikoto_texture_encoders PUBLIC MIKOTO_ENABLE_ISPC=0)
     endif()
+
+    mikoto_add_phone_encoder()
+endfunction()
+
+# Arm's encoder, without its program: only the sources of the library. Phones play games and make none, so it isn't
+# built for them.
+function(mikoto_add_phone_encoder)
+    if(ANDROID)
+        target_compile_definitions(mikoto_texture_encoders PUBLIC MIKOTO_ENABLE_ASTC=0)
+        return()
+    endif()
+
+    include(FetchContent)
+    FetchContent_Declare(mikoto_astcenc
+        URL https://codeload.github.com/ARM-software/astc-encoder/zip/0affb51aaf0e0de3a8b038fa32487d59754a1eed # 5.7.1
+        URL_HASH SHA256=f19748b78848ad7e923a633a2b6cf7900887e7e29ffc7745c5747a6287f05168
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        # A folder without a CMakeLists.txt: only the files below are built.
+        SOURCE_SUBDIR Docs)
+    FetchContent_MakeAvailable(mikoto_astcenc)
+
+    file(GLOB sources "${mikoto_astcenc_SOURCE_DIR}/Source/astcenc_*.cpp")
+    target_sources(mikoto_texture_encoders PRIVATE ${sources})
+    target_include_directories(mikoto_texture_encoders SYSTEM PUBLIC "${mikoto_astcenc_SOURCE_DIR}/Source")
+    target_compile_definitions(mikoto_texture_encoders PUBLIC MIKOTO_ENABLE_ASTC=1)
+
+    # What every x86-64 processor has.
+    set_source_files_properties(${sources} PROPERTIES COMPILE_DEFINITIONS
+        "ASTCENC_NEON=0;ASTCENC_SVE=0;ASTCENC_SSE=20;ASTCENC_AVX=0;ASTCENC_POPCNT=0;ASTCENC_F16C=0;ASTCENC_X86_GATHERS=0")
 endfunction()
 
 # The ISPC compiler: one on the machine, or the release, unpacked beside the encoders.

@@ -20,14 +20,14 @@
 
 [shader( "fragment" )]
 float4 main( FullScreenVertex vertex ) : SV_Target0 {
-    MKT_USER_EFFECT effect = LoadBufferValue<MKT_USER_EFFECT>( mktCall.mParameters, 0 );
+    MKT_USER_EFFECT effect = MktLoadParameters<MKT_USER_EFFECT>();
 
     ScreenEffectInput input;
     input.uv = vertex.uv;
     input.pixel = vertex.position.xy;
     input.size = float2( GetViewSize() );
 
-    float4 before = mktTextures[mktCall.mColor].Load( int3( vertex.position.xy, 0 ) );
+    float4 before = MktLoadTexture( mktCall.mColor, int3( vertex.position.xy, 0 ) );
     float4 after = effect.Apply( input );
 
     return float4( lerp( before.rgb, after.rgb, mktCall.mWeight ), before.a );

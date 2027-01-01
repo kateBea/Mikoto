@@ -21,6 +21,7 @@
 #include <Renderer/Gui/CanvasInput.hh>
 
 #include <Scripting/ScriptingService.hh>
+#include <Scripting/Game/GameControls.hh>
 #include <Scripting/Game/GameUiInput.hh>
 
 namespace mikoto::scripting {
@@ -50,7 +51,9 @@ namespace mikoto::scripting {
 
         const auto key = [&]( KeyCode code ) { return input.IsKeyPressed( code ); };
         const bool shift{ key( KeyCode::Key_Left_Shift ) || key( KeyCode::Key_Right_Shift ) };
-        const auto gamepad{ input.GetGamepadID( 0 ) };
+        // A stick on the screen moves the game's hero; menus are touched themselves.
+        const auto first{ input.GetGamepadID( 0 ) };
+        const auto gamepad{ first && platform::InputSystem::IsTouchGamepad( *first ) ? eastl::optional<core::u32>{} : first };
         const auto button = [&]( GamepadButton code ) { return gamepad && input.IsGamepadButtonPressed( *gamepad, code ); };
         // SDL's +Y is down, as the canvas's.
         const auto axis = [&]( GamepadAxis code ) { return gamepad ? input.GetGamepadAxis( *gamepad, code ) : 0.0f; };
@@ -88,6 +91,12 @@ namespace mikoto::scripting {
         // The editor's game view must have the focus, as for scripts' Input.
         if ( input == nullptr || ( service != nullptr && !service->HasInputFocus() ) ) {
             Reset();
+            return;
+        }
+
+        GameControls::Update();
+
+        if ( GameControls::IsRebinding() ) {
             return;
         }
 

@@ -33,6 +33,7 @@
 #include <Platform/GamepadCodes.hh>
 #include <Platform/InputActions.hh>
 #include <Platform/SteeringWheelCodes.hh>
+#include <Platform/TouchInput.hh>
 
 struct SDL_Gamepad;
 struct SDL_Joystick;
@@ -73,6 +74,25 @@ namespace mikoto::platform {
         /** Releases every synthetic key, button and action. */
         auto ClearSyntheticInput() -> void;
 
+        /** Call when the cursor is put somewhere else or freed: that jump is no mouse movement. */
+        auto SkipMouseJump() -> void;
+
+        /**
+         * What a game's own sticks and buttons on the screen hold, or nothing where it has none. They count as a gamepad,
+         * the first one as long as no real one is connected.
+         */
+        auto SetTouchGamepad( const eastl::optional<TouchGamepad> &gamepad ) -> void;
+
+        /** Shakes a gamepad until the time is over or another call replaces it; 0 stops it.
+         * @param low The strong, slow motor, from 0 to 1.
+         * @param high The weak, fast motor, from 0 to 1.
+         * @return false when the gamepad can't.
+         */
+        auto Rumble( core::u32 deviceID, core::f32 low, core::f32 high, core::f32 seconds ) const -> bool;
+
+        /** Stops every gamepad that still shakes. */
+        auto StopRumble() const -> void;
+
         auto SetFocus( platform::IWindow* newHandle ) -> void;
 
         /** Forgets the window, so its keys no longer count, if it is the one input comes from. */
@@ -106,6 +126,15 @@ namespace mikoto::platform {
         /** Gamepads by player slot: the first connected is slot 0; a disconnect frees its slot. */
         MKT_NODISCARD auto GetGamepadID( core::u32 slot ) const -> eastl::optional<core::u32>;
 
+        /** The fingers on the window in this frame, the first one first. */
+        MKT_NODISCARD auto GetTouches() const -> eastl::span<const Touch>;
+
+        /** Whether the system has a screen that feels fingers. */
+        MKT_NODISCARD auto HasTouchScreen() const -> bool;
+
+        /** Whether a gamepad is the one on the screen ( SetTouchGamepad ). */
+        MKT_NODISCARD static auto IsTouchGamepad( core::u32 deviceID ) -> bool;
+
         MKT_NODISCARD auto GetActionMap() const -> const InputActionMap &;
 
         /** An action's value in [-1, 1]; 0 for a name the map does not have. Every gamepad counts. */
@@ -115,6 +144,12 @@ namespace mikoto::platform {
         MKT_NODISCARD auto IsActionPressed( eastl::string_view name ) const -> bool;
         MKT_NODISCARD auto WasActionPressedThisFrame( eastl::string_view name ) const -> bool;
         MKT_NODISCARD auto WasActionReleasedThisFrame( eastl::string_view name ) const -> bool;
+
+        /** What was pressed in this frame, for a binding: a key, a mouse button, or the first gamepad's. */
+        MKT_NODISCARD auto CaptureControl() const -> eastl::optional<InputBinding>;
+
+        /** Whether any key, button or gamepad button is held, or a stick or trigger pushed. */
+        MKT_NODISCARD auto IsAnythingHeld() const -> bool;
 
         /** Tests whether the gamepad with this connection ID is available. */
         MKT_NODISCARD auto IsGamepadConnected( core::u32 deviceID ) const -> bool;
@@ -145,6 +180,9 @@ namespace mikoto::platform {
         static constexpr core::usize kGamepadButtonCount{ static_cast<core::usize>( GamepadButton::eCount ) };
         static constexpr core::usize kGamepadSlots{ 4 };
 
+        // The window's event about a moved cursor can arrive one Update late.
+        static constexpr core::u32 kMouseJumpFrames{ 2 };
+
         struct ControlFrame {
             eastl::bitset<kKeyCount> mKeys{};
             eastl::bitset<kMouseButtonCount> mMouseButtons{};
@@ -158,6 +196,10 @@ namespace mikoto::platform {
     private:
         // [Internal usage]
         auto ProcessDeviceEvent( const SDL_Event& event ) -> void;
+        auto ProcessTouchEvent( const SDL_Event& event ) -> void;
+
+        // Gives a gamepad the first free slot. The one on the screen makes room for a real one.
+        auto TakeGamepadSlot( core::u32 deviceID ) -> void;
 
         auto SampleControls() -> void;
 
@@ -175,6 +217,7 @@ namespace mikoto::platform {
 
         ControlFrame mCurrent{};
         ControlFrame mPrevious{};
+        core::u32 mMouseJumpFrames{};
 
         eastl::bitset<kKeyCount> mSyntheticKeys{};
         eastl::bitset<kMouseButtonCount> mSyntheticMouseButtons{};
@@ -182,6 +225,10 @@ namespace mikoto::platform {
 
         // A slot holds a connection ID, or nothing.
         eastl::array<eastl::optional<core::u32>, kGamepadSlots> mGamepadSlots{};
+
+        TouchInput mTouch{};
+        bool mHasTouchScreen{};
+        eastl::optional<TouchGamepad> mTouchGamepad{};
 
         InputActionMap mActionMap{ InputActionMap::CreateDefault() };
         eastl::hash_map<core::u32, SDL_Joystick*> mSteeringWheels{};

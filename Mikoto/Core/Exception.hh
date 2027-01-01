@@ -21,9 +21,8 @@
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 
-#include <cpptrace/cpptrace.hpp>
-
 #include <Core/Core.hh>
+#include <Core/StackTrace.hh>
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
 
@@ -111,7 +110,7 @@ namespace mikoto::core {
 
 #define MKT_THROW_EXCEPTION( EXCEPTION_TYPE, MESSAGE )       \
     do {                                                     \
-        cpptrace::generate_trace().print();                  \
+        mikoto::core::PrintStackTrace();                     \
         throw mikoto::core::EXCEPTION_TYPE(                  \
                 mikoto::string::Format(                      \
                         "Message: {}\n@File: {}\n@Line: {}", \

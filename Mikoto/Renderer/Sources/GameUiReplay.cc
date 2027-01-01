@@ -31,14 +31,14 @@ namespace mikoto::renderer {
     // The clip mask's eight bits, as kGameUiClipSteps in base/GameUi_Clip.slang.
     static constexpr f32 kClipSteps{ 255.0f };
 
-    GameUiReplay::GameUiReplay( RasterContext &context, const GameUiResources &resources, const uint2 size )
-        : mContext{ context }, mResources{ resources }, mSize{ size } {
+    GameUiReplay::GameUiReplay( RasterContext &context, GameUiBinder &binder, const GameUiTargets &targets, const uint2 size )
+        : mContext{ context }, mBinder{ binder }, mTargets{ targets }, mSize{ size } {
     }
 
     auto GameUiReplay::Run( const GameUiSource &source ) -> void {
         MKT_BEGIN_PROFILER();
 
-        const bool layered{ mResources.mHasLayers && !source.mPanel && source.mList->GetLayerCount() <= kGameUiLayers };
+        const bool layered{ mTargets.mHasLayers && !source.mPanel && source.mList->GetLayerCount() <= kGameUiLayers };
 
         // A texture can only be filled through a layer; it stays pending otherwise.
         if ( source.mSavedLayer && !layered ) {
@@ -53,7 +53,7 @@ namespace mikoto::renderer {
             switch ( command.mKind ) {
                 case ui::UiCommandKind::eDraw: {
                     if ( !insideMask ) {
-                        Draw( source, command, draw );
+                        Draw( source, draw );
                     }
 
                     ++draw;
@@ -94,7 +94,7 @@ namespace mikoto::renderer {
 
                     if ( layered ) {
                         const auto rectangle{ GetRectangle( source, command ) };
-                        ApplyFilter( { .mSource = GetLayer( mLayer ), .mTarget = mResources.mMaskImage, .mRectangle = rectangle, .mBounds = rectangle } );
+                        ApplyFilter( { .mSource = GetLayer( mLayer ), .mTarget = mTargets.mMaskImage, .mRectangle = rectangle, .mBounds = rectangle } );
                     }
 
                     break;
@@ -111,35 +111,9 @@ namespace mikoto::renderer {
         CloseTarget();
     }
 
-    // Mirrored by GameUiParameters in base/GameUi_Helpers.slang.
-    struct DrawParameters {
-        SPointer mVertices{};
-        SPointer mIndices{};
-        SPointer mDraws{};
-        SPointer mGradients{};
-        u32 mDraw{};
-        u32 mSampler{};
-        u32 mClipMask{};
-        u32 mPadding{};
-    };
-
-    auto GameUiReplay::DrawTriangles( const u32 draw, const u32 indexCount ) -> void {
-        mContext.SetParameters( DrawParameters{
-            .mVertices = mContext.GetAddress( mResources.mVertices ),
-            .mIndices = mContext.GetAddress( mResources.mIndices ),
-            .mDraws = mContext.GetAddress( mResources.mDraws ),
-            .mGradients = mContext.GetAddress( mResources.mGradients ),
-            .mDraw = draw,
-            .mSampler = mContext.GetSampler( mResources.mSampler ),
-            .mClipMask = mClipMaskId,
-        } );
-        mContext.Draw( indexCount );
-    }
-
-    auto GameUiReplay::Draw( const GameUiSource &source, const ui::UiDrawCommand &command, const u32 draw ) -> void {
+    auto GameUiReplay::Draw( const GameUiSource &source, const u32 draw ) -> void {
         OpenTarget( GetLayer( mLayer ), source.mPanel, rhi::LoadOp::eLoad );
-        mContext.Bind( source.mPanel ? mResources.mPanelPipeline : mResources.mLayerPipeline );
-        DrawTriangles( draw, command.mIndexCount );
+        mBinder.DrawTriangles( mContext, source.mPanel ? GameUiPipeline::ePanels : GameUiPipeline::eLayers, draw, mClipMask );
     }
 
     // A set shape starts the mask over: empty, then one where it covers. An inverse one starts it
@@ -149,12 +123,12 @@ namespace mikoto::renderer {
         const auto load{ command.mClipOperation == ui::UiClipOperation::eIntersect ? rhi::LoadOp::eLoad : rhi::LoadOp::eClear };
         const auto start{ inverse ? 1.0f / kClipSteps : 0.0f };
 
-        OpenTarget( mResources.mClipMask, false, load, rhi::Color{ start, 0.0f, 0.0f, 0.0f } );
-        mContext.Bind( inverse ? mResources.mClipErasePipeline : mResources.mClipAddPipeline );
-        DrawTriangles( draw, command.mIndexCount );
+        OpenTarget( mTargets.mClipMask, false, load, rhi::Color{ start, 0.0f, 0.0f, 0.0f } );
+        mBinder.DrawTriangles( mContext, inverse ? GameUiPipeline::eClipErase : GameUiPipeline::eClipAdd, draw, {} );
         CloseTarget();
 
-        mClipMaskId = mContext.SampleTarget( mResources.mClipMask );
+        mContext.MakeTargetReadable( mTargets.mClipMask );
+        mClipMask = mTargets.mClipMask;
     }
 
     // The source layer through its filters, one scratch image to the next, then onto the
@@ -311,6 +285,13 @@ namespace mikoto::renderer {
     auto GameUiReplay::ApplyFilter( const FilterStep &step ) -> void {
         CloseTarget();
 
+        const bool isMasked{ step.mMode == FilterMode::eMask };
+        mContext.MakeTargetReadable( step.mSource );
+
+        if ( isMasked ) {
+            mContext.MakeTargetReadable( mTargets.mMaskImage );
+        }
+
         const GameUiFilterParameters parameters{
             .mRectangle = step.mRectangle,
             .mBounds = step.mBounds,
@@ -318,20 +299,15 @@ namespace mikoto::renderer {
             .mOffset = step.mOffset,
             .mTargetSize = float2{ mSize },
             .mDirection = step.mDirection,
-            .mFilters = mContext.GetAddress( mResources.mFilters ),
             .mFilter = step.mFilter,
             .mMode = static_cast<u32>( step.mMode ),
-            .mSource = mContext.SampleTarget( step.mSource ),
-            .mSecond = step.mMode == FilterMode::eMask ? mContext.SampleTarget( mResources.mMaskImage ) : mClipMaskId,
-            .mSampler = mContext.GetSampler( mResources.mSampler ),
             .mClipLevel = step.mClipLevel,
             .mSigma = step.mSigma,
         };
 
         OpenTarget( step.mTarget, false, rhi::LoadOp::eLoad );
-        mContext.Bind( step.mBlend ? mResources.mCompositePipeline : mResources.mFilterPipeline );
-        mContext.SetParameters( parameters );
-        mContext.Draw( kGameUiFilterVertices );
+        mBinder.DrawFilter( mContext, step.mBlend ? GameUiPipeline::eComposite : GameUiPipeline::eFilter, parameters, step.mSource,
+            isMasked ? mTargets.mMaskImage : mClipMask );
     }
 
     auto GameUiReplay::OpenTarget( const FGTextureHandle target, const bool depth, const rhi::LoadOp load, const rhi::Color &clear ) -> void {
@@ -347,7 +323,7 @@ namespace mikoto::renderer {
             .AddRenderTarget( target, clear, load ) };
 
         if ( depth ) {
-            description.AddDepthTarget( mResources.mDepth, rhi::LoadOp::eLoad );
+            description.AddDepthTarget( mTargets.mDepth, rhi::LoadOp::eLoad );
         }
 
         mContext.BeginRender( description );
@@ -367,17 +343,17 @@ namespace mikoto::renderer {
     }
 
     auto GameUiReplay::GetLayer( const u32 layer ) const -> FGTextureHandle {
-        return layer == 0 ? mResources.mImage : mResources.mLayers[layer - 1];
+        return layer == 0 ? mTargets.mImage : mTargets.mLayers[layer - 1];
     }
 
     auto GameUiReplay::GetScratch( const FGTextureHandle first, const FGTextureHandle second ) const -> FGTextureHandle {
-        for ( const auto image: mResources.mScratch ) {
+        for ( const auto image: mTargets.mScratch ) {
             if ( image.mHandle != first.mHandle && image.mHandle != second.mHandle ) {
                 return image;
             }
         }
 
-        return mResources.mScratch[0];
+        return mTargets.mScratch[0];
     }
 
     // The scissor in the image's pixels, whole ones.

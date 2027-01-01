@@ -44,6 +44,7 @@
 
 #include <Application/BehaviourFieldsEditor.hh>
 #include <Application/BehaviourInspector.hh>
+#include <Application/PropertyWidgets.hh>
 #include <Application/ScriptClassCatalog.hh>
 
 #include "ScriptApiImplementation.g.hh"
@@ -176,6 +177,8 @@ namespace mikoto::editor {
                     if ( const auto missing{ GetMissingComponents( actor, behaviours, entry->mSchema ) }; !missing.empty() ) {
                         ImGui::TextWrapped( "%s", fmt::format( fmt::runtime( MKT_LOC( "behaviour_requires" ).c_str() ), missing.c_str() ).c_str() );
                     }
+
+                    const PropertyScope scope{ string::Format( "{}", slot.mId ) };
 
                     if ( auto fields{ BehaviourFieldsEditor::Draw( entry->mSchema, slot.mFields, &world ) } ) {
                         behaviours.SetFields( slot.mId, *fields );

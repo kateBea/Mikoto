@@ -1068,7 +1068,7 @@ namespace mikoto::renderer {
         state.SetCamera( camera );
         state.mTextureRequests.SetWorld( scene ? MKT_ADDRESSOF( state.GetWorldState()->GetGeometry() ) : nullptr );
 
-        state.mGuiModule.SetScene( scene );
+        state.mGuiModule.SetScene( scene, mInputs.mShowsOverlays );
         state.mGameUiModule.SetView( mInputs.mUiTarget, scene, camera );
         state.mRenderPrepass.SetScene( scene );
         state.mDecalModule.SetScene( scene );
@@ -1566,14 +1566,15 @@ namespace mikoto::renderer {
         state.mFrameGraph->SetPassReorderingEnabled( mSettings.mPassReorderingEnabled );
         state.mFrameGraph->SetWorkloadBatchingEnabled( mSettings.mWorkloadBatchingEnabled );
         state.mFrameGraph->SetFineGrainedBarriersEnabled( mSettings.mFineGrainedBarriersEnabled );
+
         state.mGeometryManagement.ExecuteWorldGraph( RenderSystem::Get().GetFrameIndex() );
         state.mVolumeModule.ExecuteWorldGraph( RenderSystem::Get().GetFrameIndex() );
 
         // A capture waits for a graph that can take it.
         const bool takesPictures{ state.mKey.mFlags.Has( SceneRendererFlagsBits::EnableCaptures ) };
 
-        if ( takesPictures && !mCaptureFile.IsEmpty() && state.mCaptureModule.Arm( *state.mFrameGraph, mCaptureFile ) ) {
-            mCaptureFile = {};
+        if ( takesPictures && !mCapture.mFile.IsEmpty() && state.mCaptureModule.Arm( *state.mFrameGraph, mCapture ) ) {
+            mCapture = {};
         }
 
         if ( takesPictures && mReferenceCaptureRequested ) {
@@ -1753,6 +1754,10 @@ namespace mikoto::renderer {
 
     auto ForwardRenderer::GetFlags() const -> SceneRendererFlags {
         return mFlags;
+    }
+
+    auto ForwardRenderer::GetType() const -> SceneRendererType {
+        return SceneRendererType::eForwardPlus;
     }
 
     auto ForwardRenderer::SetQuality( const QualityDescription &quality ) -> void {
@@ -1980,12 +1985,12 @@ namespace mikoto::renderer {
         return mState && mState->mKey.mFlags.Has( SceneRendererFlagsBits::EnableCaptures ) ? this : nullptr;
     }
 
-    auto ForwardRenderer::RequestCapture( const filesystem::Path &file ) -> bool {
-        if ( !mCaptureFile.IsEmpty() ) {
+    auto ForwardRenderer::RequestCapture( const CaptureRequest &request ) -> bool {
+        if ( !mCapture.mFile.IsEmpty() ) {
             return false;
         }
 
-        mCaptureFile = file;
+        mCapture = request;
         return true;
     }
 

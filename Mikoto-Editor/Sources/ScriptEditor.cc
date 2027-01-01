@@ -68,6 +68,9 @@ namespace mikoto::editor {
     static constexpr f32 kOptionsWidth{ 250.0f };
     static constexpr f32 kPromptButtonWidth{ 110.0f };
 
+    // In letters, for a breakpoint and the arrow where a script stands.
+    static constexpr u32 kMarginWidth{ 4 };
+
     // How strong a notice's color is behind its text.
     static constexpr f32 kNoticeOpacity{ 0.16f };
 
@@ -99,6 +102,9 @@ namespace mikoto::editor {
     MKT_NODISCARD static auto WithShortcut( const core::cstr key, const core::cstr shortcut ) -> eastl::string {
         return string::Format( "{} ({})", MKT_LOC( key ).c_str(), shortcut );
     }
+
+    // What stands before a member of a Luau value.
+    static constexpr const char *kMemberTriggers{ ".:" };
 
     ScriptEditor::ScriptEditor( EditorState &state )
         : mState{ MKT_ADDRESSOF( state ) } {
@@ -144,11 +150,30 @@ namespace mikoto::editor {
             DrawTextMenu( *opened );
         } );
 
+        if ( document->mText.GetLanguage() == TextLanguage::eLua ) {
+            document->mText.SetMargin( kMarginWidth, [this, opened = document.get()]( const imgui::TextMarginLine &line ) {
+                DrawMargin( *opened, line );
+            } );
+
+            document->mText.SetCompletionSource( [this, opened = document.get()]( const imgui::TextCoordinates &place ) {
+                const auto text{ opened->mText.GetText() };
+                return mLuaCompletion.Complete( opened->mPath.GetPathTyped<std::filesystem::path>(), { text.data(), text.size() }, static_cast<u32>( place.mLine ), static_cast<u32>( place.mColumn ) );
+            }, kMemberTriggers );
+        }
+
         RefreshFile( *document );
         document->mText.Focus();
 
         mSelectNext = document.get();
         mDocuments.push_back( eastl::move( document ) );
+    }
+
+    auto ScriptEditor::ShowLine( const filesystem::Path &path, const i32 line ) -> void {
+        Open( path );
+
+        if ( auto *document{ Find( path ) } ) {
+            document->mText.GoToLine( line - 1 );
+        }
     }
 
     auto ScriptEditor::Draw() -> void {
@@ -185,9 +210,20 @@ namespace mikoto::editor {
                 DrawTools( *mActive );
                 DrawNotice( *mActive );
 
+                const bool isLuau{ mActive->mText.GetLanguage() == TextLanguage::eLua };
+
+                if ( isLuau ) {
+                    DrawDebugging( *mActive );
+                }
+
                 const f32 statusHeight{ ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y };
                 mActive->mText.Draw( "##Source", { ImGui::GetContentRegionAvail().x, glm::max( ImGui::GetContentRegionAvail().y - statusHeight, 1.0f ) } );
                 RefreshText( *mActive );
+
+                if ( isLuau ) {
+                    KeepBreakpoints( *mActive );
+                }
+
                 DrawStatus( *mActive );
                 ImGui::PopID();
             }
@@ -773,6 +809,7 @@ namespace mikoto::editor {
         document.mSavedText = text.GetText();
         document.mIsUnsaved = false;
         document.mChangedOnDisk = false;
+        document.mBreakpoints.clear();
 
         // The new text has no functions yet, and lost its markers.
         document.mRevision = eastl::numeric_limits<u64>::max();

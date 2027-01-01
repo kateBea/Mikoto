@@ -520,6 +520,7 @@ namespace mikoto::renderer::d3d11 {
         MKT_NODISCARD auto IsFeatureRequested( rhi::GpuFeatureSupportFlags requestFlags ) const -> bool override;
 
         MKT_NODISCARD auto SupportsBCTextureCompression() const -> bool override;
+        MKT_NODISCARD auto SupportsASTCTextureCompression() const -> bool override;
         MKT_NODISCARD auto GetMaxSceneMultisampling() const -> rhi::Multisampling override;
         MKT_NODISCARD auto SupportsSceneMultisampling( renderer::rhi::Multisampling samples ) const -> bool override;
 

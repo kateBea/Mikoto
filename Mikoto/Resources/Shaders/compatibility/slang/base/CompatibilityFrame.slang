@@ -19,6 +19,7 @@
 // Match CompatibilityFrameModule's frame uniform.
 static const uint kMaxLights = 32;
 static const uint kShadowCascades = 4;
+static const uint kMaxFogs = 4;
 
 struct Light {
     float4 PositionType;
@@ -27,17 +28,25 @@ struct Light {
     float4 Spot;
 };
 
+struct Fog {
+    float4x4 WorldToLocal; // a box of side one, or the sphere in it
+    float4 Extinction; // per metre, shape
+    float4 Scattering; // per metre, anisotropy
+    float4 Height; // falloff per metre, the height where density is one, how far it reaches
+};
+
 struct FrameParameters {
     float4x4 ViewProjection;
     float4x4 InverseSkyViewProjection;
     float4 CameraPosition;
     float4 Environment; // strength, sky blur, last mip, source type
-    uint4 Lighting; // light count and one-based shadow light index
+    uint4 Lighting; // light count, one-based shadow light index, fog count
     Light Lights[kMaxLights];
     float4x4 ShadowViewProjections[kShadowCascades]; // nearest first, tiles of one 2x2 map
     float4 Sun; // direction toward the atmosphere's sun, angular radius in radians
     float4 SunRadiance; // of its disk
     ProbeVolume Probes; // without bricks there is no baked light
+    Fog Fogs[kMaxFogs];
 };
 
 [[vk::binding( 0, 0 )]] ConstantBuffer<FrameParameters> frame : register( b0 );

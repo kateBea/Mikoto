@@ -61,35 +61,6 @@ namespace mikoto::renderer {
         return stage == material::PostProcessStage::eBeforeToneMapping ? "ProjectShaders_EffectsBeforeToneMapping" : "ProjectShaders_EffectsAfterToneMapping";
     }
 
-    // Whether a camera sees a box. Boxes beyond an edge of the picture don't count; those behind the far plane do.
-    static auto IsVisible( const float4x4 &viewProjection, const float3 &center, const float3 &extent ) -> bool {
-        constexpr u32 kCorners{ 8 };
-        u32 left{};
-        u32 right{};
-        u32 below{};
-        u32 above{};
-        u32 behind{};
-
-        for ( u32 corner{}; corner < kCorners; ++corner ) {
-            const float3 side{ ( corner & 1u ) != 0 ? 1.0f : -1.0f, ( corner & 2u ) != 0 ? 1.0f : -1.0f, ( corner & 4u ) != 0 ? 1.0f : -1.0f };
-            const auto clip{ viewProjection * float4{ center + extent * side, 1.0f } };
-            left += clip.x < -clip.w ? 1 : 0;
-            right += clip.x > clip.w ? 1 : 0;
-            below += clip.y < -clip.w ? 1 : 0;
-            above += clip.y > clip.w ? 1 : 0;
-            behind += clip.w <= 0.0f ? 1 : 0;
-        }
-
-        return left < kCorners && right < kCorners && below < kCorners && above < kCorners && behind < kCorners;
-    }
-
-    static auto GetEffectMaterial( const material::MaterialHandle &handle ) -> const material::PostProcessMaterial * {
-        const auto *material{ dynamic_cast<const material::PostProcessMaterial *>( handle.GetPtr() ) };
-        const bool hasEffect{ material && material->GetCategory() == material::PostProcessMaterialCategory::eCustom && !material->GetScreenEffect().mShader.IsEmpty() };
-
-        return hasEffect ? material : nullptr;
-    }
-
     UserShaderModule::UserShaderModule( rhi::RenderResolution resolution )
         : mViewSize{ rhi::GetRenderDimensions( resolution ) } {
     }
@@ -108,28 +79,13 @@ namespace mikoto::renderer {
             return {};
         }
 
-        const auto &registry{ scene->GetRegistry() };
         const auto *world{ scene->GetRenderState()->FindExtension<UserShaderWorld>() };
         UserShaderRequirements requirements{
             .mDraws = world && world->HasDrawn(),
+            .mEffects = ScreenEffects::HasAny( *scene ),
             .mPasses = world ? world->GetPassRevision() : 0,
             .mNeedsRays = world && eastl::any_of( world->GetPasses().begin(), world->GetPasses().end(), []( const auto &pass ) { return pass->UsesScene(); } ),
         };
-
-        for ( const auto [entity, component]: registry.view<scene::PostProcessMaterialComponent>().each() ) {
-            requirements.mEffects |= GetEffectMaterial( component.GetMaterial() ) != nullptr;
-        }
-
-        for ( const auto [entity, component]: registry.view<scene::PostProcessVolumeComponent>().each() ) {
-            auto handle{ component.GetMaterial() };
-
-            if ( const auto *owner{ component.GetSceneMaterialEntityID() != 0 ? scene->FindByID( component.GetSceneMaterialEntityID() ) : nullptr };
-                 owner && owner->HasComponent<scene::PostProcessMaterialComponent>() ) {
-                handle = owner->GetComponent<scene::PostProcessMaterialComponent>().GetMaterial();
-            }
-
-            requirements.mEffects |= GetEffectMaterial( handle ) != nullptr;
-        }
 
         return requirements;
     }
@@ -138,13 +94,6 @@ namespace mikoto::renderer {
         return eastl::any_of( mPasses.begin(), mPasses.end(), []( const PassInstance &pass ) {
             return pass.mPass->UsesScene();
         } );
-    }
-
-    auto UserShaderModule::ReportOnce( const eastl::string &message ) -> void {
-        if ( eastl::find( mReported.begin(), mReported.end(), message ) == mReported.end() ) {
-            mReported.push_back( message );
-            MKT_CORE_LOGGER_ERROR( "{}", message.c_str() );
-        }
     }
 
     // [Collecting]
@@ -176,8 +125,7 @@ namespace mikoto::renderer {
         const auto viewProjection{ mCamera->GetViewProjection() };
 
         for ( const auto &draw: mWorld->GetDraws() ) {
-            // Parameters made for another version of the shader mean something else to this one; the next update draws again.
-            if ( draw.mShader->GetRevision() != draw.mShaderRevision || ( draw.mExtent != float3{ 0.0f } && !IsVisible( viewProjection, draw.mCenter, draw.mExtent ) ) ) {
+            if ( !draw.IsShown( viewProjection ) ) {
                 continue;
             }
 
@@ -191,116 +139,23 @@ namespace mikoto::renderer {
         }
     }
 
-    // The scene's materials first, then those of the volumes the camera is in, as the engine's own adjustments.
     auto UserShaderModule::CollectEffects( material::PostProcessStage stage ) -> void {
         auto &effects{ mEffects[static_cast<usize>( stage )] };
         effects.clear();
 
-        if ( !mScene ) {
-            return;
-        }
+        for ( const auto &found: mScreenEffects.Collect( mScene, mCamera, stage ) ) {
+            Effect effect{ .mWeight = found.mWeight };
 
-        struct SceneMaterial {
-            const material::PostProcessMaterial *mMaterial{};
-            u64 mEntity{};
-        };
-
-        eastl::vector<SceneMaterial> materials{};
-
-        for ( const auto [entity, tag, component]: mScene->GetRegistry().view<scene::TagComponent, scene::PostProcessMaterialComponent>().each() ) {
-            if ( const auto *material{ tag.IsActive() ? GetEffectMaterial( component.GetMaterial() ) : nullptr }; material && material->GetStage() == stage ) {
-                materials.push_back( SceneMaterial{
-                    .mMaterial = material,
-                    .mEntity = tag.GetGuid(),
-                } );
-            }
-        }
-
-        eastl::sort( materials.begin(), materials.end(), []( const SceneMaterial &left, const SceneMaterial &right ) {
-            return left.mEntity < right.mEntity;
-        } );
-
-        for ( const auto &item: materials ) {
-            AddEffect( *item.mMaterial, 1.0f, effects );
-        }
-
-        for ( const auto &volume: scene::GetPostProcessVolumes( mScene, mCamera, stage ) ) {
-            if ( const auto *material{ volume.mWeight > 0.0f ? GetEffectMaterial( volume.mMaterial ) : nullptr } ) {
-                AddEffect( *material, volume.mWeight, effects );
-            }
-        }
-    }
-
-    auto UserShaderModule::LoadTexture( const filesystem::Path &path ) -> rhi::TextureHandle {
-        const eastl::string key{ path.GetPath() };
-        auto found{ mTextures.find( key ) };
-
-        if ( found == mTextures.end() ) {
-            found = mTextures.emplace( key, asset::AssetHandle<asset::Texture>{} ).first;
-
-            try {
-                found->second = asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::TextureLoadDescription{
-                    .mPath = path,
-                    .mKind = asset::TextureKind::eColor,
-                } );
-            } catch ( const std::exception &error ) {
-                ReportOnce( string::Format( "The texture '{}' of a screen effect: {}", path.GetC_Str(), error.what() ) );
-            }
-        }
-
-        const auto texture{ found->second.GetIfReady() };
-        return texture ? rhi::TextureHandle{ texture->GetResource() } : rhi::TextureHandle{};
-    }
-
-    auto UserShaderModule::AddEffect( const material::PostProcessMaterial &material, f32 weight, eastl::vector<Effect> &effects ) -> void {
-        const auto &settings{ material.GetScreenEffect() };
-        auto shader{ RenderSystem::Get().GetUserShaders()->Load( settings.mShader ) };
-        const auto &reflection{ shader->GetReflection() };
-
-        // Still compiling, or never compiled.
-        if ( shader->GetRevision() == 0 ) {
-            return;
-        }
-
-        const auto *layout{ settings.mEffect.empty() ? ( reflection.mEffects.empty() ? nullptr : &reflection.mEffects.front() ) : reflection.FindEffect( settings.mEffect ) };
-
-        if ( !layout ) {
-            ReportOnce( settings.mEffect.empty()
-                ? string::Format( "'{}' has no struct that implements IScreenEffect, so the material '{}' does nothing.", settings.mShader.GetC_Str(), material.GetName().c_str() )
-                : string::Format( "'{}' has no screen effect '{}', which the material '{}' names.", settings.mShader.GetC_Str(), settings.mEffect.c_str(), material.GetName().c_str() ) );
-            return;
-        }
-
-        UserShaderParameters values{};
-
-        for ( const auto &value: settings.mValues ) {
-            const auto *parameter{ layout->Find( value.mName ) };
-
-            // The shader lost it; the material keeps the value in case it comes back.
-            if ( !parameter ) {
+            if ( const auto problem{ mMemory.Pack( found.mValues, *found.mLayout, effect.mParameters ) }; !problem.empty() ) {
+                mScreenEffects.ReportOnce( DescribeEffectProblem( found, problem ) );
                 continue;
             }
 
-            if ( parameter->mType == shaders::ShaderValueType::eTexture ) {
-                values.SetTexture( value.mName, value.mTexture.IsEmpty() ? rhi::TextureHandle{} : LoadTexture( value.mTexture ) );
+            effect.mPipeline = found.mShader->GetEffectPipeline( found.mLayout->mStruct, mPictureFormat );
+
+            if ( effect.mPipeline ) {
+                effects.push_back( eastl::move( effect ) );
             }
-            else if ( !parameter->IsResource() ) {
-                const f64 numbers[]{ value.mNumbers.x, value.mNumbers.y, value.mNumbers.z, value.mNumbers.w };
-                values.SetNumbers( value.mName, numbers );
-            }
-        }
-
-        Effect effect{ .mWeight = weight };
-
-        if ( const auto error{ mMemory.Pack( values, *layout, effect.mParameters ) }; !error.empty() ) {
-            ReportOnce( string::Format( "The screen effect '{}' of the material '{}': {}.", layout->mStruct.c_str(), material.GetName().c_str(), error.c_str() ) );
-            return;
-        }
-
-        effect.mPipeline = shader->GetEffectPipeline( layout->mStruct, mPictureFormat );
-
-        if ( effect.mPipeline ) {
-            effects.push_back( eastl::move( effect ) );
         }
     }
 
@@ -549,7 +404,8 @@ namespace mikoto::renderer {
         auto target{ other };
 
         const auto draw{ [&]( UserShaderCall call, const auto &pipeline ) {
-            call.mColor = context.SampleTarget( source );
+            context.MakeTargetReadable( source );
+            call.mColor = context.GetSRV( source );
 
             context.BeginRender( RenderBeginDescription{}
                 .SetRenderArea( rhi::Rect{ static_cast<i32>( mViewSize.x ), static_cast<i32>( mViewSize.y ) } )

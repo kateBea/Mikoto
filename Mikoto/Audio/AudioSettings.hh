@@ -49,7 +49,10 @@ namespace mikoto::audio {
     /**
      * Playback, spatialization, and attenuation parameters for an AudioSource.
      */
-    enum class CurveInterpolation { eLinear, eSmooth };
+    enum class CurveInterpolation { 
+        eLinear, 
+        eSmooth 
+    };
 
     /** How loud a source is over distance, drawn by hand in place of a rolloff formula. */
     struct DistanceCurve {

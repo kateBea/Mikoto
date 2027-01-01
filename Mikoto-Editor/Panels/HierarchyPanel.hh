@@ -59,6 +59,8 @@ namespace mikoto::editor {
 
         auto OnRender( float ts ) -> void override;
 
+        /** A window of its own, which also shows while this panel doesn't. */
+        auto DrawScriptEditor() -> void;
         MKT_NODISCARD auto GetScriptEditor() -> ScriptEditor&;
 
         /**
@@ -111,6 +113,8 @@ namespace mikoto::editor {
         auto BuildSearchResults() -> void;
         auto RefreshProjectScripts() -> void;
         // The parts of DrawCreateMenu.
+        auto CreateFlatLight( scene::Actor* parent ) -> void;
+        auto CreateMusic( scene::Actor* parent ) -> void;
         auto DrawObjectMenu( scene::Actor* parent ) -> void;
         auto DrawLightMenu( scene::Actor* parent ) -> void;
         auto DrawSimulationMenu( scene::Actor* parent ) -> void;

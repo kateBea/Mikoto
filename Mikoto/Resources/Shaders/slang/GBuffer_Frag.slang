@@ -71,7 +71,7 @@ MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
 FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
     FSOutput o;
     float3 flatNormal = SurfaceFaceNormal( ddx( input.mWorldPos ), ddy( input.mWorldPos ), input.mNormal );
-    if ( MaterialBackfaceDiscard( input.mFaceFlags, frontFacing ) ) {
+    if ( MaterialBackfaceDiscard( input.mFaceFlags, frontFacing ) || IsFadedAway( input.mFaceFlags, input.mScreenPos.xy ) ) {
         discard;
     }
 
@@ -118,8 +118,9 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
     // NORMAL
     int normalMap = GetMaterialTexture( materialInfo, MaterialMapNormal );
     float3 N = ( model != SurfaceModelFlat && normalMap != INVALID_TEXTURE_INDEX )
-                       ? GetNormalFromMap( textures[NonUniformResourceIndex( normalMap )], samplers[parameters.mBasicSamplerID], maps.GetUv( MaterialMapNormal ),
-                             input.mNormal, input.mWorldPos, materialInfo.mNormalScale )
+                       ? GetNormalFromMapGrad( textures[NonUniformResourceIndex( normalMap )], samplers[parameters.mBasicSamplerID], maps.GetUv( MaterialMapNormal ),
+                             maps.GetUvDx( MaterialMapNormal ), maps.GetUvDy( MaterialMapNormal ), input.mNormal, ddx( input.mWorldPos ), ddy( input.mWorldPos ),
+                             materialInfo.mNormalScale )
                        : normalize( input.mNormal );
 
     if ( ( graphResult.mMask & materialInfo.mGraphOutputs & GraphNormal ) != 0 ) {

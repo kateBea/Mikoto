@@ -529,6 +529,8 @@ namespace mikoto::editor {
 
     auto EditorWorkspace::ActivateScene( scene::World *scene, const filesystem::Path &path ) -> void {
         MKT_BEGIN_PROFILER();
+        mContext.mPrefabStage->Discard();
+
         // Complete submissions referencing the outgoing scene before releasing
         // its materials. Imports may defer CPU destruction until a later update.
         mContext.mDevice->WaitIdle();
@@ -911,6 +913,11 @@ namespace mikoto::editor {
         }
 
         try {
+            // The prefab that is open alone too.
+            if ( mContext.mPrefabStage->IsOpen() && mContext.mEditorState->mUndo.IsUnsaved( { .mKind = UndoDocumentKind::eScene } ) ) {
+                mContext.mPrefabStage->Save();
+            }
+
             if ( !QueueSceneSave( false, true ) ) {
                 return;
             }
@@ -1020,7 +1027,8 @@ namespace mikoto::editor {
             return false;
         }
 
-        const auto *scene{ mContext.mEditorState->mActiveScene };
+        // Not a prefab that is open alone.
+        const auto *scene{ mContext.mPrefabStage->GetScene() };
         const bool compressed{ scene->IsCompressionEnabled() };
         filesystem::Path target{ mContext.mEditorState->mActiveScenePath };
 
@@ -1057,17 +1065,24 @@ namespace mikoto::editor {
                 }, true },
                 { mContext.mProject ? MKT_LOC( "editor_layer_saving_project_and_renderer_settings" ).c_str() : MKT_LOC( "editor_layer_finishing_scene_save" ).c_str(), [this, target]() {
                     mContext.mEditorState->mActiveScenePath = target;
-                    mContext.mEditorState->mActiveScene->SetSourcePath( target );
-                    mContext.mEditorState->mSavedSceneCompression = mContext.mEditorState->mActiveScene->IsCompressionEnabled();
-                    mContext.mEditorState->mUndo.MarkSaved( { .mKind = UndoDocumentKind::eScene } );
+                    auto &scene{ *mContext.mPrefabStage->GetScene() };
+                    scene.SetSourcePath( target );
+                    mContext.mEditorState->mSavedSceneCompression = scene.IsCompressionEnabled();
+                    mContext.mPrefabStage->GetSceneUndo().MarkSaved( { .mKind = UndoDocumentKind::eScene } );
+
+                    // While a prefab is open alone, the camera and the picture are of that.
+                    const bool showsScene{ !mContext.mPrefabStage->IsOpen() };
 
                     if ( mContext.mProject ) {
                         mContext.mProject->SetScenePath( target );
+                    }
+
+                    if ( mContext.mProject && showsScene ) {
                         PersistEditorCamera();
                     }
 
                     // Any save of a project refreshes its entry and preview on the home screen.
-                    if ( mContext.mProject ) {
+                    if ( mContext.mProject && showsScene ) {
                         RecordProjectSave();
                     }
                 } },
@@ -1082,6 +1097,12 @@ namespace mikoto::editor {
         MKT_BEGIN_PROFILER();
 
         try {
+            if ( mContext.mPrefabStage->IsOpen() ) {
+                mContext.mPrefabStage->Save();
+                mContext.mWorkflowError.clear();
+                return;
+            }
+
             if ( QueueSceneSave( false ) ) {
                 mContext.mWorkflowError.clear();
             }
@@ -1118,8 +1139,8 @@ namespace mikoto::editor {
     }
 
     auto EditorWorkspace::SetSceneName( const eastl::string &name ) -> void {
-        // Baked light lies in a folder beside the scene ( ProbeVolumeSystem ).
-        static constexpr cstr kProbes{ ".probes" };
+        // Baked light and where can be walked lie in folders beside the scene ( ProbeVolumeSystem, NavigationSystem ).
+        static constexpr eastl::array<cstr, 2> kCompanions{ ".probes", ".navigation" };
 
         if ( !IsFileName( name ) ) {
             MKT_THROW_RUNTIME_ERROR( MKT_LOC( "editor_scene_name_unusable" ).c_str() );
@@ -1139,13 +1160,16 @@ namespace mikoto::editor {
                 }
 
                 std::filesystem::rename( source, target );
-                auto probes{ source };
-                probes += kProbes;
 
-                if ( std::filesystem::exists( probes ) ) {
-                    auto movedProbes{ target };
-                    movedProbes += kProbes;
-                    std::filesystem::rename( probes, movedProbes );
+                for ( const auto *companion: kCompanions ) {
+                    auto folder{ source };
+                    folder += companion;
+
+                    if ( std::filesystem::exists( folder ) ) {
+                        auto moved{ target };
+                        moved += companion;
+                        std::filesystem::rename( folder, moved );
+                    }
                 }
 
                 // The project opens with this scene, so it has to know the file at once.
@@ -1277,6 +1301,12 @@ namespace mikoto::editor {
         // came from a menu or shortcut and still needs a file picker.
         const auto destination{ path.IsEmpty() ? filesystem::Path{} : path.ToAbsolute() };
 
+        // The prefab that is open alone asks for itself first.
+        if ( mContext.mPrefabStage->IsOpen() ) {
+            mContext.mPrefabStage->Close( [this, action, destination] { ( void )ConfirmWorkspaceChange( action, destination ); } );
+            return false;
+        }
+
         // Conservative confirmation also covers changes made by component tabs
         // which do not yet publish a common scene-dirty notification.
         const auto confirmScene{ [this, action, destination] {
@@ -1297,6 +1327,7 @@ namespace mikoto::editor {
     auto EditorWorkspace::DrawProjectLauncher() -> void {
         MKT_BEGIN_PROFILER();
         const PopupStyle popupStyle{};
+        mContext.mPrefabStage->Draw();
         DrawWorkspaceConfirmation();
 
         if ( mContext.mEditorState->mRuntimeActive ) {
@@ -1539,7 +1570,7 @@ namespace mikoto::editor {
         std::filesystem::create_directories( preview.GetPathTyped<std::filesystem::path>().parent_path(), error );
 
         // Busy with another capture: the caller may try again later.
-        return !capture || error || capture->RequestCapture( preview );
+        return !capture || error || capture->RequestCapture( { .mFile = filesystem::Path{ preview } } );
     }
 
     auto EditorWorkspace::SchedulePreviewCapture() -> void {

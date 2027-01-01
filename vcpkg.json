@@ -8,7 +8,10 @@
     "argparse",
     "asio",
     "assimp",
-    "cpptrace",
+    {
+      "name": "cpptrace",
+      "platform": "!android"
+    },
     "eastl",
     "entt",
     "fdk-aac",
@@ -49,10 +52,17 @@
     "materialx",
     "meshoptimizer",
     "miniaudio",
-    "nativefiledialog-extended",
+    {
+      "name": "nativefiledialog-extended",
+      "platform": "!android"
+    },
     "nlohmann-json",
     "openssl",
-    "portable-file-dialogs",
+    {
+      "name": "portable-file-dialogs",
+      "platform": "!android"
+    },
+    "recastnavigation",
     "rmlui",
     {
       "name": "sdl3",
@@ -76,6 +86,7 @@
       "version>=": "3.4.0"
     },
     "vulkan-headers",
+    "zlib",
     "zstd",
     {
       "name": "directx-headers",

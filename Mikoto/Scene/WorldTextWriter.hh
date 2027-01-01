@@ -43,7 +43,8 @@ namespace mikoto::scene {
         /**
          * @param world What is written; outlives the last Write.
          * @param filename The scene file, which the text names other files from.
-         * @param copyMaterials Materials get files of their own beside the scene, instead of being saved where they are.
+         * @param copyMaterials Materials get files of their own beside the scene, instead of being saved where they are,
+         * and prefabs are written with everything in them: for a copy of the world that is read again at once.
          */
         WorldTextWriter( const World &world, const filesystem::Path &filename, bool copyMaterials = false );
 
@@ -69,6 +70,8 @@ namespace mikoto::scene {
         // [Internal usage]
         auto WriteNextRecord() -> void;
         auto OpenRecord( core::u64 id ) -> void;
+        /** Only what differs from its file. */
+        auto WritePrefab( const Actor &actor ) -> void;
         auto Finish() -> void;
 
     private:
@@ -78,6 +81,7 @@ namespace mikoto::scene {
         yaml::Emitter mEmitter{};
         ActorMaterialFiles mMaterialFiles;
         ActorMaterialTable mMaterials{};
+        bool mIsLinked{};
 
         // Where it is in the hierarchy.
         eastl::vector<core::u64> mRoots{};

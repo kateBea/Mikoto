@@ -19,6 +19,8 @@
 #ifndef MIKOTO_SHADERS_SHADER_REFLECTION_HH
 #define MIKOTO_SHADERS_SHADER_REFLECTION_HH
 
+#include <string>
+
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 #include <EASTL/vector.h>
@@ -112,6 +114,12 @@ namespace mikoto::shaders {
 
     /** The name of a parameter's type, as the shader writes it. */
     MKT_NODISCARD auto GetTypeName( const ShaderParameter &parameter ) -> eastl::string;
+
+    /** A reflection as text, for devices that have no compiler to ask. The files it was made from are left out. */
+    MKT_NODISCARD auto WriteReflection( const ShaderReflection &reflection ) -> std::string;
+
+    /** Throws when the text isn't one. */
+    MKT_NODISCARD auto ReadReflection( const std::string &text ) -> ShaderReflection;
 }// namespace mikoto::shaders
 
 #endif// MIKOTO_SHADERS_SHADER_REFLECTION_HH

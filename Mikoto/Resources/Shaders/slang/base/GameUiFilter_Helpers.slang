@@ -13,28 +13,15 @@
 // limitations under the License.
 
 // One full-image step of the UI's layers: a rectangle of a target filled from a layer, moved,
-// scaled and filtered. Mirrored by GameUiReplay; filters by ui::UiFilter in Ui/UiTypes.hh.
+// scaled and filtered. Mirrored by GameUiBinder.hh; filters by ui::UiFilter in Ui/UiTypes.hh.
 
 #pragma once
 
 #include "Base.slang"
+#include "GameUiFilterStep.slang"
 #include "Memory_Helpers.slang"
 
 static const uint kGameUiNoFilter = 0xFFFFFFFF;
-
-// GameUiFilterParameters::mMode, as GameUiReplay::FilterMode.
-static const uint kGameUiFilterColor = 0; // copy, through a colour matrix if there is one
-static const uint kGameUiFilterBlur = 1;
-static const uint kGameUiFilterShadow = 2;
-static const uint kGameUiFilterMask = 3;
-
-struct GameUiFilter {
-    float4x4 mMatrix;// applied to a premultiplied colour, so its constant column scales with alpha
-    float4 mColor;   // a shadow's, premultiplied
-    float2 mOffset;
-    float mSigma;
-    uint mKind;
-};
 
 struct GameUiFilterParameters {
     float4 mRectangle;// target pixels: min x, min y, max x, max y

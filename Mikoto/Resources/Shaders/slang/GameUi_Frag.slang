@@ -25,28 +25,14 @@ MKT_DECLARE_TEXTURE_SRV( Texture2D ) textures;
 float4 main( GameUiVaryings input ) : SV_Target0 {
     GameUiDraw draw = LoadGameUiDraw();
 
-    if ( any( input.mPixel < draw.mClip.xy ) || any( input.mPixel >= draw.mClip.zw ) ) {
-        discard;
-    }
-
-    if ( draw.mClipLevel != 0 && !IsInsideGameUiClip( textures[parameters.mClipMask], draw.mClipLevel, input.mPosition.xy ) ) {
+    if ( !IsGameUiPixelShown( draw, input, textures[parameters.mClipMask] ) ) {
         discard;
     }
 
     float4 color = input.mColor;
 
     if ( draw.mTexture != kGameUiNone ) {
-        float4 texel = textures[draw.mTexture].Sample( samplers[parameters.mSamplerID], input.mUv );
-
-        if ( ( draw.mTextureFlags & kGameUiTextureSrgb ) != 0 ) {
-            texel.rgb = EncodeSrgb( texel.rgb );
-        }
-
-        if ( ( draw.mTextureFlags & kGameUiTexturePremultiply ) != 0 ) {
-            texel.rgb *= texel.a;
-        }
-
-        color *= texel;
+        color *= GetGameUiTexel( draw, textures[draw.mTexture].Sample( samplers[parameters.mSamplerID], input.mUv ) );
     }
 
     if ( draw.mGradient != kGameUiNone ) {

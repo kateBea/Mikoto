@@ -14,6 +14,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <memory>
 #include <mutex>
 
 #include <EASTL/array.h>
@@ -27,6 +28,10 @@
 
 #if MIKOTO_ENABLE_ISPC
 #include <ispc_texcomp.h>
+#endif
+
+#if MIKOTO_ENABLE_ASTC
+#include <astcenc.h>
 #endif
 
 #include <Core/Exception.hh>
@@ -168,6 +173,65 @@ namespace mikoto::asset {
     };
 #endif
 
+#if MIKOTO_ENABLE_ASTC
+    /** Arm's astcenc: ASTC in blocks of 4 by 4, for phones. */
+    class PhoneEncoder final : public ITextureEncoder {
+    public:
+        auto Encode( const BlockRun &run ) const -> void override {
+            // It allocates a lot and remembers nothing, so each thread keeps its own for every quality.
+            static thread_local eastl::array<Context, 3> contexts{};
+            auto &context{ contexts[static_cast<usize>( run.mQuality )] };
+
+            if ( !context ) {
+                context = MakeContext( run.mQuality );
+            }
+
+            void *slice{ const_cast<ubyte *>( run.mPixels.data() ) };
+            astcenc_image image{
+                .dim_x = static_cast<unsigned int>( run.mBlocks.size() / kWideBlockBytes * 4 ),
+                .dim_y = 4,
+                .dim_z = 1,
+                .data_type = ASTCENC_TYPE_U8,
+                .data = &slice,
+            };
+            static constexpr astcenc_swizzle kAsIs{ ASTCENC_SWZ_R, ASTCENC_SWZ_G, ASTCENC_SWZ_B, ASTCENC_SWZ_A };
+            Check( astcenc_compress_image( context.get(), &image, &kAsIs, run.mBlocks.data(), run.mBlocks.size(), 0 ) );
+            Check( astcenc_compress_reset( context.get() ) );
+        }
+
+        MKT_NODISCARD auto GetName() const -> eastl::string_view override {
+            return "astcenc";
+        }
+
+        MKT_NODISCARD auto Supports( const ImageFormat format ) const -> bool override {
+            return format == ImageFormat::eCompressed_ASTC;
+        }
+
+    private:
+        // [Internal usage]
+        struct ContextDeleter {
+            auto operator()( astcenc_context *context ) const -> void { astcenc_context_free( context ); }
+        };
+        using Context = std::unique_ptr<astcenc_context, ContextDeleter>;
+
+        static auto Check( const astcenc_error error ) -> void {
+            if ( error != ASTCENC_SUCCESS ) {
+                MKT_THROW_RUNTIME_ERROR( astcenc_get_error_string( error ) );
+            }
+        }
+
+        MKT_NODISCARD static auto MakeContext( const EncodeQuality quality ) -> Context {
+            const eastl::array<f32, 3> efforts{ ASTCENC_PRE_FASTEST, ASTCENC_PRE_MEDIUM, ASTCENC_PRE_THOROUGH };
+            static constexpr unsigned int kThreads{ 1 };
+            astcenc_config config{};
+            astcenc_context *context{};
+            Check( astcenc_config_init( ASTCENC_PRF_LDR, 4, 4, 1, efforts[static_cast<usize>( quality )], ASTCENC_FLG_SELF_DECOMPRESS_ONLY, &config ) );
+            Check( astcenc_context_alloc( &config, kThreads, &context, nullptr ) );
+            return Context{ context };
+        }
+    };
+#endif
+
     /** bc7e in plain C++: colour, for builds without ISPC. */
     class PortableColorEncoder final : public ITextureEncoder {
     public:
@@ -252,11 +316,17 @@ namespace mikoto::asset {
 #if MIKOTO_ENABLE_ISPC
         static const IspcTextureEncoder ispc{};
 #endif
+#if MIKOTO_ENABLE_ASTC
+        static const PhoneEncoder phones{};
+#endif
         static const PortableColorEncoder portable{};
         static const ChannelEncoder channels{};
         static const eastl::array encoders{
 #if MIKOTO_ENABLE_ISPC
             static_cast<const ITextureEncoder *>( &ispc ),
+#endif
+#if MIKOTO_ENABLE_ASTC
+            static_cast<const ITextureEncoder *>( &phones ),
 #endif
             static_cast<const ITextureEncoder *>( &portable ),
             static_cast<const ITextureEncoder *>( &channels ),

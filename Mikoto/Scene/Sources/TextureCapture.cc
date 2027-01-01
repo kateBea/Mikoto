@@ -93,7 +93,7 @@ namespace mikoto::scene {
 
         mDrawing = true;
         const DrawingGuard drawing{ mDrawing };
-        renderer.PrepareView( { .mWorld = &scene, .mCamera = &mCamera } );
+        renderer.PrepareView( { .mWorld = &scene, .mCamera = &mCamera, .mShowsOverlays = false } );
         renderer.Render();
 
         mElapsed = std::fmod( mElapsed, interval );

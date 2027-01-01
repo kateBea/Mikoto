@@ -205,4 +205,26 @@ namespace mikoto::renderer {
     auto CanvasStream::IsTruncated() const -> bool {
         return mIsTruncated;
     }
+
+    CanvasStreamSink::CanvasStreamSink( TransferContext &context, CanvasStream &stream )
+        : mContext{ context }, mStream{ stream } {
+    }
+
+    auto CanvasStreamSink::AddQuad( const CanvasQuad &quad, const rhi::TextureHandle &picture ) -> bool {
+        auto complete{ quad };
+
+        if ( picture ) {
+            complete.mTexture = mStream.ResolveTexture( mContext, picture );
+        }
+
+        return mStream.Add( complete );
+    }
+
+    auto CanvasStreamSink::AddText( const CanvasText &text ) -> void {
+        mStream.AddText( mContext, text );
+    }
+
+    auto CanvasStreamSink::GetFreeCount() const -> usize {
+        return mStream.GetFreeCount();
+    }
 }// namespace mikoto::renderer

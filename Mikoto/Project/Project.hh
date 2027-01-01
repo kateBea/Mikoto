@@ -28,6 +28,8 @@
 
 #include <Physics/PhysicsStep.hh>
 
+#include <Project/ExportSettings.hh>
+
 #include <Platform/InputActions.hh>
 
 #include <EASTL/vector.h>
@@ -92,6 +94,9 @@ namespace mikoto::project {
         /** The project's tags and layer names ( Project Settings > Tags and layers ). */
         auto SetTagsAndLayers( scene::TagsAndLayers table ) -> void;
 
+        /** How it is exported ( File > Export ). The command line of the player uses the same. */
+        auto SetExportSettings( const ExportSettings &settings ) -> void;
+
         auto SetLocation( const filesystem::Path &file ) -> void;
         auto SetScenePath( const filesystem::Path &file ) -> void;
 
@@ -122,6 +127,8 @@ namespace mikoto::project {
         MKT_NODISCARD auto GetGameClasses() const -> const scripting::GameClasses &;
 
         MKT_NODISCARD auto GetTagsAndLayers() const -> const scene::TagsAndLayers &;
+
+        MKT_NODISCARD auto GetExportSettings() const -> const ExportSettings &;
 
         MKT_NODISCARD auto HasUnsavedChanges() const -> bool;
         MKT_NODISCARD auto GetCompressTextures() const -> bool;
@@ -167,6 +174,7 @@ namespace mikoto::project {
         eastl::vector<scripting::ExecutionOrderEntry> mExecutionOrder{};
         scripting::GameClasses mGameClasses{};
         scene::TagsAndLayers mTagsAndLayers{ scene::MakeDefaultTagsAndLayers() };
+        ExportSettings mExportSettings{};
 
         const scene::Camera* mMainCamera{};
         renderer::SceneRenderSettings mSceneRendererSettings{};

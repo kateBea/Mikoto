@@ -42,8 +42,14 @@ float3 GetSurfaceGradientTint( MaterialParameters material, float2 uv, float3 wo
     return lerp( float3( 1.0 ), EvaluateColorGradient( gradient, coordinate ).rgb, gradient.mRange.z );
 }
 
+// For pixel art, where the texture has to be read for it ( MaterialHardPixelsBit ).
+float2 SnapMaterialUV( MaterialParameters material, int texture, float2 uv ) {
+    bool hasHardPixels = ( material.mFlags.y & MaterialHardPixelsBit ) != 0 && texture >= 0;
+    return hasHardPixels ? SnapToTexel( materialTextures[NonUniformResourceIndex( texture )], uv ) : uv;
+}
+
 float2 GetMaterialTextureUV( MaterialParameters material, uint map, float2 uv ) {
-    return GetTextureTransformUV( LoadMaterialTextureTransform( material, map ), uv );
+    return SnapMaterialUV( material, GetMaterialTexture( material, map ), GetTextureTransformUV( LoadMaterialTextureTransform( material, map ), uv ) );
 }
 
 float2 GetMaterialTextureGradient( MaterialParameters material, uint map, float2 gradient ) {
@@ -69,7 +75,7 @@ struct RasterMaterialTextures : IMaterialTextures {
         bool second = GetMaterialUvSet( mMaterial, map ) != 0;
         TextureTransformRows transform = LoadMaterialTextureTransform( mMaterial, map );
         return materialTextures[NonUniformResourceIndex( texture )].SampleGrad( mSampler,
-            GetTextureTransformUV( transform, second ? mUv1 : mUv0 ),
+            SnapMaterialUV( mMaterial, texture, GetTextureTransformUV( transform, second ? mUv1 : mUv0 ) ),
             WidenMaterialGradient( mMaterial, map, GetTextureTransformGradient( transform, second ? mUv1Dx : mUv0Dx ) ),
             WidenMaterialGradient( mMaterial, map, GetTextureTransformGradient( transform, second ? mUv1Dy : mUv0Dy ) ) );
     }

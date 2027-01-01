@@ -216,6 +216,12 @@ namespace mikoto::platform {
      * Pumps native events and routes them to their owning windows.
      */
     auto PollWindowEvents() -> void;
+
+    /**
+     * Hears when the system puts the program out of sight, and when it is back, on the thread that polls events. Only
+     * phones do that. They can end it at any time afterwards, so it has to save then. An empty one ends the listening.
+     */
+    auto SetBackgroundListener( eastl::function<void( bool isInBackground )> listener ) -> void;
 #endif
 
     /** The integer behind EventCategoryFlags. */

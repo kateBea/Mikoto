@@ -49,6 +49,7 @@ namespace mikoto::renderer::opengl {
         bool mStencil{};
         bool mInteger{};
         bool mSigned{};
+        bool mCompressed{}; /**< in blocks: mExternal, mType and mBytes say nothing then */
     };
 
     /** Throws an explicit error for features this OpenGL backend cannot represent. */

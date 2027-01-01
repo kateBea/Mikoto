@@ -5056,6 +5056,11 @@ namespace mikoto::renderer::d3d12 {
         return IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::BCTextureCompression );
     }
 
+    auto Device::SupportsASTCTextureCompression() const -> bool {
+        // Graphics cards of computers don't have it.
+        return false;
+    }
+
     auto Device::CreateAccelStructure( const renderer::rhi::AccelStructureCreateDescription& description ) -> renderer::rhi::AccelStructureHandle {
         const bool rayTracingPipelines{
             IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&

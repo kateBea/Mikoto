@@ -140,6 +140,7 @@ namespace mikoto::asset {
         {
             auto lists{ geometry.Read( index ) };
             mesh.mIndices = eastl::move( lists.mIndices );
+            mesh.mMorphTargets = eastl::move( lists.mMorphTargets );
             mesh.mVertices = GetVertices( lists );
         }
 
@@ -330,6 +331,7 @@ namespace mikoto::asset {
                 auto mesh{ ReadMesh( nodes[index], geometry, index ) };
                 nodes[index].mVertices = eastl::move( mesh.mVertices );
                 nodes[index].mIndices = eastl::move( mesh.mIndices );
+                nodes[index].mMorphTargets = eastl::move( mesh.mMorphTargets );
             }
         } );
     }
@@ -382,15 +384,19 @@ namespace mikoto::asset {
         static constexpr core::usize kCorners{ 3 };
         const auto& node{ mNodes[index] };
         return mDescription.mGeometry != nullptr ? mDescription.mGeometry->GetSize( index )
-                                                 : MeshGeometrySize{ .mVertices = node.mVertices.size(), .mTriangles = node.mIndices.size() / kCorners };
+                                                 : MeshGeometrySize{
+                                                       .mVertices = node.mVertices.size(),
+                                                       .mTriangles = node.mIndices.size() / kCorners,
+                                                       .mHasMorphTargets = !node.mMorphTargets.empty(),
+                                                   };
     }
 
-    // Glass and other blended meshes are drawn without clusters, so they stay as they are.
+    // Glass and other blended meshes are drawn without clusters, so they stay as they are. What moves its vertices does too.
     auto MeshCooker::HasClusters( const core::usize index ) const -> bool {
         const auto& materials{ mModel.mData.mMaterials };
         const auto material{ mNodes[index].MaterialIndex };
         const bool isBlended{ material < materials.size() && materials[material].mAlphaMode == material::AlphaMode::eBlend };
-        return mDescription.mIsVirtual && mIsSkinned[index] == 0 && !isBlended;
+        return mDescription.mIsVirtual && mIsSkinned[index] == 0 && !isBlended && !GetSize( index ).mHasMorphTargets;
     }
 
     auto MeshCooker::IsStandIn( const core::usize index ) const -> bool {
@@ -459,7 +465,8 @@ namespace mikoto::asset {
             eastl::span<const VertexDescription_Std430Alignment>{ mesh.mVertices.data(), mesh.mVertices.size() },
             eastl::span<const core::u32>{ mesh.mIndices.data(), mesh.mIndices.size() }, mIsSkinned[index] != 0,
             isCutout ? renderer::MeshKind::eCards : renderer::MeshKind::eSolid,
-            eastl::span<const renderer::MeshLevelSource>{ levels.mLevels.data(), levels.mLevels.size() } );
+            eastl::span<const renderer::MeshLevelSource>{ levels.mLevels.data(), levels.mLevels.size() },
+            eastl::span<const renderer::MorphTarget>{ mesh.mMorphTargets.data(), mesh.mMorphTargets.size() } );
     }
 
     // Where the clusters go, and what the ordinary mesh has to know about the full one.
@@ -516,6 +523,7 @@ namespace mikoto::asset {
             auto mesh{ ReadMesh( node, *geometry, index ) };
             node.mVertices = eastl::move( mesh.mVertices );
             node.mIndices = eastl::move( mesh.mIndices );
+            node.mMorphTargets = eastl::move( mesh.mMorphTargets );
         }
 
         // Empty primitives are reported by ConstructModel.
@@ -542,6 +550,9 @@ namespace mikoto::asset {
         if ( built.mMesh ) {
             Finish( index, full, eastl::move( built.mMesh ) );
         }
+
+        // Packed in the render data now.
+        node.mMorphTargets = {};
 
         // Other meshes may still read what lies in the nodes: a level of theirs.
         if ( geometry != nullptr && mIsPosed[index] == 0 ) {

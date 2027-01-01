@@ -29,6 +29,7 @@
 
 #include <Assets/AssetTexture.hh>
 
+#include <Platform/TouchInput.hh>
 #include <Platform/Windows/Windows.hh>
 
 #include <Renderer/Rhi/Types.hh>
@@ -47,6 +48,7 @@ namespace mikoto::renderer {
         eColorGlyph,
         eBlurred,  /**< frosted glass: its texture, blurred */
         eSoftGlyph, /**< a letter's shadow or glow */
+        ePixelSprite, /**< a sprite with hard edges between its pixels */
     };
 
     /** One quad of a CanvasStream, as the canvas shaders read it. */
@@ -64,7 +66,7 @@ namespace mikoto::renderer {
         core::u32 mTexture{}; /**< letters: their outline's colour, 8 bits a channel */
         CanvasQuadKind mKind{ CanvasQuadKind::eSolid };
         core::f32 mBlur{};   /**< blurred quads: radius in texels; soft letters: how far the edge reaches in */
-        core::u32 mGlyph{};  /**< letters: their GlyphRecord */
+        core::u32 mGlyph{};  /**< letters: their GlyphRecord; sprites: a color that is added, 8 bits a channel */
     };
 
     using CanvasElementId = core::u64;
@@ -101,12 +103,13 @@ namespace mikoto::renderer {
          * opens a list below it; a list shows them all.
          */
         eDropdown,
-        eList
+        eList,
+        eStick /**< a thumb stick for touch screens */
     };
 
     /** True for the widgets focus moves between: buttons, toggles, sliders, dropdowns, lists. */
     MKT_NODISCARD constexpr auto IsCanvasControl( CanvasCommandType type ) -> bool {
-        return type >= CanvasCommandType::eButton;
+        return type >= CanvasCommandType::eButton && type != CanvasCommandType::eStick;
     }
 
     /** How a widget follows its parent's size. */
@@ -131,6 +134,22 @@ namespace mikoto::renderer {
         ePremultipliedAlpha,
         eAdditive,
         eMultiply
+    };
+
+    /** Which stick of a gamepad one on the screen stands for. */
+    enum class CanvasStickSide : core::i32 {
+        eLeft,
+        eRight
+    };
+
+    /** A widget that stands for nothing of a gamepad ( CanvasCommand::mGamepadControl ). */
+    inline constexpr core::i32 kNoGamepadControl{ -1 };
+
+    /** A finger on a canvas, or the held mouse button. */
+    struct CanvasFinger {
+        core::u64 mId{};
+        core::float2 mPosition{}; /**< in the game's picture from 0 to 1, or in canvas pixels ( Canvas::HoldControls ) */
+        bool mIsNew{};            /**< since this frame; only these take hold of something */
     };
 
     /** / Rectangle in its parent's reference pixels; positive Y points down. */
@@ -239,12 +258,24 @@ namespace mikoto::renderer {
         core::f32 mOutlineWidth{};
         core::float4 mOutlineColor{ 0.0f, 0.0f, 0.0f, 1.0f };
         core::f32 mValue{};
+        /** The actor whose screen an image shows instead of a file: a camera's view or a video. 0 for none. */
+        core::u64 mPictureActor{};
+        /** An image with hard edges between its pixels, for pixel art. */
+        bool mIsPixelArt{};
         /** The chosen option of a dropdown or list, an index into the text's lines. */
         core::i32 mSelected{};
 
         bool mEnabled{ true };
         bool mVisible{ true };
         bool mInteractable{ true };
+
+        /**
+         * What a finger on it holds of a gamepad: a button's platform::GamepadButton, a stick's CanvasStickSide, or
+         * kNoGamepadControl. Several fingers can hold several widgets.
+         */
+        core::i32 mGamepadControl{ kNoGamepadControl };
+        /** Shown only where there is a screen that feels fingers. */
+        bool mIsForTouch{};
 
         // What the pointer did this frame.
         bool mHovered{};
@@ -257,6 +288,9 @@ namespace mikoto::renderer {
         core::i32 mHighlighted{};
         /** The first option a list shows ( transient ). */
         core::i32 mScroll{};
+        /** Where a stick is pushed, from -1 to 1 with +Y down, and the finger that holds the widget ( transient ). */
+        core::float2 mStick{};
+        core::u64 mFinger{};
 
     private:
         asset::AssetHandle<asset::Texture> mTextureAsset{};
@@ -318,6 +352,15 @@ namespace mikoto::renderer {
          */
         auto HandlePointer( core::float2 position, bool down, bool pressed, bool released, core::float2 rootSize = {} ) -> bool;
         auto CancelPointer() -> void;
+        /**
+         * Lets fingers hold sticks, and buttons that stand for a gamepad's. Call it after HandlePointer.
+         * @param fingers In canvas reference pixels.
+         * @param gamepad What they hold is added to it.
+         * @returns Whether the canvas shows such widgets.
+         */
+        auto HoldControls( eastl::span<const CanvasFinger> fingers, core::float2 rootSize, platform::TouchGamepad& gamepad ) -> bool;
+        /** / Whether widgets for touch screens show; they do until this is called. */
+        auto SetTouchShown( bool isShown ) -> void;
         auto ClearFocus() -> void;
         auto HandleNavigation( CanvasNavigation action ) -> bool;
         auto ConsumeClick( core::usize command ) -> bool;
@@ -436,6 +479,8 @@ namespace mikoto::renderer {
         core::float2 mReferenceSize{ 1920, 1080 };
         core::f32 mWorldScale{ 0.001f };
         core::i32 mSortOrder{};
+
+        bool mIsTouchShown{ true };
 
         // Pointer and keyboard focus.
         CanvasElementId mPressedElement{};

@@ -20,6 +20,8 @@
 
 #include <meshoptimizer.h>
 
+#include <nlohmann/json.hpp>
+
 #include <Core/Profiler.hh>
 #include <Core/String.hh>
 
@@ -72,6 +74,7 @@ namespace mikoto::asset {
 
         mAsset = std::move( parsed.get() );
         mUnpacked = eastl::make_unique<Unpacked[]>( mAsset.bufferViews.size() );
+        ReadMorphNames( static_cast<std::span<std::byte>>( data.get() ) );
 
         for ( auto &buffer: mAsset.buffers ) {
             const auto *source{ std::get_if<fastgltf::sources::URI>( &buffer.data ) };
@@ -97,6 +100,62 @@ namespace mikoto::asset {
                 .mimeType = fastgltf::MimeType::GltfBuffer,
             };
         }
+    }
+
+    // fastgltf leaves "extras" alone, where exporters put the names.
+    // https://github.com/KhronosGroup/glTF/blob/main/specification/2.0/README.md#morph-targets
+    auto GltfDocument::ReadMorphNames( std::span<const std::byte> file ) -> void {
+        static constexpr u32 kGlbMagic{ 0x46546C67u };// "glTF"
+        static constexpr usize kGlbJson{ 20 };        // behind the headers of the file and its first chunk
+
+        const bool hasTargets{ std::ranges::any_of( mAsset.meshes, []( const fastgltf::Mesh &mesh ) {
+            return std::any_of( mesh.primitives.begin(), mesh.primitives.end(), []( const fastgltf::Primitive &primitive ) { return !primitive.targets.empty(); } );
+        } ) };
+
+        if ( !hasTargets ) {
+            return;
+        }
+
+        MKT_BEGIN_PROFILER();
+        u32 magic{};
+
+        if ( file.size() > kGlbJson ) {
+            std::memcpy( &magic, file.data(), sizeof( magic ) );
+        }
+
+        if ( magic == kGlbMagic ) {
+            u32 length{};
+            std::memcpy( &length, file.data() + kGlbJson - 2 * sizeof( u32 ), sizeof( length ) );
+            file = file.subspan( kGlbJson, std::min<usize>( length, file.size() - kGlbJson ) );
+        }
+
+        const auto *text{ reinterpret_cast<const char *>( file.data() ) };
+        const auto document = nlohmann::json::parse( text, text + file.size(), nullptr, false );
+
+        if ( !document.is_object() || !document.contains( "meshes" ) ) {
+            return;
+        }
+
+        for ( const auto &mesh: document["meshes"] ) {
+            auto &names{ mMorphNames.emplace_back() };
+            const auto extras{ mesh.find( "extras" ) };
+
+            if ( extras == mesh.end() || !extras->is_object() || !extras->contains( "targetNames" ) ) {
+                continue;
+            }
+
+            for ( const auto &name: ( *extras )["targetNames"] ) {
+                names.push_back( name.is_string() ? eastl::string{ name.get<std::string>().c_str() } : eastl::string{} );
+            }
+        }
+    }
+
+    auto GltfDocument::GetMorphNames( const usize mesh ) const -> eastl::span<const eastl::string> {
+        if ( mesh >= mMorphNames.size() ) {
+            return {};
+        }
+
+        return { mMorphNames[mesh].data(), mMorphNames[mesh].size() };
     }
 
     auto GltfDocument::GetBytes( const fastgltf::DataSource &source ) -> std::span<const std::byte> {

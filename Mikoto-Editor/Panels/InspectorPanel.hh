@@ -20,6 +20,7 @@
 
 #include <Application/AudioInspector.hh>
 #include <Application/SmokeInspector.hh>
+#include <Application/PrefabInspector.hh>
 #include <Application/LodInspector.hh>
 #include <Application/SceneUndo.hh>
 #include <Application/TerrainProperties.hh>
@@ -63,6 +64,8 @@ namespace mikoto::editor {
         /** The scene being edited; null without one. */
         MKT_NODISCARD auto GetActiveScene() const -> scene::World *;
 
+        MKT_NODISCARD auto GetPrefabInspector() -> PrefabInspector &;
+
         ~InspectorPanel() override = default;
 
     private:
@@ -79,6 +82,7 @@ namespace mikoto::editor {
 
         struct ComponentUiInfo {
             eastl::string mLabel{};
+            eastl::string mFileKey{}; /**< in an actor's record */
             core::cstr mGroup{};
             bool ( *mPresent )( const scene::Actor & ){};
             ComponentUIFunc mCallback{};
@@ -94,7 +98,6 @@ namespace mikoto::editor {
         auto DrawNameTextInput( scene::Actor *entity ) -> void;
 
         auto DrawGroomComponentTab( scene::Actor &actor ) -> void;
-        auto DrawPrefabComponentTab( scene::Actor &actor ) -> void;
         auto DrawWaterComponentTab( scene::Actor &entity ) -> void;
         auto DrawCanvasComponentTab( scene::Actor &entity ) -> void;
         auto DrawVehicleComponentTab( scene::Actor &entity ) -> void;
@@ -129,7 +132,9 @@ namespace mikoto::editor {
         auto DrawPhysicsComponentTab( scene::Actor &entity ) -> void;
         auto DrawMeshInfo( scene::MeshComponent &component ) -> void;
         auto DrawTilemapComponentTab( scene::Actor &entity ) -> void;
+        auto DrawShadowCaster2DComponentTab( scene::Actor &entity ) -> void;
         auto DrawSpringArmComponentTab( scene::Actor &entity ) -> void;
+        auto DrawKeepInViewComponentTab( scene::Actor &entity ) -> void;
         auto DrawNetworkActorComponentTab( scene::Actor &entity ) -> void;
         auto DrawUiDocumentComponentTab( scene::Actor &entity ) -> void;
         auto DrawAudioMixerComponentTab( scene::Actor &entity ) -> void;
@@ -137,12 +142,19 @@ namespace mikoto::editor {
         auto DrawBoxColliderComponentTab( scene::Actor &entity ) -> void;
         auto DrawMeshColliderComponentTab( scene::Actor &entity ) -> void;
         auto DrawAudioListenerComponentTab( scene::Actor &entity ) -> void;
+        auto DrawMusicComponentTab( scene::Actor &entity ) -> void;
+        auto DrawEchoAreaComponentTab( scene::Actor &entity ) -> void;
         auto DrawTextureRenderComponentTab( scene::Actor &entity ) -> void;
         auto DrawSpriteRendererComponentTab( scene::Actor &entity ) -> void;
         auto DrawSphereColliderComponentTab( scene::Actor &entity ) -> void;
         auto DrawOutlineComponentTab( scene::Actor &entity ) -> void;
         auto DrawReflectionProbeComponentTab( scene::Actor &entity ) -> void;
         auto DrawProbeVolumeComponentTab( scene::Actor &entity ) -> void;
+        auto DrawNavigationSurfaceComponentTab( scene::Actor &entity ) -> void;
+        auto DrawNavigationAgentComponentTab( scene::Actor &entity ) -> void;
+        auto DrawMorphTargetsComponentTab( scene::Actor &entity ) -> void;
+        auto DrawBlinkComponentTab( scene::Actor &entity ) -> void;
+        auto DrawLipSyncComponentTab( scene::Actor &entity ) -> void;
         auto DrawSmokeComponentTab( scene::Actor &entity ) -> void;
         auto DrawDestructibleComponentTab( scene::Actor &entity ) -> void;
         auto DrawWeatherComponentTab( scene::Actor &entity ) -> void;
@@ -163,6 +175,7 @@ namespace mikoto::editor {
         // One undo step per finished edit, pinned to the actor it started on.
         UndoGestureTracker<ActorSnapshot> mUndoGesture{};
         AudioInspector mAudio{};
+        PrefabInspector mPrefabInspector{};
         core::u64 mUndoActor{};
 
         eastl::vector<MeshTexturePreview> mMeshTexturePreviews{};

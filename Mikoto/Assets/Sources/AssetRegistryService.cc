@@ -865,7 +865,8 @@ namespace mikoto::asset {
             cooked = OpenTextureFile( path, description.mKind );
         }
 
-        if ( !cooked || ( IsBlockCompressed( cooked->mFile.GetFormat() ) && !mGpuDevice->SupportsBCTextureCompression() ) ) {
+        // OpenGL takes whole textures only.
+        if ( !cooked || renderer::rhi::IsOpenGL( mGpuDevice->GetGraphicsApi() ) || ( IsBlockCompressed( cooked->mFile.GetFormat() ) && !CanReadBlocks( *mGpuDevice, cooked->mFile.GetFormat() ) ) ) {
             return {};
         }
 

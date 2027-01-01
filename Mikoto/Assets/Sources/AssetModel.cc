@@ -247,6 +247,16 @@ namespace mikoto::asset {
         return !GetAnimations().empty();
     }
 
+    auto Model::HasMorphTargets() const -> bool {
+        for ( core::usize index{}; index < GetMeshNodeCount(); ++index ) {
+            if ( const auto& mesh{ GetMeshNode( index ).GetRenderData() }; mesh && mesh->GetMorphTargets() ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     auto Model::SetImpostor( ImpostorHandle impostor, const core::f32 screenHeight ) -> void {
         mImpostor = eastl::move( impostor );
         mImpostorScreenHeight = screenHeight;

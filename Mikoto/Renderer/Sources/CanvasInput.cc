@@ -114,6 +114,32 @@ namespace mikoto::renderer {
         return consumed;
     }
 
+    auto UpdateCanvasFingers( scene::World& scene, const scene::Camera& camera, const eastl::span<const CanvasFinger> fingers, const bool hasTouchScreen ) -> eastl::optional<platform::TouchGamepad> {
+        platform::TouchGamepad gamepad{};
+        bool hasControls{};
+        eastl::vector<CanvasFinger> placed( fingers.begin(), fingers.end() );
+        const auto [width, height]{ camera.GetViewPort() };
+
+        for ( auto [entity, component, tag]: scene.GetRegistry().view<scene::CanvasComponent, scene::TagComponent>().each() ) {
+            auto& canvas{ component.GetCanvas() };
+            canvas.SetTouchShown( hasTouchScreen );
+
+            if ( !tag.IsActive() || !canvas.IsOverlay() ) {
+                continue;
+            }
+
+            const auto rootSize{ canvas.GetLayoutSize( { width, height } ) };
+
+            for ( core::usize index{}; index < placed.size(); ++index ) {
+                placed[index].mPosition = fingers[index].mPosition * rootSize;
+            }
+
+            hasControls |= canvas.HoldControls( placed, rootSize, gamepad );
+        }
+
+        return hasControls ? eastl::optional{ gamepad } : eastl::nullopt;
+    }
+
     auto NavigateCanvasInput( scene::World& scene, CanvasNavigation action ) -> bool {
         struct Candidate {
             Canvas* mCanvas;

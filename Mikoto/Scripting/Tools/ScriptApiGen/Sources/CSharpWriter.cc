@@ -106,7 +106,7 @@ namespace mikoto::scriptgen {
             const auto &type{ schema.Find( result ) };
 
             if ( IsList( function ) ) {
-                types.insert( types.end(), { "ActorRef*", "uint", "uint*" } );
+                types.insert( types.end(), { ( type.mKind == TypeKind::eValue ? PublicType( schema, result ) : std::string{ "ActorRef" } ) + "*", "uint", "uint*" } );
             }
             else if ( type.mPrimitive == Primitive::eString || type.mPrimitive == Primitive::eBytes ) {
                 types.insert( types.end(), { "byte*", "uint", "uint*" } );
@@ -261,18 +261,20 @@ namespace mikoto::scriptgen {
         }
         else if ( IsList( function ) ) {
             // A stack buffer first; a list longer than it is read again into one that fits.
+            const bool isValue{ schema.Find( result ).mKind == TypeKind::eValue };
+            const auto element{ isValue ? PublicType( schema, result ) : std::string{ "ActorRef" } };
             out << Indent( level ) << std::format( "const uint capacity = {};\n", kListStackCount )
-                << Indent( level ) << "ActorRef* buffer = stackalloc ActorRef[(int)capacity];\n"
+                << Indent( level ) << element << "* buffer = stackalloc " << element << "[(int)capacity];\n"
                 << Indent( level ) << "uint count;\n"
                 << Indent( level ) << call( { "buffer", "capacity", "&count" } ) << "\n"
-                << Indent( level ) << "var references = new ActorRef[count];\n\n"
+                << Indent( level ) << "var references = new " << element << "[count];\n\n"
                 << Indent( level ) << "if (count <= capacity)\n" << Indent( level ) << "{\n"
-                << Indent( level + 1 ) << "new Span<ActorRef>(buffer, (int)count).CopyTo(references);\n" << Indent( level ) << "}\n"
+                << Indent( level + 1 ) << "new Span<" << element << ">(buffer, (int)count).CopyTo(references);\n" << Indent( level ) << "}\n"
                 << Indent( level ) << "else\n" << Indent( level ) << "{\n"
-                << Indent( level + 1 ) << "fixed (ActorRef* heap = references)\n" << Indent( level + 1 ) << "{\n"
+                << Indent( level + 1 ) << "fixed (" << element << "* heap = references)\n" << Indent( level + 1 ) << "{\n"
                 << Indent( level + 2 ) << call( { "heap", "count", "&count" } ) << "\n" << Indent( level + 1 ) << "}\n" << Indent( level ) << "}\n\n";
             finish();
-            out << Indent( level ) << "return Array.ConvertAll(references, reference => " << result << ".Wrap(reference)!);\n";
+            out << Indent( level ) << ( isValue ? "return references;\n" : "return Array.ConvertAll(references, reference => " + result + ".Wrap(reference)!);\n" );
         }
         else {
             const auto &type{ schema.Find( result ) };
@@ -464,7 +466,8 @@ namespace mikoto::scriptgen {
                                 << Indent( 1 ) << "public readonly " << field.mType << "? " << field.mName << " => Mikoto." << field.mType << ".Wrap(" << field.mName << "Reference);\n";
                         }
                         else {
-                            out << Indent( 1 ) << "public " << ( fieldType.mKind == TypeKind::eValue ? field.mType : std::string{ "float" } ) << " " << field.mName << ";\n";
+                            const auto declared{ field.mType == "f32" ? std::string{ "float" } : field.mType == "i32" ? std::string{ "int" } : field.mType };
+                            out << Indent( 1 ) << "public " << declared << " " << field.mName << ";\n";
                         }
                     }
 

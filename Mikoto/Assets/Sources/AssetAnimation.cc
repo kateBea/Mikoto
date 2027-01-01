@@ -70,6 +70,27 @@ namespace mikoto::asset {
         return filesystem::MakeSavedPath( source.GetPathTyped<std::filesystem::path>(), asset.ToAbsolute().GetDirectory().GetPathTyped<std::filesystem::path>() );
     }
 
+    // By name, a time and a value after the other. Clips without morph targets have none.
+    static auto ReadAnimationCurves( const nlohmann::json &metadata ) -> eastl::vector<animation::ClipCurve> {
+        eastl::vector<animation::ClipCurve> curves{};
+        const auto stored{ metadata.find( "Curves" ) };
+
+        if ( stored == metadata.end() || !stored->is_object() ) {
+            return curves;
+        }
+
+        for ( const auto &[name, keys]: stored->items() ) {
+            auto &curve{ curves.emplace_back() };
+            curve.mName = name.c_str();
+
+            for ( core::usize index{}; index + 1 < keys.size(); index += 2 ) {
+                curve.mKeys.push_back( { .mTime = keys[index].get<core::f32>(), .mValue = keys[index + 1].get<core::f32>() } );
+            }
+        }
+
+        return curves;
+    }
+
     Animation::Animation( const AnimationLoadDescription &description )
         : mPath{ description.mPath } {
         const filesystem::File file{ description.mPath };
@@ -115,6 +136,7 @@ namespace mikoto::asset {
         auto data{ ozz::make_unique<ozz::animation::Animation>() };
         archive >> *data;
         mOwnedResource = eastl::make_unique<animation::SkinnedAnimation>( eastl::move( data ) );
+        mOwnedResource->SetCurves( ReadAnimationCurves( metadata ) );
         mResource = mOwnedResource.get();
         if ( mResource->GetDuration() <= 0 || GetTrackCount() != metadata.at( "Tracks" ).get<core::u32>() ) {
             MKT_THROW_RUNTIME_ERROR( "Animation asset track metadata does not match its runtime clip." );
@@ -148,12 +170,13 @@ namespace mikoto::asset {
     }
 
     Animation::Animation( ozz::unique_ptr<ozz::animation::Animation> data,
-        const AnimationImportDescription &description, core::u64 skeletonSignature, core::u32 channels )
+        const AnimationImportDescription &description, core::u64 skeletonSignature, core::u32 channels, eastl::vector<animation::ClipCurve> curves )
         : mChannelCount{ channels },
           mSkeletonSignature{ skeletonSignature },
           mImport{ description },
           mOwnedResource{ eastl::make_unique<animation::SkinnedAnimation>( eastl::move( data ) ) },
           mResource{ mOwnedResource.get() } {
+        mOwnedResource->SetCurves( eastl::move( curves ) );
     }
 
     Animation::~Animation() = default;
@@ -170,7 +193,7 @@ namespace mikoto::asset {
         eastl::string payload( static_cast<core::usize>( stream.Size() ), '\0' );
         stream.Seek( 0, ozz::io::Stream::kSet );
         stream.Read( payload.data(), payload.size() );
-        const nlohmann::json metadata{
+        nlohmann::json metadata{
             { "Name", mImport.mName.c_str() },
             { "Source", RelativeAnimationPath( path, mImport.mSource ) },
             { "SkeletonModel", RelativeAnimationPath( path, mImport.mSkeletonModel ) },
@@ -183,6 +206,16 @@ namespace mikoto::asset {
             { "Channels", mChannelCount },
             { "Tracks", GetTrackCount() }
         };
+
+        for ( const auto &curve: mResource->GetCurves() ) {
+            auto &keys{ metadata["Curves"][curve.mName.c_str()] };
+
+            for ( const auto &key: curve.mKeys ) {
+                keys.push_back( key.mTime );
+                keys.push_back( key.mValue );
+            }
+        }
+
         const auto document{ metadata.dump() };
         if ( document.size() > std::numeric_limits<core::u32>::max() ) {
             MKT_THROW_RUNTIME_ERROR( "Animation metadata exceeds the file format's capacity." );

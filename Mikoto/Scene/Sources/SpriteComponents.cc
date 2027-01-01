@@ -14,176 +14,31 @@
 
 
 #include <algorithm>
-#include <array>
-#include <cmath>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
-#include <string>
-#include <string_view>
 
 #include <EASTL/algorithm.h>
+#include <EASTL/utility.h>
 
-#include <ankerl/unordered_dense.h>
-
-#include <Assets/AssetRegistryService.hh>
-
-#include <Logging/Logger.hh>
+#include <glm/common.hpp>
 
 #include <Scene/Components/SpriteComponents.hh>
 
+#include <Text/Utility.hh>
+
 namespace mikoto::scene {
 
-    // A PNG's size is in its IHDR chunk, right after the 8-byte signature: width and height as
-    // big-endian 32-bit values at bytes 16 and 20. https://www.w3.org/TR/png/#11IHDR
-    static constexpr std::array<unsigned char, 8> kPngSignature{ 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A };
-    static constexpr std::size_t kPngWidthOffset{ 16 };
-    static constexpr std::size_t kPngHeaderSize{ 24 };
+    /** An animation by its name: the sprite's own first, then the sheet's. */
+    static auto FindAnimation( const SpriteRendererComponent &sprite, const SpriteSheet *sheet, const eastl::string_view name ) -> const SpriteAnimation * {
+        const auto find{ [name]( const auto &animations ) -> const SpriteAnimation * {
+            const auto found{ eastl::find_if( animations.begin(), animations.end(), [&]( const SpriteAnimation &entry ) { return entry.mName == name; } ) };
+            return found != animations.end() ? &*found : nullptr;
+        } };
 
-    static constexpr eastl::string_view kXmlExtension{ ".xml" };
-
-    struct CachedSheet {
-        std::filesystem::file_time_type mWritten{};
-        eastl::shared_ptr<const SpriteSheet> mSheet{};
-    };
-
-    static ankerl::unordered_dense::map<std::string, CachedSheet> sSheets{};
-
-    static auto ReadPngSize( const std::filesystem::path &path ) -> core::float2 {
-        std::ifstream stream{ path, std::ios::binary };
-        std::array<unsigned char, kPngHeaderSize> header{};
-
-        if ( !stream.read( reinterpret_cast<char *>( header.data() ), header.size() ) || !std::equal( kPngSignature.begin(), kPngSignature.end(), header.begin() ) ) {
-            return {};
-        }
-
-        const auto read = [&]( std::size_t offset ) {
-            return static_cast<core::f32>( ( header[offset] << 24 ) | ( header[offset + 1] << 16 ) | ( header[offset + 2] << 8 ) | header[offset + 3] );
-        };
-
-        return { read( kPngWidthOffset ), read( kPngWidthOffset + 4 ) };
+        const auto *own{ name.empty() ? nullptr : find( sprite.mAnimations ) };
+        return own || name.empty() || !sheet ? own : find( sheet->GetAnimations() );
     }
 
-    // The value of attribute @p name in an XML tag's text, or empty.
-    static auto ReadAttribute( std::string_view tag, std::string_view name ) -> std::string_view {
-        const auto key{ std::string{ " " } + std::string{ name } + "=\"" };
-        const auto start{ tag.find( key ) };
-
-        if ( start == std::string_view::npos ) {
-            return {};
-        }
-
-        const auto begin{ start + key.size() };
-        const auto end{ tag.find( '"', begin ) };
-        return end == std::string_view::npos ? std::string_view{} : tag.substr( begin, end - begin );
-    }
-
-    static auto ReadNumber( std::string_view tag, std::string_view name ) -> core::f32 {
-        const auto text{ ReadAttribute( tag, name ) };
-
-        try {
-            return text.empty() ? 0.0f : std::stof( std::string{ text } );
-        }
-        catch ( const std::exception & ) {
-            return 0.0f;
-        }
-    }
-
-    auto SpriteSheet::Load( const filesystem::Path &path ) -> eastl::shared_ptr<const SpriteSheet> {
-        const auto file{ path.GetPathTyped<std::filesystem::path>() };
-        std::error_code error{};
-        const auto written{ std::filesystem::last_write_time( file, error ) };
-
-        if ( error ) {
-            return nullptr;
-        }
-
-        auto &cached{ sSheets[file.generic_string()] };
-
-        if ( cached.mSheet && cached.mWritten == written ) {
-            return cached.mSheet;
-        }
-
-        if ( file.extension() != std::string_view{ kXmlExtension.data(), kXmlExtension.size() } ) {
-            cached = { .mWritten = written, .mSheet = FromImage( path ) };
-            return cached.mSheet;
-        }
-
-        std::ifstream stream{ file, std::ios::binary };
-        const std::string text{ std::istreambuf_iterator<char>{ stream }, std::istreambuf_iterator<char>{} };
-        const auto atlasStart{ text.find( "<TextureAtlas" ) };
-
-        if ( atlasStart == std::string::npos ) {
-            MKT_CORE_LOGGER_ERROR( "Sprite sheet {}: no <TextureAtlas>.", path.GetC_Str() );
-            return nullptr;
-        }
-
-        auto sheet{ eastl::make_shared<SpriteSheet>() };
-        const std::string_view atlasTag{ std::string_view{ text }.substr( atlasStart, text.find( '>', atlasStart ) - atlasStart ) };
-        const auto image{ file.parent_path() / std::filesystem::path{ std::string{ ReadAttribute( atlasTag, "imagePath" ) } } };
-        sheet->mImagePath = filesystem::Path{ image };
-        const auto size{ ReadPngSize( image ) };
-
-        if ( size.x <= 0.0f || size.y <= 0.0f ) {
-            MKT_CORE_LOGGER_ERROR( "Sprite sheet {}: its image {} is missing or not a PNG.", path.GetC_Str(), image.string() );
-            return nullptr;
-        }
-
-        for ( auto position{ text.find( "<SubTexture", atlasStart ) }; position != std::string::npos; position = text.find( "<SubTexture", position + 1 ) ) {
-            const std::string_view tag{ std::string_view{ text }.substr( position, text.find( '>', position ) - position ) };
-            const core::float2 origin{ ReadNumber( tag, "x" ), ReadNumber( tag, "y" ) };
-            const core::float2 pixels{ ReadNumber( tag, "width" ), ReadNumber( tag, "height" ) };
-            const auto name{ ReadAttribute( tag, "name" ) };
-
-            sheet->mFrames.push_back( {
-                .mName = eastl::string{ name.data(), name.size() },
-                .mUv = { origin.x / size.x, origin.y / size.y, ( origin.x + pixels.x ) / size.x, ( origin.y + pixels.y ) / size.y },
-                .mPixels = pixels,
-            } );
-        }
-
-        cached = { .mWritten = written, .mSheet = sheet };
-        return sheet;
-    }
-
-    auto SpriteSheet::FromImage( const filesystem::Path &path ) -> eastl::shared_ptr<const SpriteSheet> {
-        const auto size{ ReadPngSize( path.GetPathTyped<std::filesystem::path>() ) };
-
-        if ( size.x <= 0.0f || size.y <= 0.0f ) {
-            return nullptr;
-        }
-
-        auto sheet{ eastl::make_shared<SpriteSheet>() };
-        sheet->mImagePath = path;
-        sheet->mFrames.push_back( { .mName = eastl::string{ path.GetPathTyped<std::filesystem::path>().stem().string().c_str() }, .mPixels = size } );
-        return sheet;
-    }
-
-    auto SpriteSheet::Find( eastl::string_view name ) const -> const SpriteFrame * {
-        const auto found{ eastl::find_if( mFrames.begin(), mFrames.end(), [&]( const SpriteFrame &frame ) { return frame.mName == name; } ) };
-        return found != mFrames.end() ? &*found : nullptr;
-    }
-
-    auto SpriteSheet::GetFrames() const -> eastl::span<const SpriteFrame> {
-        return { mFrames.data(), mFrames.size() };
-    }
-
-    auto SpriteSheet::GetImagePath() const -> const filesystem::Path & {
-        return mImagePath;
-    }
-
-    auto SpriteSheet::GetTexture() const -> const asset::AssetHandle<asset::Texture> & {
-        if ( !mTexture && !mImagePath.IsEmpty() ) {
-            mTexture = asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( mImagePath, renderer::rhi::TextureDimension::eTexture2D );
-        }
-
-        return mTexture;
-    }
-
-    auto SpritePlayback::Play( const SpriteRendererComponent &sprite, eastl::string_view animation ) -> bool {
-        const auto found{ eastl::find_if( sprite.mAnimations.begin(), sprite.mAnimations.end(), [&]( const SpriteAnimation &entry ) { return entry.mName == animation; } ) };
-
-        if ( found == sprite.mAnimations.end() ) {
+    auto SpritePlayback::Play( const SpriteRendererComponent &sprite, const SpriteSheet *sheet, const eastl::string_view animation ) -> bool {
+        if ( !FindAnimation( sprite, sheet, animation ) ) {
             return false;
         }
 
@@ -192,8 +47,9 @@ namespace mikoto::scene {
             return true;
         }
 
-        mAnimation = found->mName;
+        mAnimation = animation;
         mTime = 0.0f;
+        mNextStep = 0;
         mPlaying = true;
         return true;
     }
@@ -210,19 +66,45 @@ namespace mikoto::scene {
         return mAnimation;
     }
 
-    auto SpritePlayback::Advance( core::f32 seconds ) -> void {
-        if ( mPlaying ) {
-            mTime += seconds;
+    auto SpritePlayback::Advance( const SpriteRendererComponent &sprite, const SpriteSheet *sheet, const core::f32 seconds ) -> void {
+        mEvents.clear();
+        const auto *animation{ mPlaying ? FindAnimation( sprite, sheet, mAnimation ) : nullptr };
+
+        if ( !animation || animation->mFrames.empty() || seconds <= 0.0f ) {
+            return;
         }
+
+        mTime += seconds;
+        const auto count{ animation->mFrames.size() };
+        const auto step{ animation->GetStep( mTime ) };
+
+        // After a long frame, no more than one round of events.
+        mNextStep = step >= count ? std::max<core::u64>( mNextStep, step + 1 - count ) : mNextStep;
+
+        for ( ; mNextStep <= step; ++mNextStep ) {
+            for ( const auto &event: animation->mEvents ) {
+                if ( event.mFrame == mNextStep % count ) {
+                    mEvents.push_back( event.mName );
+                }
+            }
+        }
+
+        mPlaying = !animation->IsOver( mTime );
     }
 
-    auto SpritePlayback::Reset( const SpriteRendererComponent &sprite ) -> void {
+    auto SpritePlayback::TakeEvents() -> eastl::vector<eastl::string> {
+        return eastl::exchange( mEvents, {} );
+    }
+
+    auto SpritePlayback::Reset( const SpriteRendererComponent &sprite, const SpriteSheet *sheet ) -> void {
         mAnimation.clear();
+        mEvents.clear();
         mPlaying = false;
         mTime = 0.0f;
+        mNextStep = 0;
 
         if ( !sprite.mDefaultAnimation.empty() ) {
-            ( void )Play( sprite, sprite.mDefaultAnimation );
+            ( void )Play( sprite, sheet, sprite.mDefaultAnimation );
         }
     }
 
@@ -231,17 +113,9 @@ namespace mikoto::scene {
             return nullptr;
         }
 
-        if ( !mAnimation.empty() ) {
-            const auto animation{ eastl::find_if( sprite.mAnimations.begin(), sprite.mAnimations.end(), [&]( const SpriteAnimation &entry ) { return entry.mName == mAnimation; } ) };
-
-            if ( animation != sprite.mAnimations.end() && !animation->mFrames.empty() ) {
-                const auto count{ animation->mFrames.size() };
-                const auto step{ static_cast<core::usize>( std::floor( mTime * std::max( animation->mFramesPerSecond, 0.0f ) ) ) };
-                const auto index{ animation->mLooping ? step % count : std::min( step, count - 1 ) };
-
-                if ( const auto *frame{ sheet.Find( animation->mFrames[index] ) } ) {
-                    return frame;
-                }
+        if ( const auto *animation{ FindAnimation( sprite, &sheet, mAnimation ) }; animation && !animation->mFrames.empty() ) {
+            if ( const auto *frame{ sheet.Find( animation->mFrames[animation->GetStep( mTime ) % animation->mFrames.size()] ) } ) {
+                return frame;
             }
         }
 
@@ -254,14 +128,67 @@ namespace mikoto::scene {
 
     // A sheet that cannot be read is tried again, so a file that appears later shows.
     auto SpriteSheetSlot::Follow( const filesystem::Path &source ) -> void {
-        if ( mSource != source || !mSheet ) {
+        if ( mSource != source || !mSheet || mRevision != SpriteSheet::GetRevision() ) {
             mSource = source;
             mSheet = source.IsEmpty() ? nullptr : SpriteSheet::Load( source );
+            mRevision = SpriteSheet::GetRevision();
         }
     }
 
     auto SpriteSheetSlot::GetSheet() const -> const eastl::shared_ptr<const SpriteSheet> & {
         return mSheet;
+    }
+
+    // =================================================
+    // Tile maps
+    // =================================================
+
+    // Turns are digits in the scene file.
+    static constexpr char kFirstTurn{ '0' };
+
+    auto TileTurn::IsMirrored() const -> bool {
+        return ( mValue & kMirrored ) != 0;
+    }
+
+    auto TileTurn::GetQuarters() const -> core::u32 {
+        return mValue & kQuarters;
+    }
+
+    static auto MakeTurn( const core::u32 quarters, const bool isMirrored ) -> TileTurn {
+        return { static_cast<core::u8>( ( quarters & TileTurn::kQuarters ) | ( isMirrored ? TileTurn::kMirrored : 0u ) ) };
+    }
+
+    auto TileTurn::TurnRight() const -> TileTurn {
+        return MakeTurn( GetQuarters() + 1, IsMirrored() );
+    }
+
+    // A mirror turns a turn to the right into one to the left.
+    auto TileTurn::FlipX() const -> TileTurn {
+        return MakeTurn( 4 - GetQuarters(), !IsMirrored() );
+    }
+
+    auto TileTurn::FlipY() const -> TileTurn {
+        return FlipX().TurnRight().TurnRight();
+    }
+
+    auto WriteTileSymbols( const eastl::u32string_view symbols ) -> eastl::string {
+        text::UnicodeString unicode{};
+
+        for ( const auto symbol: symbols ) {
+            unicode.Append( text::CodePoint{ symbol } );
+        }
+
+        return unicode.ToUtf8();
+    }
+
+    auto ReadTileSymbols( const eastl::string_view utf8 ) -> eastl::u32string {
+        eastl::u32string symbols{};
+
+        text::ForEachUtf8CodePoint( utf8, [&symbols]( const auto codepoint ) {
+            symbols.push_back( static_cast<TileSymbol>( codepoint ) );
+        } );
+
+        return symbols;
     }
 
     auto TilemapComponent::GetWidth() const -> core::i32 {
@@ -278,28 +205,105 @@ namespace mikoto::scene {
         return static_cast<core::i32>( mRows.size() );
     }
 
-    auto TilemapComponent::GetTile( core::i32 x, core::i32 y ) const -> char {
-        const auto height{ GetHeight() };
-        x -= mFirstCell.x;
-        y -= mFirstCell.y;
-
-        if ( x < 0 || y < 0 || y >= height ) {
-            return ' ';
-        }
-
-        const auto &row{ mRows[static_cast<core::usize>( height - 1 - y )] };
-        return static_cast<core::usize>( x ) < row.size() ? row[static_cast<core::usize>( x )] : ' ';
+    auto TilemapComponent::FindRow( const core::i32 y ) const -> eastl::optional<core::usize> {
+        const auto line{ GetHeight() - 1 - ( y - mFirstCell.y ) };
+        return line >= 0 && line < GetHeight() ? eastl::optional<core::usize>{ static_cast<core::usize>( line ) } : eastl::nullopt;
     }
 
-    auto TilemapComponent::SetTile( const core::i32 x, const core::i32 y, const char symbol ) -> void {
+    // Each rectangle takes the widest free run of a row, then grows upward while the rows above hold the same run. Merged
+    // floors have no inner seams for a sliding body to catch on ( Box2D's ghost collisions:
+    // https://box2d.org/posts/2020/06/ghost-collisions/ ).
+    auto TilemapComponent::FindRectangles( bool ( *isWanted )( const TileLegendEntry & ) ) const -> eastl::vector<core::float2> {
+        const auto width{ GetWidth() };
+        const auto height{ GetHeight() };
+        eastl::vector<bool> used( static_cast<core::usize>( width * height ), false );
+        eastl::vector<core::float2> rectangles{};
+
+        const auto isFree = [&]( const core::i32 x, const core::i32 y ) {
+            const auto *entry{ FindLegend( GetTile( mFirstCell.x + x, mFirstCell.y + y ) ) };
+            return entry != nullptr && isWanted( *entry ) && !used[static_cast<core::usize>( y * width + x )];
+        };
+
+        for ( core::i32 y{}; y < height; ++y ) {
+            for ( core::i32 x{}; x < width; ++x ) {
+                if ( !isFree( x, y ) ) {
+                    continue;
+                }
+
+                core::i32 right{ x };
+
+                while ( right + 1 < width && isFree( right + 1, y ) ) {
+                    ++right;
+                }
+
+                core::i32 top{ y };
+
+                const auto isRowFree = [&]( const core::i32 row ) {
+                    for ( core::i32 column{ x }; column <= right; ++column ) {
+                        if ( !isFree( column, row ) ) {
+                            return false;
+                        }
+                    }
+
+                    return true;
+                };
+
+                while ( top + 1 < height && isRowFree( top + 1 ) ) {
+                    ++top;
+                }
+
+                for ( core::i32 row{ y }; row <= top; ++row ) {
+                    for ( core::i32 column{ x }; column <= right; ++column ) {
+                        used[static_cast<core::usize>( row * width + column )] = true;
+                    }
+                }
+
+                rectangles.push_back( core::float2{ mFirstCell + core::int2{ x, y } } * mCellSize );
+                rectangles.push_back( core::float2{ mFirstCell + core::int2{ right + 1, top + 1 } } * mCellSize );
+            }
+        }
+
+        return rectangles;
+    }
+
+    auto TilemapComponent::GetTile( const core::i32 x, const core::i32 y ) const -> TileSymbol {
+        const auto line{ FindRow( y ) };
+        const auto column{ x - mFirstCell.x };
+
+        if ( !line || column < 0 ) {
+            return kNoTile;
+        }
+
+        const auto &row{ mRows[*line] };
+        return static_cast<core::usize>( column ) < row.size() ? row[static_cast<core::usize>( column )] : kNoTile;
+    }
+
+    auto TilemapComponent::GetTurn( const core::i32 x, const core::i32 y ) const -> TileTurn {
+        const auto line{ FindRow( y ) };
+        const auto column{ x - mFirstCell.x };
+
+        if ( !line || column < 0 || *line >= mTurns.size() || static_cast<core::usize>( column ) >= mTurns[*line].size() ) {
+            return {};
+        }
+
+        return { static_cast<core::u8>( glm::clamp( mTurns[*line][static_cast<core::usize>( column )] - kFirstTurn, 0, TileTurn::kCount - 1 ) ) };
+    }
+
+    auto TilemapComponent::SetTile( const core::i32 x, const core::i32 y, const TileSymbol symbol, const TileTurn turn ) -> void {
         // What is empty outside the grid stays that way without growing it.
-        if ( symbol == ' ' && GetTile( x, y ) == ' ' ) {
+        if ( symbol == kNoTile && GetTile( x, y ) == kNoTile ) {
             return;
         }
 
         if ( x < mFirstCell.x ) {
+            const auto added{ static_cast<core::usize>( mFirstCell.x - x ) };
+
             for ( auto &row: mRows ) {
-                row = eastl::string( static_cast<core::usize>( mFirstCell.x - x ), ' ' ) + row;
+                row = eastl::u32string( added, kNoTile ) + row;
+            }
+
+            for ( auto &row: mTurns ) {
+                row = row.empty() ? row : eastl::string( added, kFirstTurn ) + row;
             }
 
             mFirstCell.x = x;
@@ -311,24 +315,41 @@ namespace mikoto::scene {
             mFirstCell.y = y;
         }
 
-        const auto column{ static_cast<core::usize>( x - mFirstCell.x ) };
-        const auto line{ y - mFirstCell.y };
+        if ( const auto height{ y - mFirstCell.y + 1 }; height > GetHeight() ) {
+            const auto added{ static_cast<core::usize>( height - GetHeight() ) };
+            mRows.insert( mRows.begin(), added, eastl::u32string{} );
 
-        if ( const auto height{ GetHeight() }; line >= height ) {
-            mRows.insert( mRows.begin(), static_cast<core::usize>( line - height + 1 ), eastl::string{} );
+            if ( !mTurns.empty() ) {
+                mTurns.insert( mTurns.begin(), added, eastl::string{} );
+            }
         }
 
-        auto &row{ mRows[static_cast<core::usize>( GetHeight() - 1 - line )] };
+        const auto line{ *FindRow( y ) };
+        const auto column{ static_cast<core::usize>( x - mFirstCell.x ) };
+        auto &row{ mRows[line] };
 
-        if ( column >= row.size() ) {
-            row.resize( column + 1, ' ' );
+        if ( row.size() <= column ) {
+            row.resize( column + 1, kNoTile );
         }
 
         row[column] = symbol;
+
+        // Most maps have none.
+        if ( turn != GetTurn( x, y ) ) {
+            mTurns.resize( mRows.size() );
+            auto &turns{ mTurns[line] };
+
+            if ( turns.size() <= column ) {
+                turns.resize( column + 1, kFirstTurn );
+            }
+
+            turns[column] = static_cast<char>( kFirstTurn + turn.mValue );
+        }
+
         MarkChanged();
     }
 
-    auto TilemapComponent::FindLegend( char symbol ) const -> const TileLegendEntry * {
+    auto TilemapComponent::FindLegend( const TileSymbol symbol ) const -> const TileLegendEntry * {
         const auto found{ eastl::find_if( mLegend.begin(), mLegend.end(), [&]( const TileLegendEntry &entry ) { return entry.mSymbol == symbol; } ) };
         return found != mLegend.end() ? &*found : nullptr;
     }

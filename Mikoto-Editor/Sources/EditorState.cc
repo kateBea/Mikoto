@@ -258,7 +258,9 @@ namespace mikoto::editor {
         ids.reserve( mActiveScene->GetActors().size() );
 
         for ( const auto &entry: mActiveScene->GetActors() ) {
-            ids.push_back( entry.first );
+            if ( !mOpenPrefab.mSurroundings.contains( entry.first ) ) {
+                ids.push_back( entry.first );
+            }
         }
 
         SelectEntities( ids );

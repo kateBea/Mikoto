@@ -41,33 +41,36 @@ function(mikoto_deploy_application target)
     mikoto_deploy_rtxdi(${target})
     add_dependencies(${target} ${target}Resources)
 
-    # Both applications deploy the native scripting SDK beside their resources: Mikoto/ holds
-    # what a project's C++ script module includes ( MikotoScript.hh and the generated API ),
-    # bin/ the header tool its build runs ( ScriptBuilder.cc ).
-    set(MIKOTO_SDK_DIRECTORY "$<TARGET_FILE_DIR:${target}>/Resources/NativeScriptSDK")
-    file(GLOB MIKOTO_SDK_HEADERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/Mikoto/Scripting/Api/Mikoto*.hh")
+    # Scripts and shaders are compiled on computers alone.
+    if(NOT ANDROID)
+        # Both applications deploy the native scripting SDK beside their resources: Mikoto/ holds
+        # what a project's C++ script module includes ( MikotoScript.hh and the generated API ),
+        # bin/ the header tool its build runs ( ScriptBuilder.cc ).
+        set(MIKOTO_SDK_DIRECTORY "$<TARGET_FILE_DIR:${target}>/Resources/NativeScriptSDK")
+        file(GLOB MIKOTO_SDK_HEADERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/Mikoto/Scripting/Api/Mikoto*.hh")
 
-    # Spelled out: applications are declared before the engine sets MIKOTO_SCRIPT_API_GENERATED.
-    set(MIKOTO_SDK_GENERATED "${CMAKE_BINARY_DIR}/Generated/ScriptApi")
-    add_custom_target(${target}NativeScriptSDK
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "${MIKOTO_SDK_DIRECTORY}/Mikoto" "${MIKOTO_SDK_DIRECTORY}/bin"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            ${MIKOTO_SDK_HEADERS}
-            "${MIKOTO_SDK_GENERATED}/MikotoScriptApi.g.hh"
-            "${MIKOTO_SDK_GENERATED}/MikotoScriptAbi.g.hh"
-            "${MIKOTO_SDK_DIRECTORY}/Mikoto"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "$<TARGET_FILE:MikotoHeaderTool>" "${MIKOTO_SDK_DIRECTORY}/bin"
-        VERBATIM)
-    add_dependencies(${target} ${target}NativeScriptSDK)
-    add_dependencies(${target}NativeScriptSDK ${target}Resources MikotoScriptApi MikotoHeaderTool)
+        # Spelled out: applications are declared before the engine sets MIKOTO_SCRIPT_API_GENERATED.
+        set(MIKOTO_SDK_GENERATED "${CMAKE_BINARY_DIR}/Generated/ScriptApi")
+        add_custom_target(${target}NativeScriptSDK
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${MIKOTO_SDK_DIRECTORY}/Mikoto" "${MIKOTO_SDK_DIRECTORY}/bin"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                ${MIKOTO_SDK_HEADERS}
+                "${MIKOTO_SDK_GENERATED}/MikotoScriptApi.g.hh"
+                "${MIKOTO_SDK_GENERATED}/MikotoScriptAbi.g.hh"
+                "${MIKOTO_SDK_DIRECTORY}/Mikoto"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "$<TARGET_FILE:MikotoHeaderTool>" "${MIKOTO_SDK_DIRECTORY}/bin"
+            VERBATIM)
+        add_dependencies(${target} ${target}NativeScriptSDK)
+        add_dependencies(${target}NativeScriptSDK ${target}Resources MikotoScriptApi MikotoHeaderTool)
 
-    # Slang, and the optimizer that it loads: both from the same release.
-    add_dependencies(${target} slang mikoto-slang-glslang)
-    add_custom_command(TARGET ${target} POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "$<TARGET_FILE:slang>" "$<TARGET_FILE:mikoto-slang-glslang>" "$<TARGET_FILE_DIR:${target}>"
-        VERBATIM)
+        # Slang, and the optimizer that it loads: both from the same release.
+        add_dependencies(${target} slang mikoto-slang-glslang)
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "$<TARGET_FILE:slang>" "$<TARGET_FILE:mikoto-slang-glslang>" "$<TARGET_FILE_DIR:${target}>"
+            VERBATIM)
+    endif()
 
     # DirectX's shader compiler ( DXC.cmake ).
     if(WIN32)
@@ -100,6 +103,16 @@ function(mikoto_deploy_application target)
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different
                 "$<TARGET_PROPERTY:Mikoto,MIKOTO_PHYSX_LICENSE>"
                 "$<TARGET_FILE_DIR:${target}>/Licenses/PhysX/LICENSE.md"
+            VERBATIM)
+    endif()
+
+    if(MIKOTO_MODULE_NAVIGATION)
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E make_directory
+                "$<TARGET_FILE_DIR:${target}>/Licenses/RecastNavigation"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "$<TARGET_PROPERTY:Mikoto,MIKOTO_RECAST_LICENSE>"
+                "$<TARGET_FILE_DIR:${target}>/Licenses/RecastNavigation/LICENSE"
             VERBATIM)
     endif()
 
@@ -143,7 +156,9 @@ function(mikoto_deploy_application target)
             VERBATIM)
     endif()
 
-    if(APPLE)
+    if(ANDROID)
+        mikoto_deploy_android(${target})
+    elseif(APPLE)
         set_property(TARGET ${target} APPEND PROPERTY BUILD_RPATH "@loader_path")
     elseif(UNIX)
         set_property(TARGET ${target} APPEND PROPERTY BUILD_RPATH "$ORIGIN")

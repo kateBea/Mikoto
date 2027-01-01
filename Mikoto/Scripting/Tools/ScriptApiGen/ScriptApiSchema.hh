@@ -72,7 +72,7 @@ namespace mikoto::scriptgen {
         std::string mType{}; /**< a property's type, or a method's return ( empty for void ) */
         std::vector<Parameter> mParameters{};
 
-        /** The method returns a list of mType ( "returns: Actor[]" ); only object types. */
+        /** The method returns a list of mType ( "returns: Actor[]" ); object and value types. */
         bool mList{};
         std::string mDoc{};
         bool mReadOnly{};

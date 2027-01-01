@@ -183,6 +183,25 @@ namespace mikoto::scriptgen {
 )" },
     };
 
+    struct StaticExtras {
+        const char *mType{};
+        const char *mFunctions{};
+    };
+
+    // Functions of static classes that take and give Lua's own values.
+    static constexpr StaticExtras kStaticExtras[]{
+        { "SaveGame", R"(    --- Saves a table ( of numbers, strings, booleans, vectors, quaternions, colors and more tables ) or one such value. False when it can't be written.
+    Write: (slot: string, value: any) -> boolean,
+    --- What Write saved, or nil without a save.
+    Read: (slot: string) -> any,
+    --- All slots with a save, the newest first.
+    List: () -> { string },
+)" },
+        { "DataTable", R"(    --- The rows of a .csv file of the project, in their order: each a table with its cells by the names in the first row. Empty cells are nil. With a column, such as "Name", the rows by what they have there.
+    Read: (path: string, column: string?) -> { [any]: any },
+)" },
+    };
+
     // What the runtime adds besides the schema ( LuaBehaviourRuntime.cc, LuaMath.cc ).
     static constexpr const char *kRuntimeTypes{ R"(
 --- What a coroutine yields to wait, and what StartCoroutine returns.
@@ -364,6 +383,10 @@ declare Mathf: {
                         const auto property{ member.mKind == MemberKind::eProperty };
                         WriteDoc( member.mDoc, "    ", out );
                         out << "    " << member.mName << ": " << ( property ? LuauType( schema, member.mType ) : FunctionType( schema, member, "" ) ) << ",\n";
+                    }
+
+                    for ( const auto &extras: kStaticExtras ) {
+                        out << ( extras.mType == type.mName ? extras.mFunctions : "" );
                     }
 
                     out << "}\n\n";

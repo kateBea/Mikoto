@@ -89,6 +89,7 @@ namespace mikoto::audio {
 
         ma_sound_set_volume( &mImpl->mSound, mSettings.mMuted ? 0.0f : mSettings.mVolume );
         ma_sound_set_pitch( &mImpl->mSound, mSettings.mPitch );
+
         // Apply pan after the HRTF for 3D voices so mono folding cannot erase it.
         ma_sound_set_pan( &mImpl->mSound, mSettings.mSpatialized ? 0.f : mSettings.mPan );
         ma_sound_set_looping( &mImpl->mSound, mSettings.mLooping ? MA_TRUE : MA_FALSE );
@@ -101,51 +102,43 @@ namespace mikoto::audio {
     }
 
     auto AudioSource::GetVolume() const -> float {
-        MKT_BEGIN_PROFILER();
         return mSettings.mVolume;
     }
 
     auto AudioSource::IsMuted() const -> bool {
-        MKT_BEGIN_PROFILER();
         return mSettings.mMuted;
     }
 
     auto AudioSource::IsLooping() const -> bool {
-        MKT_BEGIN_PROFILER();
         return mSettings.mLooping;
     }
 
     auto AudioSource::GetPitch() const -> float {
-        MKT_BEGIN_PROFILER();
         return mSettings.mPitch;
     }
 
     auto AudioSource::IsSpatialized() const -> bool {
-        MKT_BEGIN_PROFILER();
         return mSettings.mSpatialized;
     }
 
     auto AudioSource::GetDopplerFactor() const -> float {
-        MKT_BEGIN_PROFILER();
         return mSettings.mDoppler;
     }
 
     auto AudioSource::GetMaxVolume() -> float {
-        MKT_BEGIN_PROFILER();
         return 20.0f;
     }
 
     auto AudioSource::Mute( bool value ) -> void {
-        MKT_BEGIN_PROFILER();
         auto s = mSettings;
         s.mMuted = value;
         SetSettings( s );
     }
 
     auto AudioSource::SetVolume( float value ) -> void {
-        MKT_BEGIN_PROFILER();
-        auto s = mSettings;
+        auto s{ mSettings };
         s.mVolume = value;
+
         SetSettings( s );
     }
 
@@ -161,28 +154,28 @@ namespace mikoto::audio {
 
     auto AudioSource::SetLooping( bool value ) -> void {
         MKT_BEGIN_PROFILER();
-        auto s = mSettings;
+        auto s{ mSettings };
         s.mLooping = value;
         SetSettings( s );
     }
 
     auto AudioSource::SetPitch( float value ) -> void {
         MKT_BEGIN_PROFILER();
-        auto s = mSettings;
+        auto s{ mSettings };
         s.mPitch = value;
         SetSettings( s );
     }
 
     auto AudioSource::SetSpatialization( bool value ) -> void {
         MKT_BEGIN_PROFILER();
-        auto s = mSettings;
+        auto s{ mSettings };
         s.mSpatialized = value;
         SetSettings( s );
     }
 
     auto AudioSource::SetDopplerFactor( float value ) -> float {
         MKT_BEGIN_PROFILER();
-        auto s = mSettings;
+        auto s{ mSettings };
         s.mDoppler = value;
         SetSettings( s );
         return mSettings.mDoppler;
@@ -225,6 +218,25 @@ namespace mikoto::audio {
         ma_sound_set_pinned_listener_index( &mImpl->mSound, index );
     }
 
+    auto AudioSource::SetEcho( const core::f32 amount ) -> void {
+        if ( mIsAllocated ) {
+            ma_node_set_output_bus_volume( &mImpl->mBinaural.mNode, kEchoBus, glm::max( amount, 0.0f ) );
+        }
+    }
+
+    auto AudioSource::SetFade( const core::f32 gain ) -> void {
+        if ( mIsAllocated ) {
+            ma_node_set_output_bus_volume( &mImpl->mBinaural.mNode, 0, glm::max( gain, 0.0f ) );
+        }
+    }
+
+    auto AudioSource::PlayAt( const core::u64 frame ) -> void {
+        if ( mIsAllocated && !IsPlaying() ) {
+            ma_sound_set_start_time_in_pcm_frames( &mImpl->mSound, frame );
+            Play();
+        }
+    }
+
     auto AudioSource::Play() -> void {
         MKT_BEGIN_PROFILER();
 
@@ -233,6 +245,7 @@ namespace mikoto::audio {
         }
 
         UpdateListenerSelection();
+
         // The backend stops on natural EOF; an extra cached playing flag would
         // incorrectly prevent this voice from ever starting again.
         if ( ma_sound_at_end( &mImpl->mSound ) ) {
@@ -416,7 +429,7 @@ namespace mikoto::audio {
         ma_sound_set_directional_attenuation_factor( &mImpl->mSound, 0.0f );
 
         if ( !mImpl->mBinaural.Initialize( mDevice->mImpl->mAudioEngine, mImpl->mSound, mDevice->mImpl->mClock,
-                 mDevice->mImpl->mContext, mDevice->mImpl->mHrtf ) ) {
+                 mDevice->mImpl->mContext, mDevice->mImpl->mHrtf, mDevice->mImpl->mEcho ) ) {
             ma_sound_uninit( &mImpl->mSound );
             MKT_CORE_LOGGER_ERROR( "Could not initialize Steam Audio source '{}'", mPath.GetC_Str() );
             return;

@@ -17,12 +17,14 @@
 
 #include <EASTL/span.h>
 #include <EASTL/array.h>
+#include <EASTL/shared_ptr.h>
 #include <EASTL/vector.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Core/ReferenceCounted.hh>
 
+#include <Renderer/Core/MorphTargets.hh>
 #include <Renderer/VirtualGeometry/VirtualMesh.hh>
 
 namespace mikoto::asset {
@@ -158,10 +160,13 @@ namespace mikoto::renderer {
     /** A mesh as the renderer keeps it: packed attributes, indices, meshlets and shadow versions. */
     class MeshRenderData final : public core::ReferenceCounted<MeshRenderData>, public core::RevisionTracked {
     public:
-        /** @param levels From the file, fine to coarse; without any they are made here. */
+        /**
+         * @param levels From the file, fine to coarse; without any they are made here.
+         * @param morphs A mesh with morph targets draws only vertices that they can move, so it makes its levels itself.
+         */
         MeshRenderData( eastl::span<const asset::VertexDescription_Std430Alignment> vertices,
                         eastl::span<const core::u32> indices, bool skinned, MeshKind kind = MeshKind::eSolid,
-                        eastl::span<const MeshLevelSource> levels = {} );
+                        eastl::span<const MeshLevelSource> levels = {}, eastl::span<const MorphTarget> morphs = {} );
         /** Private runtime copy for deformable instances; imported mesh sources stay shared. */
         explicit MeshRenderData( const MeshRenderData& source );
         /** Restores data built earlier, without building meshlets or shadow levels again. */
@@ -169,9 +174,12 @@ namespace mikoto::renderer {
 
         /** Publish local-space soft-body positions and rebuild area-weighted normals/bounds. */
         auto UpdatePositions( eastl::span<const core::float3> positions ) -> void;
+        /** Gives a copy of @p source the shape its morph targets make. @param weights One for each target. */
+        auto ShowMorphTargets( const MeshRenderData &source, eastl::span<const core::f32> weights ) -> void;
         /** Before anyone draws it. */
         auto SetLodSettings( const MeshLodSettings &settings ) -> void;
         auto SetVirtualMesh( core::Ref<VirtualMesh> mesh ) -> void;
+        auto SetMorphTargets( eastl::shared_ptr<const MorphTargets> targets ) -> void;
 
         /** Widens the bounds, for a mesh that stands in for a larger one. Before anyone draws it. */
         auto EncloseBounds( const core::float3 &low, const core::float3 &high ) -> void;
@@ -210,6 +218,8 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto IsSkinned() const -> bool;
         /** The same mesh as clusters, where the model asks for virtual geometry; else nothing. */
         MKT_NODISCARD auto GetVirtualMesh() const -> const core::Ref<VirtualMesh> &;
+        /** Null for a mesh with one shape. */
+        MKT_NODISCARD auto GetMorphTargets() const -> const MorphTargets *;
         /** Whether this is only a coarse version of what its clusters show ( asset::StandInSettings ). */
         MKT_NODISCARD auto IsStandIn() const -> bool;
 
@@ -252,6 +262,7 @@ namespace mikoto::renderer {
         bool mSkinned{};
 
         core::Ref<VirtualMesh> mVirtualMesh{};
+        eastl::shared_ptr<const MorphTargets> mMorphTargets{};
     };
     using MeshRenderDataHandle = core::RefConst<MeshRenderData>;
 }// namespace mikoto::renderer

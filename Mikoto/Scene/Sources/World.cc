@@ -202,6 +202,8 @@ namespace mikoto::scene {
         observeGeometry.template operator()<MaterialComponent>();
         observeGeometry.template operator()<SkinnedMeshRenderer>();
         observeGeometry.template operator()<DeformedMeshComponent>();
+        observeGeometry.template operator()<MorphedMeshComponent>();
+        observeGeometry.template operator()<FadedComponent>();
         observeGeometry.template operator()<VideoComponent>();
         observeGeometry.template operator()<TextureRenderComponent>();
 
@@ -217,6 +219,7 @@ namespace mikoto::scene {
         BindRuntime<AudioListenerComponent, AudioListenerSlot>( mRegistry );
         BindRuntime<AudioMixerComponent, AudioMixerBuses>( mRegistry );
         BindRuntime<AudioSourceComponent, AudioVoice>( mRegistry );
+        BindRuntime<MusicComponent, MusicPlayer>( mRegistry );
         BindRuntime<VideoComponent, VideoScreen>( mRegistry );
         BindRuntime<TextureRenderComponent, TextureCapture>( mRegistry );
         BindRuntime<SpriteRendererComponent, SpriteSheetSlot, SpritePlayback>( mRegistry );
@@ -388,6 +391,10 @@ namespace mikoto::scene {
         mPhysics = physics;
     }
 
+    auto World::SetNavigation( navigation::NavigationSystem *navigation ) -> void {
+        mNavigation = navigation;
+    }
+
     auto World::SetPhysicsSettings( const physics::PhysicsSceneSettings &settings ) -> void {
         mPhysicsSettings = settings;
     }
@@ -442,6 +449,10 @@ namespace mikoto::scene {
 
     auto World::GetPhysics() const -> physics::PhysicsSceneBridge * {
         return mPhysics;
+    }
+
+    auto World::GetNavigation() const -> navigation::NavigationSystem * {
+        return mNavigation;
     }
 
     auto World::GetRootActors() const -> const ankerl::unordered_dense::set<Actor *> & {
@@ -926,6 +937,7 @@ namespace mikoto::scene {
 
             if ( parent ) {
                 parent->GetComponent<RelationComponent>().mChildrenIDs.insert( id );
+                RefreshActive( *result );
             }
             else {
                 mRootEntities.emplace( result );
@@ -1072,8 +1084,35 @@ namespace mikoto::scene {
         }
 
         relation.mParent = parentID ? eastl::make_optional( parentID ) : eastl::nullopt;
+        RefreshActive( *entity );
         NotifyHierarchyChanged( true );
         return true;
+    }
+
+    auto World::RefreshActive( Actor &actor ) -> void {
+        const auto *parent{ FindByID( actor.GetComponent<RelationComponent>().GetParent().value_or( 0 ) ) };
+        auto &tag{ actor.GetComponent<TagComponent>() };
+        const bool wasActive{ tag.IsActive() };
+        tag.mIsParentActive = !parent || parent->GetComponent<TagComponent>().IsActive();
+
+        if ( tag.IsActive() != wasActive ) {
+            tag.NotifyGeometryChanged();
+            PassActiveDown( tag.GetGuid() );
+        }
+    }
+
+    auto World::PassActiveDown( const core::u64 entityID ) -> void {
+        const auto *actor{ FindByID( entityID ) };
+
+        if ( !actor ) {
+            return;
+        }
+
+        for ( const auto childID: actor->GetComponent<RelationComponent>().GetChildren() ) {
+            if ( auto *child{ FindByID( childID ) } ) {
+                RefreshActive( *child );
+            }
+        }
     }
 
     auto World::CreateGroup( eastl::string_view name, Actor *container ) -> Actor * {
@@ -1398,7 +1437,8 @@ namespace mikoto::scene {
         mRegistry.emplace<RenderPartComponent>( part, owner );
 
         // A copy: emplacing may move the storage the owner's tag is in.
-        const auto tag{ mRegistry.get<TagComponent>( owner ) };
+        auto tag{ mRegistry.get<TagComponent>( owner ) };
+        tag.SetActive( mRegistry.get<TagComponent>( owner ).IsActive() );
         mRegistry.emplace<TagComponent>( part, tag );
         mRegistry.emplace<TransformComponent>( part ).SetLocalPose( position, basis );
 

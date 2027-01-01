@@ -231,7 +231,11 @@ namespace mikoto::renderer::opengl {
 
         opengl::SetCapability( GL_CULL_FACE, mGraphics.mCullMode != renderer::rhi::CullMode::eNone );
         glCullFace( opengl::GetCullMode( mGraphics.mCullMode ) );
-        glFrontFace( opengl::GetWindingOrder( mGraphics.mWindingOrder ) );
+
+        // glClipControl turns the picture after the corners were counted; on OpenGL ES the vertex shader does it before.
+        const auto winding{ opengl::GetWindingOrder( mGraphics.mWindingOrder ) };
+        const GLenum turned{ static_cast<GLenum>( winding == GL_CCW ? GL_CW : GL_CCW ) };
+        glFrontFace( mState->mIsEs ? turned : winding );
         glPolygonMode( GL_FRONT_AND_BACK, opengl::GetPolygonMode( mGraphics.mPolygonMode ) );
         glLineWidth( mGraphics.mPolygonLineWidth );
 

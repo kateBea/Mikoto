@@ -259,7 +259,7 @@ namespace mikoto::editor {
         auto *capture{ renderer ? renderer->GetCapture() : nullptr };
 
         if ( capture && !mIsCaptureAccepted ) {
-            mIsCaptureAccepted = capture->RequestCapture( filesystem::Path{ mCapturePath } );
+            mIsCaptureAccepted = capture->RequestCapture( { .mFile = filesystem::Path{ mCapturePath } } );
         }
 
         if ( auto picture{ mIsCaptureAccepted ? mcp::ReadPicture( mCapturePath, kPictureWidth ) : eastl::nullopt } ) {

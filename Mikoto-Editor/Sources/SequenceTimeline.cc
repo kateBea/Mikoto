@@ -57,6 +57,7 @@ namespace mikoto::editor {
         "seq_track_attach",
         "seq_track_animation",
         "seq_track_goal",
+        "seq_track_morph",
         "seq_track_play",
         "seq_track_audio",
         "seq_track_event",
@@ -73,6 +74,7 @@ namespace mikoto::editor {
         ICON_MDI_LINK_VARIANT,
         ICON_MDI_RUN,
         ICON_MDI_TARGET,
+        ICON_MDI_EMOTICON,
         ICON_MDI_PLAY_CIRCLE,
         ICON_MDI_VOLUME_HIGH,
         ICON_MDI_FLAG,
@@ -89,6 +91,7 @@ namespace mikoto::editor {
         imgui::ThemeColor::ePinInteger,
         imgui::ThemeColor::eGraphHeader,
         imgui::ThemeColor::ePinInteger,
+        imgui::ThemeColor::ePinFloat,
         imgui::ThemeColor::ePinTexture,
         imgui::ThemeColor::eSuccess,
         imgui::ThemeColor::eWarning,
@@ -257,6 +260,10 @@ namespace mikoto::editor {
     }
 
     auto GetTrackLabel( const SequenceTrack &track ) -> eastl::string {
+        if ( track.mType == SequenceTrackType::eMorph && !track.mProperty.empty() ) {
+            return track.mProperty;
+        }
+
         if ( track.mType != SequenceTrackType::eProperty ) {
             return MKT_LOC( kTrackKeys[static_cast<usize>( track.mType )] );
         }
@@ -672,7 +679,7 @@ namespace mikoto::editor {
         ImGui::SameLine( mNamesWidth - 2.0f * icon.x - 2.0f );
 
         // The diamond keys what the actor is like; the plus lays another section, or an event.
-        const auto keys{ track->mType == SequenceTrackType::eTransform || track->mType == SequenceTrackType::eProperty };
+        const auto keys{ track->mType == SequenceTrackType::eTransform || track->mType == SequenceTrackType::eProperty || track->mType == SequenceTrackType::eMorph };
 
         if ( imgui::widget::IconButton( "##Key", keys ? ICON_MDI_RHOMBUS : ICON_MD_ADD, icon ) ) {
             actions.mKeyTrack( *track );

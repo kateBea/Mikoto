@@ -208,6 +208,7 @@ namespace mikoto::renderer {
             .SetBindingVisibility( rhi::ShaderFlagsBits::Vertex | rhi::ShaderFlagsBits::Pixel )
             .AddBinding( rhi::BindingLayoutItem::ConstantBuffer( kCompatibilityFrameSlot ) ) };
         AddSourceBindings( skybox );
+        AddLightingBindings( skybox );// the fog in front of it
         mSkyboxPipeline = graph.Create( skybox );
 
         // The bake reads the same sources as the skybox, with its own constants.
@@ -329,6 +330,7 @@ namespace mikoto::renderer {
         context.Bind( mSkyboxPipeline );
         context.BindConstants( kCompatibilityFrameSlot, frame );
         BindSources( context, targets );
+        BindLighting( context, targets );
         context.Draw( kFullscreenTriangleVertexCount );
     }
 }// namespace mikoto::renderer

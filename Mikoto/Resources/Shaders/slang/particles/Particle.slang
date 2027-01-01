@@ -17,15 +17,14 @@
 
 #pragma once
 
+#include "base/Camera_Helpers.slang"
 #include "base/ColorGradient_Helpers.slang"
 #include "base/Memory_Helpers.slang"
+#include "ParticleQuad.slang"
 
 static const uint kInvalidParticleTextureIndex = 0xffffffffu;
 
-// ParticleFacing, ParticleBlend and ParticleFlipbookMode ( ParticleTypes.hh ).
-static const uint kParticleFacingCamera = 0;
-static const uint kParticleFacingVelocity = 1;
-static const uint kParticleFacingFixedAxis = 2;
+// ParticleBlend and ParticleFlipbookMode ( ParticleTypes.hh ).
 static const uint kParticleBlendAlpha = 0;
 static const uint kParticleFlipbookRandom = 1;
 
@@ -59,6 +58,27 @@ struct ParticleSpriteRecord {
     uint4 mTextures;       // Descriptors of the GPU texture slots.
     ColorGradientSettings mGradient;
 };
+
+ParticleView GetParticleView( CameraInfo camera ) {
+    ParticleView view;
+    view.mRight = camera.mViewMatrix[0].xyz;
+    view.mUp = camera.mViewMatrix[1].xyz;
+    view.mPosition = camera.mViewPosition.xyz;
+    return view;
+}
+
+ParticleQuad GetParticleQuad( ParticleRenderData particle, ParticleSpriteRecord sprite ) {
+    ParticleQuad quad;
+    quad.mPosition = particle.mPositionSize.xyz;
+    quad.mSize = particle.mPositionSize.w;
+    quad.mVelocity = particle.mVelocityRotation.xyz;
+    quad.mRotation = particle.mVelocityRotation.w;
+    quad.mAxis = sprite.mAxisAspect.xyz;
+    quad.mAspect = sprite.mAxisAspect.w;
+    quad.mPivot = sprite.mPivotSoftness.xy;
+    quad.mFacing = sprite.mOptions.x;
+    return quad;
+}
 
 // The flipbook cell a particle shows: through the cells over its life, or one at random.
 uint GetFlipbookCell( ParticleSpriteRecord sprite, float age, float random ) {

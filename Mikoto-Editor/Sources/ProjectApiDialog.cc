@@ -67,7 +67,7 @@ namespace mikoto::editor {
     }
 
     auto HasSimplerPicture( const eastl::optional<renderer::rhi::GraphicsAPI> &api ) -> bool {
-        return api == renderer::rhi::GraphicsAPI::eD3D11 || api == renderer::rhi::GraphicsAPI::eOpenGL;
+        return api && ( *api == renderer::rhi::GraphicsAPI::eD3D11 || renderer::rhi::IsOpenGL( *api ) );
     }
 
     auto ProjectApiDialog::Ask( const filesystem::Path &project, const renderer::rhi::GraphicsAPI api, const bool isProjectOpen ) -> void {

@@ -55,6 +55,12 @@ namespace mikoto::renderer {
         return *first;
     }
 
+    // The vertex streams, and the morph targets behind them.
+    static auto GetAttributeUnits( const MeshRenderData &mesh ) -> u32 {
+        const auto *morphs{ mesh.GetMorphTargets() };
+        return GetUnits( mesh.GetAttributes().size(), kGeometryAttributeAlignment ) + ( morphs ? GetUnits( morphs->GetData().size(), kGeometryAttributeAlignment ) : 0 );
+    }
+
     static auto IsWasteful( const RangeAllocator &ranges, const usize unitBytes ) -> bool {
         const auto unused{ ranges.GetCapacity() - ranges.GetUsed() };
         return unused > ranges.GetUsed() && unused * unitBytes > kMostUnusedBytes;
@@ -192,7 +198,7 @@ namespace mikoto::renderer {
 
     auto GeometryArena::GetMemory() const -> GeometryArenaMemory {
         const auto measure{ []( const MeshRenderData &mesh ) {
-            return mesh.GetAttributes().size() + ( mesh.GetIndices().size() + mesh.GetLodIndices().size() ) * sizeof( u32 );
+            return usize{ GetAttributeUnits( mesh ) } * kGeometryAttributeAlignment + ( mesh.GetIndices().size() + mesh.GetLodIndices().size() ) * sizeof( u32 );
         } };
         GeometryArenaMemory memory{};
 
@@ -289,7 +295,7 @@ namespace mikoto::renderer {
         const auto place{ []( RangeAllocator &ranges, const u32 count ) {
             return Range{ .mFirst = Allocate( ranges, count ), .mCount = count };
         } };
-        entry.mAttributes = place( mAttributeRanges, GetUnits( source.GetAttributes().size(), kGeometryAttributeAlignment ) );
+        entry.mAttributes = place( mAttributeRanges, GetAttributeUnits( source ) );
         entry.mIndices = place( mIndexRanges, as<u32>( source.GetIndices().size() + source.GetLodIndices().size() ) );
         entry.mMeshlets = place( mMeshletRanges, GetUnits( source.GetMeshletData().size(), kGeometryMeshletAlignment ) );
 
@@ -308,6 +314,7 @@ namespace mikoto::renderer {
             allocation.mStreamOffsets[stream] = as<u32>( attributeStart + source.GetOffsets()[stream] );
         }
 
+        allocation.mMorphOffset = source.GetMorphTargets() ? as<u32>( ( entry.mAttributes.mFirst + GetUnits( source.GetAttributes().size(), kGeometryAttributeAlignment ) ) * kGeometryAttributeAlignment ) : 0u;
         allocation.mFirstIndex = entry.mIndices.mFirst;
         allocation.mIndexCount = as<u32>( source.GetIndices().size() );
         allocation.mFirstLodIndex = allocation.mFirstIndex + allocation.mIndexCount;
@@ -359,6 +366,7 @@ namespace mikoto::renderer {
             .mMeshletTriangleIds = allocation.mMeshletOffset + as<u32>( meshlets.mTriangleMeshletIds ),
             .mVirtualMesh = entry.mVirtualMesh,
             .mFullTriangles = as<u32>( entry.mFullMesh->GetIndices().size() / kTriangleCorners ),
+            .mMorphOffset = allocation.mMorphOffset,
         };
 
         mDirtyRecords.push_back( slot );
@@ -496,6 +504,11 @@ namespace mikoto::renderer {
             const auto lodIndices{ source.GetLodIndices() };
 
             context.Upload( info.mAttributeBuffer, base, attributes.data(), attributes.size() );
+
+            if ( const auto *morphs{ source.GetMorphTargets() } ) {
+                context.Upload( info.mAttributeBuffer, allocation.mMorphOffset, morphs->GetData().data(), morphs->GetData().size() );
+            }
+
             context.Upload( info.mIndexBuffer, usize{ allocation.mFirstIndex } * sizeof( u32 ), indices.data(), indices.size_bytes() );
 
             if ( !lodIndices.empty() ) {

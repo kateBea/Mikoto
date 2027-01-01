@@ -74,6 +74,7 @@ namespace mikoto::renderer::null {
         MKT_NODISCARD auto IsFeatureSupported( GpuFeatureSupportFlags supportFlags ) const -> bool override;
         MKT_NODISCARD auto IsFeatureRequested( GpuFeatureSupportFlags requestFlags ) const -> bool override;
         MKT_NODISCARD auto SupportsBCTextureCompression() const -> bool override;
+        MKT_NODISCARD auto SupportsASTCTextureCompression() const -> bool override;
         
         MKT_NODISCARD auto CreatePipeline( const RayTracingPipelineDescription& description ) -> RayTracingPipelineHandle override;
         

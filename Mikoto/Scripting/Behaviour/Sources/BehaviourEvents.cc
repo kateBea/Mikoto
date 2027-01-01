@@ -326,6 +326,25 @@ namespace mikoto::scripting {
         };
         eastl::vector<Call> calls{};
 
+        // The actor itself, or the nearest one above it that listens.
+        const auto findListener{ [&]( const scene::TagComponent &tag ) {
+            auto actor{ static_cast<core::u64>( tag.GetGuid() ) };
+
+            while ( actor != 0 && !listeners.contains( actor ) ) {
+                actor = world.GetHierarchyParent( actor );
+            }
+
+            return actor;
+        } };
+
+        for ( auto [handle, playback, tag]: world.GetRegistry().view<scene::SpritePlayback, scene::TagComponent>().each() ) {
+            for ( auto &name: playback.TakeEvents() ) {
+                if ( const auto actor{ findListener( tag ) }; actor != 0 ) {
+                    calls.push_back( { .mActor = actor, .mEvent = { .mName = eastl::move( name ) } } );
+                }
+            }
+        }
+
         for ( const auto [handle, component, tag]: world.GetRegistry().view<scene::AnimatorComponent, scene::TagComponent>().each() ) {
             auto *animator{ world.GetAnimation().Find( component.GetAnimatorID() ) };
 
@@ -333,11 +352,7 @@ namespace mikoto::scripting {
                 continue;
             }
 
-            auto actor{ static_cast<core::u64>( tag.GetGuid() ) };
-
-            while ( actor != 0 && !listeners.contains( actor ) ) {
-                actor = world.GetHierarchyParent( actor );
-            }
+            const auto actor{ findListener( tag ) };
 
             for ( auto &event: animator->TakeEvents() ) {
                 if ( actor != 0 ) {
@@ -349,8 +364,9 @@ namespace mikoto::scripting {
         for ( const auto &call: calls ) {
             if ( auto *animator{ world.GetAnimation().Find( call.mAnimator ) } ) {
                 animator->SetEventValue( call.mEvent.mValue );
-                mSystem.SendTo( call.mActor, BehaviourMessage::eOnAnimationEvent, call.mEvent.mName.c_str() );
             }
+
+            mSystem.SendTo( call.mActor, BehaviourMessage::eOnAnimationEvent, call.mEvent.mName.c_str() );
         }
     }
 

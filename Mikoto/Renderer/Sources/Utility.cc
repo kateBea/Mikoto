@@ -123,6 +123,8 @@ namespace mikoto::renderer::rhi {
         { Format::eBC6H_SFLOAT, "BC6H_SFLOAT", 16, 4, FormatKind::Float, true, true, true, false, false, false, true, false },
         { Format::eBC7_UNORM, "BC7_UNORM", 16, 4, FormatKind::Normalized, true, true, true, true, false, false, false, false },
         { Format::eBC7_UNORM_SRGB, "BC7_UNORM_SRGB", 16, 4, FormatKind::Normalized, true, true, true, true, false, false, false, true },
+        { Format::eASTC4X4_UNORM, "ASTC4X4_UNORM", 16, 4, FormatKind::Normalized, true, true, true, true, false, false, false, false },
+        { Format::eASTC4X4_UNORM_SRGB, "ASTC4X4_UNORM_SRGB", 16, 4, FormatKind::Normalized, true, true, true, true, false, false, false, true },
         { Format::eNV12, "NV12", 6, 2, FormatKind::Normalized, true, true, true, false, false, false, false, false },
     };
 
@@ -156,6 +158,10 @@ namespace mikoto::renderer::rhi {
             return GraphicsAPI::eOpenGL;
         }
 
+        if ( normalized == "opengles" || normalized == "gles" || normalized == "es" ) {
+            return GraphicsAPI::eOpenGLES;
+        }
+
         if ( normalized == "d3d11" || normalized == "directx11" || normalized == "direct3d11" ) {
             return GraphicsAPI::eD3D11;
         }
@@ -169,6 +175,7 @@ namespace mikoto::renderer::rhi {
             case GraphicsAPI::eD3D12: return "DirectX 12";
             case GraphicsAPI::eD3D11: return "DirectX 11";
             case GraphicsAPI::eOpenGL: return "OpenGL";
+            case GraphicsAPI::eOpenGLES: return "OpenGL ES";
             case GraphicsAPI::eNull: return "None";
             default: return nullptr;
         }
@@ -180,6 +187,7 @@ namespace mikoto::renderer::rhi {
             case GraphicsAPI::eD3D12: return "d3d12";
             case GraphicsAPI::eD3D11: return "d3d11";
             case GraphicsAPI::eOpenGL: return "opengl";
+            case GraphicsAPI::eOpenGLES: return "opengles";
             default: return nullptr;
         }
     }
@@ -188,6 +196,7 @@ namespace mikoto::renderer::rhi {
         switch ( api ) {
             case GraphicsAPI::eVulkan:
             case GraphicsAPI::eOpenGL:
+            case GraphicsAPI::eOpenGLES:
             case GraphicsAPI::eNull:
                 return true;
             case GraphicsAPI::eD3D12:
@@ -269,6 +278,8 @@ namespace mikoto::renderer::rhi {
                 return Format::eBC3_UNORM;
             case Format::eBC7_UNORM_SRGB:
                 return Format::eBC7_UNORM;
+            case Format::eASTC4X4_UNORM_SRGB:
+                return Format::eASTC4X4_UNORM;
             default:
                 return format;
         }

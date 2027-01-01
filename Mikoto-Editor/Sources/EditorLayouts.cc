@@ -123,10 +123,11 @@ namespace mikoto::editor {
         StandardPlace{ "Console", DockArea::eBottom },
     };
 
-    static constexpr eastl::array<StandardPlace, 7> kScriptPlaces{
+    static constexpr eastl::array<StandardPlace, 8> kScriptPlaces{
         StandardPlace{ kScriptEditor, DockArea::eCenter },
         StandardPlace{ "Hierarchy", DockArea::eLeft },
         StandardPlace{ "Game", DockArea::eRight },
+        StandardPlace{ "Debugger", DockArea::eRightBelow },
         StandardPlace{ "Inspector", DockArea::eRightBelow },
         StandardPlace{ "Console", DockArea::eBottom },
         StandardPlace{ "Compiler Status", DockArea::eBottom },

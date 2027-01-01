@@ -16,6 +16,7 @@
 #define MIKOTO_EDITOR_INPUT_ACTIONS_EDITOR_HH
 
 #include <EASTL/optional.h>
+#include <EASTL/span.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
@@ -47,8 +48,6 @@ namespace mikoto::editor {
         /** The controls of an action as chips that open to their settings. @return Whether one changed. */
         MKT_NODISCARD auto DrawBindings( platform::InputAction &action, core::usize index ) -> bool;
 
-        MKT_NODISCARD static auto CaptureControl() -> eastl::optional<platform::InputBinding>;
-        MKT_NODISCARD static auto DescribeControl( const platform::InputBinding &binding ) -> eastl::string;
 
     private:
         eastl::optional<Capture> mCapture{};

@@ -392,12 +392,12 @@ namespace mikoto::scriptgen {
             }
 
             for ( const auto &field: type.mFields ) {
-                // Fields are f32, other value types, or objects ( an ActorRef in the struct ).
+                // Fields are numbers, enums, other value types, or objects ( an ActorRef in the struct ).
                 const auto &fieldType{ Find( field.mType ) };
-                const auto allowed{ field.mType == "f32" || fieldType.mKind == TypeKind::eValue || fieldType.mKind == TypeKind::eObject };
+                const auto allowed{ field.mType == "f32" || field.mType == "i32" || fieldType.mKind == TypeKind::eEnum || fieldType.mKind == TypeKind::eValue || fieldType.mKind == TypeKind::eObject };
 
                 if ( !allowed || field.mType == type.mName ) {
-                    Fail( type.mName + "." + field.mName + ": value fields are f32, value types or objects" );
+                    Fail( type.mName + "." + field.mName + ": value fields are f32, i32, enums, value types or objects" );
                 }
 
                 CheckReference( type.mName + "." + field.mName, field.mType );
@@ -416,8 +416,8 @@ namespace mikoto::scriptgen {
                     }
                 }
 
-                if ( member.mList && Find( member.mType ).mKind != TypeKind::eObject ) {
-                    Fail( type.mName + "." + member.mName + ": lists hold object types" );
+                if ( member.mList && Find( member.mType ).mKind != TypeKind::eObject && Find( member.mType ).mKind != TypeKind::eValue ) {
+                    Fail( type.mName + "." + member.mName + ": lists hold object or value types" );
                 }
 
                 if ( member.mStatic && type.mKind != TypeKind::eObject && type.mKind != TypeKind::eResource ) {

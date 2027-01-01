@@ -87,6 +87,9 @@ namespace mikoto::renderer {
         core::u32 mStride{};
         eastl::shared_ptr<FGSharedBufferStorage> mStorage{};
 
+        /** Instead of the storage where shaders can't write: every view brings these along ( UserSlots.hh ). */
+        eastl::vector<core::ubyte> mBytes{};
+
         MKT_NODISCARD auto GetSizeBytes() const -> core::usize { return core::usize{ mCount } * mStride; }
     };
 
@@ -106,6 +109,9 @@ namespace mikoto::renderer {
         eastl::shared_ptr<UserBuffer> mVertices{};
         eastl::shared_ptr<UserBuffer> mIndices{};
     };
+
+    /** Whether shaders find resources by number ( Vulkan, Direct3D 12 ). Elsewhere they get them through a few slots, can't write, and only draw. */
+    MKT_NODISCARD auto HasUserTables() -> bool;
 
     /** Throws when the device refuses. Indirect arguments can come out of every buffer. */
     MKT_NODISCARD auto CreateUserBuffer( core::u32 count, core::u32 stride, eastl::string_view name, eastl::span<const core::ubyte> contents = {} ) -> eastl::shared_ptr<UserBuffer>;
@@ -133,6 +139,9 @@ namespace mikoto::renderer {
     struct UserResourceUse {
         eastl::shared_ptr<UserBuffer> mBuffer{};
         eastl::shared_ptr<UserTexture> mTexture{};
+
+        /** An image of the project, where it gets a slot when the view draws. */
+        rhi::TextureHandle mImage{};
 
         // Known only while the pass records: the number goes into the parameters then.
         eastl::optional<UserPassResource> mPassResource{};

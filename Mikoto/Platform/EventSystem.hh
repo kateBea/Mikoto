@@ -15,6 +15,7 @@
 #ifndef MIKOTO_PLATFORM_EVENT_SYSTEM_HH
 #define MIKOTO_PLATFORM_EVENT_SYSTEM_HH
 
+#include <mutex>
 #include <ranges>
 #include <type_traits>
 

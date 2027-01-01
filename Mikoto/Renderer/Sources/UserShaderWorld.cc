@@ -142,6 +142,35 @@ namespace mikoto::renderer {
         return bytes;
     }
 
+    // [Draws]
+
+    // Whether a camera sees a box. Boxes beyond an edge of the picture don't count; those behind the far plane do.
+    static auto IsVisible( const float4x4 &viewProjection, const float3 &center, const float3 &extent ) -> bool {
+        constexpr u32 kCorners{ 8 };
+        u32 left{};
+        u32 right{};
+        u32 below{};
+        u32 above{};
+        u32 behind{};
+
+        for ( u32 corner{}; corner < kCorners; ++corner ) {
+            const float3 side{ ( corner & 1u ) != 0 ? 1.0f : -1.0f, ( corner & 2u ) != 0 ? 1.0f : -1.0f, ( corner & 4u ) != 0 ? 1.0f : -1.0f };
+            const auto clip{ viewProjection * float4{ center + extent * side, 1.0f } };
+            left += clip.x < -clip.w ? 1 : 0;
+            right += clip.x > clip.w ? 1 : 0;
+            below += clip.y < -clip.w ? 1 : 0;
+            above += clip.y > clip.w ? 1 : 0;
+            behind += clip.w <= 0.0f ? 1 : 0;
+        }
+
+        return left < kCorners && right < kCorners && below < kCorners && above < kCorners && behind < kCorners;
+    }
+
+    // Parameters made for another version of the shader mean something else to this one; the next update draws again.
+    auto UserDraw::IsShown( const float4x4 &viewProjection ) const -> bool {
+        return mShader->GetRevision() == mShaderRevision && ( mExtent == float3{ 0.0f } || IsVisible( viewProjection, mCenter, mExtent ) );
+    }
+
     // [Passes]
 
     auto UserPassTexture::GetSize( uint2 view ) const -> uint2 {

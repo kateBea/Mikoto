@@ -37,6 +37,11 @@ namespace mikoto::renderer::opengl {
         }
     }
 
+    // Not in the loader, which is for OpenGL 4.6.
+    // https://registry.khronos.org/OpenGL/extensions/KHR/KHR_texture_compression_astc_hdr.txt
+    static constexpr GLenum kCompressedAstc4x4{ 0x93B0 };
+    static constexpr GLenum kCompressedSrgbAstc4x4{ 0x93D0 };
+
     auto GetFormat( renderer::rhi::Format format ) -> TextureFormat {
         switch ( format ) {
 #define MKT_GL_FORMAT( name, internal, external, type, bytes ) \
@@ -90,6 +95,20 @@ namespace mikoto::renderer::opengl {
             MKT_GL_INTEGER( eRGBA32_SINT, GL_RGBA32I, GL_RGBA_INTEGER, GL_INT, 16, true )
 
 #undef MKT_GL_INTEGER
+#define MKT_GL_BLOCKS( name, internal )                                     \
+    case renderer::rhi::Format::name:                                       \
+        return { internal, 0, 0, 0, false, false, false, false, true };
+            MKT_GL_BLOCKS( eBC4_UNORM, GL_COMPRESSED_RED_RGTC1 )
+            MKT_GL_BLOCKS( eBC4_SNORM, GL_COMPRESSED_SIGNED_RED_RGTC1 )
+            MKT_GL_BLOCKS( eBC5_UNORM, GL_COMPRESSED_RG_RGTC2 )
+            MKT_GL_BLOCKS( eBC5_SNORM, GL_COMPRESSED_SIGNED_RG_RGTC2 )
+            MKT_GL_BLOCKS( eBC6H_UFLOAT, GL_COMPRESSED_RGB_BPTC_UNSIGNED_FLOAT )
+            MKT_GL_BLOCKS( eBC6H_SFLOAT, GL_COMPRESSED_RGB_BPTC_SIGNED_FLOAT )
+            MKT_GL_BLOCKS( eBC7_UNORM, GL_COMPRESSED_RGBA_BPTC_UNORM )
+            MKT_GL_BLOCKS( eBC7_UNORM_SRGB, GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM )
+            MKT_GL_BLOCKS( eASTC4X4_UNORM, kCompressedAstc4x4 )
+            MKT_GL_BLOCKS( eASTC4X4_UNORM_SRGB, kCompressedSrgbAstc4x4 )
+#undef MKT_GL_BLOCKS
             case renderer::rhi::Format::eRGB32_UINT:
                 return { GL_RGB32UI, GL_RGB_INTEGER, GL_UNSIGNED_INT, 12, false, false, true, false };
             case renderer::rhi::Format::eRGB32_SINT:
@@ -105,6 +124,8 @@ namespace mikoto::renderer::opengl {
             default:
                 Unsupported( "this texture/vertex format" );
         }
+
+        return {};
     }
 
     auto GetCompareOp( renderer::rhi::CompareOp op ) -> GLenum {
@@ -154,6 +175,8 @@ namespace mikoto::renderer::opengl {
             default:
                 Unsupported( "this shader stage" );
         }
+
+        return GL_NONE;
     }
 
     auto GetCullMode( rhi::CullMode mode ) -> GLenum {

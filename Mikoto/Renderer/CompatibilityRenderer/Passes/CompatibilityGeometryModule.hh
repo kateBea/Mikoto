@@ -21,6 +21,8 @@
 
 #include <ankerl/unordered_dense.h>
 
+#include <entt/entt.hpp>
+
 #include <Assets/GroomCards.hh>
 
 #include <Core/Types.hh>
@@ -29,6 +31,7 @@
 
 #include <Renderer/Core/FrameGraphTypes.hh>
 #include <Renderer/Core/MeshRenderData.hh>
+#include <Renderer/Core/ShaderLibrary.hh>
 
 namespace mikoto::animation {
     class AnimationWorld;
@@ -74,6 +77,9 @@ namespace mikoto::renderer {
     public:
         /** Creates the mesh pipelines in the graph; draws read their meshes from @p meshes. */
         auto Register( FrameGraph &graph, const CompatibilityMeshArena &meshes ) -> void;
+
+        /** The stages that skinned meshes have on their own, for games that bring their shaders along ( GameShaders.hh ). */
+        MKT_NODISCARD static auto GetSkinnedStages() -> eastl::vector<ShaderStageRequest>;
 
         /** Gathers this frame's opaque and blended draws and marks their meshes in the arena.
          * @param hoverID is outlined with @p selection.
@@ -122,6 +128,7 @@ namespace mikoto::renderer {
             core::u32 mOutline{};// PackCompatibilityOutline
             core::u32 mPalette{ kNoPalette };// Index in mPalettes for a posed skin.
             core::u32 mLevel{};// Of detail; 0 is the full mesh.
+            core::u32 mFadeBits{};// GetGeometryFadeBits
 
             MKT_NODISCARD auto IsSkinned() const -> bool { return mPalette != kNoPalette; }
         };
@@ -144,6 +151,14 @@ namespace mikoto::renderer {
             bool mIsShadowView{};// Skips meshes outside the orthographic view of mFrame.
         };
 
+        /** A copy of a mesh in the shape its morph targets make: these backends pose nothing in a compute shader. */
+        struct MorphedMesh {
+            MeshRenderDataHandle mSource{};
+            core::Ref<MeshRenderData> mMesh{};
+            core::u64 mRevision{};// of the weights it shows
+            core::u64 mLastFrame{};
+        };
+
     private:
         // [Internal usage]
 
@@ -151,6 +166,9 @@ namespace mikoto::renderer {
 
         // Takes this frame's pose of the mesh's skin; kNoPalette leaves it in its bind pose.
         MKT_NODISCARD auto AddPalette( const animation::AnimationWorld &animations, core::u64 animator, const asset::MeshNode &node ) -> core::u32;
+
+        // The mesh as its actor's morph targets have it, or the mesh itself while they rest.
+        MKT_NODISCARD auto GetMorphedMesh( const entt::registry &registry, entt::entity entity, const MeshRenderDataHandle &mesh ) -> MeshRenderDataHandle;
 
         // Binds a pipeline with the slots every draw of the pass shares.
         auto BeginPipeline( RasterContext &context, FGPipelineHandle pipeline, const PassInputs &pass ) const -> void;
@@ -172,6 +190,8 @@ namespace mikoto::renderer {
             material::SurfaceMaterialHandle mSurface{};
         };
         ankerl::unordered_dense::map<core::u64, HairMesh> mHair{};
+        ankerl::unordered_dense::map<entt::entity, MorphedMesh> mMorphed{}; /**< only meshes whose morph targets show */
+        core::u64 mFrame{};
 
         eastl::vector<Draw> mOpaque{};
         eastl::vector<Draw> mTransparent{};// Sorted back to front.

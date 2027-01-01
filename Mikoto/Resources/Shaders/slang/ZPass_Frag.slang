@@ -57,7 +57,7 @@ MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
 [shader( "fragment" )]
 FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
     FSOutput o;
-    if ( MaterialBackfaceDiscard( input.mFaceFlags, frontFacing ) ) {
+    if ( MaterialBackfaceDiscard( input.mFaceFlags, frontFacing ) || IsFadedAway( input.mFaceFlags, input.mScreenPos.xy ) ) {
         discard;
     }
 

@@ -12,16 +12,23 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <bit>
 #include <cctype>
-#include <locale>
-#include <codecvt>
+#include <string>
+#include <algorithm>
 
 #include <EASTL/algorithm.h>
 #include <EASTL/functional.h>
 
 #include <Core/String.hh>
+#include <Core/Types.hh>
 
 namespace mikoto::string {
+
+    using namespace mikoto::core;
+
+    // Stands for bytes that are no character.
+    static constexpr u32 kReplacementCharacter{ 0xFFFD };
 
     auto ConvertToStd( const eastl::string& str ) -> std::string {
         MKT_BEGIN_PROFILER();
@@ -57,12 +64,37 @@ namespace mikoto::string {
 
     auto ToWide( eastl::string_view str ) -> eastl::wstring {
         MKT_BEGIN_PROFILER();
-        // DEPRECATED
-        std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>> converter{};
-        return converter.from_bytes(
-                            str.data(),
-                            str.data() + str.size() )
-            .c_str();
+        eastl::wstring wide{};
+        wide.reserve( str.size() );
+
+        for ( usize place{}; place < str.size(); ) {
+            const auto lead{ static_cast<u8>( str[place++] ) };
+
+            // The ones in front say how many bytes belong to the character; each of the others brings six bits.
+            const auto length{ lead < 0x80 ? 1u : static_cast<u32>( std::countl_one( lead ) ) };
+            u32 point{ lead < 0x80 ? lead : lead & ( 0x7Fu >> length ) };
+            bool isWhole{ length != 0 && ( lead < 0x80 || ( length >= 2 && length <= 4 ) ) };
+
+            for ( u32 follower{ 1 }; isWhole && follower < length; ++follower ) {
+                isWhole = place < str.size() && ( static_cast<u8>( str[place] ) & 0xC0u ) == 0x80u;
+                point = isWhole ? ( point << 6u ) | ( static_cast<u8>( str[place++] ) & 0x3Fu ) : point;
+            }
+
+            if ( !isWhole || point > 0x10FFFFu ) {
+                point = kReplacementCharacter;
+            }
+
+            if ( sizeof( wchar_t ) == sizeof( char16_t ) && point > 0xFFFFu ) {
+                point -= 0x10000u;
+                wide.push_back( static_cast<wchar_t>( 0xD800u + ( point >> 10u ) ) );
+                wide.push_back( static_cast<wchar_t>( 0xDC00u + ( point & 0x3FFu ) ) );
+            }
+            else {
+                wide.push_back( static_cast<wchar_t>( point ) );
+            }
+        }
+
+        return wide;
     }
 
     auto Trim( eastl::string_view sv ) -> eastl::string_view {

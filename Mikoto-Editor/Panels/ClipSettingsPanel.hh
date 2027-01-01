@@ -97,6 +97,7 @@ namespace mikoto::editor {
         auto DrawTimeline( animation::ClipSettings &settings, core::f32 duration ) -> void;
         auto DrawEvents( animation::ClipSettings &settings, const Track &track ) -> void;
         auto DrawCurve( animation::ClipCurve &curve, core::usize index, const Track &track ) -> void;
+        auto DrawMorphButton( animation::ClipSettings &settings, core::f32 duration ) -> void;
         auto DrawDetails( animation::ClipSettings &settings, core::f32 duration ) -> void;
 
     private:

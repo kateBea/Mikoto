@@ -514,6 +514,12 @@ namespace mikoto::asset {
             for ( core::u32 channel{}; channel < clip.mNumChannels; ++channel ) {
                 addMoving( clip.mChannels[channel]->mNodeName );
             }
+
+            // Without a joint there would be no clip for a mesh that only its morph targets move.
+            for ( core::u32 channel{}; channel < clip.mNumMorphMeshChannels; ++channel ) {
+                const eastl::string name{ clip.mMorphMeshChannels[channel]->mName.C_Str() };
+                addMoving( aiString{ name.substr( 0, name.find( '*' ) ).c_str() } );
+            }
         }
 
         for ( core::u32 index{}; index < mScene.mNumMeshes; ++index ) {
@@ -845,6 +851,133 @@ namespace mikoto::asset {
     }
 
 
+    // Assimp puts the name of the group or of the shape's mesh before or after the target's own.
+    static auto GetMorphName( const aiAnimMesh& target, const core::usize index ) -> eastl::string {
+        const eastl::string name{ target.mName.C_Str() };
+        const auto dot{ name.rfind( '.' ) };
+
+        if ( name.empty() ) {
+            return string::Format( "Target {}", index + 1 );
+        }
+
+        if ( dot == eastl::string::npos || dot == 0 || dot + 1 == name.size() ) {
+            return name;
+        }
+
+        const auto before{ name.substr( 0, dot ) };
+        const auto after{ name.substr( dot + 1 ) };
+        return after.find( before ) == 0 ? before : after;
+    }
+
+    static auto ReadMorphTargets( const aiMesh& mesh ) -> eastl::vector<renderer::MorphTarget> {
+        static constexpr core::f32 kStill{ 1e-7f };
+        eastl::vector<renderer::MorphTarget> targets( mesh.mNumAnimMeshes );
+
+        for ( core::u32 index{}; index < mesh.mNumAnimMeshes; ++index ) {
+            const auto& source{ *mesh.mAnimMeshes[index] };
+            targets[index].mName = GetMorphName( source, index );
+
+            for ( core::u32 vertex{}; vertex < eastl::min( source.mNumVertices, mesh.mNumVertices ); ++vertex ) {
+                const auto subtract{ []( const aiVector3D& to, const aiVector3D& from ) { return core::float3{ to.x - from.x, to.y - from.y, to.z - from.z }; } };
+                const renderer::MorphDelta delta{
+                    .mVertex = vertex,
+                    .mPosition = source.HasPositions() ? subtract( source.mVertices[vertex], mesh.mVertices[vertex] ) : core::float3{},
+                    .mNormal = source.HasNormals() && mesh.HasNormals() ? subtract( source.mNormals[vertex], mesh.mNormals[vertex] ) : core::float3{},
+                };
+
+                if ( glm::length( delta.mPosition ) > kStill ) {
+                    targets[index].mDeltas.push_back( delta );
+                }
+            }
+        }
+
+        return targets;
+    }
+
+    // The mesh whose morph targets a channel moves. FBX names the node, a star and a number.
+    static auto FindMorphedMesh( const aiScene& scene, const eastl::string_view channel ) -> const aiMesh* {
+        const eastl::string name{ channel.substr( 0, channel.find( '*' ) ) };
+        const aiMesh* any{};
+
+        if ( const auto* node{ scene.mRootNode->FindNode( name.c_str() ) } ) {
+            for ( core::u32 index{}; index < node->mNumMeshes; ++index ) {
+                if ( const auto* mesh{ scene.mMeshes[node->mMeshes[index]] }; mesh->mNumAnimMeshes != 0 ) {
+                    return mesh;
+                }
+            }
+        }
+
+        for ( core::u32 index{}; index < scene.mNumMeshes; ++index ) {
+            const auto* mesh{ scene.mMeshes[index] };
+
+            if ( mesh->mNumAnimMeshes != 0 ) {
+                any = any ? any : mesh;
+
+                if ( name == mesh->mName.C_Str() ) {
+                    return mesh;
+                }
+            }
+        }
+
+        return any;
+    }
+
+    // @param start In seconds, for a part of a clip; the end is negative for all of it.
+    static auto ReadMorphCurves( const aiScene& scene, const aiAnimation& clip, const core::f32 start = 0.0f, const core::f32 end = -1.0f ) -> eastl::vector<animation::ClipCurve> {
+        const core::f64 ticksPerSecond{ clip.mTicksPerSecond > 0 ? clip.mTicksPerSecond : 25.0 };
+        eastl::vector<animation::ClipCurve> curves{};
+
+        for ( core::u32 index{}; index < clip.mNumMorphMeshChannels; ++index ) {
+            const auto& channel{ *clip.mMorphMeshChannels[index] };
+            const auto* mesh{ FindMorphedMesh( scene, channel.mName.C_Str() ) };
+
+            if ( mesh == nullptr ) {
+                continue;
+            }
+
+            eastl::vector<animation::ClipCurve> found( mesh->mNumAnimMeshes );
+
+            for ( core::u32 key{}; key < channel.mNumKeys; ++key ) {
+                const auto& values{ channel.mKeys[key] };
+                const auto time{ static_cast<core::f32>( values.mTime / ticksPerSecond ) };
+
+                for ( core::u32 entry{}; entry < values.mNumValuesAndWeights; ++entry ) {
+                    if ( values.mValues[entry] < found.size() ) {
+                        found[values.mValues[entry]].mKeys.push_back( { .mTime = time, .mValue = static_cast<core::f32>( values.mWeights[entry] ) } );
+                    }
+                }
+            }
+
+            for ( core::u32 target{}; target < found.size(); ++target ) {
+                auto& curve{ found[target] };
+                curve.mName = GetMorphName( *mesh->mAnimMeshes[target], target );
+
+                if ( start > 0.0f || end >= 0.0f ) {
+                    const auto last{ end >= 0.0f ? end : static_cast<core::f32>( clip.mDuration / ticksPerSecond ) };
+                    animation::ClipCurve part{ .mName = curve.mName };
+
+                    if ( !curve.mKeys.empty() ) {
+                        part.mKeys.push_back( { .mTime = 0.0f, .mValue = curve.Sample( start ) } );
+
+                        for ( const auto& key: curve.mKeys ) {
+                            if ( key.mTime > start && key.mTime < last ) {
+                                part.mKeys.push_back( { .mTime = key.mTime - start, .mValue = key.mValue } );
+                            }
+                        }
+
+                        part.mKeys.push_back( { .mTime = last - start, .mValue = curve.Sample( last ) } );
+                    }
+
+                    curve = eastl::move( part );
+                }
+
+                animation::AddCurve( curves, eastl::move( curve ), false );
+            }
+        }
+
+        return curves;
+    }
+
     auto AnimationFactory::GetSourceClips( const filesystem::Path &source ) -> eastl::vector<AnimationSourceClip> {
         const AssetDependencyResolver dependencies{ source };
         Assimp::Importer parser{};
@@ -894,8 +1027,9 @@ namespace mikoto::asset {
         if ( !runtime ) {
             MKT_THROW_RUNTIME_ERROR( "Could not build the runtime animation." );
         }
-        return core::Ref<Animation>::New( eastl::move( runtime ), description, skeleton.GetSignature(),
-            scene->mAnimations[description.mClipIndex]->mNumChannels );
+        const auto &take{ *scene->mAnimations[description.mClipIndex] };
+        return core::Ref<Animation>::New( eastl::move( runtime ), description, skeleton.GetSignature(), take.mNumChannels,
+            ReadMorphCurves( *scene, take, description.mStartTime, description.mEndTime ) );
     }
 
     AssimpImporter::AssimpImporter( renderer::rhi::IGpuDevice* device )
@@ -951,6 +1085,15 @@ namespace mikoto::asset {
             }
         }
 
+        for ( core::u32 index{}; index < scene->mNumAnimations; ++index ) {
+            const auto names{ animationImporter.GetAnimationNames() };
+            const auto clip{ result.mAnimations.find( names[index].c_str() ) };
+
+            if ( clip != result.mAnimations.end() && clip->second ) {
+                clip->second->SetCurves( ReadMorphCurves( *scene, *scene->mAnimations[index] ) );
+            }
+        }
+
         ankerl::unordered_dense::map<const aiTexture*, filesystem::Path> embedded{};
 
         for ( core::u32 index{}; index < scene->mNumMaterials; ++index ) {
@@ -997,6 +1140,7 @@ namespace mikoto::asset {
                 mesh.mTransform = global;
                 mesh.MaterialIndex = source.mMaterialIndex < scene->mNumMaterials ? source.mMaterialIndex : defaultMaterial;
                 mesh.mVertices.resize( source.mNumVertices );
+                mesh.mMorphTargets = ReadMorphTargets( source );
 
                 for ( core::u32 index{}; index < source.mNumVertices; ++index ) {
                     auto& vertex{ mesh.mVertices[index] };

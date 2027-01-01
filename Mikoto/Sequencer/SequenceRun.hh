@@ -105,6 +105,7 @@ namespace mikoto::sequencer {
         MKT_NODISCARD auto GetClip( const SequenceSection &section ) -> core::Ref<asset::Animation>;
         auto EvaluateAnimation( SequenceFrame &frame, const SequenceTrack &track, core::f64 time ) -> void;
         auto EvaluateGoal( SequenceFrame &frame, const SequenceTrack &track, core::f64 time ) -> void;
+        auto EvaluateMorph( SequenceFrame &frame, const SequenceTrack &track, core::f64 time ) -> void;
         auto EvaluatePlay( SequenceFrame &frame, const SequenceTrack &track, core::f64 time ) -> void;
         auto EvaluateAudio( SequenceFrame &frame, const SequenceTrack &track, core::f64 time ) -> void;
         auto EvaluateEvents( SequenceFrame &frame, const SequenceTrack &track ) const -> void;
@@ -140,6 +141,9 @@ namespace mikoto::sequencer {
 
     /** The actor that is animated: the given one, or the first below it with an animator; null without one. */
     MKT_NODISCARD auto FindAnimated( scene::World &world, core::u64 actor ) -> scene::Actor *;
+
+    /** The actor with the MorphTargetsComponent of @p actor's model: itself, or the first below it. */
+    MKT_NODISCARD auto FindMorphed( scene::World &world, core::u64 actor ) -> scene::Actor *;
 
     /** Where @p joint of an actor is in the world, or the actor itself without a joint of the name. */
     MKT_NODISCARD auto GetHolderPose( scene::World &world, const scene::Actor &holder, eastl::string_view joint ) -> SequenceTransform;

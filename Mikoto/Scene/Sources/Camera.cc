@@ -102,6 +102,40 @@ namespace mikoto::scene {
         UpdateProjection();
     }
 
+    auto Camera::SetPixelArt( const PixelArtSettings &settings ) -> void {
+        mPixelArt = settings;
+        mPixelArt.mPictureHeight = glm::clamp( settings.mPictureHeight, PixelArtSettings::kLeastHeight, PixelArtSettings::kMostHeight );
+    }
+
+    auto Camera::GetPixelArt() const -> const PixelArtSettings & {
+        return mPixelArt;
+    }
+
+    auto Camera::GetPixelSize() const -> core::u32 {
+        const auto size{ mPixelArt.mEnabled ? core::as<core::u32>( mViewportHeight ) / mPixelArt.mPictureHeight : 1u };
+        return glm::max( size, 1u );
+    }
+
+    auto Camera::FitPixelArt() -> void {
+        if ( mPixelArt.mEnabled && IsOrthographic() ) {
+            const auto shown{ mViewportHeight / core::as<core::f32>( GetPixelSize() ) };
+            SetOrthographicHeight( mOrthographicHeight * shown / core::as<core::f32>( mPixelArt.mPictureHeight ) );
+        }
+    }
+
+    auto Camera::SnapToPixels( const core::float3 &position ) const -> core::float3 {
+        if ( !mPixelArt.mEnabled || !IsOrthographic() || mViewportHeight <= 0.0f ) {
+            return position;
+        }
+
+        const auto step{ mOrthographicHeight * core::as<core::f32>( GetPixelSize() ) / mViewportHeight };
+        const core::float3 right{ mTransform[0] };
+        const core::float3 up{ mTransform[1] };
+        const core::float2 place{ glm::dot( position, right ), glm::dot( position, up ) };
+        const auto offset{ glm::round( place / step ) * step - place };
+        return position + right * offset.x + up * offset.y;
+    }
+
     auto Camera::IsOrthographic() const -> bool {
         MKT_BEGIN_PROFILER();
         return mProjectionType == ProjectionType::eOrthographic;

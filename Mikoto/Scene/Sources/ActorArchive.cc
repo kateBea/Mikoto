@@ -18,14 +18,16 @@
 
 #include <Core/Exception.hh>
 #include <Scene/ActorArchive.hh>
+#include <Scene/PrefabLinks.hh>
 
 namespace mikoto::scene {
 
     auto ActorArchive::RebuildMetadata() -> void {
         const auto objects{ mDocument["Objects"] };
 
-        if ( !mDocument.IsMap() || mDocument["Version"].as<int>( 0 ) != 5 ||
-             !objects.IsSequence() || objects.size() == 0 ) {
+        const auto version{ mDocument.IsMap() ? mDocument["Version"].as<core::i32>( 0 ) : 0 };
+
+        if ( ( version != kActorDocumentVersion && version != kPrefabLinksVersion ) || !objects.IsSequence() || objects.size() == 0 ) {
             MKT_THROW_RUNTIME_ERROR( "Prefab requires a version-5 actor archive." );
         }
 
@@ -44,10 +46,6 @@ namespace mikoto::scene {
 
             if ( id == 0 || !actors.try_emplace( id, actor ).second ) {
                 MKT_THROW_RUNTIME_ERROR( "Prefab actor IDs must be unique and nonzero." );
-            }
-
-            if ( actor["PrefabInstanceComponent"] ) {
-                MKT_THROW_RUNTIME_ERROR( "Nested prefab links are not supported yet. Unpack the nested instance first." );
             }
 
             if ( parent ) {

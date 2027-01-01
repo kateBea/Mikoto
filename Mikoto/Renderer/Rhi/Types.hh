@@ -251,8 +251,14 @@ namespace mikoto::renderer::rhi {
         eD3D12,
         eD3D11,
         eOpenGL,
+        eOpenGLES,      /**< Phones; the same backend as OpenGL. */
         eNull,          /**< No GPU Device: a dedicated server. */
     };
+
+    /** OpenGL of either kind: one backend, one way to bind things. */
+    MKT_NODISCARD constexpr auto IsOpenGL( const GraphicsAPI api ) -> bool {
+        return api == GraphicsAPI::eOpenGL || api == GraphicsAPI::eOpenGLES;
+    }
 
 
     /** Fixed sizes for pictures. */
@@ -402,6 +408,8 @@ namespace mikoto::renderer::rhi {
         eBC6H_SFLOAT,
         eBC7_UNORM,
         eBC7_UNORM_SRGB,
+        eASTC4X4_UNORM,
+        eASTC4X4_UNORM_SRGB,
 
         eNV12,
 

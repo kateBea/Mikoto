@@ -33,6 +33,14 @@ namespace mikoto::animation {
         return mDuration;
     }
 
+    auto SkinnedAnimation::SetCurves( eastl::vector<ClipCurve> curves ) -> void {
+        mCurves = eastl::move( curves );
+    }
+
+    auto SkinnedAnimation::GetCurves() const -> eastl::span<const ClipCurve> {
+        return { mCurves.data(), mCurves.size() };
+    }
+
     auto SkinnedAnimation::GetName() const -> const eastl::string& {
         MKT_BEGIN_PROFILER();
         return mName;

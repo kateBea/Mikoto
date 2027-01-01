@@ -418,9 +418,8 @@ namespace mikoto::renderer {
         // Targets declared with FGTask::SwitchableTarget change use while the task records.
         // BeginRender makes one an attachment again; these two need every render scope closed.
 
-        /** Makes a target readable by pixel shaders.
-         * @return Its descriptor index. */
-        MKT_NODISCARD auto SampleTarget( FGTextureHandle target ) -> core::u32;
+        /** Lets pixel shaders read a target. */
+        auto MakeTargetReadable( FGTextureHandle target ) -> void;
 
         /** Copies a region of a target into the corner of a texture its owner keeps outside the
          * graph, shader-readable before and after ( GetExternalSRV ). */

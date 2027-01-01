@@ -18,5 +18,5 @@
 
 [shader( "fragment" )]
 float4 main( FullScreenVertex vertex ) : SV_Target0 {
-    return mktTextures[mktCall.mColor].Load( int3( vertex.position.xy, 0 ) );
+    return MktLoadTexture( mktCall.mColor, int3( vertex.position.xy, 0 ) );
 }

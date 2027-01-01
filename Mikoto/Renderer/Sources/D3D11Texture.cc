@@ -251,7 +251,10 @@ namespace mikoto::renderer::d3d11 {
         textureDesc.Height = mHeight;
         textureDesc.MipLevels = mMipCount;
         textureDesc.ArraySize = 1;
-        textureDesc.Format = d3d11::GetFormat( mFormat );
+        // A depth buffer that shaders read, too: its views say what it is.
+        const bool isReadableDepth{ mFormat == rhi::Format::eD32 && mTextureUsage.Has( rhi::TextureUsageFlagsBits::ShaderResource ) };
+
+        textureDesc.Format = isReadableDepth ? DXGI_FORMAT_R32_TYPELESS : d3d11::GetFormat( mFormat );
         textureDesc.SampleDesc.Count = 1;
         textureDesc.Usage = GetUsageFromHeapType( mHeapType );
 
@@ -311,8 +314,13 @@ namespace mikoto::renderer::d3d11 {
         }
 
         if ( mTextureUsage.Has( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) ) {
+            D3D11_SHADER_RESOURCE_VIEW_DESC depthView{};
+            depthView.Format = DXGI_FORMAT_R32_FLOAT;
+            depthView.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+            depthView.Texture2D.MipLevels = 1;
+
             // Create the shader target view.
-            result = d3dDevice->CreateShaderResourceView( mTexture.Get(), nullptr, mShaderResourceView.GetAddressOf() );
+            result = d3dDevice->CreateShaderResourceView( mTexture.Get(), isReadableDepth ? MKT_ADDRESSOF( depthView ) : nullptr, mShaderResourceView.GetAddressOf() );
             if ( FAILED( result ) ) {
                 MKT_CORE_LOGGER_ERROR( "D3D11Texture::Initialize CreateShaderResourceView failed" );
                 mIsAllocated = false;

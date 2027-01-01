@@ -163,6 +163,10 @@ namespace mikoto::scene {
 
                     SetupModelNode( result, createInfo.mModel, 0 );
                 }
+
+                if ( createInfo.mModel->HasMorphTargets() ) {
+                    result->AddComponent<MorphTargetsComponent>();
+                }
             }
         } catch ( ... ) {
             ( void )mWorld.DestroyActorSingle( guid );

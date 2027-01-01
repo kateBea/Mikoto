@@ -27,6 +27,7 @@
 
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Gui/Canvas.hh>
+#include <Renderer/Gui/CanvasSink.hh>
 #include <Renderer/Gui/CanvasText.hh>
 #include <Renderer/Text/Font.hh>
 
@@ -140,6 +141,21 @@ namespace mikoto::renderer {
 
         FGBufferHandle mQuadBuffer{};
         FGBufferHandle mGlyphBuffer{};
+    };
+
+    /** Fills a stream while an upload pass records. */
+    class CanvasStreamSink final : public ICanvasSink {
+    public:
+        explicit CanvasStreamSink( TransferContext &context, CanvasStream &stream );
+
+        auto AddText( const CanvasText &text ) -> void override;
+        auto AddQuad( const CanvasQuad &quad, const rhi::TextureHandle &picture ) -> bool override;
+
+        MKT_NODISCARD auto GetFreeCount() const -> core::usize override;
+
+    private:
+        TransferContext &mContext;
+        CanvasStream &mStream;
     };
 }// namespace mikoto::renderer
 

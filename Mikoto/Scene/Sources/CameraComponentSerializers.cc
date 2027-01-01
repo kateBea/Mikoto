@@ -63,6 +63,13 @@ namespace mikoto::scene {
                 emitter << yaml::kKey << "BlendTime" << yaml::kValue << cameraComponent.GetBlendTime();
             }
 
+            if ( const auto &pixels{ camera.GetPixelArt() }; pixels != PixelArtSettings{} ) {
+                emitter << yaml::kKey << "PixelArt" << yaml::kValue << yaml::kFlow << yaml::kBeginMap;
+                emitter << yaml::kKey << "Enabled" << yaml::kValue << pixels.mEnabled;
+                emitter << yaml::kKey << "PictureHeight" << yaml::kValue << pixels.mPictureHeight;
+                emitter << yaml::kEndMap;
+            }
+
             emitter << yaml::kKey << "FixedAspect" << yaml::kValue << cameraComponent.IsAspectRatioFixed();
             emitter << yaml::kKey << "Viewport" << yaml::kValue << mikoto::core::float3{ camera.GetViewPort().first, camera.GetViewPort().second, 0 };
             emitter << yaml::kKey << "ClearFlags" << yaml::kValue << static_cast<core::i32>( cameraComponent.GetClearFlags() );
@@ -135,6 +142,33 @@ namespace mikoto::scene {
         emitter << yaml::kKey << "AimBlendTime" << yaml::kValue << arm.mAimBlendTime;
         emitter << yaml::kKey << "FieldOfView" << yaml::kValue << arm.mFieldOfView;
         emitter << yaml::kEndMap;
+    }
+
+    static auto SerializeComponent( const KeepInViewComponent &keep, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap << yaml::kKey << "Height" << yaml::kValue << keep.mHeight
+                << yaml::kKey << "Radius" << yaml::kValue << keep.mRadius
+                << yaml::kKey << "Remaining" << yaml::kValue << keep.mRemaining
+                << yaml::kKey << "FadeSeconds" << yaml::kValue << keep.mFadeSeconds;
+
+        if ( keep.mLayer ) {
+            emitter << yaml::kKey << "Layer" << yaml::kValue << *keep.mLayer;
+        }
+
+        emitter << yaml::kEndMap;
+    }
+
+    static auto DeserializeKeepInView( const yaml::Node &node ) -> KeepInViewComponent {
+        KeepInViewComponent keep{};
+        keep.mHeight = node["Height"].as<core::f32>( keep.mHeight );
+        keep.mRadius = glm::max( node["Radius"].as<core::f32>( keep.mRadius ), 0.0f );
+        keep.mRemaining = glm::clamp( node["Remaining"].as<core::f32>( keep.mRemaining ), 0.0f, 1.0f );
+        keep.mFadeSeconds = glm::max( node["FadeSeconds"].as<core::f32>( keep.mFadeSeconds ), 0.0f );
+
+        if ( const auto layer{ node["Layer"] } ) {
+            keep.mLayer = layer.as<core::u32>();
+        }
+
+        return keep;
     }
 
     static auto DeserializeSpringArm( const yaml::Node &node ) -> SpringArmComponent {
@@ -406,6 +440,13 @@ namespace mikoto::scene {
                     color[3].as<core::f32>() } );
             }
 
+            if ( const auto pixels{ node["PixelArt"] } ) {
+                camera.SetPixelArt( {
+                    .mEnabled = pixels["Enabled"].as<bool>( false ),
+                    .mPictureHeight = pixels["PictureHeight"].as<core::u32>( PixelArtSettings{}.mPictureHeight ),
+                } );
+            }
+
             camera.SetDepthOfFieldSettings( lens );
             camera.SetFilmGrainSettings( grain );
             camera.SetExposureSettings( exposure );
@@ -452,6 +493,18 @@ namespace mikoto::scene {
                 return InstallComponent( DeserializeSpringArm( reader.mNode ) );
             },
             .mCopy = &CopyComponent<SpringArmComponent>,
+        } );
+
+        serializers.Add( {
+            .mKey = "KeepInViewComponent",
+            .mHas = &HasComponentToWrite<KeepInViewComponent>,
+            .mWrite = []( ComponentWriter &writer ) {
+                SerializeComponent( writer.mActor.GetComponent<KeepInViewComponent>(), writer.mOutput );
+            },
+            .mRead = []( const ComponentReader &reader ) {
+                return InstallComponent( DeserializeKeepInView( reader.mNode ) );
+            },
+            .mCopy = &CopyComponent<KeepInViewComponent>,
         } );
 
         serializers.Add( {

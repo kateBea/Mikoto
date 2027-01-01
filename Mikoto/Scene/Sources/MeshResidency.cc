@@ -61,7 +61,7 @@ namespace mikoto::scene {
         // Without a live view, retain meshes. Physics and animation also need
         // their data independently of visibility, including inactive entities.
         if ( mViews.empty() ||
-             registry.any_of<MeshColliderComponent, RigidBodyComponent, SkinnedMeshRenderer>( entity ) ) {
+             registry.any_of<MeshColliderComponent, RigidBodyComponent, SkinnedMeshRenderer, MorphedMeshComponent>( entity ) ) {
             return true;
         }
 

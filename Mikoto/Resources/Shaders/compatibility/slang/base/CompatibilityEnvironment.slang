@@ -47,19 +47,23 @@ float3 EnvironmentDirection( float2 uv ) {
     return float3( cos( azimuth ) * horizontal, sin( elevation ), sin( azimuth ) * horizontal );
 }
 
+float3 ReadPanorama( float3 direction, float lod, float source ) {
+    float2 uv = EnvironmentUV( direction );
+
+    // The atmosphere's horizon runs between two rows, which filtering would mix into a dark band.
+    if ( source == kAtmosphereEnvironment ) {
+        uint width, height;
+        panorama.GetDimensions( width, height );
+        float halfRow = 0.5 / float( height );
+        uv.y = direction.y >= 0.0 ? min( uv.y, 0.5 - halfRow ) : max( uv.y, 0.5 + halfRow );
+    }
+
+    return panorama.SampleLevel( environmentSampler, uv, lod ).rgb;
+}
+
 float3 ReadEnvironment( float3 direction, float lod, float source ) {
     if ( source == kEquirectangularEnvironment || source == kAtmosphereEnvironment ) {
-        float2 uv = EnvironmentUV( direction );
-
-        // The atmosphere's horizon runs between two rows, which filtering would mix into a dark band.
-        if ( source == kAtmosphereEnvironment ) {
-            uint width, height;
-            panorama.GetDimensions( width, height );
-            float halfRow = 0.5 / float( height );
-            uv.y = direction.y >= 0.0 ? min( uv.y, 0.5 - halfRow ) : max( uv.y, 0.5 + halfRow );
-        }
-
-        return panorama.SampleLevel( environmentSampler, uv, lod ).rgb;
+        return ReadPanorama( direction, lod, source );
     }
 
     if ( source != kCubeFacesEnvironment ) {

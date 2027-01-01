@@ -284,7 +284,7 @@ namespace mikoto::logging {
     #define MKT_FILE_LOGGER_INFO(...) mikoto::logging::DefaultLogger::GetPtr()->GetStdFileLog()->info(fmt::format(__VA_ARGS__))
     #define MKT_FILE_LOGGER_DEBUG(...) mikoto::logging::DefaultLogger::GetPtr()->GetStdFileLog()->debug(fmt::format(__VA_ARGS__))
 
-    #define MKT_PRINT_STACK_TRACE() cpptrace::generate_trace().print()
+    #define MKT_PRINT_STACK_TRACE() mikoto::core::PrintStackTrace()
 #else
     // I still want to see errors and critical logs
     #define MKT_CORE_LOGGER_ERROR(...) mikoto::logging::ILogger::Get().LogError(mikoto::string::ConvertToEastl(fmt::format(__VA_ARGS__)))
@@ -303,7 +303,7 @@ namespace mikoto::logging {
     #define MKT_FILE_LOGGER_TRACE(...)
     #define MKT_FILE_LOGGER_DEBUG(...)
 
-    #define MKT_STACK_TRACE() cpptrace::generate_trace().print()
+    #define MKT_STACK_TRACE() mikoto::core::PrintStackTrace()
 #endif
 
 namespace mikoto::logging::stacktrace {

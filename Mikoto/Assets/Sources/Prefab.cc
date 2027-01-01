@@ -12,12 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <exception>
 #include <filesystem>
 
 #include <Assets/Prefab.hh>
 #include <Core/Exception.hh>
 #include <Filesystem/File.hh>
 #include <Filesystem/FileService.hh>
+#include <Logging/Logger.hh>
+#include <Scene/PrefabLinks.hh>
 #include <Scene/SkyUpgrade.hh>
 #include <Scene/World.hh>
 
@@ -40,9 +43,15 @@ namespace mikoto::asset {
         mCompressionEnabled = enabled;
     }
 
-    auto Prefab::Capture( const scene::World &source, const scene::Actor &root ) -> void {
-        auto archive{ source.CaptureHierarchy( root ) };
+    auto Prefab::Capture( const scene::World &source, const scene::Actor &root, const bool keepsLink ) -> void {
+        auto archive{ source.CaptureHierarchy( root, keepsLink ) };
         archive.mDocument["Scene"] = mName.c_str();
+        mData.mArchive = eastl::move( archive );
+    }
+
+    auto Prefab::SetContents( scene::ActorArchive archive ) -> void {
+        archive.mDocument["Scene"] = std::string{ mName.data(), mName.size() };
+        archive.RebuildMetadata();
         mData.mArchive = eastl::move( archive );
     }
 
@@ -60,6 +69,19 @@ namespace mikoto::asset {
 
     auto Prefab::HasContents() const -> bool {
         return mData.mArchive.mActorCount != 0;
+    }
+
+    auto Prefab::GetLinkedPrefabs() const -> std::vector<filesystem::Path> {
+        std::vector<filesystem::Path> prefabs{};
+        const yaml::Node &document{ mData.mArchive.mDocument };
+
+        for ( const auto &object: document["Objects"] ) {
+            for ( const auto &prefab: scene::FindLinkedPrefabs( object ) ) {
+                prefabs.push_back( prefab );
+            }
+        }
+
+        return prefabs;
     }
 
     auto Prefab::GetActorCount() const -> core::usize {
@@ -107,7 +129,7 @@ namespace mikoto::asset {
         }
 
         yaml::Emitter emitter{};
-        emitter << mData.mArchive.GetStorageDocument( target );
+        emitter << mData.mArchive.GetStorageDocument( target, true );
 
         if ( !emitter.good() ) {
             MKT_THROW_RUNTIME_ERROR( "Could not encode the prefab archive." );
@@ -116,6 +138,8 @@ namespace mikoto::asset {
         file->Write( emitter.c_str(), mCompressionEnabled ? filesystem::FileCompression::eZstd : filesystem::FileCompression::eNone );
         // Saving establishes the source link for subsequent in-memory instantiations.
         mData.mArchive.mSourcePath = target.ToAbsolute();
+        scene::PrefabFiles::Get().Forget( target );
+        mData.mArchive.mRevision = scene::PrefabFiles::Get().Load( target )->mRevision;
     }
 
     auto Prefab::Deserialize( const filesystem::Path &filename ) -> void {
@@ -123,7 +147,17 @@ namespace mikoto::asset {
             MKT_THROW_INVALID_ARGUMENT( "Prefab file does not exist." );
         }
 
-        Deserialize( filesystem::FileHandle::New( filename ) );
+        // Its instances follow the file, unless an old editor wrote it with several roots.
+        const auto source{ filename.ToAbsolute() };
+        Deserialize( filesystem::FileHandle::New( source ) );
+
+        try {
+            const auto prefab{ scene::PrefabFiles::Get().Load( source ) };
+            mData.mArchive.mDocument.reset( scene::MakePrefabDocument( *prefab ) );
+            mData.mArchive.mRevision = prefab->mRevision;
+        } catch ( const std::exception &error ) {
+            MKT_CORE_LOGGER_WARN( "Instances of {} won't follow it: {}", source.GetC_Str(), error.what() );
+        }
     }
 
     auto Prefab::Deserialize( filesystem::FileHandle file ) -> void {
@@ -135,6 +169,7 @@ namespace mikoto::asset {
         scene::ActorArchive archive{};
         archive.mDocument = core::YamlParser::Parse( file->GetDecodedContents( kMaximumPrefabBytes ) );
         archive.mSourcePath = file->GetPath().ToAbsolute();
+        scene::ExpandPrefabs( archive.mDocument, archive.mSourcePath );
 
         if ( archive.mDocument["RelativeAssetPaths"].as<bool>( false ) ) {
             scene::World::ConvertSceneAssetPaths( archive.mDocument, archive.mSourcePath, false );

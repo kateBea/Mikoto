@@ -25,6 +25,7 @@
 #include <Platform/Window.hh>
 #include <Platform/EventSystem.hh>
 
+#include <Layers/EditorFrame.hh>
 
 namespace mikoto::editor {
 
@@ -48,12 +49,19 @@ namespace mikoto::editor {
         /** Receives Init's progress; set before Init. */
         auto SetStartupProgress( StartupProgressTask progress ) -> void;
 
+        /** What Update does before and after the layers. */
+        MKT_NODISCARD auto GetFrame() -> EditorFrame;
+
     private:
         // [Internal constants]
         static constexpr core::u32 kUpdateInterval{ 1000 }; // 1s
+        static constexpr core::u32 kMinimizedPause{ 10 };   // milliseconds between looking for events
 
     private:
         // [Internal usage]
+        MKT_NODISCARD auto BeginFrame( bool isNeeded ) -> bool;
+        auto EndFrame() -> void;
+
         auto InitEventCallbacks() -> void;
         auto UpdateWindowTitleBar() -> void;
 

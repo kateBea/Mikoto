@@ -25,12 +25,14 @@
 
 namespace mikoto::audio {
 
-    /** What a sound file looks like, and what is in it. */
+    // What a sound file looks like, and what is in it.
     struct Waveform {
-        /** The lowest and the highest sample of each piece, from -1 to 1. All pieces are as long. */
+        // The lowest and the highest sample of 
+        // each piece, from -1 to 1. All pieces are as long.
         eastl::vector<core::float2> mRanges{};
 
-        /** The same of the left and the right side alone; empty for a sound with one channel. */
+        // The same of the left and the right side alone,
+        // empty for a sound with one channel.
         eastl::array<eastl::vector<core::float2>, 2> mSides{};
 
         core::f32 mPeak{}; /**< the farthest any sample is from zero */

@@ -89,7 +89,7 @@ namespace mikoto::editor::mcp {
                     }
 
                     if ( !requested ) {
-                        requested = capture->RequestCapture( filesystem::Path{ path } );
+                        requested = capture->RequestCapture( { .mFile = filesystem::Path{ path } } );
                         return;
                     }
 

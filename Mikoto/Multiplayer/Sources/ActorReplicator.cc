@@ -432,7 +432,7 @@ namespace mikoto::multiplayer {
 
         auto &tag{ actor->GetComponent<scene::TagComponent>() };
 
-        if ( tag.IsActive() != record.mIsActive ) {
+        if ( tag.IsActiveSelf() != record.mIsActive ) {
             tag.SetActive( record.mIsActive );
         }
 

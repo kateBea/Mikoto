@@ -256,6 +256,7 @@ namespace mikoto::material {
         bool mDoubleSided{};
         bool mEmissionFollowsExposure{}; /**< SurfaceMaterial::SetEmissionFollowsExposure */
         bool mIsTransmissionTinted{}; /**< SurfaceMaterial::SetTransmissionTinted */
+        bool mHasHardPixels{}; /**< SurfaceMaterial::SetHardPixels */
 
         core::f32 mNormalScale{ 1.0f };
         core::f32 mCoatNormalScale{ 1.0f };
@@ -383,6 +384,9 @@ namespace mikoto::material {
          */
         auto SetTransmissionTinted( bool value ) -> void;
 
+        /** Whether its textures keep hard edges between their pixels when they are enlarged, for pixel art. */
+        auto SetHardPixels( bool value ) -> void;
+
         // ===============================
         // Textures
         // ===============================
@@ -465,6 +469,7 @@ namespace mikoto::material {
         MKT_NODISCARD auto IsBloomy() const -> bool;
         MKT_NODISCARD auto DoesEmissionFollowExposure() const -> bool;
         MKT_NODISCARD auto IsTransmissionTinted() const -> bool;
+        MKT_NODISCARD auto HasHardPixels() const -> bool;
 
         MKT_NODISCARD auto HasTexture( MapType type ) const -> bool;
 
@@ -569,6 +574,7 @@ namespace mikoto::material {
         bool mBloom{};
         bool mEmissionFollowsExposure{};
         bool mIsTransmissionTinted{};
+        bool mHasHardPixels{};
 
         mutable std::mutex mHeightImageMutex{};
         mutable filesystem::Path mHeightImagePath{};

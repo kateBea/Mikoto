@@ -47,11 +47,13 @@
 #include <ImGui/IconsMaterialDesignIcons.h>
 #include <ImGui/ImGuiService.hh>
 #include <ImGui/ImGuiWidget.hh>
+#include <ImGui/Theme.hh>
 #include <ImGui/Utility.hh>
 
 #include <Application/AnimationAssignment.hh>
 #include <Application/AnimeMaterials.hh>
 #include <Application/EditorPaths.hh>
+#include <Application/InterfaceTemplates.hh>
 #include <Application/EditorState.hh>
 #include <Application/SceneUndo.hh>
 #include <Application/TagsAndLayersEditor.hh>
@@ -66,6 +68,7 @@
 #include <Scene/World.hh>
 
 #include <Scripting/ScriptingService.hh>
+#include <Scripting/Behaviour/LuaDebugger.hh>
 #include <Scripting/Behaviour/ProjectScripts.hh>
 
 #include <Threading/TaskService.hh>
@@ -87,6 +90,9 @@ namespace mikoto::editor {
     static constexpr int kTagColumn{ 5 };
     static constexpr int kComponentsColumn{ 6 };
     static constexpr int kColumnCount{ 7 };
+
+    // Beside a script with breakpoints, times the text's height.
+    static constexpr f32 kBreakpointDot{ 0.25f };
 
     // Their widths, in heights of the text. The name takes what the others leave, and never less than its own.
     static constexpr core::f32 kIconWidth{ 1.6f };
@@ -337,12 +343,15 @@ namespace mikoto::editor {
             { ICON_MD_MOVIE, "hierarchy_video", entity.HasComponent<scene::VideoComponent>() },
             { ICON_MD_AUDIOTRACK, "hierarchy_type_sound", entity.HasComponent<scene::AudioSourceComponent>() },
             { ICON_MD_HEARING, "hierarchy_audio_listener", entity.HasComponent<scene::AudioListenerComponent>() },
+            { ICON_MD_QUEUE_MUSIC, "inspector_music", entity.HasComponent<scene::MusicComponent>() },
+            { ICON_MD_SURROUND_SOUND, "inspector_echo_area", entity.HasComponent<scene::EchoAreaComponent>() },
             { ICON_MD_EQUALIZER, "audio_mixer_title", entity.HasComponent<scene::AudioMixerComponent>() },
             { ICON_MD_TUNE, "audio_group_component", entity.HasComponent<scene::AudioMixerGroupComponent>() },
             { ICON_MD_CODE, "inspector_behaviours", entity.HasComponent<scene::BehaviourComponent>() },
             { ICON_FA_PERSON_RUNNING, "component_menu_animator", entity.HasComponent<scene::AnimatorComponent>(), true },
             { ICON_MDI_FILMSTRIP, "inspector_sequence_player", entity.HasComponent<scene::SequencePlayerComponent>() },
             { ICON_MD_ACCESSIBILITY_NEW, "SkinnedMeshRenderer", entity.HasComponent<scene::SkinnedMeshRenderer>() },
+            { ICON_MD_FACE, "inspector_morph_targets", entity.HasComponent<scene::MorphTargetsComponent>() },
             { ICON_MD_FITNESS_CENTER, "RigidBody", entity.HasComponent<scene::RigidBodyComponent>() },
             { ICON_MD_POLYLINE, "MeshCollider", entity.HasComponent<scene::MeshColliderComponent>() },
             { ICON_MD_CROP_SQUARE, "BoxCollider", entity.HasComponent<scene::BoxColliderComponent>() },
@@ -604,7 +613,7 @@ namespace mikoto::editor {
         for ( auto *root: scene->GetRootActors() ) {
             const auto id{ root->GetComponent<scene::TagComponent>().GetGuid() };
 
-            if ( !scene->GetHierarchyParent( id ) ) {
+            if ( !scene->GetHierarchyParent( id ) && !mEditorState->mOpenPrefab.mSurroundings.contains( id ) ) {
                 mPendingRows.push_back( { id, 0 } );
             }
         }
@@ -670,6 +679,24 @@ namespace mikoto::editor {
         if ( payload && payload->IsDelivery() && payload->Data && payload->DataSize == sizeof( core::u64 ) ) {
             mReparentEntity = *static_cast<const core::u64 *>( payload->Data );
             mReparentTarget = targetID;
+        }
+    }
+
+    // How much a placed prefab has for itself, at the end of its row if there is room after its name.
+    static auto DrawPrefabNote( EditorState &state, const scene::Actor &actor, const core::f32 textEnd, const core::f32 y ) -> void {
+        const auto *prefab{ state.mPlacedPrefabs.Find( state, actor ) };
+
+        if ( !prefab || ( prefab->mChanges.empty() && prefab->mBase.empty() ) || prefab->mRoot != actor.GetComponent<scene::TagComponent>().GetGuid() ) {
+            return;
+        }
+
+        const auto note{ prefab->mChanges.empty() ? MKT_LOC( "hierarchy_prefab_variant" ) : string::Format( fmt::runtime( MKT_LOC( "hierarchy_prefab_changed" ).c_str() ), prefab->mChanges.size() ) };
+        const auto *table{ ImGui::GetCurrentTable() };
+        const core::f32 end{ table->Columns[table->CurrentColumn].WorkMaxX };
+        const core::f32 start{ end - ImGui::CalcTextSize( note.c_str() ).x };
+
+        if ( start > textEnd + ImGui::GetStyle().ItemSpacing.x * 2.0f ) {
+            ImGui::GetWindowDrawList()->AddText( { start, y }, ImGui::GetColorU32( ImGuiCol_Text, 0.7f ), note.c_str() );
         }
     }
 
@@ -815,6 +842,11 @@ namespace mikoto::editor {
             }
         }
 
+        if ( rowSubmitted && isPrefab && thisEntityIsSelected && !renaming ) {
+            const auto textEnd{ labelStart.x + ImGui::CalcTextSize( icon ).x + ImGui::CalcTextSize( " " ).x + ImGui::CalcTextSize( tagComponent.GetTag().c_str() ).x };
+            DrawPrefabNote( *mEditorState, *entity, textEnd, labelStart.y );
+        }
+
         // A skipped table cell leaves the previous widget as ImGui's last item.
         if ( rowSubmitted ) {
             imgui::SetCursorHandOnLastItemHovered();
@@ -943,7 +975,7 @@ namespace mikoto::editor {
         const core::u64 id{ tag.GetGuid() };
 
         if ( ImGui::TableSetColumnIndex( kVisibilityColumn ) ) {
-            const bool visible{ tag.IsActive() };
+            const bool visible{ tag.IsActiveSelf() };
             const ImVec2 size{ ImMax( ImGui::GetContentRegionAvail().x, 1.0f ), ImGui::GetFrameHeight() };
 
             if ( ImGui::InvisibleButton( "Visibility", size ) ) {
@@ -1053,23 +1085,26 @@ namespace mikoto::editor {
                 const auto path{ filesystem::SaveFileDialog( filename.c_str(), { { "Mikoto prefab", "mktprefab" } } ) };
 
                 if ( !path.IsEmpty() ) {
-                    try {
-                        asset::Prefab prefab{ entity->GetComponent<TagComponent>().GetTag() };
-                        prefab.Capture( *mEditorState->mActiveScene, *entity );
-                        prefab.Serialize( path );
-
-                        const core::u64 id{ entity->GetComponent<TagComponent>().GetGuid() };
-                        const ScopedActorEdit edit{ *mEditorState, MKT_LOC( "undo_link_prefab" ), eastl::span<const core::u64>{ &id, 1 } };
-                        entity->GetOrEmplace<PrefabInstanceComponent>().SetSourcePath( prefab.GetSavePath( path ).ToAbsolute() );
-                        entity->GetComponent<PrefabInstanceComponent>().SetPrefabName( prefab.GetName() );
-                        mEditorState->mActiveScene->NotifyHierarchyChanged( false );
-                    } catch ( const std::exception &error ) {
-                        engine::RuntimeConsole::Get()->Error( error.what() );
-                    }
+                    mEditorState->mPlacedPrefabs.Save( entity->GetComponent<TagComponent>().GetGuid(), path );
                 }
             }
 
-            if ( entity->HasComponent<PrefabInstanceComponent>() && imgui::widget::MenuItem( "Unpack prefab instance" ) ) {
+            const auto *instance{ entity->HasComponent<PrefabInstanceComponent>() ? &entity->GetComponent<PrefabInstanceComponent>() : nullptr };
+            const bool isLinked{ instance && instance->IsLinked() && instance->GetMissing().empty() && !mEditorState->mRuntimeActive };
+
+            if ( isLinked && imgui::widget::MenuItem( imgui::widget::LocalizedLabel( "prefab_open" ).c_str() ) ) {
+                mEditorState->mOpen.mPrefab.Request( instance->GetSourcePath() );
+            }
+
+            if ( isLinked && imgui::widget::MenuItem( imgui::widget::LocalizedLabel( "prefab_save_variant" ).c_str() ) ) {
+                const auto filename{ string::Format( "{}.mktprefab", entity->GetComponent<TagComponent>().GetTag() ) };
+
+                if ( const auto path{ filesystem::SaveFileDialog( filename.c_str(), { { "Mikoto prefab", "mktprefab" } } ) }; !path.IsEmpty() ) {
+                    mEditorState->mPlacedPrefabs.SaveVariant( entity->GetComponent<TagComponent>().GetGuid(), path );
+                }
+            }
+
+            if ( instance && imgui::widget::MenuItem( "Unpack prefab instance" ) ) {
                 const core::u64 id{ entity->GetComponent<TagComponent>().GetGuid() };
                 const ScopedActorEdit edit{ *mEditorState, MKT_LOC( "undo_unpack_prefab" ), eastl::span<const core::u64>{ &id, 1 } };
                 entity->RemoveComponent<PrefabInstanceComponent>();
@@ -1439,6 +1474,74 @@ namespace mikoto::editor {
         } );
     }
 
+    // Two moods that only need their sounds.
+    auto HierarchyPanel::CreateMusic( scene::Actor *parent ) -> void {
+        auto &world{ *mEditorState->mActiveScene };
+        auto *actor{ world.CreateActor( scene::ActorCreateInfo{ .mRoot = parent, .mName = MKT_LOC( "inspector_music" ).c_str() } ) };
+
+        if ( !actor ) {
+            return;
+        }
+
+        const auto &firstMood{ MKT_LOC( "music_calm" ) };
+        actor->AddComponent<scene::MusicComponent>().mMood = firstMood;
+        eastl::vector<u64> created{ actor->GetComponent<scene::TagComponent>().GetGuid() };
+        mExpandedEntities.insert( created.front() );
+
+        for ( const auto &name: { firstMood, MKT_LOC( "music_fight" ) } ) {
+            auto *mood{ world.CreateActor( scene::ActorCreateInfo{ .mRoot = actor, .mName = name.c_str(), .mEntityType = scene::ActorType::eSound } ) };
+
+            if ( !mood ) {
+                continue;
+            }
+
+            auto &source{ scene::AddDefaultComponent<scene::AudioSourceComponent>( *mood ) };
+            auto settings{ source.GetSettings() };
+            settings.mLooping = true;
+            settings.mSpatialized = false;
+            source.SetSettings( settings );
+            created.push_back( mood->GetComponent<scene::TagComponent>().GetGuid() );
+        }
+
+        RecordCreatedActors( *mEditorState, MKT_LOC( "inspector_music" ), created );
+        mEditorState->SelectEntity( actor );
+
+        if ( parent ) {
+            mExpandedEntities.insert( parent->GetComponent<scene::TagComponent>().GetGuid() );
+        }
+
+        mRowsDirty = true;
+    }
+
+    // A lamp a little in front of a flat picture, where the camera looks or at its parent.
+    auto HierarchyPanel::CreateFlatLight( scene::Actor *parent ) -> void {
+        static constexpr f32 kDistance{ 1.5f };
+        static constexpr f32 kRadius{ 8.0f };
+
+        auto *actor{ mEditorState->mActiveScene->CreateActor( scene::ActorCreateInfo{
+            .mRoot = parent,
+            .mName = MKT_LOC( "hierarchy_2d_light" ).c_str(),
+            .mEntityType = scene::ActorType::eLight,
+            .mLightType = renderer::LightType::ePoint,
+        } ) };
+
+        if ( !actor ) {
+            return;
+        }
+
+        const auto *camera{ mEditorState->mActiveCamera };
+        const auto place{ !parent && camera ? mEditorState->mActiveScene->GetOrigin() + double3{ camera->GetPosition() } : double3{} };
+        actor->GetComponent<scene::TransformComponent>().SetTranslation( { place.x, place.y, kDistance } );
+
+        auto &light{ actor->GetComponent<scene::LightComponent>().Get<renderer::PointLight>() };
+        light.SetRadius( kRadius );
+        light.SetIsShadowCaster( true );
+
+        RecordCreatedActor( *mEditorState, *actor );
+        mEditorState->SelectEntity( actor );
+        mRowsDirty = true;
+    }
+
     auto HierarchyPanel::DrawObjectMenu( scene::Actor *parent ) -> void {
         struct Shape {
             cstr mNameKey{};
@@ -1504,6 +1607,11 @@ namespace mikoto::editor {
             }
         }
 
+        if ( widget::MenuItem( widget::LocalizedLabel( "hierarchy_2d_light" ).c_str() ) ) {
+            CreateFlatLight( parent );
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "hierarchy_2d_light_help" ).c_str() );
         ImGui::EndMenu();
     }
 
@@ -1544,6 +1652,14 @@ namespace mikoto::editor {
             CreateWith<scene::AudioListenerComponent>( "hierarchy_audio_listener", scene::ActorType::eSound, parent );
         }
 
+        if ( widget::MenuItem( widget::LocalizedLabel( "inspector_music" ).c_str() ) ) {
+            CreateMusic( parent );
+        }
+
+        if ( widget::MenuItem( widget::LocalizedLabel( "inspector_echo_area" ).c_str() ) ) {
+            CreateWith<scene::EchoAreaComponent>( "inspector_echo_area", scene::ActorType::eEmpty, parent );
+        }
+
         ImGui::EndMenu();
     }
 
@@ -1562,6 +1678,36 @@ namespace mikoto::editor {
 
         if ( widget::MenuItem( widget::LocalizedLabel( "hierarchy_text" ).c_str() ) ) {
             CreateText( false, parent );
+        }
+
+        using CreateTemplate = auto ( * )( EditorState &, scene::Actor * ) -> scene::Actor *;
+
+        struct Template {
+            cstr mNameKey{};
+            cstr mHelpKey{};
+            CreateTemplate mCreate{};
+        };
+
+        static constexpr Template kTemplates[]{
+            { "hierarchy_controls_menu", "hierarchy_controls_menu_help", &CreateControlsMenu },
+            { "hierarchy_corner_map", "hierarchy_corner_map_help", &CreateCornerMap },
+        };
+
+        ImGui::Separator();
+
+        for ( const auto &[nameKey, helpKey, create]: kTemplates ) {
+            if ( widget::MenuItem( widget::LocalizedLabel( nameKey ).c_str() ) ) {
+                try {
+                    if ( create( *mEditorState, parent ) ) {
+                        mNextScriptRefresh = 0;
+                        mRowsDirty = true;
+                    }
+                } catch ( const std::exception &error ) {
+                    engine::RuntimeConsole::Get()->Error( error.what() );
+                }
+            }
+
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( helpKey ).c_str() );
         }
 
         ImGui::EndMenu();
@@ -1763,6 +1909,14 @@ namespace mikoto::editor {
                 mScriptEditor.Open( path );
             }
 
+            // The game may stop in it.
+            if ( !scripting::LuaDebugger::Get().GetBreakpoints( path.GetAbsolute().c_str() ).empty() ) {
+                const auto end{ ImGui::GetItemRectMax() };
+                const f32 radius{ kBreakpointDot * ImGui::GetTextLineHeight() };
+                const ImVec2 dot{ end.x - 2.0f * radius, 0.5f * ( ImGui::GetItemRectMin().y + end.y ) };
+                ImGui::GetWindowDrawList()->AddCircleFilled( dot, radius, imgui::GetColorU32( imgui::ThemeColor::eError ) );
+            }
+
             if ( ImGui::BeginPopupContextItem( "ScriptRowMenu" ) ) {
                 if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "content_browser_open_in_script_editor" ).c_str(), nullptr, false, sourceFile ) ) {
                     ( void )filesystem::OpenInTextEditor( path, mEditorState->mExternalEditor );
@@ -1815,6 +1969,16 @@ namespace mikoto::editor {
 
     auto HierarchyPanel::DrawSceneHierarchy() -> void {
         constexpr ImGuiTableFlags tableFlags{ ImGuiTableFlags_Resizable | ImGuiTableFlags_Hideable | ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX };
+
+        if ( auto &prefab{ mEditorState->mOpenPrefab }; prefab.IsOpen() ) {
+            const ImVec2 size{ ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeight() };
+
+            if ( imgui::widget::IconLabelButton( "##LeavePrefab", ICON_MD_ARROW_BACK, GetLeavePrefabLabel( *mEditorState ), false, size ) ) {
+                prefab.mWantsBack = true;
+            }
+
+            ImGui::Spacing();
+        }
 
         const float available{ ImGui::GetContentRegionAvail().x };
 
@@ -1921,7 +2085,9 @@ namespace mikoto::editor {
         }
 
         // Saved scenes follow their file identity, including files created from the starter template.
-        const auto name{ mEditorState->mActiveScenePath.IsEmpty() ? mEditorState->mActiveScene->GetName() : mEditorState->mActiveScenePath.GetStem() };
+        const auto &openPrefab{ mEditorState->mOpenPrefab };
+        const eastl::string_view sceneName{ mEditorState->mActiveScenePath.IsEmpty() ? mEditorState->mActiveScene->GetName() : mEditorState->mActiveScenePath.GetStem() };
+        const auto name{ openPrefab.IsOpen() ? eastl::string_view{ openPrefab.mName } : sceneName };
         constexpr ImGuiTreeNodeFlags sceneFlags{
             ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick |
             ImGuiTreeNodeFlags_FramePadding | ImGuiTreeNodeFlags_SpanAllColumns |
@@ -1933,7 +2099,7 @@ namespace mikoto::editor {
 
         static const eastl::string icon{ imgui::GetStringFromUnicode( 59248 ) };
         const bool expanded{ ImGui::TreeNodeEx( "##ActiveScene", sceneFlags,
-            "%s %.*s", icon.c_str(), core::as<int>( name.size() ), name.data() ) };
+            "%s %.*s", openPrefab.IsOpen() ? ICON_MDI_PACKAGE_VARIANT_CLOSED : icon.c_str(), core::as<int>( name.size() ), name.data() ) };
         ImGui::PopStyleColor( 2 );
 
         if ( rootSubmitted ) {
@@ -1980,17 +2146,22 @@ namespace mikoto::editor {
         ImGui::EndTable();
     }
 
-    auto HierarchyPanel::OnRender( float ) -> void {
-        MKT_BEGIN_PROFILER_NAMED();
-
-        ObserveScene();
-
-        // The script editor remains usable when Hierarchy is hidden or collapsed.
+    auto HierarchyPanel::DrawScriptEditor() -> void {
         if ( const auto requested{ mEditorState->mOpen.mScript.Take() } ) {
             mScriptEditor.Open( *requested );
         }
 
+        if ( const auto requested{ mEditorState->mOpen.mScriptLine.Take() } ) {
+            mScriptEditor.ShowLine( requested->mScript, requested->mLine );
+        }
+
         mScriptEditor.Draw();
+    }
+
+    auto HierarchyPanel::OnRender( float ) -> void {
+        MKT_BEGIN_PROFILER_NAMED();
+
+        ObserveScene();
 
         if ( !mPanelIsVisible ) {
             mRenameEntityID = 0;

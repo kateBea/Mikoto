@@ -80,6 +80,7 @@ namespace mikoto::editor {
             MakeEntry<scene::PostProcessMaterialComponent>( eRendering, "PostProcessMaterialComponent", "Post-Process Material", "component_menu_post_process_material" ),
             MakeEntry<scene::CameraComponent>( eRendering, "CameraComponent", "Camera", "component_menu_camera" ),
             MakeEntry<scene::SpringArmComponent>( eRendering, "SpringArmComponent", "Spring arm", "inspector_spring_arm" ),
+            MakeEntry<scene::KeepInViewComponent>( eRendering, "KeepInViewComponent", "Keep in view", "inspector_keep_in_view" ),
             MakeEntry<scene::CameraShakeSourceComponent>( eRendering, "CameraShakeSourceComponent", "Camera shake source", "camera_shake_source" ),
             MakeEntry<scene::OutlineComponent>( eRendering, "OutlineComponent", "Outline", "outline_component" ),
             MakeEntry<scene::LightComponent>( eRendering, "LightComponent", "Lighting", "component_menu_lighting" ),
@@ -87,6 +88,9 @@ namespace mikoto::editor {
             MakeEntry<scene::AnimatorComponent>( eRendering, "AnimatorComponent", "Animator", "component_menu_animator" ),
             MakeEntry<scene::SequencePlayerComponent>( eRendering, "SequencePlayerComponent", "Sequence player", "inspector_sequence_player" ),
             MakeEntry<scene::SkinnedMeshRenderer>( eRendering, "SkinnedMeshRenderer", "Skinned Mesh Renderer", "component_menu_skinned_mesh_renderer" ),
+            MakeEntry<scene::MorphTargetsComponent>( eRendering, "MorphTargetsComponent", "Morph targets", "inspector_morph_targets" ),
+            MakeEntry<scene::BlinkComponent>( eRendering, "BlinkComponent", "Blinking", "inspector_blink" ),
+            MakeEntry<scene::LipSyncComponent>( eRendering, "LipSyncComponent", "Lip sync", "inspector_lip_sync" ),
             MakeEntry<scene::FogComponent>( eRendering, "FogComponent", "Fog", "component_menu_fog" ),
             MakeEntry<scene::CloudComponent>( eRendering, "CloudComponent", "Cloud", "volume_cloud" ),
             MakeEntry<scene::WaterRenderComponent>( eRendering, "WaterRenderComponent", "Water", "component_menu_water" ),
@@ -99,6 +103,7 @@ namespace mikoto::editor {
             MakeEntry<scene::GroomComponent>( eRendering, "GroomComponent", "Hair and fur", "component_menu_groom" ),
             MakeEntry<scene::SpriteRendererComponent>( eRendering, "SpriteRendererComponent", "Sprite renderer", "inspector_sprite_renderer" ),
             MakeEntry<scene::TilemapComponent>( eRendering, "TilemapComponent", "Tilemap", "inspector_tilemap" ),
+            MakeEntry<scene::ShadowCaster2DComponent>( eRendering, "ShadowCaster2DComponent", "Shadow caster 2D", "inspector_shadow_caster_2d" ),
             MakeEntry<scene::DecalComponent>( eRendering, "DecalComponent", "Decal", "inspector_decal" ),
             MakeEntry<scene::ReflectionProbeComponent>( eRendering, "ReflectionProbeComponent", "Reflection probe", "inspector_reflection_probe" ),
             MakeEntry<scene::SmokeComponent>( eRendering, "SmokeComponent", "Smoke", "inspector_smoke" ),
@@ -112,6 +117,8 @@ namespace mikoto::editor {
             MakeEntry<scene::CapsuleColliderComponent>( ePhysics, "CapsuleColliderComponent", "Capsule collider" ),
             MakeEntry<scene::MeshColliderComponent>( ePhysics, "MeshColliderComponent", "Mesh collider" ),
             MakeEntry<scene::DestructibleComponent>( ePhysics, "DestructibleComponent", "Destructible", "inspector_destructible" ),
+            MakeEntry<scene::NavigationSurfaceComponent>( ePhysics, "NavigationSurfaceComponent", "Navigation surface", "inspector_navigation_surface" ),
+            MakeEntry<scene::NavigationAgentComponent>( ePhysics, "NavigationAgentComponent", "Navigation agent", "inspector_navigation_agent" ),
             MakeEntry<scene::VehicleComponent>( ePhysics, "VehicleComponent", "Vehicle" ),
             MakeEntry<scene::VehicleWheelComponent>( ePhysics, "VehicleWheelComponent", "Vehicle wheel" ),
         };
@@ -125,6 +132,8 @@ namespace mikoto::editor {
 
         entries.push_back( MakeEntry<scene::AudioSourceComponent>( eAudio, "AudioSourceComponent", "Audio", "component_menu_audio" ) );
         entries.push_back( MakeEntry<scene::AudioListenerComponent>( eAudio, "AudioListenerComponent", "Audio listener", "component_menu_audio_listener" ) );
+        entries.push_back( MakeEntry<scene::MusicComponent>( eAudio, "MusicComponent", "Music", "inspector_music" ) );
+        entries.push_back( MakeEntry<scene::EchoAreaComponent>( eAudio, "EchoAreaComponent", "Echo area", "inspector_echo_area" ) );
 
         entries.push_back( MakeEntry<scene::TextComponent>( eUi, "TextComponent", "Text", "component_menu_text" ) );
         entries.push_back( MakeEntry<scene::CanvasComponent>( eUi, "CanvasComponent", "Canvas", "component_menu_canvas" ) );

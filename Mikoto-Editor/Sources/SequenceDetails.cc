@@ -493,7 +493,7 @@ namespace mikoto::editor {
             changed |= DrawSwitchRow( "seq_loops", section.mLoops );
         }
 
-        if ( type == SequenceTrackType::eTransform || type == SequenceTrackType::eProperty || type == SequenceTrackType::eActive || type == SequenceTrackType::eAttach || type == SequenceTrackType::eAnimation ||
+        if ( type == SequenceTrackType::eTransform || type == SequenceTrackType::eProperty || type == SequenceTrackType::eMorph || type == SequenceTrackType::eActive || type == SequenceTrackType::eAttach || type == SequenceTrackType::eAnimation ||
              type == SequenceTrackType::eSequence ) {
             changed |= DrawSwitchRow( "seq_keeps", section.mKeeps, "seq_keeps_help" );
         }

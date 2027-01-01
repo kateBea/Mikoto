@@ -540,6 +540,7 @@ namespace mikoto::editor {
         mState->mTransformEditRejected = false;
         mState->mExternalEditor = filesystem::Path{};
         mState->mOpensScriptWorkspace = false;
+        mState->mDebuggerSettings = {};
         mState->mMcpSettings = {};
         mState->mCacheLimitGigabytes = EditorState::kDefaultCacheLimitGigabytes;
         mState->mImportMemoryGigabytes = 0;

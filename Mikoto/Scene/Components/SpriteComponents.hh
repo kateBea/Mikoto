@@ -19,8 +19,8 @@
 // 2D in the world: sprites cut from sprite sheets, frame animation and tile maps,
 // drawn in the world as textured quads ( GuiModule ) with an orthographic or perspective camera.
 
+#include <EASTL/optional.h>
 #include <EASTL/shared_ptr.h>
-#include <EASTL/span.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 #include <EASTL/vector.h>
@@ -30,55 +30,9 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Assets/AssetTexture.hh>
+#include <Scene/SpriteSheet.hh>
 
 namespace mikoto::scene {
-
-    /** One sprite of a sheet: where it lies in the image ( normalized, top left first ) and its
-     * size in pixels.
-     */
-    struct SpriteFrame {
-        eastl::string mName{};
-        core::float4 mUv{ 0.0f, 0.0f, 1.0f, 1.0f };
-        core::float2 mPixels{};
-    };
-
-    /**
-     * A sprite sheet: an image and the named rectangles in it, from a TexturePacker XML atlas, the
-     * form Kenney's packs ship ( `<TextureAtlas imagePath="..."><SubTexture name x y width height/>` ).
-     * https://www.codeandweb.com/texturepacker/documentation/data-file-formats
-     * Sheets are read once per file and shared; a sheet whose file changes is read again.
-     */
-    class SpriteSheet final {
-    public:
-        MKT_NODISCARD auto GetImagePath() const -> const filesystem::Path &;
-        MKT_NODISCARD auto GetFrames() const -> eastl::span<const SpriteFrame>;
-        MKT_NODISCARD auto Find( eastl::string_view name ) const -> const SpriteFrame *;
-
-        /** The image as a texture, loaded on first use. */
-        MKT_NODISCARD auto GetTexture() const -> const asset::AssetHandle<asset::Texture> &;
-
-        /** The sheet at @p path, read on first use; null when it cannot be read. */
-        MKT_NODISCARD static auto Load( const filesystem::Path &path ) -> eastl::shared_ptr<const SpriteSheet>;
-
-        /** A sheet of one sprite: the whole image at @p path. */
-        MKT_NODISCARD static auto FromImage( const filesystem::Path &path ) -> eastl::shared_ptr<const SpriteSheet>;
-
-    private:
-        filesystem::Path mImagePath{};
-        eastl::vector<SpriteFrame> mFrames{};
-        mutable asset::AssetHandle<asset::Texture> mTexture{};
-    };
-
-    /** A named sequence of a sheet's frames ( a run cycle ). */
-    struct SpriteAnimation {
-        eastl::string mName{};
-        eastl::vector<eastl::string> mFrames{};
-        core::f32 mFramesPerSecond{ 10.0f };
-        bool mLooping{ true };
-
-        auto operator==( const SpriteAnimation & ) const -> bool = default;
-    };
 
     /**
      * A sprite in the world ( Unity's SpriteRenderer ): one frame of a sheet, or a whole image,
@@ -87,7 +41,7 @@ namespace mikoto::scene {
      * animations step through frames during Play ( SpritePlayback ).
      */
     struct SpriteRendererComponent {
-        /** The sprite sheet ( .xml ) or image file; project paths are absolute once loaded. */
+        /** The sprite sheet or image file ( SpriteSheet ); project paths are absolute once loaded. */
         filesystem::Path mSource{};
 
         /** The frame shown; empty shows the first, or the whole image. */
@@ -100,6 +54,16 @@ namespace mikoto::scene {
         bool mFlipX{};
         bool mFlipY{};
 
+        /** How it looks when it is enlarged; nothing leaves that to the sheet. */
+        eastl::optional<SpriteLook> mLook{};
+
+        /** Lamps, shadows and fog reach it, as a flat mesh ( SpriteMeshSystem ). Parts that are less than half opaque are cut out. */
+        bool mIsLit{};
+
+        /** A color that is added, as much as its alpha says: white for a moment when it is hit. */
+        core::float4 mFlash{};
+
+        /** Its own animations, beside those of the sheet. */
         eastl::vector<SpriteAnimation> mAnimations{};
 
         /** The animation that plays from the start of Play; empty plays none. */
@@ -117,6 +81,7 @@ namespace mikoto::scene {
     private:
         filesystem::Path mSource{};
         eastl::shared_ptr<const SpriteSheet> mSheet{};
+        core::u64 mRevision{}; /**< SpriteSheet::GetRevision it was asked for at */
     };
 
     /** A tile map's sheet; its own type, for an actor with a sprite as well. */
@@ -125,15 +90,18 @@ namespace mikoto::scene {
     /** The animation a SpriteRendererComponent plays: runtime state, as SpriteSheetSlot. */
     class SpritePlayback {
     public:
-        /** Starts an animation from its first frame; false when the sprite has none of that name. */
-        auto Play( const SpriteRendererComponent &sprite, eastl::string_view animation ) -> bool;
+        /** Starts an animation of the sprite or its sheet from the first frame; false when neither has one of that name. */
+        auto Play( const SpriteRendererComponent &sprite, const SpriteSheet *sheet, eastl::string_view animation ) -> bool;
         auto Stop() -> void;
 
-        /** Steps the animation by @p seconds. */
-        auto Advance( core::f32 seconds ) -> void;
+        /** Steps the animation by @p seconds and gathers the events on the way. One that doesn't loop ends on its last frame. */
+        auto Advance( const SpriteRendererComponent &sprite, const SpriteSheet *sheet, core::f32 seconds ) -> void;
 
         /** Puts the default animation back to its start ( Play start ). */
-        auto Reset( const SpriteRendererComponent &sprite ) -> void;
+        auto Reset( const SpriteRendererComponent &sprite, const SpriteSheet *sheet ) -> void;
+
+        /** The names of the last Advance's events, in their order. */
+        MKT_NODISCARD auto TakeEvents() -> eastl::vector<eastl::string>;
 
         MKT_NODISCARD auto IsPlaying() const -> bool;
         MKT_NODISCARD auto GetAnimation() const -> const eastl::string &;
@@ -145,15 +113,68 @@ namespace mikoto::scene {
         eastl::string mAnimation{};
         core::f32 mTime{};
         bool mPlaying{};
+
+        // The step whose events are next: the first frame has some, too.
+        core::u64 mNextStep{};
+        eastl::vector<eastl::string> mEvents{};
     };
 
-    /** A tile map's key: a character in its rows and the frame it draws. */
+    /** The character that stands for a tile in a map's rows. */
+    using TileSymbol = char32_t;
+
+    inline constexpr TileSymbol kNoTile{ U' ' };
+
+    /** How a tile finds the frame for a cell. */
+    enum class TileKind : core::u8 {
+        eSingle, /**< always the same one */
+        eEdges,  /**< one of nine, by which of its neighbors are the same tile: corners, sides and middle */
+        eMix,    /**< one of several by chance, always the same in a cell */
+        eCount,
+    };
+
+    /** A tile that moves: its other pictures lie beside the first one on the sheet, always as far apart. */
+    struct TileMotion {
+        core::u32 mPictures{ 1 };
+        core::f32 mPicturesPerSecond{ 6.0f };
+        core::int2 mStep{}; /**< from one picture to the next, in the sheet's pixels */
+
+        auto operator==( const TileMotion & ) const -> bool = default;
+    };
+
+    /** A tile map's key: a character in its rows and what it draws. */
     struct TileLegendEntry {
-        char mSymbol{};
-        eastl::string mFrame{};
+        static constexpr core::usize kEdgeFrames{ 9 };
+
+        TileSymbol mSymbol{};
+        eastl::string mFrame{}; /**< the one that stands for it: the middle of edges, the first of a mix */
         bool mSolid{ true };
 
+        TileKind mKind{ TileKind::eSingle };
+
+        /** eEdges: nine, row by row from the upper left corner. eMix: each as often as it should come up. */
+        eastl::vector<eastl::string> mFrames{};
+        TileMotion mMotion{};
+
         auto operator==( const TileLegendEntry & ) const -> bool = default;
+    };
+
+    /** How a tile lies in its cell: quarter turns clockwise, after it was mirrored left to right. */
+    struct TileTurn {
+        static constexpr core::u8 kQuarters{ 3 };
+        static constexpr core::u8 kMirrored{ 4 };
+        static constexpr core::u8 kCount{ 8 };
+
+        core::u8 mValue{};
+
+        MKT_NODISCARD auto IsMirrored() const -> bool;
+        MKT_NODISCARD auto GetQuarters() const -> core::u32;
+
+        /** As it lies now, and then turned once more or mirrored as a whole. */
+        MKT_NODISCARD auto TurnRight() const -> TileTurn;
+        MKT_NODISCARD auto FlipX() const -> TileTurn;
+        MKT_NODISCARD auto FlipY() const -> TileTurn;
+
+        auto operator==( const TileTurn & ) const -> bool = default;
     };
 
     /**
@@ -165,32 +186,60 @@ namespace mikoto::scene {
     class TilemapComponent {
     public:
         /** Sets a cell, growing the grid as needed; counts a revision. */
-        auto SetTile( core::i32 x, core::i32 y, char symbol ) -> void;
+        auto SetTile( core::i32 x, core::i32 y, TileSymbol symbol, TileTurn turn = {} ) -> void;
 
         auto MarkChanged() -> void;
 
         MKT_NODISCARD auto GetWidth() const -> core::i32;
         MKT_NODISCARD auto GetHeight() const -> core::i32;
 
-        /** The symbol at column @p x, row @p y counted upward; ' ' outside the grid. */
-        MKT_NODISCARD auto GetTile( core::i32 x, core::i32 y ) const -> char;
+        /** The symbol at column @p x, row @p y counted upward; kNoTile outside the grid. */
+        MKT_NODISCARD auto GetTile( core::i32 x, core::i32 y ) const -> TileSymbol;
+        MKT_NODISCARD auto GetTurn( core::i32 x, core::i32 y ) const -> TileTurn;
 
-        MKT_NODISCARD auto FindLegend( char symbol ) const -> const TileLegendEntry *;
+        MKT_NODISCARD auto FindLegend( TileSymbol symbol ) const -> const TileLegendEntry *;
 
         /** Counts changes to the cells, so colliders follow ( 2D physics ). */
         MKT_NODISCARD auto GetRevision() const -> core::u64;
+
+        /** Cells, by their legend, as few rectangles: pairs of corners in the actor's space, lower left, then upper right. */
+        MKT_NODISCARD auto FindRectangles( bool ( *isWanted )( const TileLegendEntry & ) ) const -> eastl::vector<core::float2>;
 
     public:
         filesystem::Path mSource{};
         core::f32 mCellSize{ 1.0f };
         core::int2 mFirstCell{}; /**< the grid's bottom left: below zero once a tile was set left of the actor or below it */
-        eastl::vector<eastl::string> mRows{};
+        eastl::vector<eastl::u32string> mRows{};
+
+        /** TileTurn::mValue as a digit for each cell of mRows. Rows can be shorter or missing, which is 0. */
+        eastl::vector<eastl::string> mTurns{};
         eastl::vector<TileLegendEntry> mLegend{};
         core::float4 mColor{ 1.0f };
         core::i32 mSortingOrder{};
+        eastl::optional<SpriteLook> mLook{}; /**< as SpriteRendererComponent::mLook */
+        bool mIsLit{};                       /**< as SpriteRendererComponent::mIsLit */
+
+    private:
+        // [Internal usage]
+
+        /** The row of mRows, from the top; nothing outside the grid. */
+        MKT_NODISCARD auto FindRow( core::i32 y ) const -> eastl::optional<core::usize>;
 
     private:
         core::u64 mRevision{};
+    };
+
+    /** A row of a tile map as text in UTF-8, and back. */
+    MKT_NODISCARD auto WriteTileSymbols( eastl::u32string_view symbols ) -> eastl::string;
+    MKT_NODISCARD auto ReadTileSymbols( eastl::string_view utf8 ) -> eastl::u32string;
+
+    /**
+     * Keeps light from what lies behind the actor in a flat picture ( Unity's Shadow Caster 2D ): behind the visible part of
+     * its sprite, the solid cells of its tile map, or its 2D collider, whichever it has first. The actor itself stays lit.
+     */
+    struct ShadowCaster2DComponent {
+        /** How far it reaches out of the picture, in metres. A light that is farther away shines over it. */
+        core::f32 mHeight{ 10.0f };
     };
 
 }// namespace mikoto::scene

@@ -27,6 +27,8 @@ namespace mikoto::renderer {
         core::float4 mClearColor{};
         core::f32 mExposure{};
         core::i32 mToneMapper{};
+        core::f32 mBloomStrength{};
+        core::f32 mBloomRemainder{ 1.0f };
     };
 
     struct alignas( 16 ) CompatibilitySmaaParameters {
@@ -67,12 +69,14 @@ namespace mikoto::renderer {
 
         targets.mToneMapped = CreateDisplayTarget( graph, "Compatibility.ToneMapped", targets.mSize );
         mToneMapPipeline = CreateCompatibilityFullscreenPipeline( graph, "Compatibility.ToneMapPipeline",
-            "../compatibility/slang/CompatibilityTonemap_Frag.slang", kCompatibilityOutputFormat );
+            "../compatibility/slang/CompatibilityTonemap_Frag.slang", kCompatibilityOutputFormat, true );
 
+        const auto bloom{ targets.mBloomEnabled ? targets.mBloom : targets.mFallback };
         graph.AddTask( FGTask::Raster( "Compatibility.ToneMap", kPassGroup )
             .Samples( targets.mSceneColor )
+            .Samples( bloom )
             .ColorAttachment( targets.mToneMapped )
-            .Executes( [this, &targets]( RasterContext &context ) {
+            .Executes( [this, &targets, bloom]( RasterContext &context ) {
                 const auto &clear{ mSettings.mClearColor };
                 BeginCompatibilityTarget( context, targets.mToneMapped, {}, targets.mSize );
                 context.Bind( mToneMapPipeline );
@@ -80,9 +84,12 @@ namespace mikoto::renderer {
                     .mClearColor = { clear.mR, clear.mG, clear.mB, clear.mA },
                     .mExposure = mSettings.mExposure,
                     .mToneMapper = mSettings.mToneMapper,
+                    .mBloomStrength = targets.mBloomEnabled ? mSettings.mBloomStrength : 0.0f,
+                    .mBloomRemainder = mSettings.mBloomRemainder,
                 } );
                 context.BindTexture( kFullscreenSourceSlot, targets.mSceneColor );
                 context.BindSampler( kFullscreenSamplerSlot, targets.mClampSampler );
+                context.BindTexture( kFullscreenExtraSourceSlot, bloom );
                 context.Draw( kFullscreenTriangleVertexCount );
                 context.EndRender();
             } ) );

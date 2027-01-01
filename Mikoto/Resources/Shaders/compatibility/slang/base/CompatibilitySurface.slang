@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include "../../../slang/base/PixelArt_Helpers.slang"
 #include "../../../slang/base/SurfaceCoverage_Helpers.slang"
 
 struct DrawParameters {
@@ -25,7 +26,7 @@ struct DrawParameters {
     uint4 Object; // entity ID, outline bits, alpha mode, transparent pass
     float4 UVTransform;
     uint4 UVSets; // base color, metallic-roughness, normal, occlusion
-    uint4 Material; // emissive UV set, face flags, shading model, sRGB formats
+    uint4 Material; // emissive UV set, face flags, shading model, how the textures are read
     float4 CheckerboardColorA;
     float4 CheckerboardColorB;
     float4 CheckerboardOffset;
@@ -47,6 +48,7 @@ static const uint kMirrored = 2u;
 static const uint kBaseColorSRGB = 1u;
 static const uint kEmissiveSRGB = 2u;
 static const uint kRoughnessInRed = 4u;// and metalness in green: a map of two channels
+static const uint kHardPixels = 8u;// pixel art: textures are read at the middle of a texel
 
 [[vk::binding( 2, 0 )]] SamplerState materialSampler : register( s2 );
 [[vk::binding( 19, 0 )]] Texture2D baseColor : register( t19 );
@@ -74,6 +76,11 @@ bool SurfaceFrontFacing( bool rasterFrontFace ) {
 float2 SurfaceUV( SurfaceInput input, uint set ) {
     float2 uv = set == 0u ? input.UV : input.UV1;
     return uv * draw.UVTransform.xy + draw.UVTransform.zw;
+}
+
+float4 SampleSurface( Texture2D map, SurfaceInput input, uint set ) {
+    float2 uv = SurfaceUV( input, set );
+    return map.Sample( materialSampler, ( draw.Material.w & kHardPixels ) != 0u ? SnapToTexel( map, uv ) : uv );
 }
 
 float SurfaceAlpha( float alpha ) {

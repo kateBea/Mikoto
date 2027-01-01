@@ -17,11 +17,10 @@
 
 #include <cstdlib>
 
-#include <cpptrace/cpptrace.hpp>
-
 #include <fmt/format.h>
 
 #include <Core/Core.hh>
+#include <Core/StackTrace.hh>
 
 #if defined( WIN32 ) || defined( WIN64 )
 #define __PRETTY_FUNCTION__ __FUNCTION__
@@ -41,7 +40,7 @@
 #define MKT_ASSERT( __EXPR, __MESSAGE )                                \
     do {                                                               \
         if ( !( __EXPR ) ) {                                           \
-            cpptrace::generate_trace().print();                        \
+            mikoto::core::PrintStackTrace();                           \
             MKT_COLOR_PRINT_FORMATTED( MKT_FMT_COLOR_RED,              \
                                        "MESSAGE: {}\n"                 \
                                        "FUNCTION: {}\n"                \
@@ -49,7 +48,7 @@
                                        "LINE: {}\n",                   \
                                        __MESSAGE, __PRETTY_FUNCTION__, \
                                        __FILE__, __LINE__ );           \
-            cpptrace::generate_trace().print();                        \
+            mikoto::core::PrintStackTrace();                           \
             std::abort();                                              \
         }                                                              \
     } while ( false )
@@ -67,7 +66,7 @@
                                        "LINE: {}\n",                 \
                                        #__EXPR, __PRETTY_FUNCTION__, \
                                        __FILE__, __LINE__ );         \
-            cpptrace::generate_trace().print();                      \
+            mikoto::core::PrintStackTrace();                         \
             std::abort();                                            \
         }                                                            \
     } while ( false )

@@ -48,6 +48,8 @@ namespace mikoto::editor {
     // Files without a FileType of their own.
     static constexpr eastl::array kExtensionIcons{
         ExtensionIcon{ "abc", "alembic_archive" },
+        ExtensionIcon{ "ase", "sprite" },
+        ExtensionIcon{ "aseprite", "sprite" },
         ExtensionIcon{ "editorconfig", "configuration" },
         ExtensionIcon{ "html", "xml" },
         ExtensionIcon{ "ies", "ies_profile" },
@@ -67,6 +69,7 @@ namespace mikoto::editor {
         ExtensionIcon{ "rml", "ui_document" },
         ExtensionIcon{ "sln", "csharp_project" },
         ExtensionIcon{ "slnx", "csharp_project" },
+        ExtensionIcon{ "sprites", "sprite" },
         ExtensionIcon{ "vdb", "volume_texture" },
         ExtensionIcon{ "yaml", "configuration" },
         ExtensionIcon{ "yml", "configuration" },
@@ -268,7 +271,7 @@ namespace mikoto::editor {
     // The first that fits is the actor's, so what an actor is mainly for comes first.
     static constexpr eastl::array kActorIcons{
         ActorIcon{ "camera", &HasAny<scene::CameraComponent>, &Collect<scene::CameraComponent> },
-        ActorIcon{ "audio_source", &HasAny<scene::AudioSourceComponent>, &Collect<scene::AudioSourceComponent> },
+        ActorIcon{ "audio_source", &HasAny<scene::AudioSourceComponent, scene::MusicComponent, scene::EchoAreaComponent>, &Collect<scene::AudioSourceComponent, scene::MusicComponent, scene::EchoAreaComponent> },
         ActorIcon{ "audio_listener", &HasAny<scene::AudioListenerComponent>, &Collect<scene::AudioListenerComponent> },
         ActorIcon{ "sky_light", &HasAny<scene::SkyLightComponent>, &Collect<scene::SkyLightComponent> },
         ActorIcon{ "volumetric_cloud", &HasAny<scene::CloudComponent>, &Collect<scene::CloudComponent> },

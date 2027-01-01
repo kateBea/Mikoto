@@ -62,6 +62,10 @@ namespace mikoto::editor {
     auto KeyProperty( sequencer::SequenceDocument &document, sequencer::SequenceID binding, scene::World &world, scene::Actor &actor,
         const scripting::api::AnimatableProperty &property, sequencer::Tick time ) -> bool;
 
+    /** Keys how much of a morph target @p morphed shows now; it has a MorphTargetsComponent. */
+    auto KeyMorph( sequencer::SequenceDocument &document, sequencer::SequenceID binding, const scene::World &world, const scene::Actor &morphed,
+        eastl::string_view target, sequencer::Tick time ) -> void;
+
     /** Sets a key on every curve of a section without changing how it goes. */
     auto KeySection( const sequencer::SequenceTrack &track, sequencer::SequenceSection &section, sequencer::Tick time ) -> void;
 

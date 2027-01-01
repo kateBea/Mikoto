@@ -32,77 +32,12 @@
 
 namespace mikoto::editor {
 
-    // A stick or trigger counts as pressed for capture past this much of its range.
-    static constexpr core::f32 kCaptureAxisThreshold{ 0.5f };
     static constexpr core::f32 kScaleStep{ 0.05f };
     static constexpr core::f32 kScaleLimit{ 10.0f };
 
     // In font sizes.
     static constexpr core::f32 kNameWidth{ 12.0f };
     static constexpr core::f32 kMenuWidth{ 16.0f };
-
-    static constexpr const char *kGamepadButtonNames[]{ "South", "East", "West", "North", "Back", "Guide", "Start", "Left Stick", "Right Stick",
-        "Left Shoulder", "Right Shoulder", "D-Pad Up", "D-Pad Down", "D-Pad Left", "D-Pad Right" };
-    static constexpr const char *kGamepadAxisNames[]{ "Left X", "Left Y", "Right X", "Right Y", "Left Trigger", "Right Trigger" };
-
-    template<core::usize Count>
-    static auto NameOf( const char *const ( &names )[Count], core::i32 index ) -> eastl::string {
-        return index >= 0 && static_cast<core::usize>( index ) < Count ? eastl::string{ names[index] } : eastl::string{ "?" };
-    }
-
-    auto InputActionsEditor::DescribeControl( const platform::InputBinding &binding ) -> eastl::string {
-        switch ( binding.mKind ) {
-            case platform::InputControlKind::eKey:
-                return platform::ShortcutKey{ .key = static_cast<platform::KeyCode>( binding.mControl ) }.GetName();
-            case platform::InputControlKind::eMouseButton:
-                return fmt::format( "Mouse {}", binding.mControl + 1 ).c_str();
-            case platform::InputControlKind::eGamepadButton:
-                return ( "Gamepad " + NameOf( kGamepadButtonNames, binding.mControl ) );
-            case platform::InputControlKind::eGamepadAxis:
-                return ( "Gamepad " + NameOf( kGamepadAxisNames, binding.mControl ) );
-        }
-
-        return {};
-    }
-
-    // Keys first, then mouse buttons, then the first gamepad's buttons and axes.
-    auto InputActionsEditor::CaptureControl() -> eastl::optional<platform::InputBinding> {
-        auto *input{ platform::InputSystem::GetPtr() };
-
-        if ( input == nullptr ) {
-            return eastl::nullopt;
-        }
-
-        for ( core::i32 key{}; key <= MKT_KEY_MENU; ++key ) {
-            if ( input->WasKeyPressedThisFrame( static_cast<platform::KeyCode>( key ) ) ) {
-                return platform::InputBinding{ .mKind = platform::InputControlKind::eKey, .mControl = key };
-            }
-        }
-
-        for ( core::i32 button{}; button <= MKT_MOUSE_BUTTON_LAST; ++button ) {
-            if ( input->WasMouseButtonPressedThisFrame( static_cast<platform::MouseButton>( button ) ) ) {
-                return platform::InputBinding{ .mKind = platform::InputControlKind::eMouseButton, .mControl = button };
-            }
-        }
-
-        const auto gamepad{ input->GetGamepadID( 0 ) };
-
-        for ( core::i32 button{}; gamepad && button < static_cast<core::i32>( platform::GamepadButton::eCount ); ++button ) {
-            if ( input->WasGamepadButtonPressedThisFrame( *gamepad, static_cast<platform::GamepadButton>( button ) ) ) {
-                return platform::InputBinding{ .mKind = platform::InputControlKind::eGamepadButton, .mControl = button };
-            }
-        }
-
-        for ( core::i32 axis{}; gamepad && axis < static_cast<core::i32>( platform::GamepadAxis::eCount ); ++axis ) {
-            const auto value{ input->GetGamepadAxis( *gamepad, static_cast<platform::GamepadAxis>( axis ) ) };
-
-            if ( glm::abs( value ) >= kCaptureAxisThreshold ) {
-                return platform::InputBinding{ .mKind = platform::InputControlKind::eGamepadAxis, .mControl = axis, .mScale = glm::sign( value ) };
-            }
-        }
-
-        return eastl::nullopt;
-    }
 
     auto InputActionsEditor::DrawBindings( platform::InputAction &action, const core::usize index ) -> bool {
         const auto &style{ ImGui::GetStyle() };
@@ -113,7 +48,7 @@ namespace mikoto::editor {
         for ( core::usize binding{}; binding < action.mBindings.size(); ++binding ) {
             auto &control{ action.mBindings[binding] };
             const bool isCapturing{ mCapture && mCapture->mAction == index && mCapture->mBinding == binding };
-            const auto name{ isCapturing ? MKT_LOC( "preferences_input_press" ) : eastl::string{ fmt::format( "{}   {:g}", DescribeControl( control ).c_str(), control.mScale ).c_str() } };
+            const auto name{ isCapturing ? MKT_LOC( "preferences_input_press" ) : eastl::string{ fmt::format( "{}   {:g}", platform::DescribeControl( control ).c_str(), control.mScale ).c_str() } };
             const auto width{ ImGui::CalcTextSize( name.c_str() ).x + style.FramePadding.x * 2.0f };
 
             // As many in a line as fit.
@@ -179,7 +114,7 @@ namespace mikoto::editor {
         ImGui::BeginDisabled( !editable );
 
         if ( mCapture && editable ) {
-            if ( const auto control{ CaptureControl() } ) {
+            if ( const auto control{ platform::InputSystem::Get()->CaptureControl() } ) {
                 auto list{ edited.GetActions() };
 
                 if ( mCapture->mAction < list.size() && mCapture->mBinding < list[mCapture->mAction].mBindings.size() ) {

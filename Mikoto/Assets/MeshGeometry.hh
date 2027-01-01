@@ -16,6 +16,7 @@
 #ifndef MIKOTO_ASSETS_MESH_GEOMETRY_HH
 #define MIKOTO_ASSETS_MESH_GEOMETRY_HH
 
+#include <EASTL/span.h>
 #include <EASTL/vector.h>
 
 #include <Core/Core.hh>
@@ -39,6 +40,9 @@ namespace mikoto::asset {
         eastl::vector<core::float4> mWeights0{};
         eastl::vector<core::uint4> mJoints1{};
         eastl::vector<core::float4> mWeights1{};
+
+        /** For the vertices above, as long as nobody joins or splits them without these. */
+        eastl::vector<renderer::MorphTarget> mMorphTargets{};
     };
 
     /** What is known about a mesh before it is read. */
@@ -46,6 +50,7 @@ namespace mikoto::asset {
         core::usize mVertices{};
         core::usize mTriangles{};
         bool mHasUv{ true };
+        bool mHasMorphTargets{};
     };
 
     /**
@@ -60,6 +65,21 @@ namespace mikoto::asset {
 
         virtual ~IMeshGeometrySource() = default;
     };
+
+    /**
+     * Gives the vertices that @p places names to the morph targets, after vertices were split.
+     * @param places For each new vertex, which one it was.
+     */
+    auto SplitMorphTargets( eastl::vector<renderer::MorphTarget> &targets, eastl::span<const core::u32> places ) -> void;
+
+    /**
+     * Gives the morph targets the numbers their vertices have after they were joined or sorted.
+     * @param remap For each old vertex its new number, or all ones for one that is gone.
+     */
+    auto RemapMorphTargets( eastl::vector<renderer::MorphTarget> &targets, eastl::span<const core::u32> remap ) -> void;
+
+    /** A number for each vertex that is the same where all targets move two vertices alike. */
+    MKT_NODISCARD auto HashMorphTargets( const eastl::vector<renderer::MorphTarget> &targets, core::usize vertexCount ) -> eastl::vector<core::u64>;
 
     /** The same vertices, each in one piece. What the geometry doesn't have gets its usual value. */
     MKT_NODISCARD auto GetVertices( const MeshGeometry &geometry ) -> eastl::vector<VertexDescription_Std430Alignment>;

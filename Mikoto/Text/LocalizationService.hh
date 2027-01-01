@@ -169,6 +169,9 @@ namespace mikoto::text {
         MKT_NODISCARD auto Translate( const eastl::string &key ) const -> const eastl::string &;
         MKT_NODISCARD auto HasKey( const eastl::string &key, ISOLanguage language ) const -> bool;
 
+        /** What the default language says for a text that Translate gave, or the text itself. */
+        MKT_NODISCARD auto TranslateBack( eastl::string_view text ) const -> eastl::string;
+
     private:
         // [Internal types]
 
@@ -187,6 +190,10 @@ namespace mikoto::text {
         filesystem::Path mLocDefaultPath{};
 
         ankerl::unordered_dense::map<ISOLanguage, TranslationMap> mTranslations{};
+
+        // Made the first time that TranslateBack needs it.
+        mutable TranslationMap mBackTranslations{};
+        mutable ISOLanguage mBackLanguage{ ISOLanguage::EN_US };
     };
 
     #define MKT_LOC(key) (::mikoto::text::LocalizationService::Get().Translate((key)))

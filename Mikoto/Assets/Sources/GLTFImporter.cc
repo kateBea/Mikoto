@@ -893,22 +893,37 @@ namespace mikoto::asset {
         eastl::vector<core::usize> mJointNodes{};
     };
 
+    /** What a mesh node draws. */
+    struct GltfPrimitive {
+        const fastgltf::Primitive* mPrimitive{}; /**< none for nodes that draw what another one has */
+        core::usize mMesh{};
+    };
+
+    // The name of a mesh's morph target, or its number where the file has no names.
+    MKT_NODISCARD static auto GetMorphName( const GltfDocument& document, const core::usize mesh, const core::usize target ) -> eastl::string {
+        const auto names{ document.GetMorphNames( mesh ) };
+        return target < names.size() && !names[target].empty() ? names[target] : string::Format( "Target {}", target + 1 );
+    }
+
     /** Reads the primitives of a glTF file when they are asked for. */
     class GltfGeometrySource final : public IMeshGeometrySource {
     public:
-        /** @param primitives What each mesh node draws; none for nodes that draw what another one has. */
-        GltfGeometrySource( eastl::shared_ptr<const GltfDocument> document, eastl::vector<const fastgltf::Primitive*> primitives, const MissingNormals& missingNormals );
+        GltfGeometrySource( eastl::shared_ptr<const GltfDocument> document, eastl::vector<GltfPrimitive> primitives, const MissingNormals& missingNormals );
 
         MKT_NODISCARD auto GetSize( core::usize node ) const -> MeshGeometrySize override;
         MKT_NODISCARD auto Read( core::usize node ) const -> MeshGeometry override;
 
     private:
+        // [Internal usage]
+        MKT_NODISCARD auto ReadMorphTargets( const GltfPrimitive& source, const GltfReader& reader, core::usize vertexCount ) const -> eastl::vector<renderer::MorphTarget>;
+
+    private:
         eastl::shared_ptr<const GltfDocument> mDocument{};
-        eastl::vector<const fastgltf::Primitive*> mPrimitives{};
+        eastl::vector<GltfPrimitive> mPrimitives{};
         MissingNormals mMissingNormals{};
     };
 
-    GltfGeometrySource::GltfGeometrySource( eastl::shared_ptr<const GltfDocument> document, eastl::vector<const fastgltf::Primitive*> primitives, const MissingNormals& missingNormals )
+    GltfGeometrySource::GltfGeometrySource( eastl::shared_ptr<const GltfDocument> document, eastl::vector<GltfPrimitive> primitives, const MissingNormals& missingNormals )
         : mDocument{ eastl::move( document ) },
           mPrimitives{ eastl::move( primitives ) },
           mMissingNormals{ missingNormals } {
@@ -927,26 +942,70 @@ namespace mikoto::asset {
     auto GltfGeometrySource::GetSize( const core::usize node ) const -> MeshGeometrySize {
         static constexpr core::usize kCorners{ 3 };
 
-        if ( node >= mPrimitives.size() || mPrimitives[node] == nullptr ) {
+        if ( node >= mPrimitives.size() || mPrimitives[node].mPrimitive == nullptr ) {
             return {};
         }
 
         const auto& model{ mDocument->GetAsset() };
-        const auto& primitive{ *mPrimitives[node] };
+        const auto& primitive{ *mPrimitives[node].mPrimitive };
         const auto vertices{ GetPositions( model, primitive ).count };
         const auto corners{ primitive.indicesAccessor ? model.accessors.at( *primitive.indicesAccessor ).count : vertices };
-        return { .mVertices = vertices, .mTriangles = corners / kCorners, .mHasUv = primitive.findAttribute( "TEXCOORD_0" ) != primitive.attributes.end() };
+        return {
+            .mVertices = vertices,
+            .mTriangles = corners / kCorners,
+            .mHasUv = primitive.findAttribute( "TEXCOORD_0" ) != primitive.attributes.end(),
+            .mHasMorphTargets = !primitive.targets.empty(),
+        };
+    }
+
+    auto GltfGeometrySource::ReadMorphTargets( const GltfPrimitive& source, const GltfReader& reader, const core::usize vertexCount ) const -> eastl::vector<renderer::MorphTarget> {
+        const auto& model{ mDocument->GetAsset() };
+        const auto& mesh{ model.meshes.at( source.mMesh ) };
+        const auto& targets{ source.mPrimitive->targets };
+        eastl::vector<renderer::MorphTarget> morphs( targets.size() );
+
+        for ( core::usize index{}; index < targets.size(); ++index ) {
+            const auto load{ [&]( const std::string_view name ) -> eastl::vector<core::float3> {
+                const auto attribute{ std::find_if( targets[index].begin(), targets[index].end(), [name]( const auto& entry ) { return entry.name == name; } ) };
+
+                if ( attribute == targets[index].end() || model.accessors.at( attribute->accessorIndex ).count != vertexCount ) {
+                    return {};
+                }
+
+                return reader.ReadAll<core::float3>( model.accessors.at( attribute->accessorIndex ) );
+            } };
+
+            const auto positions{ load( "POSITION" ) };
+            const auto normals{ load( "NORMAL" ) };
+            auto& morph{ morphs[index] };
+            morph.mName = GetMorphName( *mDocument, source.mMesh, index );
+            morph.mWeight = index < mesh.weights.size() ? static_cast<core::f32>( mesh.weights[index] ) : 0.0f;
+
+            for ( core::u32 vertex{}; vertex < vertexCount; ++vertex ) {
+                const renderer::MorphDelta delta{
+                    .mVertex = vertex,
+                    .mPosition = positions.empty() ? core::float3{} : positions[vertex],
+                    .mNormal = normals.empty() ? core::float3{} : normals[vertex],
+                };
+
+                if ( delta.mPosition != core::float3{} || delta.mNormal != core::float3{} ) {
+                    morph.mDeltas.push_back( delta );
+                }
+            }
+        }
+
+        return morphs;
     }
 
     auto GltfGeometrySource::Read( const core::usize node ) const -> MeshGeometry {
         MKT_BEGIN_PROFILER();
 
-        if ( node >= mPrimitives.size() || mPrimitives[node] == nullptr ) {
+        if ( node >= mPrimitives.size() || mPrimitives[node].mPrimitive == nullptr ) {
             return {};
         }
 
         const auto& model{ mDocument->GetAsset() };
-        const auto& primitive{ *mPrimitives[node] };
+        const auto& primitive{ *mPrimitives[node].mPrimitive };
         const GltfReader reader{ *mDocument };
         MeshGeometry geometry{ .mPositions = reader.ReadAll<core::float3>( GetPositions( model, primitive ) ) };
         const auto vertexCount{ geometry.mPositions.size() };
@@ -984,6 +1043,7 @@ namespace mikoto::asset {
         load( "JOINTS_1", geometry.mJoints1 );
         load( "WEIGHTS_0", geometry.mWeights0 );
         load( "WEIGHTS_1", geometry.mWeights1 );
+        geometry.mMorphTargets = ReadMorphTargets( mPrimitives[node], reader, vertexCount );
 
         if ( primitive.indicesAccessor ) {
             const auto& accessor{ model.accessors.at( *primitive.indicesAccessor ) };
@@ -1163,12 +1223,12 @@ namespace mikoto::asset {
     }
 
     /** Adds a node for every primitive that is drawn. @return What each of them draws, for those that own their mesh. */
-    MKT_NODISCARD static auto ListPrimitives( const GltfDocument& document, ModelDataDescription& modelData ) -> eastl::vector<const fastgltf::Primitive*> {
+    MKT_NODISCARD static auto ListPrimitives( const GltfDocument& document, ModelDataDescription& modelData ) -> eastl::vector<GltfPrimitive> {
         MKT_BEGIN_PROFILER();
         const auto& model{ document.GetAsset() };
         const auto reachable{ GetReachableGltfNodes( model ) };
 
-        eastl::vector<const fastgltf::Primitive*> primitives{};
+        eastl::vector<GltfPrimitive> primitives{};
         eastl::vector<eastl::vector<eastl::pair<fastgltf::optional<core::usize>, core::usize>>> canonical( model.meshes.size() );
 
         // Mesh+primitive+skin determines vertex data. Node transforms and joint palettes remain per instance.
@@ -1202,7 +1262,7 @@ namespace mikoto::asset {
                     node.mGeometrySourceIndex = core::as<core::i32>( base + primitiveIndex );
                     node.MaterialIndex = core::as<core::u32>( primitive.materialIndex.value_or( model.materials.size() ) );
                     node.mTransform = place;
-                    primitives.push_back( first ? &primitive : nullptr );
+                    primitives.push_back( { .mPrimitive = first ? &primitive : nullptr, .mMesh = *sourceNode.meshIndex } );
                 }
             }
         }
@@ -1463,6 +1523,15 @@ namespace mikoto::asset {
             }
         }
 
+        // A mesh that only its morph targets move takes part as well: without a joint there would be no clip.
+        for ( const auto& animation: model.animations ) {
+            for ( const auto& channel: animation.channels ) {
+                if ( channel.nodeIndex && channel.path == fastgltf::AnimationPath::Weights && !model.nodes.at( *channel.nodeIndex ).skinIndex ) {
+                    moving[*channel.nodeIndex] = 1;
+                }
+            }
+        }
+
         while ( !open.empty() ) {
             const auto node{ open.back() };
             open.pop_back();
@@ -1628,6 +1697,50 @@ namespace mikoto::asset {
         return result;
     }
 
+    // How far the morph targets count over an animation, a curve for each that is ever used.
+    static auto ReadMorphCurves( const GltfDocument& document, const fastgltf::Animation& animation ) -> eastl::vector<animation::ClipCurve> {
+        static constexpr core::usize kCubicParts{ 3 };// the tangent in, the value, the tangent out
+        const auto& model{ document.GetAsset() };
+        const GltfReader reader{ document };
+        eastl::vector<animation::ClipCurve> curves{};
+
+        for ( const auto& channel: animation.channels ) {
+            if ( channel.path != fastgltf::AnimationPath::Weights || !channel.nodeIndex || !model.nodes.at( *channel.nodeIndex ).meshIndex ) {
+                continue;
+            }
+
+            const auto meshIndex{ *model.nodes[*channel.nodeIndex].meshIndex };
+            const auto& mesh{ model.meshes.at( meshIndex ) };
+            const auto& sampler{ animation.samplers.at( channel.samplerIndex ) };
+            const auto times{ reader.ReadAll<core::f32>( model.accessors.at( sampler.inputAccessor ) ) };
+            const auto values{ reader.ReadAll<core::f32>( model.accessors.at( sampler.outputAccessor ) ) };
+            const bool isCubic{ sampler.interpolation == fastgltf::AnimationInterpolation::CubicSpline };
+            const auto parts{ isCubic ? kCubicParts : core::usize{ 1 } };
+            const auto count{ times.empty() ? 0 : values.size() / ( times.size() * parts ) };
+
+            for ( core::usize target{}; target < count; ++target ) {
+                animation::ClipCurve curve{ .mName = GetMorphName( document, meshIndex, target ) };
+
+                for ( core::usize key{}; key < times.size(); ++key ) {
+                    const auto value{ values[( key * parts + ( isCubic ? 1 : 0 ) ) * count + target] };
+
+                    // Curves go straight from key to key, so a step gets a second one just before it.
+                    if ( sampler.interpolation == fastgltf::AnimationInterpolation::Step && key > 0 && curve.mKeys.back().mValue != value ) {
+                        static constexpr core::f32 kStep{ 1e-4f };
+                        curve.mKeys.push_back( { .mTime = glm::max( times[key] - kStep, times[key - 1] ), .mValue = curve.mKeys.back().mValue } );
+                    }
+
+                    curve.mKeys.push_back( { .mTime = times[key], .mValue = value } );
+                }
+
+                const bool isShown{ target < mesh.weights.size() && mesh.weights[target] != 0.0f };
+                animation::AddCurve( curves, eastl::move( curve ), isShown );
+            }
+        }
+
+        return curves;
+    }
+
     static auto LoadSkeletonAndAnimations( const GltfDocument& document, const ModelLoadDescription& description, ModelDataDescription& out ) -> void {
         MKT_BEGIN_PROFILER();
         const auto& model{ document.GetAsset() };
@@ -1698,6 +1811,13 @@ namespace mikoto::asset {
             }
 
             out.mRigs.push_back( { eastl::move( name ), eastl::move( skinningData->mSkeleton ), eastl::move( skinningData->mAnimations ) } );
+        }
+
+        // The first rig speaks for the character.
+        for ( const auto& animation: model.animations ) {
+            if ( const auto clip{ out.mRigs.front().mAnimations.find( animation.name.c_str() ) }; clip != out.mRigs.front().mAnimations.end() && clip->second ) {
+                clip->second->SetCurves( ReadMorphCurves( document, animation ) );
+            }
         }
     }
 

@@ -28,14 +28,19 @@
 #include <EASTL/algorithm.h>
 #include <EASTL/string_view.h>
 
-#include <cpptrace/cpptrace.hpp>
-
 #include <fmt/chrono.h>
 #include <fmt/format.h>
 
 #include <spdlog/sinks/callback_sink.h>
 #include <spdlog/sinks/basic_file_sink.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
+
+#include <Core/Platform.hh>
+#include <Core/StackTrace.hh>
+
+#if defined( MIKOTO_PLATFORM_ANDROID )
+#include <spdlog/sinks/android_sink.h>
+#endif
 
 #include <Core/Profiler.hh>
 #include <Core/Exception.hh>
@@ -163,6 +168,13 @@ namespace mikoto::logging {
 
             mStdOut->sinks().push_back( consoleSink );
             mStdErr->sinks().push_back( consoleSink );
+
+#if defined( MIKOTO_PLATFORM_ANDROID )
+            // Nobody sees what a game on a phone prints; adb and Android Studio show this log.
+            const auto systemSink{ std::make_shared<spdlog::sinks::android_sink_mt>( "Mikoto" ) };
+            mStdOut->sinks().push_back( systemSink );
+            mStdErr->sinks().push_back( systemSink );
+#endif
 
             // Keep the existing per-run log file available to explicit file logging calls.
             constexpr eastl::string_view logsPath{ "Logs" };
@@ -451,7 +463,7 @@ namespace mikoto::logging::stacktrace {
     auto ToString() -> eastl::string {
         MKT_BEGIN_PROFILER();
 
-        return cpptrace::generate_trace().to_string().c_str();
+        return core::GetStackTrace().c_str();
     }
 
 }// mikoto

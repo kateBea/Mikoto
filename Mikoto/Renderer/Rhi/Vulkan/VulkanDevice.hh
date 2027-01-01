@@ -877,6 +877,7 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto IsInitialized() const -> bool override;
 
         MKT_NODISCARD auto SupportsBCTextureCompression() const -> bool override;
+        MKT_NODISCARD auto SupportsASTCTextureCompression() const -> bool override;
         MKT_NODISCARD auto GetGraphicsApi() const -> renderer::rhi::GraphicsAPI override;
         MKT_NODISCARD auto IsGraphicsApi( renderer::rhi::GraphicsAPI api ) const -> bool override;
 

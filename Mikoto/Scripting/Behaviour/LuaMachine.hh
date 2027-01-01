@@ -29,6 +29,8 @@
 
 namespace mikoto::scripting {
 
+    class LuaDebugger;
+
     /** How a script's functions run. */
     struct LuaExecutionInfo {
         // Marked "--!native".
@@ -69,11 +71,18 @@ namespace mikoto::scripting {
          */
         auto Load( const std::string &source, const std::string &name, std::string &error ) -> bool;
 
+        /** Lets the debugger stop its scripts ( LuaDebugger::Attach ). Before any of them runs. */
+        auto SetDebugger( LuaDebugger *debugger ) -> void;
+
+        /** The call that runs gets its full time again. */
+        auto RestartTimeLimit() -> void;
+
         /**
          * Compiles and runs @p source in new globals, and leaves what it returned on the stack.
+         * @param file Where the source is, for the debugger.
          * @param[out] results How many values that is.
          */
-        auto Run( const std::string &source, const std::string &name, int &results, LuaExecutionInfo &execution, std::string &error ) -> bool;
+        auto Run( const std::string &source, const std::string &name, const std::string &file, int &results, LuaExecutionInfo &execution, std::string &error ) -> bool;
 
         /** How @p source would run, without running it; nothing for a file that does not compile. */
         MKT_NODISCARD auto Inspect( const std::string &source ) -> LuaExecutionInfo;
@@ -111,7 +120,9 @@ namespace mikoto::scripting {
     private:
         // [Internal usage]
         auto Watch() -> void;
-        auto RunOn( lua_State *thread, const std::string &source, const std::string &name, int &results, LuaExecutionInfo &execution, std::string &error ) -> bool;
+        auto RunOn( lua_State *thread, const std::string &source, const std::string &name, const std::string &file, int &results, LuaExecutionInfo &execution, std::string &error ) -> bool;
+        /** Calls as lua_pcall does, with the debugger at errors. */
+        auto ProtectedCall( lua_State *thread, int arguments, int results ) -> int;
         auto CompileNative( lua_State *thread, const std::string &source, LuaExecutionInfo &execution ) const -> void;
 
         static auto OnInterrupt( lua_State *lua, int collecting ) -> void;
@@ -122,6 +133,7 @@ namespace mikoto::scripting {
         lua_State *mState{};
         void *mOwner{};
         bool mHasNative{};
+        LuaDebugger *mDebugger{};
         api::LuaReference mConsole{};
 
         // The time limit. The watcher sets Luau's interrupt when a call is over it, so running

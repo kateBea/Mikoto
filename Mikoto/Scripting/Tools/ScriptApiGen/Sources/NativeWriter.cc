@@ -189,6 +189,20 @@ namespace mikoto::scriptgen {
         const auto &type{ schema.Find( result ) };
 
         // Like strings: a buffer, and a second call with the reported count when it was too small.
+        if ( function.mMember->mKind == MemberKind::eMethod && function.mMember->mList && type.mKind == TypeKind::eValue ) {
+            const std::vector<std::string> output{ "result.data()", "static_cast<std::uint32_t>( result.size() )", "&count" };
+            out << "        std::vector<" << result << "> result( " << kListCapacity << " );\n"
+                << "        std::uint32_t count{};\n"
+                << "        " << call( output ) << "\n\n"
+                << "        if ( count > result.size() ) {\n"
+                << "            result.resize( count );\n"
+                << "            " << call( output ) << "\n"
+                << "        }\n\n"
+                << "        result.resize( count );\n"
+                << "        return result;\n";
+            return;
+        }
+
         if ( function.mMember->mKind == MemberKind::eMethod && function.mMember->mList ) {
             out << "        std::vector<ActorRef> references( " << kListCapacity << " );\n"
                 << "        std::uint32_t count{};\n"

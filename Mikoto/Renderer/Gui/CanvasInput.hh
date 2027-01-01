@@ -25,6 +25,7 @@ namespace mikoto::scene {
 namespace mikoto::renderer {
 
     enum class CanvasNavigation : core::u8;
+    struct CanvasFinger;
 
     /**
      * Routes pointer input in game-image UV coordinates to canvases.
@@ -39,6 +40,15 @@ namespace mikoto::renderer {
      */
     auto UpdateCanvasInput( scene::World& scene, const scene::Camera& camera, core::float2 uv,
                             bool down, bool pressed, bool released, bool allowNewPress ) -> bool;
+
+    /**
+     * Lets fingers hold the sticks and buttons of overlay canvases that stand for a gamepad. Call it after
+     * UpdateCanvasInput.
+     * @param fingers Where they are in the game image, from 0 to 1.
+     * @param hasTouchScreen Whether widgets that are only for touch screens show.
+     * @returns What is held, or nothing when no canvas shows such widgets.
+     */
+    auto UpdateCanvasFingers( scene::World& scene, const scene::Camera& camera, eastl::span<const CanvasFinger> fingers, bool hasTouchScreen ) -> eastl::optional<platform::TouchGamepad>;
 
     /**
      * Releases pointer capture and focus on all scene canvases.

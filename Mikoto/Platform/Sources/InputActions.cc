@@ -16,8 +16,11 @@
 
 #include <EASTL/algorithm.h>
 
+#include <fmt/format.h>
+
 #include <Core/YamlParser.hh>
 
+#include <Platform/ActionManager.hh>
 #include <Platform/GamepadCodes.hh>
 #include <Platform/InputActions.hh>
 #include <Platform/KeyCodes.hh>
@@ -44,6 +47,34 @@ namespace mikoto::platform {
 
     static auto Stick( GamepadAxis axis, core::f32 scale = 1.0f ) -> InputBinding {
         return { .mKind = InputControlKind::eGamepadAxis, .mControl = static_cast<core::i32>( axis ), .mScale = scale };
+    }
+
+    static constexpr core::cstr kGamepadButtonNames[]{ "South", "East", "West", "North", "Back", "Guide", "Start", "Left Stick", "Right Stick",
+        "Left Shoulder", "Right Shoulder", "D-Pad Up", "D-Pad Down", "D-Pad Left", "D-Pad Right" };
+    static constexpr core::cstr kGamepadAxisNames[]{ "Left X", "Left Y", "Right X", "Right Y", "Left Trigger", "Right Trigger" };
+
+    template<core::usize Count>
+    static auto NameOf( const char *const ( &names )[Count], core::i32 index ) -> eastl::string {
+        return index >= 0 && static_cast<core::usize>( index ) < Count ? eastl::string{ names[index] } : eastl::string{ "?" };
+    }
+
+    auto GetGamepadButtonNames() -> eastl::span<const core::cstr> {
+        return kGamepadButtonNames;
+    }
+
+    auto DescribeControl( const InputBinding &binding ) -> eastl::string {
+        switch ( binding.mKind ) {
+            case InputControlKind::eKey:
+                return ShortcutKey{ .key = static_cast<KeyCode>( binding.mControl ) }.GetName();
+            case InputControlKind::eMouseButton:
+                return fmt::format( "Mouse {}", binding.mControl + 1 ).c_str();
+            case InputControlKind::eGamepadButton:
+                return ( "Gamepad " + NameOf( kGamepadButtonNames, binding.mControl ) );
+            case InputControlKind::eGamepadAxis:
+                return ( "Gamepad " + NameOf( kGamepadAxisNames, binding.mControl ) );
+        }
+
+        return {};
     }
 
     auto GetInputControlKindName( InputControlKind kind ) -> const char * {

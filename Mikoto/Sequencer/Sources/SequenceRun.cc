@@ -139,6 +139,22 @@ namespace mikoto::sequencer {
         return nullptr;
     }
 
+    auto FindMorphed( scene::World &world, const u64 id ) -> scene::Actor * {
+        auto *actor{ id != 0 ? world.FindByID( id ) : nullptr };
+
+        if ( !actor || actor->HasComponent<scene::MorphTargetsComponent>() ) {
+            return actor;
+        }
+
+        for ( const auto child: actor->GetComponent<scene::RelationComponent>().GetChildren() ) {
+            if ( auto *found{ FindMorphed( world, child ) } ) {
+                return found;
+            }
+        }
+
+        return nullptr;
+    }
+
     auto GetHolderPose( scene::World &world, const scene::Actor &holder, const eastl::string_view joint ) -> SequenceTransform {
         auto place{ holder.GetComponent<scene::TransformComponent>().GetWorldTransform() };
 
@@ -320,6 +336,7 @@ namespace mikoto::sequencer {
                 case SequenceTrackType::eActive: EvaluateActive( frame, track, time ); break;
                 case SequenceTrackType::eAnimation: EvaluateAnimation( frame, track, time ); break;
                 case SequenceTrackType::eGoal: EvaluateGoal( frame, track, time ); break;
+                case SequenceTrackType::eMorph: EvaluateMorph( frame, track, time ); break;
                 case SequenceTrackType::ePlay: EvaluatePlay( frame, track, time ); break;
                 case SequenceTrackType::eAudio: EvaluateAudio( frame, track, time ); break;
                 case SequenceTrackType::eEvent: EvaluateEvents( frame, track ); break;
@@ -464,6 +481,19 @@ namespace mikoto::sequencer {
                     .mWeight = weight * static_cast<f32>( section.Evaluate( 0, moment, 1.0 ) ),
                 } );
             }
+        } );
+    }
+
+    auto SequenceRun::EvaluateMorph( SequenceFrame &frame, const SequenceTrack &track, const f64 time ) -> void {
+        const auto *morphed{ FindMorphed( mWorld, GetActor( track.mBinding ) ) };
+
+        if ( !morphed ) {
+            return;
+        }
+
+        ForEachSection( track, time, [&]( const SequenceSection &section, const f64 moment, const f32 weight ) {
+            auto &value{ *frame.mValues.TakeMorph( *morphed, track.mProperty, section.mKeeps ) };
+            value = glm::mix( value, static_cast<f32>( section.Evaluate( 0, moment, static_cast<f64>( value ) ) ), weight );
         } );
     }
 

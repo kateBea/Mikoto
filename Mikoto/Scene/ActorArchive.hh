@@ -24,6 +24,9 @@
 
 namespace mikoto::scene {
 
+    /** The version of documents with whole records of actors: scenes, prefabs and streamed cells. */
+    inline constexpr core::i32 kActorDocumentVersion{ 5 };
+
     /** Serialized actors and shared assets, without a live world or simulation systems. */
     struct ActorArchive {
         yaml::Node mDocument{};
@@ -32,12 +35,15 @@ namespace mikoto::scene {
         mutable filesystem::Path mSourcePath{};
 
         eastl::vector<material::MaterialHandle> mMaterials{};
+        /** Of the prefab file it is, whose instances follow it ( PrefabFiles ); 0 for anything else. */
+        mutable core::u32 mRevision{};
+
         core::u64 mRootActorID{};
         core::usize mActorCount{};
 
         /**
          * Checks a single connected hierarchy and its internal actor/animator references.
-         * Rebuilds cached metadata after capture or load; nested prefab links are rejected.
+         * Rebuilds cached metadata after capture or load. Linked prefabs in it have to be in place ( ExpandPrefabs ).
          */
         auto RebuildMetadata() -> void;
 
@@ -46,9 +52,10 @@ namespace mikoto::scene {
          * The in-memory archive and its shared material references remain unchanged.
          *
          * @param filename Destination anchoring relative asset paths and material sidecars.
+         * @param isLinked Whether only what differs is written of prefabs that are linked.
          * @return Independent YAML document ready for raw or compressed storage.
          */
-        MKT_NODISCARD auto GetStorageDocument( const filesystem::Path &filename ) const -> yaml::Node;
+        MKT_NODISCARD auto GetStorageDocument( const filesystem::Path &filename, bool isLinked = false ) const -> yaml::Node;
     };
 
 }// namespace mikoto::scene

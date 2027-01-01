@@ -46,12 +46,15 @@
 
 #include <Material/SurfaceMaterial.hh>
 
+#include <Math/Random.hh>
+
 #include <Physics/PhysicsSceneBridge.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/ActorMaterialFiles.hh>
 #include <Scene/Component.hh>
 #include <Scene/ComponentSerializer.hh>
+#include <Scene/PrefabLinks.hh>
 #include <Scene/SceneSettingsSerializer.hh>
 #include <Scene/SerializationHelpers.hh>
 #include <Scene/SkyUpgrade.hh>
@@ -59,9 +62,6 @@
 #include <Scene/WorldTextWriter.hh>
 
 namespace mikoto::scene {
-
-    // Version of the actor document format ( scenes, prefabs and streamed cells ).
-    static constexpr core::i32 kSceneDocumentVersion{ 5 };
 
     // Every key that holds a file, written relative to the scene.
     static constexpr eastl::array<eastl::string_view, 28> kAssetPathKeys{
@@ -97,24 +97,6 @@ namespace mikoto::scene {
 
     // How long a scene is written at a time when nothing waits for it.
     static constexpr std::chrono::milliseconds kSceneWriteSlice{ 1'000 };
-
-    // An actor's record with all those below it.
-    static auto SerializeActor( yaml::Emitter &emitter, const Actor *root, const World &world, ActorMaterialTable &materials, ActorMaterialFiles &materialFiles ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( root == nullptr ) {
-            return;
-        }
-
-        ComponentWriter writer{ .mWorld = world, .mActor = *root, .mOutput = emitter, .mMaterialFiles = materialFiles, .mMaterials = materials };
-        OpenActorRecord( writer );
-
-        for ( const auto childID: root->GetComponent<RelationComponent>().GetChildren() ) {
-            SerializeActor( emitter, world.FindByID( childID ), world, materials, materialFiles );
-        }
-
-        CloseActorRecord( emitter );
-    }
 
     auto World::ConvertSceneAssetPaths( yaml::Node node, const filesystem::Path &sceneFile, bool relative ) -> void {
         MKT_BEGIN_PROFILER();
@@ -202,8 +184,8 @@ namespace mikoto::scene {
         return writer.GetText();
     }
 
-    auto World::SerializeSettings( yaml::Emitter &emitter ) const -> void {
-        emitter << yaml::kKey << "Version" << yaml::kValue << kSceneDocumentVersion;
+    auto World::SerializeSettings( yaml::Emitter &emitter, const core::i32 version ) const -> void {
+        emitter << yaml::kKey << "Version" << yaml::kValue << version;
 
         emitter << yaml::kKey << "Scene" << yaml::kValue << GetName().data();
         emitter << yaml::kKey << "Atmosphere" << yaml::kValue;
@@ -246,7 +228,7 @@ namespace mikoto::scene {
         return transform;
     }
 
-    auto World::CaptureHierarchy( const Actor &root ) const -> ActorArchive {
+    auto World::CaptureHierarchy( const Actor &root, const bool keepsLink ) const -> ActorArchive {
         const WorldPreviewPause pause{ *this };
         const auto rootID{ root.GetComponent<TagComponent>().GetGuid() };
 
@@ -268,10 +250,6 @@ namespace mikoto::scene {
                 continue;
             }
 
-            if ( actor != &root && actor->HasComponent<PrefabInstanceComponent>() ) {
-                MKT_THROW_RUNTIME_ERROR( "Unpack nested prefab instances before capturing this hierarchy." );
-            }
-
             for ( const auto child: actor->GetComponent<RelationComponent>().GetChildren() ) {
                 actors.push_back( FindByID( child ) );
             }
@@ -288,7 +266,7 @@ namespace mikoto::scene {
         ActorMaterialTable materials{};
         yaml::Emitter emitter{};
         emitter << yaml::kBeginMap;
-        emitter << yaml::kKey << "Version" << yaml::kValue << kSceneDocumentVersion;
+        emitter << yaml::kKey << "Version" << yaml::kValue << kActorDocumentVersion;
         emitter << yaml::kKey << "Scene" << yaml::kValue << root.GetComponent<TagComponent>().GetTag().c_str();
         emitter << yaml::kKey << "PrefabRoot" << yaml::kValue << rootID;
         emitter << yaml::kKey << "Objects" << yaml::kValue << yaml::kBeginSequence;
@@ -300,7 +278,7 @@ namespace mikoto::scene {
             if ( actor == &root || !included.contains( parent ) ) {
                 // Group members can be transform roots. Their logical ownership
                 // remains in GroupComponent rather than inventing transform parents.
-                SerializeActor( emitter, actor, *this, materials, materialFiles );
+                WriteActorRecords( emitter, actor, *this, materials, materialFiles );
             }
         }
 
@@ -319,8 +297,10 @@ namespace mikoto::scene {
             }
         };
 
-        for ( auto actor: archive.mDocument["Objects"] ) {
-            stripRootLink( stripRootLink, actor );
+        if ( !keepsLink ) {
+            for ( auto actor: archive.mDocument["Objects"] ) {
+                stripRootLink( stripRootLink, actor );
+            }
         }
 
         // A group can own actors whose transform parents are elsewhere. A prefab
@@ -379,12 +359,12 @@ namespace mikoto::scene {
         yaml::Emitter emitter{};
 
         emitter << yaml::kBeginMap;
-        emitter << yaml::kKey << "Version" << yaml::kValue << kSceneDocumentVersion;
+        emitter << yaml::kKey << "Version" << yaml::kValue << kActorDocumentVersion;
         emitter << yaml::kKey << "Scene" << yaml::kValue << GetName().data();
         emitter << yaml::kKey << "Objects" << yaml::kValue << yaml::kBeginSequence;
 
         for ( const auto id: roots ) {
-            SerializeActor( emitter, FindByID( id ), *this, materials, materialFiles );
+            WriteActorRecords( emitter, FindByID( id ), *this, materials, materialFiles );
         }
 
         emitter << yaml::kEndSequence;
@@ -429,7 +409,7 @@ namespace mikoto::scene {
     static constexpr core::usize kLargeHierarchyActors{ 100000 };
     static constexpr core::u32 kLargeHierarchyDepth{ 129 };
 
-    // Documents newer than kSceneDocumentVersion are refused, older ones read as they were:
+    // Documents newer than kPrefabLinksVersion are refused, older ones read as they were:
     // materials in a table since 2, in files since 3, and actor ids since 5.
     static constexpr core::i32 kMaterialTableVersion{ 2 };
     static constexpr core::i32 kMaterialFilesVersion{ 3 };
@@ -639,7 +619,7 @@ namespace mikoto::scene {
 
             const auto version{ data["Version"].as<core::i32>( 1 ) };
 
-            if ( version < 1 || version > kSceneDocumentVersion ) {
+            if ( version < 1 || version > kPrefabLinksVersion ) {
                 MKT_THROW_RUNTIME_ERROR( "Unsupported scene version." );
             }
 
@@ -692,12 +672,27 @@ namespace mikoto::scene {
             eastl::vector<Actor *> actors{};
             actors.reserve( records.size() );
 
+            // The others follow from the root's, so that a scene doesn't have to name them.
+            const auto prefabRoot{ data["PrefabRoot"].as<core::u64>( 0 ) };
+            const core::u64 rootGuid{ static_cast<core::u32>( math::random::Guid{} ) };
+            const auto makeGuid{ [&]( const ActorRecord &record, const core::usize index ) -> core::u64 {
+                if ( keepFileIDs ) {
+                    return record.mFileID;
+                }
+
+                if ( index < ids.size() ) {
+                    return ids[index];
+                }
+
+                return record.mFileID == prefabRoot ? rootGuid : MakePrefabActorID( rootGuid, record.mFileID );
+            } };
+
             for ( const auto &record: records ) {
                 ActorCreateInfo info{};
                 info.mName = record.mName;
                 info.mEntityType = record.mType;
                 info.mRoot = record.mParent < 0 ? nullptr : actors.at( record.mParent );
-                info.mGuid = keepFileIDs ? record.mFileID : actors.size() < ids.size() ? ids[actors.size()] : 0;
+                info.mGuid = makeGuid( record, actors.size() );
                 auto *actor{ CreateActorDefault( info ) };
 
                 actors.push_back( actor );
@@ -774,7 +769,20 @@ namespace mikoto::scene {
                     root->GetComponent<TransformComponent>().SetTransform( *rootTransform );
                 }
 
-                root->AddComponent<PrefabInstanceComponent>( sourcePath, name.c_str() );
+                PrefabInstanceComponent instance{ sourcePath, name.c_str() };
+
+                if ( const auto revision{ data["PrefabRevision"].as<core::u32>( 0 ) }; revision != 0 ) {
+                    eastl::vector<PrefabInstanceComponent::LinkedActor> linked{};
+
+                    for ( core::usize index{}; index < records.size(); ++index ) {
+                        linked.push_back( { .mFile = records[index].mFileID, .mActor = createdActors[index] } );
+                    }
+
+                    instance.Link( revision, eastl::move( linked ) );
+                }
+
+                // One that was made from another prefab had a link to that one.
+                root->GetOrEmplace<PrefabInstanceComponent>() = instance;
 
                 // Other machines make it with the same ids.
                 if ( root->HasComponent<NetworkActorComponent>() ) {
@@ -834,6 +842,7 @@ namespace mikoto::scene {
 
         constexpr core::usize kMaximumWorldBytes{ 1024ull * 1024 * 1024 };
         auto data{ core::YamlParser::Parse( file->GetDecodedContents( kMaximumWorldBytes ) ) };
+        ExpandPrefabs( data, file->GetPath() );
 
         // With a current cook, the streamed hierarchies stay in their cell files until a
         // streaming source comes near ( WorldPartition::Build, Update ).
@@ -890,6 +899,7 @@ namespace mikoto::scene {
         constexpr core::usize kMaximumWorldBytes{ 1024ull * 1024 * 1024 };
         const auto file{ filesystem::FileHandle::New( path ) };
         auto document{ core::YamlParser::Parse( file->GetDecodedContents( kMaximumWorldBytes ) ) };
+        ExpandPrefabs( document, path );
 
         if ( document["RelativeAssetPaths"].as<bool>( false ) ) {
             ConvertSceneAssetPaths( document, path, false );
@@ -963,10 +973,11 @@ namespace mikoto::scene {
         checked.RebuildMetadata();
         auto document{ yaml::Clone( archive.mDocument ) };
         document["PrefabRoot"] = checked.mRootActorID;
+        document["PrefabRevision"] = archive.mRevision;
         return LoadActorDocument( document, archive.mSourcePath, &archive.mMaterials, ActorDocumentMode::ePrefab, parent, rootTransform, nullptr, ids );
     }
 
-    auto ActorArchive::GetStorageDocument( const filesystem::Path &filename ) const -> yaml::Node {
+    auto ActorArchive::GetStorageDocument( const filesystem::Path &filename, const bool isLinked ) const -> yaml::Node {
         auto document{ yaml::Clone( mDocument ) };
         ActorMaterialFiles materials{ filename, true };
         const auto resolve = [&]( auto &&self, yaml::Node node ) -> void {
@@ -1000,6 +1011,19 @@ namespace mikoto::scene {
         };
 
         resolve( resolve, document );
+
+        if ( isLinked ) {
+            const auto files{ GetMaterialFiles( document, filename ) };
+            yaml::Node objects{ yaml::NodeType::eSequence };
+
+            for ( const auto &object: document["Objects"] ) {
+                objects.push_back( CollapsePrefabs( object, files ) );
+            }
+
+            document["Objects"] = objects;
+            document["Version"] = HasPrefabLinks( objects ) ? kPrefabLinksVersion : kActorDocumentVersion;
+        }
+
         World::ConvertSceneAssetPaths( document, filename, true );
         document["RelativeAssetPaths"] = true;
         return document;

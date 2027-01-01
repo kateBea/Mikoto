@@ -916,6 +916,11 @@ namespace mikoto::editor {
             else if ( const auto texture{ element.mType == CanvasCommandType::eSprite ? element.GetTexture() : renderer::rhi::TextureHandle{} } ) {
                 draw->AddImageQuad( imgui::ImGuiService::Get()->GetTextureID( texture ), corners[0], corners[1], corners[2], corners[3], { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f }, color );
             }
+            else if ( element.mType == CanvasCommandType::eStick ) {
+                const auto middle{ getPoint( size * 0.5f ) };
+                const auto edge{ getPoint( { size.x * 0.5f, 0.0f } ) };
+                draw->AddCircleFilled( middle, glm::length( float2{ edge.x - middle.x, edge.y - middle.y } ), color );
+            }
             else if ( element.mType != CanvasCommandType::eText && element.mType != CanvasCommandType::eSprite ) {
                 draw->AddConvexPolyFilled( corners.data(), static_cast<int>( corners.size() ), color );
             }

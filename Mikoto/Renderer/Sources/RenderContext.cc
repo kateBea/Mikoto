@@ -85,6 +85,28 @@ void main() {
 }
 )" };
 
+    // The first row is at the bottom there ( Shader::CrossCompileSpirv ).
+    static constexpr eastl::string_view kQuadVertexOpenGLES{ R"(#version 320 es
+layout( location = 0 ) out vec2 uv;
+
+void main() {
+    uv = vec2( ( gl_VertexID << 1 ) & 2, gl_VertexID & 2 );
+    gl_Position = vec4( uv * 2.0 - 1.0, 0.0, 1.0 );
+}
+)" };
+
+    static constexpr eastl::string_view kQuadPixelOpenGLES{ R"(#version 320 es
+precision highp float;
+layout( binding = 0 ) uniform sampler2D picture;
+
+layout( location = 0 ) in vec2 uv;
+layout( location = 0 ) out vec4 color;
+
+void main() {
+    color = texture( picture, uv );
+}
+)" };
+
     static constexpr eastl::string_view kQuadVertexHlsl{ R"(
 struct Output {
     float2 mUv : TEXCOORD0;
@@ -264,6 +286,10 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
         }
         else if ( mDevice->IsGraphicsApi( GraphicsAPI::eOpenGL ) ) {
             source = vertex ? kQuadVertexOpenGL : kQuadPixelOpenGL;
+            language = ShaderLanguage::eGLSL;
+        }
+        else if ( mDevice->IsGraphicsApi( GraphicsAPI::eOpenGLES ) ) {
+            source = vertex ? kQuadVertexOpenGLES : kQuadPixelOpenGLES;
             language = ShaderLanguage::eGLSL;
         }
 
@@ -497,31 +523,24 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
 
     auto RenderContext::RecordCopy( ICommandList& commands, TextureHandle picture, TextureHandle image ) -> void {
         MKT_BEGIN_PROFILER();
-
-        // The picture can still have last frame's size during a resize, and a copy never scales:
-        // it takes what fits both, and the rest is cleared.
         const TextureSlice region{
-            .mWidth = eastl::min( picture->GetWidth(), image->GetWidth() ),
-            .mHeight = eastl::min( picture->GetHeight(), image->GetHeight() ),
+            .mWidth = image->GetWidth(),
+            .mHeight = image->GetHeight(),
             .mDepth = 1
         };
-        auto usage{ kAcquired };
-
-        if ( region.mWidth != image->GetWidth() || region.mHeight != image->GetHeight() ) {
-            Transition( commands, image, usage, kDrawnTo );
-            commands.SetClearColor( image.GetPtr(), kColorBlack );
-            usage = kDrawnTo;
-        }
 
         Transition( commands, picture, kSampled, kCopiedFrom );
-        Transition( commands, image, usage, kCopiedTo );
+        Transition( commands, image, kAcquired, kCopiedTo );
         commands.Copy( picture.GetPtr(), region, image.GetPtr(), region );
         Transition( commands, image, kCopiedTo, kPresented );
         Transition( commands, picture, kCopiedFrom, kSampled );
     }
 
     auto RenderContext::CanCopy( const ITexture& picture, const ITexture& image ) -> bool {
-        return picture.GetFormat() == image.GetFormat() && picture.GetSampleCount() == image.GetSampleCount();
+        // A copy doesn't scale. Pictures have another size than the window where the render resolution says so,
+        // and for a frame while the window is being resized.
+        return picture.GetWidth() == image.GetWidth() && picture.GetHeight() == image.GetHeight() &&
+               picture.GetFormat() == image.GetFormat() && picture.GetSampleCount() == image.GetSampleCount();
     }
 
     auto RenderContext::SetPresentTarget( TextureHandle texture ) -> void {

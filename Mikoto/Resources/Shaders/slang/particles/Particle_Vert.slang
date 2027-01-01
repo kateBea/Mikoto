@@ -13,20 +13,11 @@
 // limitations under the License.
 
 // Expands each particle record into a quad. The list ( sorted alpha or unsorted additive )
-// gives the record per instance; the sprite record gives how to orient it:
-//   camera:     in the view plane, spun by the particle rotation;
-//   velocity:   the quad's height along the velocity, its width facing the camera;
-//   fixed axis: in the plane normal to a world axis, spun by the rotation.
-// The pivot moves the quad so that point of it sits on the particle.
+// gives the record per instance; the sprite record gives how to orient it ( ParticleQuad.slang ).
 
 #pragma once
 
-#include "base/Camera_Helpers.slang"
-#include "base/Memory_Helpers.slang"
 #include "Particle.slang"
-
-static const float kMinimumSpeed = 0.0001;
-static const float kNearlyVertical = 0.99;
 
 // Outside the clip volume.
 static const float4 kDroppedPosition = float4( 2.0, 2.0, 2.0, 1.0 );
@@ -62,17 +53,8 @@ struct VSOutput {
 
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
 
-float2 Rotate( float2 value, float angle ) {
-    float s;
-    float c;
-    sincos( angle, s, c );
-    return float2( c * value.x - s * value.y, s * value.x + c * value.y );
-}
-
 [shader( "vertex" )]
 VSOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID ) {
-    static const float2 corners[kVerticesPerQuad] = { float2( -1, -1 ), float2( 1, -1 ), float2( 1, 1 ),
-        float2( -1, -1 ), float2( 1, 1 ), float2( -1, 1 ) };
     VSOutput o = {};
 
     // Reuse the camera value for all projections in this invocation.
@@ -86,46 +68,9 @@ VSOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID ) {
         return o;
     }
 
-    float2 corner = corners[vertexID];
-
-    // Pivot ( 0.5, 0.5 ) is the centre; ( 0, 0 ) puts the bottom-left corner on the particle.
-    float2 local = corner + 1.0 - 2.0 * sprite.mPivotSoftness.xy;
-    float2 halfExtent = float2( p.mPositionSize.w * sprite.mAxisAspect.w, p.mPositionSize.w ) * 0.5;
-    float3 position = p.mPositionSize.xyz;
-    uint facing = sprite.mOptions.x;
-    float rotation = p.mVelocityRotation.w;
-
-    if ( facing == kParticleFacingCamera ) {
-        // Offset in view space: faces a perspective or orthographic camera alike.
-        float4 viewPosition = mul( camera.mViewMatrix, float4( position, 1 ) );
-        viewPosition.xy += Rotate( local, rotation ) * halfExtent;
-        o.mPosition = mul( camera.mProjection, viewPosition );
-    }
-    else {
-        float3 right;
-        float3 up;
-
-        if ( facing == kParticleFacingVelocity ) {
-            // Height along the velocity; the width turns towards the camera around it.
-            float3 toCamera = normalize( camera.mViewPosition.xyz - position );
-            float speed = length( p.mVelocityRotation.xyz );
-            up = speed > kMinimumSpeed ? p.mVelocityRotation.xyz / speed : float3( 0, 1, 0 );
-            right = cross( up, toCamera );
-            right = length( right ) > kMinimumSpeed ? normalize( right ) : float3( 1, 0, 0 );
-        }
-        else {
-            // Any basis of the plane normal to the axis, then the rotation spins the quad in it.
-            float3 axis = sprite.mAxisAspect.xyz;
-            float3 helper = abs( axis.y ) < kNearlyVertical ? float3( 0, 1, 0 ) : float3( 1, 0, 0 );
-            right = normalize( cross( helper, axis ) );
-            up = cross( axis, right );
-            local = Rotate( local, rotation );
-        }
-
-        float3 world = position + right * local.x * halfExtent.x + up * local.y * halfExtent.y;
-        o.mPosition = CameraClipPosition( float4( world, 1 ), camera );
-    }
-
+    ParticleQuad quad = GetParticleQuad( p, sprite );
+    float2 corner = GetParticleCorner( vertexID );
+    o.mPosition = CameraClipPosition( float4( GetParticleCornerPosition( quad, GetParticleView( camera ), corner ), 1 ), camera );
     o.mLocal = corner;
     o.mColor = p.mColor;
     o.mSoftness = sprite.mPivotSoftness.z;
@@ -133,7 +78,7 @@ VSOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID ) {
     o.mBloomIntensity = sprite.mPivotSoftness.w;
     o.mGraphIndex = sprite.mOptions.z;
     o.mAge = asfloat( p.mData.w );
-    o.mWorldPosition = position;
+    o.mWorldPosition = quad.mPosition;
     o.mFlipbook = uint3( sprite.mFlipbook.xy, p.mData.z );
     o.mOtherTexture = kInvalidParticleTextureIndex;
 

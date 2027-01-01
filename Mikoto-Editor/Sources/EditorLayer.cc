@@ -59,6 +59,7 @@
 #include <Core/Exception.hh>
 #include <Text/LocalizationService.hh>
 #include <Core/Profiler.hh>
+#include <Core/TimeService.hh>
 #include <Core/WorkStatus.hh>
 
 #include <Memory/HeapAllocator.hh>
@@ -92,6 +93,7 @@
 #include <Panels/VideoViewerPanel.hh>
 #include <Panels/ReferenceRenderPanel.hh>
 #include <Panels/SequenceRenderPanel.hh>
+#include <Panels/SpriteSheetPanel.hh>
 #include <Panels/GamePreviewPanel.hh>
 #include <Panels/FaceShadowPanel.hh>
 #include <Panels/FracturePanel.hh>
@@ -111,9 +113,12 @@
 #include <Panels/SceneControls.hh>
 #include <Panels/ScriptGraphPanel.hh>
 #include <Panels/EditorCameraPanel.hh>
+#include <Panels/ExportPanel.hh>
 #include <Panels/StatsPanel.hh>
 #include <Panels/ViewportPanel.hh>
 #include <Panels/WaterPanel.hh>
+
+#include <Navigation/NavigationSystem.hh>
 
 #include <Physics/PhysicSystem.hh>
 
@@ -137,6 +142,7 @@
 #include <Scripting/ScriptingService.hh>
 #include <Scripting/Behaviour/BehaviourWorldSystem.hh>
 #include <Scripting/Behaviour/ExecutionOrder.hh>
+#include <Scripting/Behaviour/LuaDebugger.hh>
 #if defined( MIKOTO_EDITOR_TRACY_VIEWER )
 #include <Panels/InstrumentationPanel.hh>
 #endif
@@ -151,6 +157,7 @@
 #include <Panels/RigPanel.hh>
 #include <Panels/AudioProfilerPanel.hh>
 #include <Panels/CompilerStatusPanel.hh>
+#include <Panels/DebuggerPanel.hh>
 #include <Panels/ContentBrowserPanel.hh>
 #include <Panels/MaterialEditorPanel.hh>
 #include <Panels/MaterialFunctionPanel.hh>
@@ -169,8 +176,9 @@ namespace mikoto::editor {
     using namespace mikoto::renderer;
     using namespace mikoto::renderer::rhi;
 
-    EditorLayer::EditorLayer( platform::IWindow *window )
-        : mName{ "EditorLayer" } {
+    EditorLayer::EditorLayer( platform::IWindow *window, EditorFrame frame )
+        : mFrame{ std::move( frame ) },
+          mName{ "EditorLayer" } {
         mContext.mWindow = window;
         mContext.mDevice = renderer::RenderSystem::Get()->GetGpuDevice();
 
@@ -179,7 +187,9 @@ namespace mikoto::editor {
         mLayouts = eastl::make_unique<EditorLayouts>( mContext );
         mWorkspace = eastl::make_unique<EditorWorkspace>( mContext );
         mPlaySession = eastl::make_unique<EditorPlaySession>( mContext );
+        mPrefabStage = eastl::make_unique<EditorPrefabStage>( mContext );
         mAssetDrop = eastl::make_unique<EditorAssetDrop>( mContext );
+        mDebugging = eastl::make_unique<EditorDebugging>( mContext );
         mMcp = eastl::make_unique<EditorMcp>( mContext );
 
         mContext.mLayer = this;
@@ -188,7 +198,9 @@ namespace mikoto::editor {
         mContext.mLayouts = mLayouts.get();
         mContext.mWorkspace = mWorkspace.get();
         mContext.mPlaySession = mPlaySession.get();
+        mContext.mPrefabStage = mPrefabStage.get();
         mContext.mAssetDrop = mAssetDrop.get();
+        mContext.mDebugging = mDebugging.get();
         mContext.mMcp = mMcp.get();
     }
 
@@ -225,9 +237,15 @@ namespace mikoto::editor {
         mContext.mWorkspace->InitEmptyScene();
         InitEditorPanels();
         mContext.mLayouts->Initialize();
+        mContext.mDebugging->Initialize( [this]( const std::function<bool()> &isOver ) -> void {
+            RunFrames( isOver );
+        } );
 
         // Scripts edited while they run are reloaded with their fields.
         scripting::BehaviourWorldSystem::SetHotReloadEnabled( true );
+
+        // Where can be walked is kept beside the scenes that are edited.
+        navigation::NavigationSystem::SetKeepsFiles( true );
     }
 
     auto EditorLayer::OnDestroy() -> void {
@@ -242,6 +260,8 @@ namespace mikoto::editor {
         mContext.mWorkspaceOperation.Reset();
         mContext.mBackgroundTasks.Wait();
         mContext.mPlaySession->StopPlay();
+        mContext.mPrefabStage->Discard();
+        mContext.mDebugging->Shutdown();
 
         if ( auto *preferences{ mContext.mPanelRegistry.Get<PreferencesPanel>() } ) {
             preferences->SaveChanges();
@@ -303,6 +323,7 @@ namespace mikoto::editor {
     auto EditorLayer::OnUpdate( float timeStep ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
         const memory::AllocationScope memoryOwner{ "Editor/Application" };
+        mAreViewsDrawn = false;
 
         // Might not need to update every frame
         mContext.mEditorState->UpdatePrefabs();
@@ -338,6 +359,7 @@ namespace mikoto::editor {
             return;
         }
 
+        mContext.mDebugging->Update();
         mContext.mPlaySession->UpdatePlayRequests();
 
         // Play changes are discarded on Stop, so they are not recorded and undo waits for Stop.
@@ -345,6 +367,9 @@ namespace mikoto::editor {
         auto &undo{ mContext.mEditorState->mUndo };
         undo.SetEnabled( !mContext.mEditorState->mRuntimeActive );
         undo.ApplyRequests( *mContext.mEditorState );
+        mContext.mPrefabStage->Update();
+        mContext.mEditorState->mMultiEdit.Update( *mContext.mEditorState );
+        mContext.mEditorState->mPlacedPrefabs.Update( *mContext.mEditorState );
 
         // Agents' requests run here: between frames like undo, before the world updates.
         mMcp->Update();
@@ -362,21 +387,23 @@ namespace mikoto::editor {
         // status bar and document tab without changing the tab's identity.
         mContext.mEditorState->mHasUnsavedChanges = mContext.mEditorState->mActiveScene->IsCompressionEnabled() != mContext.mEditorState->mSavedSceneCompression;
         mContext.mEditorState->mHasUnsavedChanges |= undo.IsUnsaved( { .mKind = UndoDocumentKind::eScene } );
+        mContext.mEditorState->mHasUnsavedChanges |= mContext.mPrefabStage->GetSceneUndo().IsUnsaved( { .mKind = UndoDocumentKind::eScene } );
+
         if ( mContext.mProject ) {
             mContext.mProject->SetSceneRendererSettings( mContext.mEditorRenderer->GetSettings() );
             mContext.mEditorState->mHasUnsavedChanges |= mContext.mProject->HasUnsavedChanges();
         }
 
-        UpdateWorkspaceViews( timeStep );
-
-        const auto *scenePanel{ mContext.mPanelRegistry.Get<ViewportPanel>() };
-        SetCameraCapture( mContext.mEditorState->mScreenPresentTarget != ScreenPresentTarget::eGame &&
-                          scenePanel && scenePanel->IsCameraNavigating() && !mContext.mWorkspace->IsWorkspaceBusy() );
+        DrawViews( timeStep );
 
         if ( mContext.mEditorState->mRuntimeActive ) {
             // Let the Game panel route this frame's input before scripts run.
             // Publish the scripted camera pose before either viewport renders.
-            UpdateSceneState( timeStep );
+            {
+                const EditorDebugging::Moment moment{ *mContext.mDebugging };
+                UpdateSceneState( timeStep );
+            }
+
             UpdateRendererState( timeStep );
             mContext.mPlaySession->UpdateGameCamera();
         }
@@ -386,6 +413,63 @@ namespace mikoto::editor {
 
         RenderWorkspace( timeStep );
         DrawEditorOverlays();
+    }
+
+    auto EditorLayer::DrawViews( const float timeStep ) -> void {
+        UpdateWorkspaceViews( timeStep );
+        mAreViewsDrawn = true;
+
+        const auto *scenePanel{ mContext.mPanelRegistry.Get<ViewportPanel>() };
+        SetCameraCapture( mContext.mEditorState->mScreenPresentTarget != ScreenPresentTarget::eGame &&
+                          scenePanel && scenePanel->IsCameraNavigating() && !mContext.mWorkspace->IsWorkspaceBusy() );
+    }
+
+    auto EditorLayer::RunFrames( const std::function<bool()> &isOver ) -> void {
+        const bool wereViewsDrawn{ mAreViewsDrawn };
+        const auto drawViews{ [this] {
+            mContext.mEditorState->mScenePreviewRequested = false;
+            mContext.mEditorState->mGamePreviewRequested = false;
+            scripting::ScriptingService::Get()->SetInputFocus( false, false );
+
+            const auto timeStep{ core::as<float>( core::TimeService::Get()->GetTimeStep() ) };
+            UpdateCameraState( timeStep );
+            DrawViews( timeStep );
+        } };
+
+        if ( !wereViewsDrawn ) {
+            drawViews();
+        }
+
+        while ( true ) {
+            RenderWorkspace( 0.0f );
+            DrawEditorOverlays();
+            mFrame.mEnd();
+
+            bool hasFrame{};
+
+            while ( !hasFrame ) {
+                hasFrame = mFrame.mBegin( isOver() );
+                mContext.mDebugging->Update();
+
+                // The editor is closed: the script goes on, and this frame is the last.
+                if ( !mFrame.mIsRunning() ) {
+                    scripting::LuaDebugger::Get().Release();
+                }
+            }
+
+            mAreViewsDrawn = false;
+            mContext.mLayouts->Update();
+
+            if ( isOver() ) {
+                break;
+            }
+
+            drawViews();
+        }
+
+        if ( wereViewsDrawn ) {
+            drawViews();
+        }
     }
 
     auto EditorLayer::DrawLoadingWorkspace( float timeStep ) -> void {
@@ -644,6 +728,14 @@ namespace mikoto::editor {
             return;
         }
 
+        if ( mContext.mPrefabStage->IsOpen() ) {
+            mContext.mPrefabStage->Close( [] {
+                platform::EventSystem::Get()->Queue<platform::WindowCloseEvent>();
+            } );
+            event.SetHandled( true );
+            return;
+        }
+
         if ( mContext.mProject && !mContext.mEditorState->mViewerMode ) {
             try {
                 mContext.mProject->SetSceneRendererSettings( mContext.mEditorRenderer->GetSettings() );
@@ -669,6 +761,10 @@ namespace mikoto::editor {
         const auto key{ event.GetKeyCode() };
         const auto shortcutModifiers{ event.GetModifiers() & ( ModKey::eControl | ModKey::eShift | ModKey::eAlt | ModKey::eSuper ) };
         const bool isPlain{ shortcutModifiers == ModKey::eNone };
+
+        if ( mContext.mDebugging->HandleKeyPressed( key, shortcutModifiers, event.IsRepeated() ) ) {
+            return;
+        }
 
         // These work while a game runs, too.
         const bool viewportShortcut{ isPlain && ( key == KeyCode::Key_F8 || key == KeyCode::Key_F10 || key == KeyCode::Key_F11 ) };
@@ -742,7 +838,10 @@ namespace mikoto::editor {
     }
 
     auto EditorLayer::SetCameraCapture( bool enabled ) -> void {
-        if ( enabled != mContext.mWindow->IsCursorMode( platform::CursorMode::eDisabled ) ) {
+        // A cursor the playing game has locked is not the Scene view's to free.
+        const bool isGames{ !enabled && scripting::ScriptingService::Get()->GetCursor().IsLocked() };
+
+        if ( !isGames && enabled != mContext.mWindow->IsCursorMode( platform::CursorMode::eDisabled ) ) {
             mContext.mWindow->SetCursorMode( enabled ? platform::CursorMode::eDisabled : platform::CursorMode::eNormal );
         }
 
@@ -1073,6 +1172,7 @@ namespace mikoto::editor {
 
         mContext.mPanelRegistry.Register<GamePreviewPanel>( GamePreviewPanelCreateInfo{
             .mState = mContext.mEditorState.get(),
+            .mWindow = mContext.mWindow,
             .mGroup = kPanelGroupFirst,
             .mIsToggleable = true } );
 
@@ -1177,6 +1277,10 @@ namespace mikoto::editor {
             .mTasks = &mContext.mBackgroundTasks,
             .mGroup = "panel_group_materials",
             .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<SpriteSheetPanel>( SpriteSheetPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+        } );
 
         mContext.mPanelRegistry.Register<LandscapePanel>( LandscapePanelCreateInfo{
             .mState = mContext.mEditorState.get(),
@@ -1333,6 +1437,24 @@ namespace mikoto::editor {
             .mOpenRenderer = [this]() {
                 mContext.mPanelRegistry.Get<RendererPanel>()->SetVisible( true );
             },
+            .mGroup = "",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<DebuggerPanel>( DebuggerPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "panel_group_performance",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<ExportPanel>( ExportPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mTasks = &mContext.mBackgroundTasks,
+            .mDevice = mContext.mDevice,
+            .mGetProject = [this]() -> project::Project * {
+                return mContext.mEditorState->mHasProject && !mContext.mEditorState->mViewerMode ? mContext.mProject.GetPtr() : nullptr;
+            },
+            .mIsBusy = [this] { return mContext.mWorkspace->IsWorkspaceBusy(); },
+            .mSaveProject = [this] { mContext.mWorkspace->SaveProject(); },
+            .mShowCompiler = [this] { mContext.mPanelRegistry.Get<CompilerStatusPanel>()->Focus(); },
             .mGroup = "",
             .mIsToggleable = true } );
 
@@ -1565,7 +1687,8 @@ namespace mikoto::editor {
             // ViewportPanel guards authoring actions locally while observing the runtime.
             const bool viewportPanel{ panel.get() == mContext.mPanelRegistry.Get<GamePreviewPanel>() ||
                                       panel.get() == mContext.mPanelRegistry.Get<ViewportPanel>() };
-            const bool independentPanel{ panel.get() == mContext.mPanelRegistry.Get<AudioPanel>()
+            const bool independentPanel{ panel.get() == mContext.mPanelRegistry.Get<AudioPanel>() ||
+                                         panel.get() == mContext.mPanelRegistry.Get<DebuggerPanel>()
 #if defined( MIKOTO_EDITOR_TRACY_VIEWER )
                                          || panel.get() == mContext.mPanelRegistry.Get<InstrumentationPanel>()
 #endif
@@ -1576,6 +1699,8 @@ namespace mikoto::editor {
             ImGui::EndDisabled();
         }
 
+        // Scripts can change while the game runs, and are loaded again then.
+        mContext.mPanelRegistry.Get<HierarchyPanel>()->DrawScriptEditor();
         mContext.mWorkspace->DrawProjectLauncher();
 
         // Make physics debug image dockable
@@ -1619,6 +1744,7 @@ namespace mikoto::editor {
                 volumes.mShowPointLightRanges = view.mShowPointLightRanges;
                 volumes.mShowSpotLightRanges = view.mShowSpotLightRanges;
                 volumes.mShowAudioListeners = view.mShowAudioListeners;
+                volumes.mShowNavigation = view.mShowNavigation;
                 volumes.mSelectedOnly = view.mCameraLightVolumesSelectedOnly;
                 volumes.mSelectedEntity = mContext.mEditorState->mSelectedEntityID;
                 volumes.mGameViewport = mContext.mEditorState->mGamePreviewSize;

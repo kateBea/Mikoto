@@ -39,6 +39,7 @@ namespace mikoto::platform {
         auto SetCursorPos( core::float2 pos ) -> void override;
         auto SetScreenMode( ScreenMode mode ) -> void override;
         auto SetCursorMode( CursorMode mode ) -> void override;
+        auto SetCursorArea( const eastl::optional<WindowArea>& area ) -> void override;
         auto SetCursorType( CursorType type ) -> void override;
 
         auto SetWidth( core::i32 width ) -> void override;

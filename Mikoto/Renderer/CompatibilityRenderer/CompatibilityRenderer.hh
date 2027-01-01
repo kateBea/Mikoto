@@ -21,6 +21,9 @@
 
 #include <Renderer/Core/SceneRenderer.hh>
 #include <Renderer/CompatibilityRenderer/CompatibilityPassResources.hh>
+#include <Renderer/Postprocess/Bloom.hh>
+
+#include <Scene/PostProcessVolume.hh>
 
 namespace mikoto::renderer {
     class FrameGraph;
@@ -30,8 +33,9 @@ namespace mikoto::renderer {
      * fixed-slot mode ( FrameGraph::IsBindless ):
      *
      *   Fallback, BrdfLut ( once ) -> EnvironmentBake ( when the sky changes )
-     *   -> Shadows -> Scene ( sky, opaque, blended ) -> ToneMap -> ChromaticAberration
-     *   -> Selection IDs -> Outline -> Output
+     *   -> Shadows -> Scene ( sky, opaque, blended, project shaders, features, text ) -> project effects
+     *   -> Bloom -> ToneMap -> ChromaticAberration -> project effects
+     *   -> Canvas ( sprites, pixel art, interfaces ) -> Selection IDs -> Outline -> Output
      *
      * The graph's shape depends on the resolution, the shadow quality and which effects and
      * overlays are on; a change rebuilds it.
@@ -110,7 +114,10 @@ namespace mikoto::renderer {
             core::uint2 mSize{};
             core::u32 mShadowResolution{};
             bool mSmaa{};
+            bool mBloom{};
             bool mAberration{};
+            bool mEffects{}; // of the project's shaders
+            bool mGameUiLayers{}; // For filters, once a document is open ( GameUiModule ).
 
             auto operator==( const GraphKey & ) const -> bool = default;
         };
@@ -133,6 +140,9 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto GetGraphKey() const -> GraphKey;
 
+        /** The scene's bloom, or the project's. */
+        MKT_NODISCARD auto GetBloom() -> BloomSettings;
+
     private:
         rhi::IGpuDevice *mDevice{};
         core::u32 mGpuView{};
@@ -151,6 +161,7 @@ namespace mikoto::renderer {
         // A completed target can still hold the outgoing world's last image.
         ViewInputs mInputs{};
         SceneEnvironment mEnvironment{};
+        eastl::vector<scene::PostProcessVolumeContribution> mVolumes{};
         bool mHasSceneOutput{};
         bool mViewPrepared{};
 

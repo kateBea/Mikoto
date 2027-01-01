@@ -318,6 +318,10 @@ namespace mikoto::renderer::vulkan {
                 return VK_FORMAT_BC7_UNORM_BLOCK;
             case renderer::rhi::Format::eBC7_UNORM_SRGB:
                 return VK_FORMAT_BC7_SRGB_BLOCK;
+            case renderer::rhi::Format::eASTC4X4_UNORM:
+                return VK_FORMAT_ASTC_4x4_UNORM_BLOCK;
+            case renderer::rhi::Format::eASTC4X4_UNORM_SRGB:
+                return VK_FORMAT_ASTC_4x4_SRGB_BLOCK;
             case renderer::rhi::Format::eNV12:
                 return VK_FORMAT_G8_B8R8_2PLANE_420_UNORM;
 

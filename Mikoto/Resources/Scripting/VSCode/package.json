@@ -1,0 +1,57 @@
+{
+  "name": "mikoto-luau",
+  "displayName": "Mikoto Luau Debugger",
+  "description": "Debugs the Luau scripts of a game that runs in the Mikoto editor.",
+  "version": "0.1.0",
+  "publisher": "mikoto",
+  "license": "Apache-2.0",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Debuggers"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onDebugResolve:mikoto"
+  ],
+  "contributes": {
+    "breakpoints": [
+      {
+        "language": "luau"
+      },
+      {
+        "language": "lua"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "mikoto",
+        "label": "Mikoto",
+        "languages": [
+          "luau",
+          "lua"
+        ],
+        "configurationAttributes": {
+          "attach": {
+            "properties": {
+              "port": {
+                "type": "number",
+                "description": "The port in the Mikoto editor's Preferences > Script editor.",
+                "default": 4712
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "mikoto",
+            "request": "attach",
+            "name": "Mikoto editor",
+            "port": 4712
+          }
+        ]
+      }
+    ]
+  }
+}

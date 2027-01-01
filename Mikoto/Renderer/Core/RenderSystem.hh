@@ -108,7 +108,7 @@ namespace mikoto::renderer {
         /** Shader modules for this device; frame graphs load through it. */
         MKT_NODISCARD auto GetShaderLibrary() -> ShaderLibrary*;
 
-        /** The project's own shaders; nullptr where they cannot run ( Direct3D 11, OpenGL, a server ). */
+        /** The project's own shaders; nullptr on a server. On Direct3D 11 and OpenGL they only draw ( HasUserTables ). */
         MKT_NODISCARD auto GetUserShaders() -> UserShaderLibrary *;
 
         /** Changes when shaders must be built again ( compiled materials changed ); renderers

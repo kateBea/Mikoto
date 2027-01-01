@@ -15,11 +15,16 @@
 #ifndef MIKOTO_IMGUI_TEXT_EDITOR_HH
 #define MIKOTO_IMGUI_TEXT_EDITOR_HH
 
+#include <string>
+#include <vector>
+
 #include <imgui.h>
 
 #include <EASTL/functional.h>
+#include <EASTL/span.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
+#include <EASTL/vector.h>
 
 #include <TextEditor.h>
 
@@ -70,6 +75,16 @@ namespace mikoto::imgui {
         eastl::string mReplaceAll{};
     };
 
+    /** A line that is seen, with the place between its number and its text. */
+    struct TextMarginLine {
+        core::i32 mLine{}; /**< from 0 */
+        ImVec2 mPosition{}; /**< on the screen */
+        ImVec2 mSize{};
+    };
+
+    /** Finds the words that fit at a place of the text, the likelier ones first. Its column is in bytes. */
+    using TextCompletionSource = eastl::function<std::vector<std::string>( const TextCoordinates& )>;
+
     /** A code editor with syntax colors, line numbers and undo. */
     class TextEditor {
     public:
@@ -98,6 +113,9 @@ namespace mikoto::imgui {
         /** Suggests the language's words, the scripting API's types and the words of the text while typing. */
         auto SetCompletion( bool enable ) -> void;
 
+        /** Suggests what @p source finds, also after each of the @p triggers, such as ".:". */
+        auto SetCompletionSource( TextCompletionSource source, core::cstr triggers ) -> void;
+
         auto SetFindLabels( const TextFindLabels& labels ) -> void;
 
         /** @param drawItems Fills the menu of a right click in the text. */
@@ -123,6 +141,21 @@ namespace mikoto::imgui {
         /** Colors a line, counted from 0, and its number. Edits above move it along. */
         auto AddMarker( core::i32 line, const ImVec4& color, eastl::string_view tooltip ) -> void;
         auto ClearMarkers() -> void;
+
+        /**
+         * Leaves a place between the numbers and the text, where somebody draws and takes clicks.
+         * @param width In letters.
+         * @param draw Called for each line that is seen, with ImGui's cursor at its place.
+         */
+        auto SetMargin( core::u32 width, eastl::function<void( const TextMarginLine& )> draw ) -> void;
+
+        /** Lines, from 0, that somebody wants to find again: edits above move them along. */
+        auto SetMarkedLines( eastl::span<const core::i32> lines ) -> void;
+        MKT_NODISCARD auto GetMarkedLines() const -> eastl::vector<core::i32>;
+
+        MKT_NODISCARD auto GetLineText( core::i32 line ) const -> eastl::string;
+        /** Where the text of a line ends on the screen, while its margin is drawn. */
+        MKT_NODISCARD auto GetTextEnd( const TextMarginLine& line ) const -> ImVec2;
 
         /** Takes the keyboard when it is drawn next. */
         auto Focus() -> void;
@@ -160,10 +193,15 @@ namespace mikoto::imgui {
         // [Internal usage]
         auto Complete( ::TextEditor::AutoCompleteState& state ) const -> void;
 
+        // Every word of the language and of the text.
+        MKT_NODISCARD auto FindWords( const ::TextEditor::AutoCompleteState& state ) const -> std::vector<std::string>;
+
         MKT_NODISCARD auto ToDocumentPosition( const TextCoordinates& position ) const -> ::TextEditor::DocPos;
 
     private:
         ::TextEditor mEditor{};
+        TextCompletionSource mCompletionSource{};
+        std::string mCompletionTriggers{};
 
         TextLanguage mLanguage{ TextLanguage::eNone };
         TextEditorPalette mPalette{ TextEditorPalette::eTheme };

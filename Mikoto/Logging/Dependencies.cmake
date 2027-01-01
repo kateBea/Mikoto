@@ -26,3 +26,7 @@ endif()
 
 target_link_libraries(Mikoto PUBLIC spdlog::spdlog)
 target_compile_definitions(Mikoto PUBLIC SPDLOG_FMT_EXTERNAL)
+
+if(ANDROID)
+    target_link_libraries(Mikoto PUBLIC log)
+endif()

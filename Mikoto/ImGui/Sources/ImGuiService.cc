@@ -342,6 +342,7 @@ namespace mikoto::imgui {
                 isInitialized = ImGui_ImplSDL3_InitForVulkan( *window );
                 break;
             case GraphicsAPI::eOpenGL:
+            case GraphicsAPI::eOpenGLES:
                 isInitialized = mWindow->GetOpenGLContext() && mWindow->GetOpenGLContext()->MakeCurrent() &&
                                 ImGui_ImplSDL3_InitForOpenGL( *window, SDL_GL_GetCurrentContext() );
                 break;

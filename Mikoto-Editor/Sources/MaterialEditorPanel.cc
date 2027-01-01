@@ -55,6 +55,7 @@
 #include <Particles/ParticleMaterial.hh>
 #include <Material/PostProcessMaterial.hh>
 #include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/UserShaders/UserShaderResources.hh>
 #include <Material/SkyboxMaterial.hh>
 #include <Material/TextMaterial.hh>
 #include <Material/Utility.hh>
@@ -828,7 +829,7 @@ namespace mikoto::editor {
             }
 
             // An effect of the project needs what a picture doesn't have: depth, normals, time.
-            if ( post && post->GetCategory() == material::PostProcessMaterialCategory::eCustom && renderer::RenderSystem::Get().GetUserShaders() ) {
+            if ( post && post->GetCategory() == material::PostProcessMaterialCategory::eCustom && renderer::HasUserTables() ) {
                 if ( !mShaderPreview ) {
                     mShaderPreview = eastl::make_unique<ShaderPreview>( mDevice, *mEditorState );
                 }

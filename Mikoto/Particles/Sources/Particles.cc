@@ -15,10 +15,12 @@
 #include <EASTL/string_view.h>
 #include <EASTL/unique_ptr.h>
 
+#include <Renderer/CompatibilityRenderer/CompatibilityFeature.hh>
 #include <Renderer/Core/ViewFeature.hh>
 
 #include <Scene/WorldSystem.hh>
 
+#include <Particles/CompatibilityParticleModule.hh>
 #include <Particles/ParticleSimulationModule.hh>
 #include <Particles/ParticleWorldSystem.hh>
 #include <Particles/Particles.hh>
@@ -33,10 +35,14 @@ namespace mikoto::particles {
         renderer::ViewFeatureRegistry::Register( kViewFeatureName, []( renderer::rhi::RenderResolution resolution ) -> eastl::unique_ptr<renderer::IViewFeature> {
             return eastl::make_unique<ParticleSimulationModule>( resolution );
         } );
+        renderer::CompatibilityFeatureRegistry::Register( kViewFeatureName, []() -> eastl::unique_ptr<renderer::ICompatibilityFeature> {
+            return eastl::make_unique<CompatibilityParticleModule>();
+        } );
     }
 
     auto UnregisterParticles() -> void {
         scene::WorldSystemRegistry::Unregister( kWorldSystemName );
         renderer::ViewFeatureRegistry::Unregister( kViewFeatureName );
+        renderer::CompatibilityFeatureRegistry::Unregister( kViewFeatureName );
     }
 }// namespace mikoto::particles

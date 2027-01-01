@@ -51,7 +51,7 @@ namespace mikoto::editor {
         bool EditorState::ViewSettings::*mValue{};
     };
 
-    static constexpr eastl::array<ViewSwitchPreference, 16> kViewSwitchPreferences{ {
+    static constexpr eastl::array<ViewSwitchPreference, 17> kViewSwitchPreferences{ {
         { "show_settings_button", &EditorState::ViewSettings::mShowSettingsButton },
         { "show_play_controls", &EditorState::ViewSettings::mShowViewportControls },
         { "show_icons", &EditorState::ViewSettings::mShowIcons },
@@ -61,6 +61,7 @@ namespace mikoto::editor {
         { "show_grid", &EditorState::ViewSettings::mShowGrid },
         { "show_bounds", &EditorState::ViewSettings::mShowBounds },
         { "show_audio_listeners", &EditorState::ViewSettings::mShowAudioListeners },
+        { "show_navigation", &EditorState::ViewSettings::mShowNavigation },
         { "show_audio_listener_names", &EditorState::ViewSettings::mShowAudioListenerNames },
         { "show_selected_wireframe", &EditorState::ViewSettings::mShowSelectedWireframe },
         { "show_camera_frustums", &EditorState::ViewSettings::mShowCameraFrustums },
@@ -300,6 +301,14 @@ namespace mikoto::editor {
         mState->mExternalEditor = filesystem::Path{ table["scripting"]["editor"].value_or( std::string{} ) };
         mState->mOpensScriptWorkspace = table["scripting"]["opens_workspace"].value_or( false );
 
+        using DebuggerSettings = EditorState::DebuggerSettings;
+        const auto debugger{ table["debugger"] };
+        mState->mDebuggerSettings = {
+            .mStopsAtErrors = debugger["stops_at_errors"].value_or( true ),
+            .mServesEditors = debugger["serves_editors"].value_or( false ),
+            .mPort = static_cast<core::u16>( glm::clamp( debugger["port"].value_or( static_cast<int>( DebuggerSettings::kDefaultPort ) ), kMinMcpPort, kMaxMcpPort ) ),
+        };
+
         using ScriptEditorSettings = EditorState::ScriptEditorSettings;
         constexpr ScriptEditorSettings kDefaultScriptEditor{};
         const auto scriptEditor{ table["script_editor"] };
@@ -327,6 +336,10 @@ namespace mikoto::editor {
 
         const auto fileDropAnswer{ table["assets"]["dropped_files"].value_or( 0 ) };
         mState->mFileDropAnswer = static_cast<FileDropAnswer>( glm::clamp( fileDropAnswer, 0, static_cast<i32>( FileDropAnswer::eCount ) - 1 ) );
+
+        for ( u32 system{}; system < project::kExportSystemCount; ++system ) {
+            mState->mPlayerFolders[system] = table["players"][project::GetExportSystemName( static_cast<project::ExportSystem>( system ) )].value_or( "" );
+        }
 
         const auto projectApiAnswer{ table["rendering"]["project_api"].value_or( 0 ) };
         mState->mProjectApiAnswer = static_cast<ProjectApiAnswer>( glm::clamp( projectApiAnswer, 0, static_cast<i32>( ProjectApiAnswer::eCount ) - 1 ) );
@@ -392,6 +405,10 @@ namespace mikoto::editor {
                                 { "toolbar_buttons", std::move( toolbarButtons ) } } },
             { "viewport", std::move( viewport ) },
             { "scripting", toml::table{ { "editor", mState->mExternalEditor.GetC_Str() }, { "opens_workspace", mState->mOpensScriptWorkspace } } },
+            { "debugger", toml::table{
+                              { "stops_at_errors", mState->mDebuggerSettings.mStopsAtErrors },
+                              { "serves_editors", mState->mDebuggerSettings.mServesEditors },
+                              { "port", static_cast<int>( mState->mDebuggerSettings.mPort ) } } },
             { "script_editor", toml::table{
                                    { "minimap", scriptEditor.mMinimap },
                                    { "word_wrap", scriptEditor.mWordWrap },
@@ -413,6 +430,13 @@ namespace mikoto::editor {
         // Only what differs from app-config.toml, whose values count otherwise.
         if ( const auto language{ text::LocalizationService::Get()->GetCurrentLanguage() }; language != GetStandardLanguage() ) {
             table["appearance"].as_table()->insert( "language", std::string_view{ GetLocale( language ) } );
+        }
+
+        for ( u32 system{}; system < project::kExportSystemCount; ++system ) {
+            if ( const auto &folder{ mState->mPlayerFolders[system] }; !folder.IsEmpty() ) {
+                auto *players{ table.insert( "players", toml::table{} ).first->second.as_table() };
+                players->insert( project::GetExportSystemName( static_cast<project::ExportSystem>( system ) ), folder.GetC_Str() );
+            }
         }
 
         if ( !mGraphicsApi.empty() ) {

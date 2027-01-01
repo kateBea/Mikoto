@@ -13,14 +13,23 @@
 # limitations under the License.
 
 if(MIKOTO_USE_VCPKG)
-    find_package(nfd CONFIG REQUIRED)
     find_package(zstd CONFIG REQUIRED)
+    find_package(ZLIB REQUIRED)
     target_link_libraries(Mikoto PRIVATE zstd::libzstd_static)
 
-    find_path(MIKOTO_PFD_INCLUDE_DIR portable-file-dialogs.h REQUIRED)
+    # Also for the packages of phones ( Mikoto-Runtime ).
+    target_link_libraries(Mikoto PUBLIC ZLIB::ZLIB)
 
-    target_link_libraries(Mikoto PUBLIC nfd::nfd)
-    target_include_directories(Mikoto PUBLIC "${MIKOTO_PFD_INCLUDE_DIR}" "${MIKOTO_SOURCE_DIR}/Vendor/Filewatch")
+    target_include_directories(Mikoto PUBLIC "${MIKOTO_SOURCE_DIR}/Vendor/Filewatch")
+
+    # Dialogs of computers ( FileDialogs.cc ).
+    if(NOT ANDROID)
+        find_package(nfd CONFIG REQUIRED)
+        find_path(MIKOTO_PFD_INCLUDE_DIR portable-file-dialogs.h REQUIRED)
+
+        target_link_libraries(Mikoto PUBLIC nfd::nfd)
+        target_include_directories(Mikoto PUBLIC "${MIKOTO_PFD_INCLUDE_DIR}")
+    endif()
 else()
     # File storage owns the codec, independently of optional cloud/texture dependencies.
     if(NOT TARGET libzstd_static)
@@ -41,6 +50,25 @@ else()
         FetchContent_MakeAvailable(mikoto_file_zstd)
     endif()
     target_link_libraries(Mikoto PRIVATE libzstd_static)
+
+    # Archives of exported games.
+    find_package(ZLIB QUIET)
+
+    if(NOT TARGET ZLIB::ZLIB)
+        set(ZLIB_BUILD_EXAMPLES OFF)
+
+        FetchContent_Declare(mikoto_zlib
+            GIT_REPOSITORY https://github.com/madler/zlib.git
+            GIT_TAG v1.3.1
+            GIT_SHALLOW TRUE
+            EXCLUDE_FROM_ALL
+        )
+        FetchContent_MakeAvailable(mikoto_zlib)
+        target_include_directories(zlibstatic INTERFACE "${mikoto_zlib_SOURCE_DIR}" "${mikoto_zlib_BINARY_DIR}")
+        add_library(ZLIB::ZLIB ALIAS zlibstatic)
+    endif()
+
+    target_link_libraries(Mikoto PUBLIC ZLIB::ZLIB)
 
     # nativefiledialog-extended
     FetchContent_Declare(nfd

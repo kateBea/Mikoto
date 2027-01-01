@@ -54,6 +54,7 @@ namespace mikoto::animation {
 namespace mikoto::scene {
     class World;
     struct DeformedMeshComponent;
+    struct MorphedMeshComponent;
 }
 
 namespace mikoto::renderer {
@@ -227,7 +228,7 @@ namespace mikoto::renderer {
             core::u32 mMaterial{ kGeometryInvalidIndex };
             core::u32 mPalette{ kGeometryInvalidIndex };
             core::u32 mJob{ kGeometryInvalidIndex };     /**< deformation job */
-            core::u32 mSimulation{ kGeometryInvalidIndex }; /**< simulated surface */
+            core::u32 mSimulation{ kGeometryInvalidIndex }; /**< simulated surface, or the weights of its morph targets */
             core::u32 mWindSlot{ kGeometryInvalidIndex };
 
             // In the draw tables, once it is listed.
@@ -244,6 +245,7 @@ namespace mikoto::renderer {
             bool mDecalMesh{};  /**< over the surface beneath it, no shadow ( MeshComponent::IsDecalMesh ) */
             bool mDecalBuffer{}; /**< a mesh decal drawn into the DBuffer, outside the camera draws */
             bool mActorStatic{}; /**< the actor is marked Static ( baked probe captures draw only these ) */
+            core::u32 mFadeBits{}; /**< GetGeometryFadeBits */
             bool mShadowOnly{}; /**< only light views draw it ( MeshComponent::IsShadowOnly ) */
             core::u32 mDecalChannels{}; /**< the channels a DBuffer mesh decal writes */
             bool mIsMoving{}; /**< it has moved lately ( mMovers ) */
@@ -284,7 +286,7 @@ namespace mikoto::renderer {
             core::u32 mMesh{};
             core::u32 mPalette{ kGeometryInvalidIndex };
             core::u32 mMaterial{ kGeometryInvalidIndex };  /**< displacement source, or invalid */
-            core::u32 mSimulation{ kGeometryInvalidIndex }; /**< simulated positions, or invalid */
+            core::u32 mSimulation{ kGeometryInvalidIndex }; /**< simulated positions, weights of morph targets, or invalid */
 
             core::u32 mVertexCount{};
             core::u32 mOffset{}; /**< first float4 of positions; normals follow, then last frame's positions */
@@ -336,14 +338,18 @@ namespace mikoto::renderer {
          *   [ positions: float4 x V ][ adjacency offsets: V + 1 ][ adjacent triangles: index count ]
          * Positions are uploaded per published pose; the adjacency of the rest topology once,
          * so the deformation pass gathers face normals per vertex without atomics.
+         *
+         * A mesh with morph targets has its weights there instead, one f32 for each target.
          */
         struct SimulationSlot {
             entt::entity mEntity{ entt::null };
             core::u32 mMesh{ kGeometryInvalidIndex };
-            core::u32 mVertexCount{};
+            core::u32 mPoseWords{};                    /**< what a new pose uploads */
             core::u32 mOffset{ kGeometryInvalidIndex }; /**< first u32 of the region */
             core::u32 mWords{};                        /**< region size, 16-byte aligned */
             core::u64 mRevision{};                     /**< uploaded pose revision */
+            bool mIsMorph{};                           /**< weights of morph targets */
+            bool mIsResting{};                         /**< all of those are zero */
         };
 
         GeometryWorld();
@@ -581,6 +587,11 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetHead( core::u32 palette ) -> animation::HeadBinding;
         MKT_NODISCARD auto ResolveJob( core::u32 mesh, core::u32 palette, core::u32 material, core::u32 simulation ) -> core::u32;
         MKT_NODISCARD auto ResolveSimulation( core::u32 instance, const scene::DeformedMeshComponent &surface ) -> core::u32;
+        MKT_NODISCARD auto ResolveMorph( core::u32 instance, const scene::MorphedMeshComponent &morph ) -> core::u32;
+        /** A region of @p words in the simulation buffer for the instance's mesh. */
+        MKT_NODISCARD auto AllocateSimulation( core::u32 instance, core::u32 words ) -> SimulationSlot &;
+        /** Has the jobs that read the region run again. */
+        auto NotePose( core::u32 simulation ) -> void;
     };
 }// namespace mikoto::renderer
 

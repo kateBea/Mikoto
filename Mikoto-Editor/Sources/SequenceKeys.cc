@@ -22,6 +22,7 @@
 #include <Core/String.hh>
 #include <Scene/Actor.hh>
 #include <Scene/Component.hh>
+#include <Scene/Systems/MorphSystem.hh>
 #include <Scene/World.hh>
 #include <Scripting/Api/ScriptContext.hh>
 
@@ -163,6 +164,18 @@ namespace mikoto::editor {
         }
 
         return true;
+    }
+
+    auto KeyMorph( SequenceDocument &document, const SequenceID binding, const scene::World &world, const scene::Actor &morphed, const eastl::string_view target, const Tick time ) -> void {
+        const auto *weight{ morphed.GetComponent<scene::MorphTargetsComponent>().FindWeight( target ) };
+        const auto value{ weight ? *weight : scene::MorphSystem::GetModelWeight( world, morphed, target ) };
+        auto *track{ document.FindTrack( SequenceTrackType::eMorph, binding, target ) };
+
+        if ( !track ) {
+            track = &document.AddTrack( SequenceTrackType::eMorph, binding, target );
+        }
+
+        EnsureSection( document, *track, time ).mCurves.front().SetValue( time, static_cast<f64>( value ) );
     }
 
     auto KeySection( const SequenceTrack &track, SequenceSection &section, const Tick time ) -> void {

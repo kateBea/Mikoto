@@ -45,6 +45,10 @@ namespace mikoto::scene {
     }
 
     auto TagComponent::IsActive() const -> bool {
+        return mIsActive && mIsParentActive;
+    }
+
+    auto TagComponent::IsActiveSelf() const -> bool {
         return mIsActive;
     }
 
@@ -79,6 +83,7 @@ namespace mikoto::scene {
           mGuid{ other.mGuid },
           mLayer{ other.mLayer },
           mIsActive{ other.mIsActive },
+          mIsParentActive{ other.mIsParentActive },
           mIsStatic{ other.mIsStatic },
           mIsPickable{ other.mIsPickable } {
         other.mScene = nullptr;
@@ -111,6 +116,7 @@ namespace mikoto::scene {
             mActorTag = eastl::move( other.mActorTag );
             mLayer = other.mLayer;
             mIsActive = other.mIsActive;
+            mIsParentActive = other.mIsParentActive;
             mIsStatic = other.mIsStatic;
             mIsPickable = other.mIsPickable;
             other.mScene = nullptr;
@@ -198,6 +204,10 @@ namespace mikoto::scene {
         if ( mIsActive != value ) {
             mIsActive = value;
             NotifyGeometryChanged();
+
+            if ( mScene ) {
+                mScene->PassActiveDown( mGuid );
+            }
         }
     }
 

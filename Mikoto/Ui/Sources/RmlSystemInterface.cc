@@ -21,6 +21,8 @@
 
 #include <Logging/Logger.hh>
 
+#include <Platform/Utility.hh>
+
 #include <Text/LocalizationService.hh>
 
 #include <Scripting/Behaviour/ProjectScripts.hh>
@@ -88,6 +90,14 @@ namespace mikoto::ui {
         }
 
         return true;
+    }
+
+    auto RmlSystemInterface::ActivateKeyboard( Rml::Vector2f, float ) -> void {
+        platform::ShowScreenKeyboard( true );
+    }
+
+    auto RmlSystemInterface::DeactivateKeyboard() -> void {
+        platform::ShowScreenKeyboard( false );
     }
 
     auto RmlSystemInterface::SetClipboardText( const Rml::String &text ) -> void {

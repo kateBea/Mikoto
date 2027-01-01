@@ -13,9 +13,11 @@
 // limitations under the License.
 
 #include <exception>
+#include <chrono>
 #include <filesystem>
 #include <string_view>
 #include <system_error>
+#include <thread>
 
 #include <imgui.h>
 
@@ -189,7 +191,24 @@ namespace mikoto::editor {
         }
     }
 
+    auto EditorApp::GetFrame() -> EditorFrame {
+        return {
+            .mIsRunning = [this] { return IsRunning(); },
+            .mBegin = [this]( const bool isNeeded ) { return BeginFrame( isNeeded ); },
+            .mEnd = [this] { EndFrame(); },
+        };
+    }
+
     auto EditorApp::Update() -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( BeginFrame( false ) ) {
+            mLayers.OnUpdate( core::as<core::f32>( core::TimeService::Get()->GetTimeStep() ) );
+            EndFrame();
+        }
+    }
+
+    auto EditorApp::BeginFrame( const bool isNeeded ) -> bool {
         MKT_BEGIN_PROFILER();
 
         core::TimeService::Get()->Tick();
@@ -200,29 +219,35 @@ namespace mikoto::editor {
         }
 #endif
 
-        scripting::ScriptingService::Get()->SetPaused( mWindow->IsMinimized() );
+        const bool isMinimized{ mWindow->IsMinimized() };
+        scripting::ScriptingService::Get()->SetPaused( isMinimized );
 
-        if ( !mWindow->IsMinimized() ) {
-            const double timeStep{ core::TimeService::Get()->GetTimeStep() };
-
-            platform::EventSystem::Get()->PollEvents();
-            renderer::RenderSystem::Get()->PrepareFrame();
-
-            imgui::ImGuiService::Get()->PrepareFrame();
-            
-            UpdateWindowTitleBar();
-
-            core::f32 timeStepSeconds{ core::as<core::f32>( timeStep ) };
-
-            mLayers.OnUpdate( timeStepSeconds );
-            mEngine->Update( timeStepSeconds );
-
-            imgui::ImGuiService::Get()->EndFrame();
-
-            // Submit frame to be processed and present
-            renderer::RenderSystem::Get()->SubmitFrame();
-            renderer::RenderSystem::Get()->PresentFrame();
+        // The input system asks for the window's events in EndFrame, and there is none then.
+        if ( isMinimized ) {
+            platform::PollWindowEvents();
         }
+
+        platform::EventSystem::Get()->PollEvents();
+
+        if ( isMinimized && !isNeeded ) {
+            std::this_thread::sleep_for( std::chrono::milliseconds{ kMinimizedPause } );
+            return false;
+        }
+
+        renderer::RenderSystem::Get()->PrepareFrame();
+        imgui::ImGuiService::Get()->PrepareFrame();
+        UpdateWindowTitleBar();
+        return true;
+    }
+
+    auto EditorApp::EndFrame() -> void {
+        MKT_BEGIN_PROFILER();
+        mEngine->Update( core::as<core::f32>( core::TimeService::Get()->GetTimeStep() ) );
+        imgui::ImGuiService::Get()->EndFrame();
+
+        // Submit frame to be processed and present
+        renderer::RenderSystem::Get()->SubmitFrame();
+        renderer::RenderSystem::Get()->PresentFrame();
     }
 
     auto EditorApp::UpdateWindowTitleBar() -> void {

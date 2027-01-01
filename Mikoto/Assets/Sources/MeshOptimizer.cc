@@ -12,6 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <EASTL/array.h>
+#include <EASTL/utility.h>
+#include <EASTL/vector.h>
+
 #include <meshoptimizer.h>
 
 #include <Core/Profiler.hh>
@@ -19,6 +23,7 @@
 #include <Logging/Logger.hh>
 
 #include <Assets/Importer.hh>
+#include <Assets/MeshGeometry.hh>
 #include <Assets/MeshOptimizer.hh>
 
 namespace mikoto::asset {
@@ -70,14 +75,21 @@ namespace mikoto::asset {
         // First index the existing vertex stream. This merges only complete
         // binary-identical vertices, preserving seams and every vertex
         // attribute used by the renderer.
+        // Two that a morph target moves differently stay two.
+        const auto morphs{ mesh.mMorphTargets.empty() ? eastl::vector<core::u64>{} : HashMorphTargets( mesh.mMorphTargets, vertices.size() ) };
+        const eastl::array streams{
+            meshopt_Stream{ .data = vertices.data(), .size = sizeof( VertexDescription_Std430Alignment ), .stride = sizeof( VertexDescription_Std430Alignment ) },
+            meshopt_Stream{ .data = morphs.data(), .size = sizeof( core::u64 ), .stride = sizeof( core::u64 ) },
+        };
+
         eastl::vector<core::u32> remap( vertices.size() );
-        const core::usize indexedVertexCount{ meshopt_generateVertexRemap(
+        const core::usize indexedVertexCount{ meshopt_generateVertexRemapMulti(
             remap.data(),
             indices.data(),
             indices.size(),
-            vertices.data(),
             vertices.size(),
-            sizeof( VertexDescription_Std430Alignment ) ) };
+            streams.data(),
+            mesh.mMorphTargets.empty() ? 1 : streams.size() ) };
 
         eastl::vector<VertexDescription_Std430Alignment> indexedVertices( indexedVertexCount );
         eastl::vector<core::u32> indexedIndices( indices.size() );
@@ -89,6 +101,7 @@ namespace mikoto::asset {
             sizeof( VertexDescription_Std430Alignment ),
             remap.data() );
 
+        RemapMorphTargets( mesh.mMorphTargets, { remap.data(), remap.size() } );
         vertices = eastl::move( indexedVertices );
         indices = eastl::move( indexedIndices );
 
@@ -99,16 +112,12 @@ namespace mikoto::asset {
         // Vertex fetch optimization rewrites the indices to point to the new
         // vertex order. A separate destination keeps the operation explicit
         // and lets us discard vertices that are not referenced by any triangle.
-        eastl::vector<VertexDescription_Std430Alignment> optimizedVertices( vertices.size() );
-        const core::usize optimizedVertexCount{ meshopt_optimizeVertexFetch(
-            optimizedVertices.data(),
-            indices.data(),
-            indices.size(),
-            vertices.data(),
-            vertices.size(),
-            sizeof( VertexDescription_Std430Alignment ) ) };
-
-        optimizedVertices.resize( optimizedVertexCount );
+        remap.resize( vertices.size() );
+        const core::usize optimizedVertexCount{ meshopt_optimizeVertexFetchRemap( remap.data(), indices.data(), indices.size(), vertices.size() ) };
+        eastl::vector<VertexDescription_Std430Alignment> optimizedVertices( optimizedVertexCount );
+        meshopt_remapIndexBuffer( indices.data(), indices.data(), indices.size(), remap.data() );
+        meshopt_remapVertexBuffer( optimizedVertices.data(), vertices.data(), vertices.size(), sizeof( VertexDescription_Std430Alignment ), remap.data() );
+        RemapMorphTargets( mesh.mMorphTargets, { remap.data(), remap.size() } );
         vertices = eastl::move( optimizedVertices );
     }
 

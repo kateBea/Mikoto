@@ -885,6 +885,7 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto IsInitialized() const -> bool override;
 
         MKT_NODISCARD auto SupportsBCTextureCompression() const -> bool override;
+        MKT_NODISCARD auto SupportsASTCTextureCompression() const -> bool override;
         MKT_NODISCARD auto GetGraphicsApi() const -> renderer::rhi::GraphicsAPI override;
         MKT_NODISCARD auto IsGraphicsApi( renderer::rhi::GraphicsAPI api ) const -> bool override;
         MKT_NODISCARD auto IsFeatureSupported( rhi::GpuFeatureSupportFlags supportFlags ) const -> bool override;

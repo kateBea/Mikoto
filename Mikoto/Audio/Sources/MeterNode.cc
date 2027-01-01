@@ -21,7 +21,9 @@ namespace mikoto::audio {
     static auto ProcessMeter( ma_node *base, const float **input, ma_uint32 *inputFrames, float **output, ma_uint32 *outputFrames ) -> void {
         auto &node{ *reinterpret_cast<MeterNode *>( base ) };
         const auto frames{ eastl::min( *inputFrames, *outputFrames ) };
+
         eastl::copy_n( input[0], frames * 2, output[0] );
+        
         node.mLevels.Measure( input[0], frames, ma_engine_get_time_in_pcm_frames( node.mEngine ) );
         *inputFrames = frames;
         *outputFrames = frames;

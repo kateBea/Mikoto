@@ -31,6 +31,7 @@
 #include <Scene/Component.hh>
 #include <Scene/Utility.hh>
 #include <Scene/World.hh>
+#include <Scene/PrefabLinks.hh>
 #include <Scene/WorldPartition.hh>
 
 namespace mikoto::scene {
@@ -154,7 +155,7 @@ namespace mikoto::scene {
         } );
 
         return joint || HasAny<CameraComponent, BehaviourComponent, CharacterControllerComponent, RagdollComponent, VehicleComponent,
-            VehicleWheelComponent, BridgeSegmentComponent, AudioListenerComponent, AudioMixerComponent, AudioMixerGroupComponent,
+            VehicleWheelComponent, BridgeSegmentComponent, AudioListenerComponent, AudioMixerComponent, AudioMixerGroupComponent, MusicComponent, EchoAreaComponent,
             SkyLightComponent, CloudComponent, FogComponent, WaterRenderComponent, WaterSimulationComponent,
             LandscapeComponent, WindAreaComponent, PostProcessVolumeComponent, PostProcessMaterialComponent, TextureRenderComponent,
             CanvasComponent, GroupComponent>( registry, entity );
@@ -740,7 +741,9 @@ namespace mikoto::scene {
 
         // The signature of the file as saved: a runtime loading it compares the two.
         const auto saved{ filesystem::FileHandle::New( sceneFile ) };
-        const auto signature{ GetSignature( core::YamlParser::Parse( saved->GetDecodedContents( kMaximumCellBytes ) ) ) };
+        const auto document{ core::YamlParser::Parse( saved->GetDecodedContents( kMaximumCellBytes ) ) };
+        ExpandPrefabs( document, sceneFile );
+        const auto signature{ GetSignature( document ) };
 
         auto settings{ world.GetPartitionSettings() };
         settings.Sanitize();

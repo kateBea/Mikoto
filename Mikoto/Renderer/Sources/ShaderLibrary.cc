@@ -51,6 +51,9 @@ namespace mikoto::renderer {
     // Cache metadata layout version; bump it when the identity or file layout changes.
     static constexpr i32 kCacheVersion{ 3 };
     static constexpr eastl::string_view kCacheExtension{ ".mktshader" };
+    static constexpr eastl::string_view kReflectionExtension{ ".mktreflection" };
+    // What a game brings along ( CopyFinished ), from its own folder.
+    static constexpr core::cstr kFinishedFolder{ "Resources/Shaders/Finished" };
 
     // FNV-1a, 64-bit: local cache identity only, never a security decision.
     // https://www.ietf.org/archive/id/draft-eastlake-fnv-25.html
@@ -128,9 +131,20 @@ namespace mikoto::renderer {
                 }
                 break;
             case GraphicsAPI::eOpenGL:
+            case GraphicsAPI::eOpenGLES:
                 target.mTarget = shaders::ShaderTarget::eSPIRV;
                 target.mProfile = "spirv_1_5";
-                target.mMacros = { { "MKT_SUPPORT_OPENGL" } };
+
+                // The program is written again as GLSL, which loses a debugger's notes.
+                target.mDebugInfo = shaders::ShaderDebugInfo::eNone;
+
+                // Numbers that count from the draw's first vertex and instance are beyond OpenGL ES. Nothing here starts a draw
+                // elsewhere, so the plain ones are the same.
+                target.mMacros = { { "MKT_SUPPORT_OPENGL" }, { "SV_VertexID", "SV_VulkanVertexID" }, { "SV_InstanceID", "SV_VulkanInstanceID" } };
+
+                if ( api == GraphicsAPI::eOpenGLES ) {
+                    target.mMacros.push_back( { "MKT_SUPPORT_OPENGLES" } );
+                }
                 break;
             case GraphicsAPI::eD3D11:
                 target.mTarget = shaders::ShaderTarget::eHLSL;
@@ -183,10 +197,12 @@ namespace mikoto::renderer {
     }
 
     // The language a backend's finished module holds, when it can be stored and
-    // handed back later: Vulkan keeps SPIR-V, D3D12 keeps the DXIL its DXC produced.
+    // handed back later: Vulkan and OpenGL keep SPIR-V, D3D12 keeps the DXIL its DXC produced.
     static auto GetCachedLanguage( GraphicsAPI api ) -> ShaderLanguage {
         switch ( api ) {
             case GraphicsAPI::eVulkan:
+            case GraphicsAPI::eOpenGL:
+            case GraphicsAPI::eOpenGLES:
                 return ShaderLanguage::eSPIRV;
             case GraphicsAPI::eD3D12:
                 return ShaderLanguage::eDXIL;
@@ -195,10 +211,19 @@ namespace mikoto::renderer {
         }
     }
 
+    static auto GetCacheFolderName( GraphicsAPI api ) -> core::cstr {
+        switch ( api ) {
+            case GraphicsAPI::eD3D12: return "D3D12";
+            case GraphicsAPI::eOpenGL: return "OpenGL";
+            case GraphicsAPI::eOpenGLES: return "OpenGLES";
+            default: return "Vulkan";
+        }
+    }
+
     // The user's shader cache of an API whose finished modules can be stored.
     static auto GetDefaultCachePath( GraphicsAPI api ) -> filesystem::Path {
         const auto shaders{ filesystem::CacheDirectories::GetUserDirectory( filesystem::CacheDirectories::kShadersFolder ) };
-        return filesystem::Path{ shaders.GetPathTyped<std::filesystem::path>() / ( api == GraphicsAPI::eD3D12 ? "D3D12" : "Vulkan" ) };
+        return filesystem::Path{ shaders.GetPathTyped<std::filesystem::path>() / GetCacheFolderName( api ) };
     }
 
     static auto Hash( const void *data, usize size ) -> std::string {
@@ -302,6 +327,7 @@ namespace mikoto::renderer {
         metadata["Identity"] = identity;
         metadata["CodeFile"] = codeExtension;
         metadata["CodeHash"] = Hash( code, codeSize );
+        metadata["Dependencies"] = yaml::NodeType::eSequence;
 
         for ( const auto &dependency: dependencies ) {
             yaml::Node entry{};
@@ -316,6 +342,157 @@ namespace mikoto::renderer {
 
         const auto text{ core::YamlParser::Write( metadata ) };
         publish( metadataPath, text.data(), text.size() );
+    }
+
+    // ---------------------------------------------------------------- For games
+
+    // A macro by what it says, or by the key of the file that it names, which is somewhere else on a phone.
+    static auto DescribeMacro( const shaders::ShaderMacro &macro ) -> std::string {
+        auto value{ macro.mValue };
+
+        if ( macro.mName == kUserFileMacro ) {
+            value.erase( eastl::remove( value.begin(), value.end(), '"' ), value.end() );
+            value = filesystem::CacheDirectories::GetKey( filesystem::Path{ value } );
+        }
+
+        return string::Format( "|{}={}", macro.mName, value ).c_str();
+    }
+
+    static auto GetCacheEntryName( const filesystem::Path &path, const std::string &identity, const eastl::string_view extension ) -> std::string {
+        auto name{ filesystem::CacheDirectories::GetEntryName( path.GetStem(), identity.c_str() ) };
+        name.append( extension.data(), extension.size() );
+        return name.c_str();
+    }
+
+    // What a project's shader declares, beside its stages.
+    static auto GetReflectionName( const filesystem::Path &path ) -> std::string {
+        return GetCacheEntryName( path, filesystem::CacheDirectories::GetKey( path ).c_str(), kReflectionExtension );
+    }
+
+    auto ShaderLibrary::GetIdentity( const filesystem::Path &path, const ShaderType stage, const eastl::string_view entryPoint,
+        const eastl::span<const shaders::ShaderMacro> macros, const bool isSealed ) -> std::string {
+        std::string target{};
+
+        if ( !isSealed ) {
+            target = mCompiler->GetTargetKey( MakeRequest( path, stage, entryPoint, macros ).mTarget ).c_str();
+        }
+        else {
+            for ( const auto &macro: macros ) {
+                target += DescribeMacro( macro );
+            }
+        }
+
+        return string::Format( "mktshader|{}|{}|{}|{}|{}", filesystem::CacheDirectories::GetKey( path ).c_str(), static_cast<u32>( mApi ), static_cast<u32>( stage ),
+            entryPoint, target.c_str() ).c_str();
+    }
+
+    auto ShaderLibrary::WriteSealed( const ShaderStageRequest &request, const std::filesystem::path &folder ) -> void {
+        const auto path{ Resolve( request.mUri ) };
+        const auto native{ CompileNative( path, request.mStage, request.mEntryPoint, request.mMacros, nullptr ) };
+
+        if ( native.mLanguage != GetCachedLanguage( mApi ) ) {
+            MKT_THROW_INVALID_ARGUMENT( "Finished shaders can't be stored for this graphics API." );
+        }
+
+        const auto identity{ GetIdentity( path, request.mStage, request.mEntryPoint, request.mMacros, true ) };
+        PublishCache( folder / kFinishedFolder / GetCacheFolderName( mApi ) / GetCacheEntryName( path, identity, kCacheExtension ), identity, native.mLanguage, {},
+            native.mCode.data(), native.mCode.size() );
+    }
+
+    auto ShaderLibrary::WriteSealed( const filesystem::Path &path, const shaders::ShaderReflection &reflection, const std::filesystem::path &folder ) -> void {
+        const auto target{ folder / kFinishedFolder / GetCacheFolderName( mApi ) };
+        const auto text{ shaders::WriteReflection( reflection ) };
+        std::filesystem::create_directories( target );
+        std::ofstream{ target / GetReflectionName( path ), std::ios::binary }.write( text.data(), static_cast<std::streamsize>( text.size() ) );
+    }
+
+    static auto RemoveReturns( std::string text ) -> std::string {
+        std::erase( text, '\r' );
+        return text;
+    }
+
+    // What a file's copy in a game hashes to, or nothing if it says something else than the one that was compiled.
+    static auto HashCopy( const std::filesystem::path &file, const std::filesystem::path &copy, const std::string &compiled ) -> std::string {
+        const auto copied{ ReadFile( copy ) };
+        const auto hash{ Hash( copied.data(), copied.size() ) };
+
+        if ( hash == compiled ) {
+            return hash;
+        }
+
+        const auto text{ ReadFile( file ) };
+        const bool isSame{ !copied.empty() && Hash( text.data(), text.size() ) == compiled && RemoveReturns( text ) == RemoveReturns( copied ) };
+        return isSame ? hash : std::string{};
+    }
+
+    auto ShaderLibrary::CopyFinished( const GraphicsAPI api, const std::filesystem::path &folder ) -> u32 {
+        MKT_BEGIN_PROFILER();
+
+        static constexpr std::string_view kApplicationKey{ "app:/" };
+
+        const auto source{ GetDefaultCachePath( api ).GetPathTyped<std::filesystem::path>() };
+        std::error_code error{};
+
+        if ( GetCachedLanguage( api ) == ShaderLanguage::eInvalid || !std::filesystem::is_directory( source, error ) ) {
+            return 0;
+        }
+
+        const auto target{ folder / kFinishedFolder / GetCacheFolderName( api ) };
+        std::filesystem::create_directories( target );
+
+        // Hundreds of modules include the same files.
+        ankerl::unordered_dense::map<std::string, std::string> hashes{};
+        const auto getHash{ [&]( const std::string &key, const std::string &compiled ) -> const std::string & {
+            const auto [known, isNew]{ hashes.try_emplace( key + '|' + compiled ) };
+
+            if ( isNew ) {
+                const auto file{ filesystem::CacheDirectories::Resolve( key.c_str() ).GetPathTyped<std::filesystem::path>() };
+                const auto copy{ key.starts_with( kApplicationKey ) ? folder / std::filesystem::u8path( key.substr( kApplicationKey.size() ) ) : file };
+                known->second = HashCopy( file, copy, compiled );
+            }
+
+            return known->second;
+        } };
+
+        u32 count{};
+
+        for ( const auto &entry: std::filesystem::directory_iterator{ source } ) {
+            if ( entry.path().extension() != kCacheExtension.data() ) {
+                continue;
+            }
+
+            try {
+                auto metadata{ core::YamlParser::ParseFile( entry.path() ) };
+                auto dependencies{ metadata["Dependencies"] };
+                bool isFitting{ metadata["Version"].as<i32>() == kCacheVersion && dependencies.IsSequence() };
+
+                for ( auto dependency: dependencies ) {
+                    const auto &hash{ isFitting ? getHash( dependency["Path"].as<std::string>(), dependency["Hash"].as<std::string>() ) : std::string{} };
+                    isFitting = !hash.empty();
+
+                    if ( !isFitting ) {
+                        break;
+                    }
+
+                    dependency["Hash"] = hash;
+                }
+
+                if ( !isFitting ) {
+                    continue;
+                }
+
+                const auto code{ std::filesystem::path{ entry.path() }.replace_extension( metadata["CodeFile"].as<std::string>() ) };
+                std::filesystem::copy_file( code, target / code.filename(), std::filesystem::copy_options::overwrite_existing );
+
+                const auto text{ core::YamlParser::Write( metadata ) };
+                std::ofstream{ target / entry.path().filename(), std::ios::binary }.write( text.data(), static_cast<std::streamsize>( text.size() ) );
+                ++count;
+            } catch ( const std::exception & ) {
+                // A damaged entry, or one that another program replaces right now: the game compiles that shader.
+            }
+        }
+
+        return count;
     }
 
     ShaderLibrary::ShaderLibrary( const ShaderLibraryDescription &description )
@@ -430,7 +607,13 @@ namespace mikoto::renderer {
         MKT_BEGIN_PROFILER_NAMED();
 
         if ( !mCompiler ) {
-            MKT_THROW_RUNTIME_ERROR( "There is no shader compiler." );
+            const auto text{ ReadFile( std::filesystem::path{ kFinishedFolder } / GetCacheFolderName( mApi ) / GetReflectionName( path ) ) };
+
+            if ( text.empty() ) {
+                MKT_THROW_RUNTIME_ERROR( string::Format( "The game doesn't bring '{}' along, and there is no shader compiler.", path.GetPath() ) );
+            }
+
+            return shaders::ReadReflection( text );
         }
 
         auto request{ MakeRequest( path, ShaderType::eCompute, "main", {} ) };
@@ -487,14 +670,14 @@ namespace mikoto::renderer {
         std::filesystem::path metadataPath{};
 
         if ( mCacheShaders ) {
-            identity = string::Format( "mktshader|{}|{}|{}|{}|{}", filesystem::CacheDirectories::GetKey( path ).c_str(), static_cast<u32>( mApi ), static_cast<u32>( stage ), entryPoint,
-                mCompiler ? mCompiler->GetTargetKey( MakeRequest( path, stage, entryPoint, macros ).mTarget ).c_str() : "" ).c_str();
+            identity = GetIdentity( path, stage, entryPoint, macros, !mCompiler );
+            metadataPath = mCachePath.GetPathTyped<std::filesystem::path>() / GetCacheEntryName( path, identity, kCacheExtension );
 
-            auto name{ filesystem::CacheDirectories::GetEntryName( path.GetStem(), identity.c_str() ) };
-            name.append( kCacheExtension.data(), kCacheExtension.size() );
-            metadataPath = mCachePath.GetPathTyped<std::filesystem::path>() / name.c_str();
+            auto cached{ LoadCache( metadataPath, identity, cachedLanguage ) };
 
-            const auto cached{ LoadCache( metadataPath, identity, cachedLanguage ) };
+            if ( cached.empty() ) {
+                cached = LoadCache( std::filesystem::path{ kFinishedFolder } / GetCacheFolderName( mApi ) / metadataPath.filename(), identity, cachedLanguage );
+            }
 
             if ( !cached.empty() ) {
                 return mDevice->CreateShader( ShaderModuleCreateDescription{}
@@ -516,9 +699,14 @@ namespace mikoto::renderer {
                 .SetEntryPoint( native.mEntryPoint )
                 .SetSourceName( absolute ) ) };
 
-        if ( mCacheShaders && module && module->GetContents() && module->GetContentsByteSize() > 0 ) {
+        // D3D12's module holds what DXC made of the HLSL; OpenGL's holds GLSL, which is quickly made again.
+        const bool isFinal{ native.mLanguage == cachedLanguage };
+        const auto *code{ isFinal ? native.mCode.data() : module ? static_cast<const ubyte *>( module->GetContents() ) : nullptr };
+        const auto codeSize{ isFinal ? native.mCode.size() : module ? module->GetContentsByteSize() : usize{} };
+
+        if ( mCacheShaders && module && code && codeSize > 0 ) {
             try {
-                PublishCache( metadataPath, identity, cachedLanguage, dependencies, module->GetContents(), module->GetContentsByteSize() );
+                PublishCache( metadataPath, identity, cachedLanguage, dependencies, code, codeSize );
             } catch ( const std::exception &error ) {
                 MKT_CORE_LOGGER_WARN( "Cannot store shader cache '{}': {}", metadataPath.string(), error.what() );
             }

@@ -133,6 +133,30 @@ namespace mikoto::text {
         return map.contains( eastl::string{ key } );
     }
 
+    auto LocalizationService::TranslateBack( const eastl::string_view text ) const -> eastl::string {
+        const auto current{ mTranslations.find( mCurrentLanguage ) };
+        const auto original{ mTranslations.find( m_DefaultLanguage ) };
+        eastl::string result{ text };
+
+        if ( mCurrentLanguage == m_DefaultLanguage || current == mTranslations.end() || original == mTranslations.end() ) {
+            return result;
+        }
+
+        if ( mBackLanguage != mCurrentLanguage || mBackTranslations.empty() ) {
+            mBackTranslations.clear();
+            mBackLanguage = mCurrentLanguage;
+
+            for ( const auto &[key, translation]: current->second ) {
+                if ( const auto found{ original->second.find( key ) }; found != original->second.end() ) {
+                    mBackTranslations.try_emplace( translation, found->second );
+                }
+            }
+        }
+
+        const auto found{ mBackTranslations.find( result ) };
+        return found == mBackTranslations.end() ? result : found->second;
+    }
+
     auto LocalizationService::Translate( const eastl::string &key ) const -> const eastl::string & {
         MKT_BEGIN_PROFILER();
         // Current language

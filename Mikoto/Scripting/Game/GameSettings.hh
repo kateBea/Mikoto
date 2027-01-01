@@ -176,6 +176,9 @@ namespace mikoto::scripting {
          */
         MKT_NODISCARD static auto GetFilePath() -> filesystem::Path;
 
+        /** The player's folder of this project, for settings and saved games; empty when the system has none. */
+        MKT_NODISCARD static auto GetUserFolder() -> filesystem::Path;
+
         /** The built game's window; without one ( the editor ) window settings are not applied. */
         static auto SetWindow( platform::IWindow *window ) -> void;
 

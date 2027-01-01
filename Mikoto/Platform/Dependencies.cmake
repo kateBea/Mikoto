@@ -37,6 +37,12 @@ endif()
 
 target_link_libraries(Mikoto PUBLIC SDL3::SDL3)
 
+if(ANDROID AND NOT SDL3_VERSION VERSION_EQUAL MIKOTO_ANDROID_SDL_VERSION)
+    message(FATAL_ERROR
+        "SDL is ${SDL3_VERSION}, and its classes are of ${MIKOTO_ANDROID_SDL_VERSION}. Change MIKOTO_ANDROID_SDL_VERSION and its "
+        "checksum in CMake/Android.cmake.")
+endif()
+
 if(MIKOTO_USE_XCB_WINDOW)
     target_link_libraries(Mikoto PUBLIC xcb xcb-keysyms xcb-xfixes xcb-xkb)
     target_compile_definitions(Mikoto PUBLIC MKT_USE_XCB_WINDOW)

@@ -60,6 +60,7 @@ namespace mikoto::renderer {
     static constexpr core::u32 kBaseColorSRGB{ 1u };
     static constexpr core::u32 kEmissiveSRGB{ 2u };
     static constexpr core::u32 kRoughnessInRed{ 4u };
+    static constexpr core::u32 kHardPixels{ 8u };
 
     // Normal-incidence reflectance of a dielectric of index n: F0 = ( ( n - 1 ) / ( n + 1 ) )^2; OpenPBR's
     // default specular_ior 1.5 gives 0.04, for draws without a material.
@@ -88,6 +89,11 @@ namespace mikoto::renderer {
     // Selects the skinned variant of CompatibilityPBR_Vert.slang.
     static constexpr eastl::string_view kSkinnedMacro{ "MKT_COMPATIBILITY_SKINNED" };
 
+    static constexpr core::cstr kVertexShader{ "../compatibility/slang/CompatibilityPBR_Vert.slang" };
+    static constexpr core::cstr kSurfaceShader{ "../compatibility/slang/CompatibilityPBR_Frag.slang" };
+    static constexpr core::cstr kSelectionShader{ "../compatibility/slang/CompatibilitySelection_Frag.slang" };
+    static constexpr core::cstr kShadowShader{ "../compatibility/slang/CompatibilityShadow_Frag.slang" };
+
     // CompatibilityPBR_Vert.slang inputs, fed from the MeshRenderData streams; the skinned variant reads
     // those from Joints0 on.
     static constexpr eastl::array<eastl::pair<MeshStream, VertexAttribute>, CompatibilityMeshArena::kSkinnedStreamCount> kVertexAttributes{ {
@@ -112,7 +118,7 @@ namespace mikoto::renderer {
         core::uint4 mObject{};// ID, highlighted, alpha mode, blend pass.
         core::float4 mUVTransform{ 1.0f, 1.0f, 0.0f, 0.0f };
         core::uint4 mUVSets{};// Base colour, metalness-roughness, normal and occlusion maps.
-        core::uint4 mMaterial{};// Emission UV set, side flags, material::SurfaceModel, sRGB flags.
+        core::uint4 mMaterial{};// Emission UV set, side flags, material::SurfaceModel, how the textures are read.
         core::float4 mCheckerboardColorA{};// RGB tint, CheckerboardSettings::GetKind in W.
         core::float4 mCheckerboardColorB{};// RGB tint, world-space cell size in W.
         core::float4 mCheckerboardOffset{};// line width in W
@@ -169,6 +175,7 @@ namespace mikoto::renderer {
         constants.mMaterial.w |= IsSRGB( surface->GetTexture( material::MapType::eBaseColor ) ) ? kBaseColorSRGB : 0u;
         constants.mMaterial.w |= IsSRGB( surface->GetTexture( material::MapType::eEmission ) ) ? kEmissiveSRGB : 0u;
         constants.mMaterial.w |= ( GetTextureChannelBits( *surface ) & kMaterialRoughnessInRedBit ) != 0 ? kRoughnessInRed : 0u;
+        constants.mMaterial.w |= surface->HasHardPixels() ? kHardPixels : 0u;
         // specular_weight scales the dielectric's F0 ( OpenPBR's modulated reflectance ).
         constants.mLayers = { GetDielectricF0( parameters.mSpecular.mIor ) * parameters.mSpecular.mWeight, GetDielectricF0( parameters.mCoat.mIor ),
             parameters.mCoat.mWeight, parameters.mCoat.mRoughness };
@@ -271,6 +278,20 @@ namespace mikoto::renderer {
         };
     }
 
+    auto CompatibilityGeometryModule::GetSkinnedStages() -> eastl::vector<ShaderStageRequest> {
+        eastl::vector<ShaderStageRequest> stages{};
+
+        for ( const auto *shader: { kVertexShader, kSurfaceShader, kSelectionShader, kShadowShader } ) {
+            stages.push_back( {
+                .mUri = shader,
+                .mStage = shader == kVertexShader ? rhi::ShaderType::eVertex : rhi::ShaderType::ePixel,
+                .mMacros = { { .mName = eastl::string{ kSkinnedMacro } } },
+            } );
+        }
+
+        return stages;
+    }
+
     auto CompatibilityGeometryModule::Register( FrameGraph &graph, const CompatibilityMeshArena &meshes ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -286,8 +307,8 @@ namespace mikoto::renderer {
             .SetBlendEnable( false )
             .AddColorFormat( kCompatibilitySceneFormat )
             .SetDepthFormat( kCompatibilityDepthFormat )
-            .PushShader( "../compatibility/slang/CompatibilityPBR_Vert.slang", FGStageType::eVertex )
-            .PushShader( "../compatibility/slang/CompatibilityPBR_Frag.slang", FGStageType::ePixel )
+            .PushShader( kVertexShader, FGStageType::eVertex )
+            .PushShader( kSurfaceShader, FGStageType::ePixel )
             .SetBindingVisibility( rhi::ShaderFlagsBits::Vertex | rhi::ShaderFlagsBits::Pixel )
             .AddBinding( rhi::BindingLayoutItem::ConstantBuffer( kCompatibilityFrameSlot ) )
             .AddBinding( rhi::BindingLayoutItem::ConstantBuffer( kDrawSlot ) )
@@ -318,7 +339,7 @@ namespace mikoto::renderer {
         mSelectionPipelines = CreatePipelines( graph, selection
             .SetName( "Compatibility.SelectionPipeline" )
             .AddColorFormat( kCompatibilitySelectionFormat )
-            .PushShader( "../compatibility/slang/CompatibilitySelection_Frag.slang", FGStageType::ePixel ) );
+            .PushShader( kSelectionShader, FGStageType::ePixel ) );
 
         auto shadow{ description };
         shadow.mColorFormats.clear();
@@ -326,7 +347,7 @@ namespace mikoto::renderer {
         mShadowPipelines = CreatePipelines( graph, shadow
             .SetName( "Compatibility.ShadowPipeline" )
             .AddColorFormat( kCompatibilityShadowFormat )
-            .PushShader( "../compatibility/slang/CompatibilityShadow_Frag.slang", FGStageType::ePixel ) );
+            .PushShader( kShadowShader, FGStageType::ePixel ) );
     }
 
     auto CompatibilityGeometryModule::DeclareMeshReads( FGTask &task ) const -> void {
@@ -361,6 +382,30 @@ namespace mikoto::renderer {
         return core::as<core::u32>( mPalettes.size() - 1 );
     }
 
+    auto CompatibilityGeometryModule::GetMorphedMesh( const entt::registry &registry, const entt::entity entity, const MeshRenderDataHandle &mesh ) -> MeshRenderDataHandle {
+        const auto *morph{ mesh->GetMorphTargets() ? registry.try_get<scene::MorphedMeshComponent>( entity ) : nullptr };
+        const bool isMorphed{ morph && morph->mWeights.size() == mesh->GetMorphTargets()->GetCount() &&
+                              eastl::any_of( morph->mWeights.begin(), morph->mWeights.end(), []( const core::f32 weight ) { return weight != 0.0f; } ) };
+
+        if ( !isMorphed ) {
+            return mesh;
+        }
+
+        auto &copy{ mMorphed[entity] };
+        copy.mLastFrame = mFrame;
+
+        if ( copy.mSource != mesh ) {
+            copy = MorphedMesh{ .mSource = mesh, .mMesh = core::Ref<MeshRenderData>::New( *mesh ), .mLastFrame = mFrame };
+        }
+
+        if ( copy.mRevision != morph->mRevision ) {
+            copy.mMesh->ShowMorphTargets( *mesh, { morph->mWeights.data(), morph->mWeights.size() } );
+            copy.mRevision = morph->mRevision;
+        }
+
+        return copy.mMesh;
+    }
+
     auto CompatibilityGeometryModule::SetLevelsOfDetail( const core::f32 maximumError, const core::uint2 size, const eastl::optional<core::u32> forced ) -> void {
         mLodError = maximumError;
         mLodSize = size;
@@ -375,6 +420,7 @@ namespace mikoto::renderer {
 
         const auto &view{ camera.GetViewMatrix() };
         const auto &registry{ scene.GetRegistry() };
+        ++mFrame;
 
         for ( const auto &[entity, tag, transform, mesh]:
             registry.view<scene::TagComponent, scene::TransformComponent, scene::MeshComponent>().each() ) {
@@ -384,11 +430,11 @@ namespace mikoto::renderer {
                 continue;
             }
 
-            const auto &renderData{ node->GetRenderData() };
-
-            if ( !renderData ) {
+            if ( !node->GetRenderData() ) {
                 continue;
             }
+
+            const auto renderData{ GetMorphedMesh( registry, entity, node->GetRenderData() ) };
 
             meshes.Acquire( renderData );
 
@@ -402,6 +448,8 @@ namespace mikoto::renderer {
             const auto id{ core::as<core::u32>( tag.GetGuid() ) };
             const auto outline{ PackCompatibilityOutline( selection.Find( entity ) || ( hoverID && id == hoverID ), outlines.Find( entity ) ) };
 
+            const auto *faded{ registry.try_get<scene::FadedComponent>( entity ) };
+
             mHasOutlines |= outline != 0;
 
             Draw draw{
@@ -414,6 +462,7 @@ namespace mikoto::renderer {
                 .mPalette = palette,
                 .mLevel = mForcedLevel ? eastl::min( *mForcedLevel, static_cast<core::u32>( eastl::max<core::usize>( renderData->GetLods().size(), 1 ) ) - 1 )
                                        : SelectLevel( *renderData, world, camera, mLodError, mLodSize ),
+                .mFadeBits = faded ? GetGeometryFadeBits( faded->mAmount ) : 0u,
             };
 
             if ( surface && surface->GetAlphaMode() == material::AlphaMode::eBlend ) {
@@ -427,6 +476,7 @@ namespace mikoto::renderer {
         }
 
         PrepareHair( scene, hoverID, selection, outlines, meshes );
+        std::erase_if( mMorphed, [this]( const auto &mesh ) { return mesh.second.mLastFrame != mFrame; } );
 
         eastl::sort( mTransparent.begin(), mTransparent.end(), []( const Draw &first, const Draw &second ) {
             return first.mDepth == second.mDepth ? first.mID < second.mID : first.mDepth < second.mDepth;
@@ -581,8 +631,9 @@ namespace mikoto::renderer {
                 context.BindConstants( kJointSlot, mPalettes[draw.mPalette] );
             }
 
-            context.BindConstants( kDrawSlot, MakeDrawConstants( draw.mSurface, draw.mWorld, draw.mNormalMatrix,
-                draw.mID, draw.mOutline, pass.mIsBlendPass ) );
+            auto constants{ MakeDrawConstants( draw.mSurface, draw.mWorld, draw.mNormalMatrix, draw.mID, draw.mOutline, pass.mIsBlendPass ) };
+            constants.mMaterial.y |= draw.mFadeBits;
+            context.BindConstants( kDrawSlot, constants );
             mMeshes->BindStreams( context, *draw.mMesh, *range, draw.IsSkinned() );
 
             if ( draw.mLevel == 0 ) {

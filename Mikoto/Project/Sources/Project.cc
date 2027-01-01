@@ -816,6 +816,11 @@ namespace mikoto::project {
         writeClass( "GameState", mGameClasses.mGameState );
         out << yaml::kEndMap;
 
+        if ( !( mExportSettings == ExportSettings{} ) ) {
+            out << yaml::kKey << "Export" << yaml::kValue;
+            mExportSettings.Serialize( out, directory );
+        }
+
         if ( const auto *camera{ dynamic_cast<const scene::SceneCamera *>( mMainCamera ) } ) {
             out << yaml::kKey << "EditorCamera" << yaml::kValue << SerializeCameraSettings( *camera );
         }
@@ -916,6 +921,7 @@ namespace mikoto::project {
             loaded.mGameClasses = { .mGameInstance = read( classes["GameInstance"] ), .mGameMode = read( classes["GameMode"] ), .mGameState = read( classes["GameState"] ) };
         }
 
+        loaded.mExportSettings = ExportSettings::Deserialize( document["Export"], directory );
         loaded.mSceneRendererSettings = ReadRendererSettings( document["Renderer"] );
 
         // Commit only validated fields, so a
@@ -933,6 +939,7 @@ namespace mikoto::project {
         project.mExecutionOrder = eastl::move( loaded.mExecutionOrder );
         project.mGameClasses = eastl::move( loaded.mGameClasses );
         project.mTagsAndLayers = eastl::move( loaded.mTagsAndLayers );
+        project.mExportSettings = eastl::move( loaded.mExportSettings );
         project.mSceneRendererSettings = loaded.mSceneRendererSettings;
 
         BumpRevision();
@@ -960,6 +967,17 @@ namespace mikoto::project {
         }
 
         Deserialize( file->GetPath() );
+    }
+
+    auto Project::SetExportSettings( const ExportSettings &settings ) -> void {
+        if ( !( mExportSettings == settings ) ) {
+            mExportSettings = settings;
+            BumpRevision();
+        }
+    }
+
+    auto Project::GetExportSettings() const -> const ExportSettings & {
+        return mExportSettings;
     }
 
     auto Project::SetCompressTextures( bool enabled ) -> void {

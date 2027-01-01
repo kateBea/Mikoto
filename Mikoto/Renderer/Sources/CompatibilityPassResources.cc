@@ -25,6 +25,7 @@ namespace mikoto::renderer {
             .SetCullMode( rhi::CullMode::eNone )
             .SetDepthTest( false )
             .SetDepthWrite( false )
+            .SetBlendEnable( false )
             .AddColorFormat( output )
             .PushShader( "../compatibility/slang/CompatibilityFullscreen_Vert.slang", FGStageType::eVertex )
             .PushShader( fragmentShader, FGStageType::ePixel )
@@ -40,18 +41,42 @@ namespace mikoto::renderer {
         return graph.Create( description );
     }
 
-    auto BeginCompatibilityTarget( RasterContext &context, FGTextureHandle color, FGTextureHandle depth,
-        rhi::Extent2D size, const rhi::Color &clear ) -> void {
+    static auto OpenTarget( RasterContext &context, const FGTextureHandle color, const FGTextureHandle depth, const rhi::Extent2D size,
+        const rhi::Color &clear, const rhi::LoadOp load ) -> void {
         auto description{ RenderBeginDescription{}
             .SetRenderArea( rhi::Rect{ core::as<core::i32>( size.mWidth ), core::as<core::i32>( size.mHeight ) } )
-            .AddRenderTarget( color, clear ) };
+            .AddRenderTarget( color, clear, load ) };
 
         if ( depth.mHandle ) {
-            description.AddDepthTarget( depth );
+            description.AddDepthTarget( depth, load );
         }
 
         context.BeginRender( description );
         context.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect(
             rhi::Viewport{ core::as<core::f32>( size.mWidth ), core::as<core::f32>( size.mHeight ) } ) );
+    }
+
+    auto BeginCompatibilityTarget( RasterContext &context, FGTextureHandle color, FGTextureHandle depth,
+        rhi::Extent2D size, const rhi::Color &clear ) -> void {
+        OpenTarget( context, color, depth, size, clear, rhi::LoadOp::eClear );
+    }
+
+    auto ContinueCompatibilityTarget( RasterContext &context, FGTextureHandle color, FGTextureHandle depth, rhi::Extent2D size ) -> void {
+        OpenTarget( context, color, depth, size, {}, rhi::LoadOp::eLoad );
+    }
+
+    auto MakeCompatibilityCanvasDraw( const CompatibilityTargets &targets, const FixedCanvasPart &part,
+        const FixedCanvasPipelines &pipelines ) -> FixedCanvasDraw {
+        return FixedCanvasDraw{
+            .mPart = part,
+            .mPipelines = pipelines,
+            .mTargetSize = { targets.mSize.mWidth, targets.mSize.mHeight },
+            .mSampler = targets.mClampSampler,
+            .mFallback = targets.mFallback,
+        };
+    }
+
+    auto SetPassEnabled( FrameGraph &graph, const eastl::string_view pass, const bool isEnabled ) -> void {
+        isEnabled ? graph.EnablePass( pass ) : graph.DisablePass( pass );
     }
 }// namespace mikoto::renderer

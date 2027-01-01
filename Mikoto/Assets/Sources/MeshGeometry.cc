@@ -13,6 +13,8 @@
 // limitations under the License.
 
 
+#include <bit>
+
 #include <EASTL/algorithm.h>
 #include <EASTL/fixed_vector.h>
 #include <EASTL/utility.h>
@@ -29,7 +31,7 @@ namespace mikoto::asset {
     using namespace core;
 
     static constexpr usize kCorners{ 3 };
-    static constexpr usize kMostLists{ 9 };
+    static constexpr usize kMostLists{ 10 };// with what stands for the morph targets
 
     // Calls @p visit with every list of the vertices.
     template<typename Geometry, typename Visitor>
@@ -70,6 +72,79 @@ namespace mikoto::asset {
         copy( geometry.mJoints1, &Vertex::mJoints1 );
         copy( geometry.mWeights1, &Vertex::mWeights1 );
         return vertices;
+    }
+
+    auto SplitMorphTargets( eastl::vector<renderer::MorphTarget> &targets, const eastl::span<const u32> places ) -> void {
+        if ( targets.empty() ) {
+            return;
+        }
+
+        static constexpr u32 kStill{ ~u32{} };
+        const auto vertexCount{ places.empty() ? usize{} : usize{ *eastl::max_element( places.begin(), places.end() ) } + 1 };
+        eastl::vector<u32> deltas( vertexCount );
+
+        for ( auto &target: targets ) {
+            eastl::fill( deltas.begin(), deltas.end(), kStill );
+
+            for ( u32 index{}; index < target.mDeltas.size(); ++index ) {
+                if ( const auto vertex{ target.mDeltas[index].mVertex }; vertex < vertexCount ) {
+                    deltas[vertex] = index;
+                }
+            }
+
+            eastl::vector<renderer::MorphDelta> split{};
+
+            for ( u32 vertex{}; vertex < places.size(); ++vertex ) {
+                if ( const auto index{ deltas[places[vertex]] }; index != kStill ) {
+                    auto delta{ target.mDeltas[index] };
+                    delta.mVertex = vertex;
+                    split.push_back( delta );
+                }
+            }
+
+            target.mDeltas = eastl::move( split );
+        }
+    }
+
+    auto RemapMorphTargets( eastl::vector<renderer::MorphTarget> &targets, const eastl::span<const u32> remap ) -> void {
+        static constexpr u32 kGone{ ~u32{} };
+        eastl::vector<ubyte> isTaken( remap.size() );
+
+        for ( auto &target: targets ) {
+            // Several vertices that became one are moved once.
+            eastl::fill( isTaken.begin(), isTaken.end(), ubyte{} );
+            eastl::erase_if( target.mDeltas, [&]( renderer::MorphDelta &delta ) {
+                const auto place{ remap[delta.mVertex] };
+
+                if ( place == kGone || isTaken[place] != 0 ) {
+                    return true;
+                }
+
+                isTaken[place] = 1;
+                delta.mVertex = place;
+                return false;
+            } );
+        }
+    }
+
+    auto HashMorphTargets( const eastl::vector<renderer::MorphTarget> &targets, const usize vertexCount ) -> eastl::vector<u64> {
+        // 64-bit FNV-1a, a word at a time.
+        static constexpr u64 kOffset{ 14695981039346656037ull };
+        static constexpr u64 kPrime{ 1099511628211ull };
+        eastl::vector<u64> hashes( vertexCount, kOffset );
+
+        for ( u32 index{}; index < targets.size(); ++index ) {
+            for ( const auto &delta: targets[index].mDeltas ) {
+                auto &hash{ hashes[delta.mVertex] };
+                hash = ( hash ^ index ) * kPrime;
+
+                for ( const auto value: { delta.mPosition.x, delta.mPosition.y, delta.mPosition.z, delta.mNormal.x, delta.mNormal.y, delta.mNormal.z } ) {
+                    hash = ( hash ^ std::bit_cast<u32>( value ) ) * kPrime;
+                }
+            }
+        }
+
+        return hashes;
     }
 
     // Which vertex stands for all at its place: seams of textures aren't edges.
@@ -142,6 +217,7 @@ namespace mikoto::asset {
             normals[corner] = Normalize( sum );
         }
 
+        SplitMorphTargets( geometry.mMorphTargets, { indices.data(), indices.size() } );
         VisitLists( geometry, [&indices]( auto &list ) {
             if ( !list.empty() ) {
                 eastl::remove_reference_t<decltype( list )> split{};
@@ -211,6 +287,13 @@ namespace mikoto::asset {
             }
         } );
 
+        // Vertices at one place may go different ways: closed lips.
+        const auto morphs{ geometry.mMorphTargets.empty() ? eastl::vector<u64>{} : HashMorphTargets( geometry.mMorphTargets, count ) };
+
+        if ( !morphs.empty() ) {
+            streams.push_back( meshopt_Stream{ .data = morphs.data(), .size = sizeof( u64 ), .stride = sizeof( u64 ) } );
+        }
+
         eastl::vector<u32> remap( count );
         const auto kept{ meshopt_generateVertexRemapMulti( remap.data(), geometry.mIndices.data(), geometry.mIndices.size(), count, streams.data(), streams.size() ) };
 
@@ -219,6 +302,7 @@ namespace mikoto::asset {
         }
 
         meshopt_remapIndexBuffer( geometry.mIndices.data(), geometry.mIndices.data(), geometry.mIndices.size(), remap.data() );
+        RemapMorphTargets( geometry.mMorphTargets, { remap.data(), remap.size() } );
         VisitLists( geometry, [&]( auto &list ) {
             if ( !list.empty() ) {
                 eastl::remove_reference_t<decltype( list )> merged( kept );

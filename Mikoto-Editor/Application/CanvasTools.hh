@@ -63,6 +63,9 @@ namespace mikoto::editor {
 
     /** Picks an element of the current canvas, whose actor the Inspector then shows. Zero picks none. */
     auto SelectCanvasElement( EditorState &state, renderer::CanvasElementId id ) -> void;
+
+    /** What of a gamepad a button or a stick stands for, and whether it only shows on touch screens: rows of the Inspector. */
+    auto DrawCanvasTouchRows( renderer::CanvasCommand &element ) -> void;
 }// namespace mikoto::editor
 
 #endif// MIKOTO_EDITOR_APPLICATION_CANVAS_TOOLS_HH

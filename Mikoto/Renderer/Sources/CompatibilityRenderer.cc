@@ -27,15 +27,21 @@
 #include <Renderer/Core/RenderContext.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Rhi/Utility.hh>
+#include <Renderer/CompatibilityRenderer/CompatibilityFeature.hh>
 #include <Renderer/CompatibilityRenderer/CompatibilityRenderer.hh>
+#include <Renderer/CompatibilityRenderer/Passes/CompatibilityBloomModule.hh>
+#include <Renderer/CompatibilityRenderer/Passes/CompatibilityCanvasModule.hh>
 #include <Renderer/CompatibilityRenderer/Passes/CompatibilityEnvironmentModule.hh>
 #include <Renderer/CompatibilityRenderer/Passes/CompatibilityFrameModule.hh>
 #include <Renderer/CompatibilityRenderer/Passes/CompatibilityGeometryModule.hh>
 #include <Renderer/CompatibilityRenderer/Passes/CompatibilityMeshArena.hh>
 #include <Renderer/CompatibilityRenderer/Passes/CompatibilityPostProcessModule.hh>
 #include <Renderer/CompatibilityRenderer/Passes/CompatibilitySelectionModule.hh>
+#include <Renderer/CompatibilityRenderer/Passes/CompatibilityUserShaderModule.hh>
 #include <Renderer/CompatibilityRenderer/Passes/CompatibilityShadowModule.hh>
 #include <Renderer/CompatibilityRenderer/Passes/CompatibilityTextModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GameUiModule.hh>
+#include <Renderer/Postprocess/SceneBloom.hh>
 
 namespace mikoto::renderer {
     static constexpr eastl::string_view kScenePass{ "Compatibility.Scene" };
@@ -51,9 +57,14 @@ namespace mikoto::renderer {
         CompatibilityEnvironmentModule mEnvironment{};
         CompatibilityGeometryModule mGeometry{};
         CompatibilityShadowModule mShadows{};
+        CompatibilityCanvasModule mCanvas{};
         CompatibilityTextModule mText{};
+        CompatibilityBloomModule mBloom{};
+        CompatibilityUserShaderModule mUserShaders{};
         CompatibilitySelectionModule mSelection{};
         CompatibilityPostProcessModule mPostProcess{};
+        eastl::optional<GameUiModule> mGameUi{};// of the view's size
+        eastl::vector<eastl::unique_ptr<ICompatibilityFeature>> mFeatures{ CompatibilityFeatureRegistry::Create() };
     };
 
     CompatibilityRenderer::CompatibilityRenderer( const SceneRendererCreateInfo &createInfo )
@@ -97,7 +108,10 @@ namespace mikoto::renderer {
             .mShadowResolution = CompatibilityShadowModule::GetResolution( mSettings.mQuality.mShadowQuality ),
             // The only smoothing there is here, so it stands in for all the others.
             .mSmaa = mSettings.mQuality.mAntiAliasing != AntiAliasing::eNone,
+            .mBloom = mSettings.mQuality.mBloom,
             .mAberration = mSettings.mChromaticAberration.IsActive(),
+            .mEffects = mInputs.mWorld && ScreenEffects::HasAny( *mInputs.mWorld ),
+            .mGameUiLayers = mGraphKey.mGameUiLayers || GameUiModule::RequiresLayers( mInputs.mUiTarget ),
         };
     }
 
@@ -121,6 +135,7 @@ namespace mikoto::renderer {
             .mShadowResolution = key.mShadowResolution,
             .mSmaaEnabled = key.mSmaa,
             .mAberrationEnabled = key.mAberration,
+            .mBloomEnabled = key.mBloom,
         };
 
         auto &graphRef{ *mGraph };
@@ -138,7 +153,7 @@ namespace mikoto::renderer {
             .SetWidth( key.mSize.x )
             .SetHeight( key.mSize.y )
             .SetFormat( kCompatibilityDepthFormat )
-            .SetUsage( rhi::TextureUsageFlagsBits::DepthTarget ) );
+            .SetUsage( rhi::TextureUsageFlagsBits::DepthTarget | rhi::TextureUsageFlagsBits::ShaderResource ) );
         mTargets.mClampSampler = graphRef.Create( FGSamplerDescription{}
             .SetName( "Compatibility.ClampSampler" )
             .SetFilter( rhi::SamplerFilter::eLinear )
@@ -155,11 +170,36 @@ namespace mikoto::renderer {
         passes.mEnvironment.Register( graphRef, mTargets );
         passes.mShadows.Register( graphRef, mTargets, passes.mGeometry, passes.mEnvironment );
         passes.mText.Register( graphRef, mTargets );
-        RegisterScenePass();
-        passes.mPostProcess.Register( graphRef, mTargets );
-        passes.mText.RegisterScreenText( graphRef, mTargets, CompatibilityPostProcessModule::GetDisplay( mTargets ) );
+        passes.mUserShaders.Register( graphRef );
 
-        passes.mSelection.Register( graphRef, mTargets, CompatibilityPostProcessModule::GetDisplay( mTargets ),
+        for ( const auto &feature: passes.mFeatures ) {
+            feature->Register( graphRef );
+        }
+
+        RegisterScenePass();
+
+        if ( key.mEffects ) {
+            passes.mUserShaders.RegisterEffects( graphRef, mTargets, material::PostProcessStage::eBeforeToneMapping, mTargets.mSceneColor, kCompatibilitySceneFormat );
+        }
+
+        if ( key.mBloom ) {
+            passes.mBloom.Register( graphRef, mTargets );
+        }
+
+        passes.mPostProcess.Register( graphRef, mTargets );
+
+        const auto display{ CompatibilityPostProcessModule::GetDisplay( mTargets ) };
+
+        if ( key.mEffects ) {
+            passes.mUserShaders.RegisterEffects( graphRef, mTargets, material::PostProcessStage::eAfterToneMapping, display, kCompatibilityOutputFormat );
+        }
+
+        passes.mCanvas.Register( graphRef, mTargets, display );
+        passes.mText.RegisterScreenText( graphRef, mTargets, display );
+        passes.mGameUi.emplace( key.mSize );
+        passes.mGameUi->RegisterUploadPass( graphRef );
+        passes.mGameUi->RegisterRenderPass( graphRef, display, mTargets.mSceneDepth, key.mGameUiLayers );
+        passes.mSelection.Register( graphRef, mTargets, display,
             passes.mGeometry, passes.mEnvironment, passes.mFrame );
         RegisterOutput();
         graphRef.Compile();
@@ -171,6 +211,11 @@ namespace mikoto::renderer {
         CompatibilityEnvironmentModule::DeclareReads( task, mTargets );
         mPasses->mGeometry.DeclareMeshReads( task );
         mPasses->mText.DeclareReads( task );
+        mPasses->mUserShaders.DeclareReads( task );
+
+        for ( const auto &feature: mPasses->mFeatures ) {
+            feature->DeclareReads( task );
+        }
 
         mGraph->AddTask( task
             .Samples( mTargets.mShadowMap )
@@ -189,6 +234,12 @@ namespace mikoto::renderer {
 
                 if ( mSceneView.mDrawGeometry ) {
                     mPasses->mGeometry.DrawScene( context, mTargets, mPasses->mEnvironment, frame, mSceneView.mShadowed );
+                }
+
+                mPasses->mUserShaders.DrawScene( context, mTargets );
+
+                for ( const auto &feature: mPasses->mFeatures ) {
+                    feature->Draw( context, { .mTargets = mTargets, .mEnvironment = mPasses->mEnvironment, .mFrame = frame } );
                 }
 
                 mPasses->mText.DrawWorldText( context, mTargets );
@@ -212,6 +263,11 @@ namespace mikoto::renderer {
             .KeepAlive()
             .Executes( []( RasterContext & ) {
             } ) );
+    }
+
+    auto CompatibilityRenderer::GetBloom() -> BloomSettings {
+        const BloomSettings project{ mSettings.mBloom, mSettings.mQuality.mBloom };
+        return GetViewBloom( mInputs.mWorld, mInputs.mCamera, project, mVolumes ).value_or( project );
     }
 
     auto CompatibilityRenderer::PrepareFrame() -> bool {
@@ -251,15 +307,31 @@ namespace mikoto::renderer {
         passes.mFrame.Prepare( scene, camera, environment.mParameters, passes.mEnvironment.GetAtmosphere(), passes.mShadows.GetMatrices(),
             passes.mShadows.GetLightIndex(), passes.mEnvironment.GetProbes() );
 
+        passes.mCanvas.Prepare( graph, drawScene ? scene : nullptr, camera, mTargets );
         passes.mText.Prepare( graph, drawScene ? scene : nullptr, camera, mTargets.mSize );
+        passes.mGameUi->SetView( mInputs.mUiTarget, drawScene ? scene : nullptr, camera );
+
+        for ( const auto &feature: passes.mFeatures ) {
+            feature->Prepare( graph, drawScene ? scene : nullptr, camera );
+        }
+
+        // No metering here: an automatic camera shows its manual exposure.
+        const auto exposure{ GetExposureScale( scene::GetViewExposure( scene, camera ),
+            camera ? camera->GetDepthOfFieldSettings().mAperture : scene::DepthOfFieldSettings{}.mAperture ) };
+        const auto bloom{ GetBloom() };
+        passes.mUserShaders.Prepare( graph, drawScene ? scene : nullptr, camera, { mTargets.mSize.mWidth, mTargets.mSize.mHeight }, exposure );
+
+        if ( mTargets.mBloomEnabled ) {
+            passes.mBloom.Prepare( graph, bloom, exposure );
+        }
 
         const auto &aberration{ mSettings.mChromaticAberration };
         passes.mPostProcess.SetSettings( {
             .mClearColor = rhi::Color{ look.mClearColor },
-            // No metering here: an automatic camera shows its manual exposure.
-            .mExposure = GetExposureScale( scene::GetViewExposure( scene, camera ),
-                camera ? camera->GetDepthOfFieldSettings().mAperture : scene::DepthOfFieldSettings{}.mAperture ),
+            .mExposure = exposure,
             .mToneMapper = core::as<core::i32>( mEnvironment.mToneMapper ),
+            .mBloomStrength = GetBloomStrength( bloom ),
+            .mBloomRemainder = GetBloomRemainder( bloom ),
             .mAberrationIntensity = aberration.mIntensity,
             .mAberrationStartOffset = aberration.mStartOffset,
         } );
@@ -270,17 +342,12 @@ namespace mikoto::renderer {
             .mShadowed = shadowed,
         };
 
-        if ( shadowed ) {
-            graph.EnablePass( CompatibilityShadowModule::kPass );
-        }
-        else {
-            graph.DisablePass( CompatibilityShadowModule::kPass );
-        }
+        SetPassEnabled( graph, CompatibilityShadowModule::kPass, shadowed );
 
         const bool drawOutline{ drawScene && passes.mGeometry.HasOutlines() };
         const bool drawIds{ drawScene && ( drawOutline || passes.mSelection.NeedsIds() ) };
-        drawIds ? graph.EnablePass( CompatibilitySelectionModule::kSelectionPass ) : graph.DisablePass( CompatibilitySelectionModule::kSelectionPass );
-        drawOutline ? graph.EnablePass( CompatibilitySelectionModule::kOutlinePass ) : graph.DisablePass( CompatibilitySelectionModule::kOutlinePass );
+        SetPassEnabled( graph, CompatibilitySelectionModule::kSelectionPass, drawIds );
+        SetPassEnabled( graph, CompatibilitySelectionModule::kOutlinePass, drawOutline );
 
         mFinalTarget = drawOutline ? mTargets.mOutline : CompatibilityPostProcessModule::GetDisplay( mTargets );
         return drawScene && passes.mSelection.NeedsIds();

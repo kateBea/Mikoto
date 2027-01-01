@@ -244,11 +244,19 @@ auto {0}::Update() -> void {{
         mViewSize = size;
     }
 
+    auto ScriptingService::SetTouches( eastl::vector<GameTouch> touches ) -> void {
+        mTouches = eastl::move( touches );
+    }
+
     auto ScriptingService::SetPaused( const bool paused ) -> void {
         if ( mPaused != paused ) {
             mPaused = paused;
             BehaviourWorldSystem::SetApplicationPaused( paused );
         }
+    }
+
+    auto ScriptingService::GetCursor() -> GameCursor & {
+        return mCursor;
     }
 
     auto ScriptingService::GetPointer() const -> const core::float2 & {

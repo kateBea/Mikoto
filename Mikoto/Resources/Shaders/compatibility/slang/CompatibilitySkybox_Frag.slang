@@ -12,8 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "base/CompatibilityFog.slang"
 #include "base/CompatibilityFrame.slang"
 #include "base/CompatibilityEnvironment.slang"
+
+static const float kSkyDistance = 1e6;
 
 [shader( "fragment" )]
 float4 main( float2 clipPosition : TEXCOORD0 ) : SV_Target {
@@ -29,5 +32,5 @@ float4 main( float2 clipPosition : TEXCOORD0 ) : SV_Target {
         color += frame.SunRadiance.rgb * ( 1.0 - smoothstep( frame.Sun.w - edge, frame.Sun.w + edge, angle ) );
     }
 
-    return EncodeSceneColor( color );
+    return EncodeSceneColor( ApplyFog( color, frame.CameraPosition.xyz, direction, kSkyDistance ) );
 }

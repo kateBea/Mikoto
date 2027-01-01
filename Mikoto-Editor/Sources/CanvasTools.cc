@@ -21,12 +21,16 @@
 
 #include <Application/CanvasTools.hh>
 #include <Application/EditorState.hh>
+#include <Application/PropertyWidgets.hh>
 #include <Application/SceneUndo.hh>
 
 #include <Core/String.hh>
 
 #include <ImGui/IconsMaterialDesign.h>
+#include <ImGui/IconsMaterialDesignIcons.h>
 #include <ImGui/ImGuiWidget.hh>
+
+#include <Platform/InputActions.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/Component.hh>
@@ -43,7 +47,7 @@ namespace mikoto::editor {
     using renderer::CanvasLayoutMode;
     using renderer::CanvasRectTransform;
 
-    static constexpr eastl::array<CanvasElementLook, 10> kLooks{ {
+    static constexpr eastl::array<CanvasElementLook, 11> kLooks{ {
         { ICON_MD_RECTANGLE, "inspector_panel" },
         { ICON_MD_CROP_LANDSCAPE, "inspector_rectangle_outline" },
         { ICON_MD_IMAGE, "inspector_image" },
@@ -54,12 +58,16 @@ namespace mikoto::editor {
         { ICON_MD_TUNE, "inspector_slider" },
         { ICON_MD_ARROW_DROP_DOWN_CIRCLE, "inspector_dropdown" },
         { ICON_MD_LIST, "inspector_list" },
+        { ICON_MDI_GAMEPAD_CIRCLE_OUTLINE, "canvas_stick" },
     } };
 
     // What a new element starts with, in canvas pixels.
     static constexpr float2 kFirstSize{ 240.0f, 64.0f };
     static constexpr f32 kDropdownHeight{ 48.0f };
     static constexpr f32 kListHeight{ 160.0f };
+    static constexpr f32 kStickSize{ 260.0f };
+    static constexpr float2 kStickInset{ 60.0f, -60.0f };
+    static constexpr float4 kStickColor{ 1.0f, 1.0f, 1.0f, 0.55f };
     static constexpr f32 kFirstThickness{ 2.0f };
     static constexpr f32 kFirstRounding{ 6.0f };
     static constexpr float2 kCopyOffset{ 16.0f, 16.0f };
@@ -98,7 +106,53 @@ namespace mikoto::editor {
             element.mTransform.mSizeDelta.y = type == CanvasCommandType::eList ? kListHeight : kDropdownHeight;
         }
 
+        // Under the left thumb.
+        if ( type == CanvasCommandType::eStick ) {
+            element.mColor = renderer::rhi::Color{ kStickColor };
+            element.mGamepadControl = static_cast<i32>( renderer::CanvasStickSide::eLeft );
+            element.mTransform = {
+                .mAnchorMin = { 0.0f, 1.0f },
+                .mAnchorMax = { 0.0f, 1.0f },
+                .mPivot = { 0.0f, 1.0f },
+                .mAnchoredPosition = kStickInset,
+                .mSizeDelta = float2{ kStickSize },
+                .mLayoutMode = CanvasLayoutMode::eAnchored,
+            };
+        }
+
         return canvas.AddElement( eastl::move( element ), parent );
+    }
+
+    auto DrawCanvasTouchRows( CanvasCommand &element ) -> void {
+        const bool isStick{ element.mType == CanvasCommandType::eStick };
+
+        if ( !isStick && element.mType != CanvasCommandType::eButton ) {
+            return;
+        }
+
+        const eastl::array<cstr, 2> sides{ MKT_LOC( "canvas_stick_left" ).c_str(), MKT_LOC( "canvas_stick_right" ).c_str() };
+        const auto choices{ isStick ? eastl::span<const cstr>{ sides } : platform::GetGamepadButtonNames() };
+        const auto &nothing{ MKT_LOC( "canvas_gamepad_nothing" ) };
+        const auto picked{ element.mGamepadControl };
+        const bool isKnown{ picked >= 0 && static_cast<usize>( picked ) < choices.size() };
+
+        if ( imgui::widget::BeginDropdown( PropertyLabel( MKT_LOC( "canvas_gamepad_control" ) ).c_str(), isKnown ? choices[picked] : nothing.c_str() ) ) {
+            if ( ImGui::Selectable( nothing.c_str(), !isKnown ) ) {
+                element.mGamepadControl = renderer::kNoGamepadControl;
+            }
+
+            for ( usize index{}; index < choices.size(); ++index ) {
+                if ( ImGui::Selectable( choices[index], picked == static_cast<i32>( index ) ) ) {
+                    element.mGamepadControl = static_cast<i32>( index );
+                }
+            }
+
+            ImGui::EndCombo();
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "canvas_gamepad_control_help" ).c_str() );
+        ( void )DrawSwitchProperty( MKT_LOC( "canvas_only_touch" ), element.mIsForTouch );
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "canvas_only_touch_help" ).c_str() );
     }
 
     auto DrawAddCanvasElementMenu( Canvas &canvas, const CanvasElementId parent, const float2 &position ) -> CanvasElementId {

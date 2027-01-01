@@ -2539,7 +2539,7 @@ void TextEditor::handleCharacter(ImWchar character) {
 
 	endTransaction(transaction);
 
-	if (CodePoint::isWord(character)) {
+	if (CodePoint::isWord(character) || autocomplete.isTrigger(character)) {
 		if (!cursors.hasMultiple() && autocomplete.startTyping(cursors)) {
 			makeCursorVisible();
 		}
@@ -8441,6 +8441,15 @@ bool TextEditor::AutoComplete::startShortcut(Cursors& cursors) {
 	} else {
 		return false;
 	}
+}
+
+
+//
+//	TextEditor::AutoComplete::isTrigger
+//
+
+bool TextEditor::AutoComplete::isTrigger(ImWchar character) const {
+	return character < 128 && configuration.triggerCharacters.find(static_cast<char>(character)) != std::string::npos;
 }
 
 

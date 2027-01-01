@@ -104,6 +104,9 @@ namespace mikoto::platform {
      */
     auto InitializeWindowBackend() -> void;
 
+    /** Shows or hides the keyboard of a phone. Does nothing where there is a real one. */
+    auto ShowScreenKeyboard( bool isShown ) -> void;
+
     /**
      * Shuts down the native window backend.
      */

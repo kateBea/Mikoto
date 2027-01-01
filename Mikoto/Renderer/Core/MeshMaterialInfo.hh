@@ -51,6 +51,8 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kMaterialSpecularInRedBit{ 1u << 7 };
     /** Emission is a part of the picture's white ( SurfaceMaterial::SetEmissionFollowsExposure ). */
     inline constexpr core::u32 kMaterialEmissionFollowsExposureBit{ 1u << 14 };
+    /** Its textures are read at the middle of a texel ( SurfaceMaterial::SetHardPixels ). */
+    inline constexpr core::u32 kMaterialHardPixelsBit{ 1u << 15 };
     /**
      * The decal channels the material refuses ( material::kDecalChannelsAll minus the ones it takes ),
      * so the default, every channel taken, packs as zero.

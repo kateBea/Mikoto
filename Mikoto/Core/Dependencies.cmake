@@ -15,7 +15,9 @@
 if(MIKOTO_USE_VCPKG)
     find_package(fmt CONFIG REQUIRED)
     find_package(argparse CONFIG REQUIRED)
-    find_package(cpptrace CONFIG REQUIRED)
+    if(NOT ANDROID)
+        find_package(cpptrace CONFIG REQUIRED)
+    endif()
     find_package(unordered_dense CONFIG REQUIRED)
     find_package(nlohmann_json CONFIG REQUIRED)
     find_package(ryml CONFIG REQUIRED)
@@ -134,8 +136,14 @@ else()
 endif()
 
 target_link_libraries(Mikoto PUBLIC
-    fmt::fmt argparse::argparse cpptrace::cpptrace unordered_dense::unordered_dense
+    fmt::fmt argparse::argparse unordered_dense::unordered_dense
     nlohmann_json::nlohmann_json EASTL magic_enum::magic_enum)
+
+# Android writes the stack of a crash into its own log.
+if(NOT ANDROID)
+    target_link_libraries(Mikoto PUBLIC cpptrace::cpptrace)
+endif()
+
 # Only YamlParser.cc knows of it.
 target_link_libraries(Mikoto PRIVATE ryml::ryml)
 target_compile_definitions(Mikoto PUBLIC TOML_HEADER_ONLY=1 TOML_EXCEPTIONS=0)

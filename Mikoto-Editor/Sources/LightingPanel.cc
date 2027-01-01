@@ -672,8 +672,8 @@ namespace mikoto::editor {
         }
 
         ImGui::PushID( as<int>( row.mActor ) );
-        bool isLit{ tag.IsActive() };
-        ImGui::PushStyleVar( ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * ( isLit ? 1.0f : kUnlitAlpha ) );
+        bool isLit{ tag.IsActiveSelf() };
+        ImGui::PushStyleVar( ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * ( tag.IsActive() ? 1.0f : kUnlitAlpha ) );
 
         ImGui::TableNextColumn();
         auto color{ light->GetColor() };

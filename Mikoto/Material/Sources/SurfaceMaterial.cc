@@ -153,6 +153,7 @@ namespace mikoto::material {
           mBloom{ other.mBloom },
           mEmissionFollowsExposure{ other.mEmissionFollowsExposure },
           mIsTransmissionTinted{ other.mIsTransmissionTinted },
+          mHasHardPixels{ other.mHasHardPixels },
           mUvTransform{ other.mUvTransform },
           mTextureTransforms{ other.mTextureTransforms },
           mUvSets{ other.mUvSets },
@@ -172,6 +173,7 @@ namespace mikoto::material {
         mDoubleSided = description.mDoubleSided;
         mEmissionFollowsExposure = description.mEmissionFollowsExposure;
         mIsTransmissionTinted = description.mIsTransmissionTinted;
+        mHasHardPixels = description.mHasHardPixels;
         mNormalScale = description.mNormalScale;
         mCoatNormalScale = description.mCoatNormalScale;
         mOcclusionStrength = description.mOcclusionStrength;
@@ -727,6 +729,14 @@ namespace mikoto::material {
         return mIsTransmissionTinted;
     }
 
+    auto SurfaceMaterial::SetHardPixels( const bool value ) -> void {
+        Assign( mHasHardPixels, value );
+    }
+
+    auto SurfaceMaterial::HasHardPixels() const -> bool {
+        return mHasHardPixels;
+    }
+
     // ===============================
     // Textures
     // ===============================
@@ -1032,6 +1042,10 @@ namespace mikoto::material {
             surface["TransmissionTinted"] = true;
         }
 
+        if ( mHasHardPixels ) {
+            surface["HardPixels"] = true;
+        }
+
         surface["HeightMapping"]["Mode"] = static_cast<u32>( mHeightMapping.mMode );
         surface["HeightMapping"]["Scale"] = mHeightMapping.mScale;
         surface["HeightMapping"]["Midlevel"] = mHeightMapping.mMidlevel;
@@ -1153,6 +1167,7 @@ namespace mikoto::material {
             EnableBloom( surface["Bloom"].as<bool>( mBloom ) );
             SetEmissionFollowsExposure( surface["EmissionFollowsExposure"].as<bool>( false ) );
             SetTransmissionTinted( surface["TransmissionTinted"].as<bool>( false ) );
+            SetHardPixels( surface["HardPixels"].as<bool>( false ) );
 
             if ( const auto height{ surface["HeightMapping"] } ) {
                 HeightMappingSettings value{ mHeightMapping };
@@ -1380,6 +1395,7 @@ namespace mikoto::material {
         mBloom = other.mBloom;
         mEmissionFollowsExposure = other.mEmissionFollowsExposure;
         mIsTransmissionTinted = other.mIsTransmissionTinted;
+        mHasHardPixels = other.mHasHardPixels;
         mUvTransform = other.mUvTransform;
         mTextureTransforms = other.mTextureTransforms;
         mUvSets = other.mUvSets;

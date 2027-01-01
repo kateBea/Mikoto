@@ -330,6 +330,8 @@ namespace mikoto::animation {
         mUsesGraph = false;
         // The very end is the last frame, not the first.
         mPlayer->SetProgress( glm::clamp( seconds, 0.0f, duration * ( 1.0f - glm::epsilon<f32>() ) ) / duration );
+        mOutput.Clear();
+        mPlayer->AddCurves( 1.0f, mOutput );
         Evaluate( 0.0f );
     }
 
@@ -465,7 +467,9 @@ namespace mikoto::animation {
 
         // Far characters take turns, so their work spreads over the frames.
         if ( ( ++mFrame + mDetail.mTurn ) % mDetail.mInterval != 0 ) {
-            mOutput.Clear();
+            // Curves hold their value in between: a face would flicker.
+            mOutput.mRoot = {};
+            mOutput.mEvents.clear();
             return;
         }
 
@@ -506,6 +510,15 @@ namespace mikoto::animation {
         for ( u32 armature{}; armature < mPoses.size(); ++armature ) {
             EvaluateArmature( armature, seconds, weights );
             FinishArmature( armature );
+        }
+
+        // Layers of a clip that doesn't play start from nothing each time.
+        if ( !mIsPlaying && ( !mLayers.empty() || mWasLayered ) ) {
+            mOutput.mCurves.clear();
+        }
+
+        for ( const auto &layer: mLayers ) {
+            layer.mPlayer->BlendCurves( glm::clamp( layer.mSettings.mWeight, 0.0f, 1.0f ), mOutput );
         }
 
         mWasHeld = IsHeld() || ( mRig && mRig->IsBusy() );

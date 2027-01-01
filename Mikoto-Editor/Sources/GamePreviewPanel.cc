@@ -39,6 +39,9 @@
 
 #include <Scripting/Behaviour/ProjectScripts.hh>
 #include <Scripting/Game/GameRecorder.hh>
+#include <Scripting/Game/GameControls.hh>
+#include <Scripting/Game/GameTouch.hh>
+#include <Scripting/Behaviour/LuaDebugger.hh>
 #include <Scripting/ScriptingService.hh>
 
 #include <Ui/RmlUiService.hh>
@@ -67,7 +70,8 @@ namespace mikoto::editor {
 
     GamePreviewPanel::GamePreviewPanel( const GamePreviewPanelCreateInfo &description )
         : Panel{ "Game", "Game", description.mGroup, description.mIsToggleable },
-          mState{ description.mState } {
+          mState{ description.mState },
+          mWindow{ description.mWindow } {
         mPanelIsVisible = false;
     }
 
@@ -156,6 +160,16 @@ namespace mikoto::editor {
         }
 
         return hovered;
+    }
+
+    static auto DrawStandingStill( ImDrawList &draw, const ImVec2 &corner ) -> void {
+        const auto text{ MKT_LOC( "debugger_standing_still" ) };
+        const auto padding{ imgui::widget::GetFieldPadding() };
+        const auto gap{ ImGui::GetStyle().ItemSpacing };
+        const auto size{ ImGui::CalcTextSize( text.c_str() ) };
+        const ImVec2 minimum{ corner.x + gap.x, corner.y + gap.y };
+        draw.AddRectFilled( minimum, { minimum.x + size.x + 2.0f * padding.x, minimum.y + size.y + 2.0f * padding.y }, imgui::GetColorU32( imgui::ThemeColor::eOverlayBackground ), ImGui::GetStyle().FrameRounding );
+        draw.AddText( { minimum.x + padding.x, minimum.y + padding.y }, ImGui::GetColorU32( ImGuiCol_Text ), text.c_str() );
     }
 
     auto GamePreviewPanel::CollectViews() const -> eastl::vector<View> {
@@ -260,6 +274,7 @@ namespace mikoto::editor {
                             ImGui::IsMouseClicked( ImGuiMouseButton_Middle ) ) ) {
             ImGui::SetWindowFocus();
             mState->mPlayedView = index;
+            mCursorIsFreed = false;
         }
 
         mPanelIsFocused = ImGui::IsWindowFocused( ImGuiFocusedFlags_RootAndChildWindows );
@@ -275,9 +290,41 @@ namespace mikoto::editor {
             }
         }
 
-        if ( isPlayed ) {
+        // Nobody takes what is pressed while a script stands still.
+        const bool isStopped{ scripting::LuaDebugger::Get().IsStopped() };
+
+        if ( isStopped && isPlayed ) {
+            DrawStandingStill( *draw, { position.x, position.y } );
+        }
+
+        if ( isPlayed && !isStopped ) {
             const auto mouse{ ImGui::GetMousePos() };
-            FeedView( view, ( float2{ mouse.x, mouse.y } - position ) / size, size, hovered );
+            const auto *viewport{ ImGui::GetWindowViewport() };
+            const auto &cursor{ scripting::ScriptingService::Get()->GetCursor() };
+
+            // A panel dragged out into a window of its own can hide the cursor but not keep it.
+            if ( mState->mRuntimeActive && mPanelIsFocused && viewport == ImGui::GetMainViewport() ) {
+                mCursorArea = {
+                    .mPosition = int2{ position - float2{ viewport->Pos.x, viewport->Pos.y } },
+                    .mSize = int2{ size },
+                };
+            }
+
+            const ViewArea area{
+                .mPosition = position - float2{ viewport->Pos.x, viewport->Pos.y },
+                .mSize = size,
+            };
+
+            if ( cursor.IsLocked() ) {
+                FeedView( view, area, float2{ 0.5f }, true );
+            }
+            else {
+                FeedView( view, area, ( float2{ mouse.x, mouse.y } - position ) / size, hovered );
+            }
+
+            if ( mState->mRuntimeActive && mPanelIsFocused && !mCursorIsFreed && ( cursor.IsLocked() || ( hovered && !cursor.IsVisible() ) ) ) {
+                ImGui::SetMouseCursor( ImGuiMouseCursor_None );
+            }
         }
         else {
             renderer::CancelCanvasInput( *view.mWorld );
@@ -286,23 +333,46 @@ namespace mikoto::editor {
         ImGui::PopID();
     }
 
-    auto GamePreviewPanel::FeedView( const View &view, const float2 pointer, const float2 size, const bool hovered ) -> void {
+    auto GamePreviewPanel::UpdateCursor() -> void {
+        if ( !mState->mRuntimeActive ) {
+            mCursorIsFreed = false;
+        }
+        else if ( mCursorArea && ImGui::IsKeyPressed( ImGuiKey_Escape, false ) ) {
+            mCursorIsFreed = true;
+        }
+
+        scripting::ScriptingService::Get()->GetCursor().Update( *mWindow, mCursorArea.value_or( platform::WindowArea{} ), mCursorArea && !mCursorIsFreed );
+    }
+
+    auto GamePreviewPanel::CancelView( const View &view ) -> void {
+        renderer::CancelCanvasInput( *view.mWorld );
+        scripting::CancelGameTouch();
+    }
+
+    auto GamePreviewPanel::FeedView( const View &view, const ViewArea &area, const float2 pointer, const bool hovered ) -> void {
         // Game UI documents take the pointer and keys first ( see RuntimeLayer ).
         const auto [uiPointer, uiKeyboard]{ FeedGameUi( view, pointer, hovered ) };
 
         scripting::ScriptingService::Get()->SetInputFocus(
             mState->mRuntimeActive && mPanelIsFocused && !ImGui::GetIO().WantTextInput && !uiKeyboard, hovered && !uiPointer );
-        scripting::ScriptingService::Get()->SetGameView( pointer, size );
+        scripting::ScriptingService::Get()->SetGameView( pointer, area.mSize );
 
         // Keys and the gamepad navigate the canvases from the game itself ( scripting::GameUiInput ),
         // gated by the input focus set above.
         if ( mState->mRuntimeActive && mPanelIsFocused ) {
             renderer::UpdateCanvasInput( *view.mWorld, *view.mCamera, pointer,
-                ImGui::IsMouseDown( ImGuiMouseButton_Left ), ImGui::IsMouseClicked( ImGuiMouseButton_Left ),
+                ImGui::IsMouseDown( ImGuiMouseButton_Left ), ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && !scripting::GameControls::IsRebinding(),
                 ImGui::IsMouseReleased( ImGuiMouseButton_Left ), hovered && !uiPointer );
+            scripting::UpdateGameTouch( *view.mWorld, *view.mCamera, {
+                .mPosition = area.mPosition,
+                .mSize = area.mSize,
+                .mPointer = pointer,
+                .mIsPointerDown = ImGui::IsMouseDown( ImGuiMouseButton_Left ),
+                .mIsPointerNew = ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && hovered && !uiPointer,
+            } );
         }
         else {
-            renderer::CancelCanvasInput( *view.mWorld );
+            CancelView( view );
         }
     }
 
@@ -310,6 +380,7 @@ namespace mikoto::editor {
         mState->mGamePreviewRequested = false;
         mPanelIsFocused = false;
         mPanelIsHovered = false;
+        mCursorArea.reset();
 
         const bool maximized{ mState->mScreenPresentTarget == ScreenPresentTarget::eGame };
 
@@ -318,6 +389,8 @@ namespace mikoto::editor {
                 renderer::CancelCanvasInput( *mState->mActiveScene );
             }
 
+            scripting::CancelGameTouch();
+            UpdateCursor();
             return;
         }
 
@@ -364,8 +437,10 @@ namespace mikoto::editor {
 
         if ( ( !mState->mGamePreviewRequested || !mState->mRuntimeActive ) && mState->mActiveScene ) {
             renderer::CancelCanvasInput( *mState->mActiveScene );
+            scripting::CancelGameTouch();
         }
 
+        UpdateCursor();
         ImGui::End();
     }
 

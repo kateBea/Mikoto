@@ -13,10 +13,11 @@
 // limitations under the License.
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
+#include <set>
 #include <string>
 #include <string_view>
-#include <unordered_set>
 #include <vector>
 
 #include <EASTL/string.h>
@@ -271,6 +272,7 @@ namespace mikoto::imgui {
         config.callback = [this]( ::TextEditor::AutoCompleteState& state ) {
             Complete( state );
         };
+        config.triggerCharacters = mCompletionTriggers;
 
         mEditor.SetAutoCompleteConfig( &config );
     }
@@ -288,40 +290,70 @@ namespace mikoto::imgui {
         } );
     }
 
-    auto TextEditor::Complete( ::TextEditor::AutoCompleteState& state ) const -> void {
-        state.suggestions.clear();
+    auto TextEditor::SetCompletionSource( TextCompletionSource source, const cstr triggers ) -> void {
+        mCompletionSource = eastl::move( source );
+        mCompletionTriggers = triggers;
+        SetCompletion( true );
+    }
 
-        const auto& term{ state.searchTerm };
-        std::unordered_set<std::string> words{};
-
-        const auto add{ [&term, &words]( const std::string& word ) {
-            const auto isSameLetter{ []( const unsigned char left, const unsigned char right ) {
-                return std::tolower( left ) == std::tolower( right );
-            } };
-
-            // The word being typed is one of the text's own.
-            if ( word.size() > term.size() && std::equal( term.begin(), term.end(), word.begin(), isSameLetter ) ) {
-                words.insert( word );
-            }
-        } };
+    auto TextEditor::FindWords( const ::TextEditor::AutoCompleteState& state ) const -> std::vector<std::string> {
+        std::set<std::string> words{};
 
         if ( state.language ) {
             for ( const auto* list: { &state.language->keywords, &state.language->declarations, &state.language->identifiers } ) {
-                for ( const auto& word: *list ) {
-                    add( word );
-                }
+                words.insert( list->begin(), list->end() );
             }
         }
 
-        mEditor.IterateIdentifiers( add );
-        state.suggestions.assign( words.begin(), words.end() );
+        mEditor.IterateIdentifiers( [&words]( const std::string& word ) {
+            words.insert( word );
+        } );
 
-        // Those spelled as typed first, then by name.
-        std::sort( state.suggestions.begin(), state.suggestions.end(), [&term]( const std::string& left, const std::string& right ) {
-            const bool leftMatches{ left.starts_with( term ) };
-            const bool rightMatches{ right.starts_with( term ) };
+        return { words.begin(), words.end() };
+    }
 
-            return leftMatches != rightMatches ? leftMatches : left < right;
+    auto TextEditor::Complete( ::TextEditor::AutoCompleteState& state ) const -> void {
+        const auto& term{ state.searchTerm };
+
+        if ( mCompletionSource ) {
+            // Columns of the editor are characters.
+            const auto text{ mEditor.GetLineText( state.searchTermStart.line ) };
+            const std::string_view line{ text };
+            auto place{ line.begin() };
+
+            for ( usize index{}; index < state.searchTermStart.index && place != line.end(); ++index ) {
+                ImWchar character{};
+                place = ::TextEditor::CodePoint::read( place, line.end(), &character );
+            }
+
+            const auto start{ static_cast<usize>( place - line.begin() ) };
+
+            state.suggestions = mCompletionSource( {
+                .mLine = static_cast<i32>( state.searchTermStart.line ),
+                .mColumn = static_cast<i32>( start + term.size() ),
+            } );
+
+            // Of a value it knows nothing about, a member used elsewhere in the text is a good guess.
+            if ( const bool isMember{ start > 0 && mCompletionTriggers.contains( line[start - 1] ) }; state.suggestions.empty() && isMember && !term.empty() ) {
+                state.suggestions = FindWords( state );
+            }
+        }
+        else {
+            state.suggestions = FindWords( state );
+        }
+
+        const auto isSameLetter{ []( const unsigned char left, const unsigned char right ) {
+            return std::tolower( left ) == std::tolower( right );
+        } };
+
+        // The word being typed is one of the text's own.
+        std::erase_if( state.suggestions, [&term, &isSameLetter]( const std::string& word ) {
+            return word.size() <= term.size() || !std::equal( term.begin(), term.end(), word.begin(), isSameLetter );
+        } );
+
+        // Those spelled as typed first.
+        std::stable_partition( state.suggestions.begin(), state.suggestions.end(), [&term]( const std::string& word ) {
+            return word.starts_with( term );
         } );
 
         if ( state.suggestions.size() > kMaximumSuggestions ) {
@@ -478,6 +510,59 @@ namespace mikoto::imgui {
 
     auto TextEditor::ClearMarkers() -> void {
         mEditor.ClearMarkers();
+    }
+
+    auto TextEditor::SetMargin( const u32 width, eastl::function<void( const TextMarginLine& )> draw ) -> void {
+        mEditor.SetLineDecorator( width, [draw = eastl::move( draw )]( const ::TextEditor::Decorator& decorator ) {
+            draw( {
+                .mLine = static_cast<i32>( decorator.line ),
+                .mPosition = ImGui::GetCursorScreenPos(),
+                .mSize = ImVec2{ decorator.width, decorator.height },
+            } );
+        } );
+    }
+
+    auto TextEditor::SetMarkedLines( const eastl::span<const i32> lines ) -> void {
+        for ( const auto line: GetMarkedLines() ) {
+            mEditor.SetUserData( static_cast<usize>( line ), nullptr );
+        }
+
+        // Anything that isn't null.
+        for ( const auto line: lines ) {
+            if ( line >= 0 && line < GetTotalLines() ) {
+                mEditor.SetUserData( static_cast<usize>( line ), this );
+            }
+        }
+    }
+
+    auto TextEditor::GetMarkedLines() const -> eastl::vector<i32> {
+        eastl::vector<i32> lines{};
+        mEditor.IterateUserData( [&lines]( const usize line, void* data ) {
+            if ( data ) {
+                lines.push_back( static_cast<i32>( line ) );
+            }
+        } );
+
+        return lines;
+    }
+
+    auto TextEditor::GetLineText( const i32 line ) const -> eastl::string {
+        return eastl::string{ mEditor.GetLineText( static_cast<usize>( glm::max( line, 0 ) ) ).c_str() };
+    }
+
+    auto TextEditor::GetTextEnd( const TextMarginLine& line ) const -> ImVec2 {
+        const auto tab{ static_cast<i32>( mEditor.GetTabSize() ) };
+        i32 columns{};
+
+        for ( const char letter: GetLineText( line.mLine ) ) {
+            const bool isInsideLetter{ ( static_cast<u8>( letter ) & 0xC0 ) == 0x80 };
+            columns += letter == '\t' ? tab - columns % tab : isInsideLetter ? 0 : 1;
+        }
+
+        // The margin stays where it is when the text scrolls.
+        const f32 letterWidth{ ImGui::CalcTextSize( "#" ).x };
+        const auto letters{ static_cast<f32>( columns + static_cast<i32>( mEditor.GetTextLeftMargin() ) ) };
+        return { line.mPosition.x + line.mSize.x + letters * letterWidth - ImGui::GetScrollX(), line.mPosition.y };
     }
 
     auto TextEditor::Focus() -> void {

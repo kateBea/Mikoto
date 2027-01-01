@@ -28,12 +28,11 @@
 #include <EASTL/functional.h>
 #include <EASTL/string_view.h>
 
-#include <cpptrace/cpptrace.hpp>
-
 #include <fmt/color.h>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
 
+#include <Core/StackTrace.hh>
 #include <Core/Types.hh>
 #include <Core/String.hh>
 #include <Core/Process.hh>
@@ -295,7 +294,7 @@ namespace mikoto::core {
         T t{ dynamic_cast<T>( u ) };
 
         if (!t) {
-            cpptrace::generate_trace().print();
+            PrintStackTrace();                 
             assert( false && "Invalid type cast" );
         }
 

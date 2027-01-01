@@ -16,9 +16,11 @@
 #ifndef MIKOTO_SCRIPTING_SCRIPTING_SERVICE_HH
 #define MIKOTO_SCRIPTING_SCRIPTING_SERVICE_HH
 
+#include <EASTL/span.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 #include <EASTL/unique_ptr.h>
+#include <EASTL/vector.h>
 
 #include <Core/Core.hh>
 #include <Core/Service.hh>
@@ -27,6 +29,8 @@
 
 #include <Filesystem/Path.hh>
 
+#include <Scripting/Game/GameCursor.hh>
+#include <Scripting/Game/GameTouch.hh>
 #include <Scripting/Script.hh>
 
 namespace mikoto::scene {
@@ -68,8 +72,15 @@ namespace mikoto::scripting {
          */
         auto SetGameView( const core::float2 &pointer, const core::float2 &size ) -> void;
 
+        /** The fingers on the game in this frame ( UpdateGameTouch ). */
+        auto SetTouches( eastl::vector<GameTouch> touches ) -> void;
+        MKT_NODISCARD auto GetTouches() const -> eastl::span<const GameTouch> { return mTouches; }
+
         /** The game stops running ( its window is minimized ) or runs again; scripts hear of a change. */
         auto SetPaused( bool paused ) -> void;
+
+        /** The cursor as the game wants it; the game's window keeps it up to date. */
+        MKT_NODISCARD auto GetCursor() -> GameCursor &;
 
         MKT_NODISCARD auto GetPointer() const -> const core::float2 &;
         MKT_NODISCARD auto GetViewSize() const -> const core::float2 &;
@@ -103,7 +114,9 @@ namespace mikoto::scripting {
         bool mPaused{};
 
         core::float2 mPointer{};
+        eastl::vector<GameTouch> mTouches{};
         core::float2 mViewSize{ 1.0f };
+        GameCursor mCursor{};
 
         eastl::unique_ptr<LuaBehaviourRuntime> mLuaBehaviours{};
         eastl::unique_ptr<DotnetBehaviourRuntime> mDotnetBehaviours{};

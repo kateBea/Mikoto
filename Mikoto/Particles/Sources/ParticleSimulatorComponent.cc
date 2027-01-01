@@ -24,8 +24,9 @@ namespace mikoto::particles {
     }
 
     // Only the CPU knows where a water's crests are, so emitters that ask for them run there.
-    static auto GetEmitterMode( const ParticleEmitterHandle &emitter, const ParticleSimulationMode mode ) -> ParticleSimulationMode {
-        return emitter && emitter->GetDescription().GetWaterCrests() ? ParticleSimulationMode::eCpu : mode;
+    auto ParticleSimulatorComponent::GetEmitterMode( const ParticleEmitterHandle &emitter ) const -> ParticleSimulationMode {
+        const bool needsCpu{ !mIsGpuAvailable || ( emitter && emitter->GetDescription().GetWaterCrests() ) };
+        return needsCpu ? ParticleSimulationMode::eCpu : mSimulationMode;
     }
 
     auto ParticleSimulatorComponent::SetEffect( ParticleEffectHandle effect ) -> void {
@@ -34,7 +35,7 @@ namespace mikoto::particles {
         if ( effect ) {
             instances.reserve( effect->GetEmitters().size() );
             for ( const auto &emitter: effect->ResolveEmitters( GetOverrides() ) ) {
-                instances.emplace_back( emitter ).SetSimulationMode( GetEmitterMode( emitter, mSimulationMode ) );
+                instances.emplace_back( emitter ).SetSimulationMode( GetEmitterMode( emitter ) );
             }
         }
 
@@ -54,7 +55,7 @@ namespace mikoto::particles {
 
         for ( core::usize index{}; index < mInstances.size(); ++index ) {
             mInstances[index].SetEmitter( eastl::move( emitters[index] ) );
-            mInstances[index].SetSimulationMode( GetEmitterMode( mInstances[index].GetEmitter(), mSimulationMode ) );
+            mInstances[index].SetSimulationMode( GetEmitterMode( mInstances[index].GetEmitter() ) );
         }
     }
 
@@ -156,8 +157,19 @@ namespace mikoto::particles {
 
     auto ParticleSimulatorComponent::SetSimulationMode( ParticleSimulationMode mode ) -> void {
         mSimulationMode = mode == ParticleSimulationMode::eGpu ? mode : ParticleSimulationMode::eCpu;
+        ApplyMode();
+    }
+
+    auto ParticleSimulatorComponent::SetGpuAvailable( const bool isAvailable ) -> void {
+        if ( mIsGpuAvailable != isAvailable ) {
+            mIsGpuAvailable = isAvailable;
+            ApplyMode();
+        }
+    }
+
+    auto ParticleSimulatorComponent::ApplyMode() -> void {
         for ( auto &instance: mInstances ) {
-            instance.SetSimulationMode( GetEmitterMode( instance.GetEmitter(), mSimulationMode ) );
+            instance.SetSimulationMode( GetEmitterMode( instance.GetEmitter() ) );
         }
     }
 

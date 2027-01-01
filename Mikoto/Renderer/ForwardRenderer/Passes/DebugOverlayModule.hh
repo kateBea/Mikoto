@@ -66,6 +66,9 @@ namespace mikoto::renderer {
         /** Every audio listener; the selected actor's shows without it. */
         bool mShowAudioListeners{};
 
+        /** Where can be walked, and everybody's way; those of the selected actor show without it. */
+        bool mShowNavigation{};
+
         bool mSelectedOnly{ true };
         core::u64 mSelectedEntity{};
 
@@ -109,12 +112,22 @@ namespace mikoto::renderer {
         // [Internal usage]
         /** The width is in line widths of the view. */
         auto AddLine( const core::float3 &from, const core::float3 &to, const core::float4 &color, core::f32 width = 1.0f ) -> void;
+        /** The edges of a box around the middle of @p world. */
+        auto AddBox( const core::float3 &halfExtents, const core::float4x4 &world, const core::float4 &color ) -> void;
         /** A line with a head at its end; nothing for a vector without length. */
         auto AddArrow( const core::float3 &from, const core::float3 &vector, const core::float4 &color, core::f32 width = 1.0f ) -> void;
 
         auto GatherWindAreas() -> void;
         /** Where listeners face, how they move, and the sounds each one hears. */
         auto GatherAudioListeners() -> void;
+
+        /** The edges of the surfaces near the camera, and where who walks is going. */
+        auto GatherNavigation() -> void;
+
+        /** The setting, or a surface on the selected actor. */
+        MKT_NODISCARD auto ShowsSurfaces() const -> bool;
+        /** The setting, or somebody selected who walks. */
+        MKT_NODISCARD auto ShowsPaths() const -> bool;
 
         /** The setting, or a listener on the selected actor. */
         MKT_NODISCARD auto ShowsAudioListeners() const -> bool;

@@ -32,6 +32,7 @@
 
 #include <Renderer/Rhi/OpenGL/OpenGLBuffer.hh>
 #include <Renderer/Rhi/OpenGL/OpenGLDevice.hh>
+#include <Renderer/Rhi/OpenGL/OpenGLEsFunctions.hh>
 #include <Renderer/Rhi/OpenGL/OpenGLHelpers.hh>
 #include <Renderer/Rhi/OpenGL/OpenGLPipeline.hh>
 #include <Renderer/Rhi/OpenGL/OpenGLQueryPool.hh>
@@ -280,7 +281,6 @@ namespace mikoto::renderer::opengl {
 
         // Reject features that this backend cannot represent before creating resources.
         constexpr auto unsupported{
-            renderer::rhi::GpuFeatureSupportFlagsBits::BCTextureCompression |
             renderer::rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines |
             renderer::rhi::GpuFeatureSupportFlagsBits::RayQueries |
             renderer::rhi::GpuFeatureSupportFlagsBits::DrawIndirectCount |
@@ -289,7 +289,7 @@ namespace mikoto::renderer::opengl {
         };
 
         if ( ( mInfo.mFeatureSupportFlags & unsupported ) != renderer::rhi::GpuFeatureSupportFlagsBits::None ) {
-            MKT_CORE_LOGGER_WARN( "Requested BC formats, ray tracing, mesh shaders or bindless descriptor tables whcih are not supported the current OGL version." );
+            MKT_CORE_LOGGER_WARN( "Requested ray tracing, mesh shaders or bindless descriptor tables whcih are not supported the current OGL version." );
         }
 
         auto *context{ mInfo.mWindow ? mInfo.mWindow->GetOpenGLContext() : nullptr };
@@ -305,13 +305,19 @@ namespace mikoto::renderer::opengl {
         },
             context ) };
 
-        if ( !version || !GLAD_GL_VERSION_4_6 ) {
+        const bool isEs{ version && IsEsContext() };
+
+        if ( isEs ) {
+            LoadEsFunctions( *context );
+        }
+        else if ( !version || !GLAD_GL_VERSION_4_6 ) {
             MKT_THROW_RUNTIME_ERROR( "An active OpenGL 4.6 core context is required." );
         }
 
         // Capture context ownership and driver identity for all child resources.
         mState = eastl::make_shared<DeviceState>();
         mState->mContext = context;
+        mState->mIsEs = isEs;
         mName = reinterpret_cast<const char *>( glGetString( GL_RENDERER ) );
         mVendor = reinterpret_cast<const char *>( glGetString( GL_VENDOR ) );
         mVersion = reinterpret_cast<const char *>( glGetString( GL_VERSION ) );
@@ -900,11 +906,11 @@ namespace mikoto::renderer::opengl {
     }
 
     auto Device::IsGraphicsApi( renderer::rhi::GraphicsAPI api ) const -> bool {
-        return api == renderer::rhi::GraphicsAPI::eOpenGL;
+        return api == mInfo.mApi;
     }
 
     auto Device::GetGraphicsApi() const -> renderer::rhi::GraphicsAPI {
-        return renderer::rhi::GraphicsAPI::eOpenGL;
+        return mInfo.mApi;
     }
 
     auto Device::GetDeviceName() const -> eastl::string_view {
@@ -1005,8 +1011,13 @@ namespace mikoto::renderer::opengl {
         return samples == renderer::rhi::Multisampling::eMsaaX1;
     }
 
+    // BC4 to BC7 are part of OpenGL since 4.2, and ASTC of OpenGL ES since 3.2.
     auto Device::SupportsBCTextureCompression() const -> bool {
-        return false;
+        return GetGraphicsApi() != rhi::GraphicsAPI::eOpenGLES;
+    }
+
+    auto Device::SupportsASTCTextureCompression() const -> bool {
+        return GetGraphicsApi() == rhi::GraphicsAPI::eOpenGLES;
     }
 
     auto Device::GetProcessMemoryUsage() const -> rhi::ProcessGpuMemory {

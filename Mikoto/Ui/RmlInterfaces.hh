@@ -180,6 +180,10 @@ namespace mikoto::ui {
 
         auto LogMessage( Rml::Log::Type type, const Rml::String &message ) -> bool override;
 
+        /** A text field is edited, or not anymore: phones show a keyboard for it. */
+        auto ActivateKeyboard( Rml::Vector2f caretPosition, float lineHeight ) -> void override;
+        auto DeactivateKeyboard() -> void override;
+
         auto GetClipboardText( Rml::String &text ) -> void override;
         auto SetClipboardText( const Rml::String &text ) -> void override;
 

@@ -18,7 +18,13 @@ project(MikotoRuntime VERSION 1.0 LANGUAGES CXX)
 option(MIKOTO_ENABLE_DOTNET_SCRIPTING "Enable C# scripting through CoreCLR/hostfxr" ON)
 file(GLOB runtime_sources CONFIGURE_DEPENDS Sources/*.cc)
 
-add_executable(MikotoRuntime ${runtime_sources})
+if(ANDROID)
+    # A library that SDL's activity loads under this name.
+    add_library(MikotoRuntime SHARED ${runtime_sources})
+    set_target_properties(MikotoRuntime PROPERTIES OUTPUT_NAME main)
+else()
+    add_executable(MikotoRuntime ${runtime_sources})
+endif()
 
 set_target_properties(MikotoRuntime PROPERTIES PROJECT_LABEL "Mikoto-Runtime")
 

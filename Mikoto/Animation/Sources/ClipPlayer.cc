@@ -347,9 +347,40 @@ namespace mikoto::animation {
             Gather( 0.0f, mPlace, step, output );
         }
 
-        for ( const auto &curve: mClip->mSettings.mCurves ) {
-            output.mCurves[curve.mName] += curve.Sample( GetTime() ) * step.mWeight;
+        AddCurves( step.mWeight, output );
+    }
+
+    template<typename Visitor>
+    auto ClipPlayer::VisitCurves( const Visitor &visit ) const -> void {
+        if ( !mClip ) {
+            return;
         }
+
+        const auto time{ GetTime() };
+        const auto &own{ mClip->mSettings.mCurves };
+        const auto *source{ mClip->mTracks.empty() ? nullptr : mClip->mTracks.front().mClip };
+
+        for ( const auto &curve: source ? source->GetCurves() : eastl::span<const ClipCurve>{} ) {
+            // One made in the editor takes the place of the file's.
+            if ( eastl::none_of( own.begin(), own.end(), [&curve]( const ClipCurve &other ) { return other.mName == curve.mName; } ) ) {
+                visit( curve.mName, curve.Sample( time ) );
+            }
+        }
+
+        for ( const auto &curve: own ) {
+            visit( curve.mName, curve.Sample( time ) );
+        }
+    }
+
+    auto ClipPlayer::AddCurves( const f32 weight, AnimationOutput &output ) const -> void {
+        VisitCurves( [&]( const eastl::string &name, const f32 value ) { output.mCurves[name] += value * weight; } );
+    }
+
+    auto ClipPlayer::BlendCurves( const f32 weight, AnimationOutput &output ) const -> void {
+        VisitCurves( [&]( const eastl::string &name, const f32 value ) {
+            auto &curve{ output.mCurves[name] };
+            curve = glm::mix( curve, value, weight );
+        } );
     }
 
     auto ClipPlayer::SetProgress( const f32 loops ) -> void {

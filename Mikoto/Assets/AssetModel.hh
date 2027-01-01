@@ -331,6 +331,8 @@ namespace mikoto::asset {
         MKT_NODISCARD auto IsSkinned() const -> bool;
         MKT_NODISCARD auto HasArmature() const -> bool;
         MKT_NODISCARD auto HasAnimations() const -> bool;
+        /** Whether any of its meshes has other shapes, such as the expressions of a face. */
+        MKT_NODISCARD auto HasMorphTargets() const -> bool;
 
         /** Gets a rig's immutable skeleton; invalid indices return nullptr. */
         MKT_NODISCARD auto GetSkeleton( core::u32 rig = 0 ) const -> const animation::Skeleton*;

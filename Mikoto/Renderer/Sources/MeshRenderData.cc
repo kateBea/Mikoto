@@ -120,8 +120,45 @@ namespace mikoto::renderer {
         BumpRevision();
     }
 
+    auto MeshRenderData::ShowMorphTargets( const MeshRenderData &source, const eastl::span<const core::f32> weights ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        const auto *targets{ source.GetMorphTargets() };
+
+        if ( targets == nullptr || source.mStoredVertexCount != mStoredVertexCount || source.mAttributes.size() != mAttributes.size() ) {
+            return;
+        }
+
+        const auto read{ [&source]( const MeshStream stream ) {
+            eastl::vector<core::float3> values( source.mStoredVertexCount );
+            std::memcpy( values.data(), source.mAttributes.data() + source.mOffsets[static_cast<core::usize>( stream )], values.size() * sizeof( core::float3 ) );
+            return values;
+        } };
+        const auto write{ [this]( const MeshStream stream, const eastl::vector<core::float3> &values ) {
+            std::memcpy( mAttributes.data() + mOffsets[static_cast<core::usize>( stream )], values.data(), values.size() * sizeof( core::float3 ) );
+        } };
+
+        auto positions{ read( MeshStream::Position ) };
+        auto normals{ read( MeshStream::Normal ) };
+        targets->Apply( weights, { positions.data(), mVertexCount }, { normals.data(), mVertexCount } );
+        write( MeshStream::Position, positions );
+        write( MeshStream::Normal, normals );
+
+        auto low{ positions.front() };
+        auto high{ low };
+
+        for ( const auto &position: positions ) {
+            low = glm::min( low, position );
+            high = glm::max( high, position );
+        }
+
+        mSortCenter = ( low + high ) * 0.5f;
+        mBoundsExtent = ( high - low ) * 0.5f;
+        BumpRevision();
+    }
+
     MeshRenderData::MeshRenderData( eastl::span<const asset::VertexDescription_Std430Alignment> vertices,
-        eastl::span<const core::u32> indices, bool skinned, MeshKind kind, eastl::span<const MeshLevelSource> levels )
+        eastl::span<const core::u32> indices, bool skinned, MeshKind kind, eastl::span<const MeshLevelSource> levels, eastl::span<const MorphTarget> morphs )
         : mSkinned{ skinned } {
         MKT_BEGIN_PROFILER();
 
@@ -158,16 +195,22 @@ namespace mikoto::renderer {
         mSortCenter = minimum * 0.5f + maximum * 0.5f;
         mBoundsExtent = maximum * 0.5f - minimum * 0.5f;
 
+        if ( !morphs.empty() ) {
+            mMorphTargets = eastl::make_shared<const MorphTargets>( morphs, mVertexCount );
+        }
+
         // Vertices that only a coarser level draws are appended behind the mesh's own.
         eastl::vector<asset::VertexDescription_Std430Alignment> stored( vertices.begin(), vertices.end() );
 
         if ( mIndices.size() % kTriangleCorners == 0 ) {
             // Levels of a file may be bound to other joints than the mesh. Those made here share its vertices, so
             // they move as it does.
-            if ( !levels.empty() && !mSkinned ) {
+            const bool isSolid{ kind != MeshKind::eCards || mMorphTargets };
+
+            if ( !levels.empty() && !mSkinned && !mMorphTargets ) {
                 AppendLevels( stored, levels );
             }
-            else if ( mIndices.size() >= kMinimumLodTriangles * kTriangleCorners && ( kind != MeshKind::eCards || !BuildCardLods( stored ) ) ) {
+            else if ( mIndices.size() >= kMinimumLodTriangles * kTriangleCorners && ( isSolid || !BuildCardLods( stored ) ) ) {
                 BuildSolidLods( vertices );
             }
         }
@@ -207,12 +250,16 @@ namespace mikoto::renderer {
     }
 
     // Level 0 for passes that read positions only: vertices that differ in normal or texture
-    // alone become one, which leaves less to transform.
+    // alone become one, which leaves less to transform. Morph targets may part them: closed lips touch.
     // https://github.com/zeux/meshoptimizer#shadow-indexing
     auto MeshRenderData::BuildFullLevel( eastl::span<const asset::VertexDescription_Std430Alignment> vertices ) -> void {
-        mLodIndices.resize( mIndices.size() );
-        meshopt_generateShadowIndexBuffer( mLodIndices.data(), mIndices.data(), mIndices.size(), &vertices.front().mPosition.x, vertices.size(),
-            sizeof( core::float3 ), sizeof( asset::VertexDescription_Std430Alignment ) );
+        mLodIndices = mIndices;
+
+        if ( !mMorphTargets ) {
+            meshopt_generateShadowIndexBuffer( mLodIndices.data(), mIndices.data(), mIndices.size(), &vertices.front().mPosition.x, vertices.size(),
+                sizeof( core::float3 ), sizeof( asset::VertexDescription_Std430Alignment ) );
+        }
+
         meshopt_optimizeVertexCache( mLodIndices.data(), mLodIndices.data(), mLodIndices.size(), vertices.size() );
         mLods.push_back( MeshLod{ .mIndexCount = core::as<core::u32>( mLodIndices.size() ) } );
     }
@@ -545,6 +592,14 @@ namespace mikoto::renderer {
 
     auto MeshRenderData::SetVirtualMesh( core::Ref<VirtualMesh> mesh ) -> void {
         mVirtualMesh = eastl::move( mesh );
+    }
+
+    auto MeshRenderData::SetMorphTargets( eastl::shared_ptr<const MorphTargets> targets ) -> void {
+        mMorphTargets = eastl::move( targets );
+    }
+
+    auto MeshRenderData::GetMorphTargets() const -> const MorphTargets * {
+        return mMorphTargets.get();
     }
 
     auto MeshRenderData::EncloseBounds( const core::float3 &low, const core::float3 &high ) -> void {

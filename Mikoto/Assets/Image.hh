@@ -40,6 +40,7 @@ namespace mikoto::asset {
         eCompressed_BC5,    /**< two channels */
         eCompressed_BC6,    /**< light, without opacity */
         eCompressed_BC7,    /**< color, with or without opacity */
+        eCompressed_ASTC,   /**< everything but light, in blocks of 4 by 4: what phones read */
 
         eRGBA8_UINT,        /**< 8 bits per channel */
         eRGBA32_FLOAT,      /**< 32-bit floating point */

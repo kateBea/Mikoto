@@ -46,6 +46,9 @@ namespace mikoto::particles {
         /** Switching simulation restarts this component's emitter instances only. */
         auto SetSimulationMode( ParticleSimulationMode mode ) -> void;
 
+        /** Whether the GPU Device can move particles at all. Where it can't, the processor moves every emitter, whatever the mode says. */
+        auto SetGpuAvailable( bool isAvailable ) -> void;
+
         auto SetEmitter( core::usize index, ParticleEmitterHandle emitter ) -> void;
         auto Update( core::f32 timeStep, const core::float4x4 &world, core::u64 seed ) -> void;
 
@@ -93,11 +96,16 @@ namespace mikoto::particles {
         // Gives the instances the effect's emitters with this component's parameter values.
         auto ApplyParameters() -> void;
 
+        /** Where one of the emitters is simulated. */
+        MKT_NODISCARD auto GetEmitterMode( const ParticleEmitterHandle &emitter ) const -> ParticleSimulationMode;
+        auto ApplyMode() -> void;
+
         MKT_NODISCARD auto FindOverride( eastl::string_view name ) const -> const ParticleParameterOverride *;
 
     private:
         // GPU by default; the CPU target stays as the fallback.
         ParticleSimulationMode mSimulationMode{ ParticleSimulationMode::eGpu };
+        bool mIsGpuAvailable{ true };
         ParticleEffectHandle mEffect{};
         eastl::vector<ParticleEmitterInstance> mInstances{};
         eastl::vector<ParticleParameterOverride> mOverrides{};

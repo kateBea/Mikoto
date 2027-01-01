@@ -125,6 +125,10 @@ namespace mikoto::renderer::null {
         return true;
     }
 
+    auto Device::SupportsASTCTextureCompression() const -> bool {
+        return true;
+    }
+
     auto Device::CreatePipeline( const RayTracingPipelineDescription& ) -> RayTracingPipelineHandle {
         return {};
     }

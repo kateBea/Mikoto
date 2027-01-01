@@ -22,6 +22,7 @@
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/ForwardRenderer/Passes/GameUiBinder.hh>
 #include <Renderer/ForwardRenderer/Passes/GameUiReplay.hh>
 
 #include <Ui/UiTypes.hh>
@@ -69,51 +70,16 @@ namespace mikoto::renderer {
         MKT_NODISCARD static auto RequiresLayers( ui::UiTargetId target ) -> bool;
 
     private:
-        // [Internal types]
-
-        // One draw as the shaders read it; mirrored by base/GameUi_Helpers.slang.
-        struct DrawRecord {
-            core::float4x4 mProjection{ 1.0f };// the target's pixels to clip space
-            core::float4x4 mTransform{ 1.0f }; // the element's transform, in the target's pixels
-            core::float4 mTranslation{};       // xy: pixels
-
-            core::float4 mClip{};              // min x, min y, max x, max y in the target's pixels
-
-            // Indices and vertices.
-            core::u32 mFirstIndex{};
-            core::u32 mFirstVertex{};
-
-            // Fill.
-            core::u32 mTexture{};     // bindless SRV; kNoTexture: untextured
-            core::u32 mTextureFlags{};// ui::kUiTexture* bits
-            core::u32 mGradient{};    // into the gradients; kNoGradient: none
-
-            core::u32 mIndexCount{};
-            core::u32 mClipLevel{};   // clip-mask shapes that must cover a pixel; for a shape, what it adds
-            core::u32 mPadding{};
-        };
-
-        static constexpr core::u32 kNoTexture{ 0xFFFFFFFFu };
-        static constexpr core::u32 kNoGradient{ 0xFFFFFFFFu };
-
-        // Per frame and view. A busy menu is a few thousand vertices; these leave a wide margin.
-        static constexpr core::usize kMaxVertices{ 262144 };
-        static constexpr core::usize kMaxIndices{ kMaxVertices * 3 };
-        static constexpr core::usize kMaxDraws{ 16384 };
-        static constexpr core::usize kMaxGradients{ 1024 };
-        static constexpr core::usize kMaxFilters{ 1024 };
-
-    private:
         // [Internal usage]
         auto GatherSources() -> void;
         auto AddSource( GameUiSource source ) -> void;
         auto AddScreen( const ui::UiDrawList &list ) -> void;
         auto CreateTargets( FrameGraph &graph, bool layers ) -> void;
-        auto CreatePipelines( FrameGraph &graph ) -> void;
-        auto Upload( TransferContext &ctx ) -> void;
+        auto GatherFrame() -> void;
 
     private:
-        GameUiResources mResources{};
+        GameUiTargets mTargets{};
+        eastl::unique_ptr<GameUiBinder> mBinder{};
 
         ui::UiTargetId mTarget{ ui::kNoUiTarget };
         const scene::World *mWorld{};
@@ -122,7 +88,7 @@ namespace mikoto::renderer {
 
         // This frame's sources, set by the upload: textures to fill, the world's panels, the screen.
         eastl::vector<GameUiSource> mSources{};
-        eastl::vector<DrawRecord> mRecords{};
+        GameUiFrame mFrame{};
         bool mReportedCapacity{};
         bool mReportedDepth{};
 

@@ -182,6 +182,9 @@ namespace mikoto::audio {
          */
         auto Play() -> void;
 
+        /** Starts with that frame of the device ( AudioDevice::GetFrame ), together with others that get the same. */
+        auto PlayAt( core::u64 frame ) -> void;
+
         /**
          * Stops a playing source while retaining its cursor and marking it paused.
          */
@@ -286,6 +289,12 @@ namespace mikoto::audio {
 
         /** Leaves it unheard while something else is soloed. It goes on, and its settings stay. */
         auto SetSilenced( bool isSilenced ) -> void;
+
+        /** A volume beside that of its settings, for fading. */
+        auto SetFade( core::f32 gain ) -> void;
+
+        /** How much of it the places around the listener answer to ( AudioDevice::SetEchoes ). Only sounds in space have one. */
+        auto SetEcho( core::f32 amount ) -> void;
 
         /** How loud it leaves for its output, left and right: 1 is the loudest that plays without distortion. */
         MKT_NODISCARD auto GetLevels() const -> core::float2;

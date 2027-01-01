@@ -16,9 +16,12 @@
 #include <EASTL/array.h>
 #include <EASTL/sort.h>
 
+#include <Core/Profiler.hh>
+
 #include <Scene/Actor.hh>
 #include <Scene/Component.hh>
 #include <Scene/ComponentSerializer.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::scene {
 
@@ -40,6 +43,9 @@ namespace mikoto::scene {
         "AnimatorComponent",
         "SequencePlayerComponent",
         "SkinnedMeshRenderer",
+        "MorphTargetsComponent",
+        "BlinkComponent",
+        "LipSyncComponent",
         "LightComponent",
         "AudioSourceComponent",
         "VideoComponent",
@@ -47,6 +53,8 @@ namespace mikoto::scene {
         "AudioMixerComponent",
         "AudioMixerGroupComponent",
         "AudioListenerComponent",
+        "MusicComponent",
+        "EchoAreaComponent",
         "ParticleSimulatorComponent",
         "CloudInteractionComponent",
         "CloudComponent",
@@ -60,12 +68,14 @@ namespace mikoto::scene {
         "NetworkActorComponent",
         "SpriteRendererComponent",
         "TilemapComponent",
+        "ShadowCaster2DComponent",
         "DecalComponent",
         "ReflectionProbeComponent",
         "ProbeVolumeComponent",
         "SmokeComponent",
         "WeatherComponent",
         "SpringArmComponent",
+        "KeepInViewComponent",
         "CameraShakeSourceComponent",
         "OutlineComponent",
         "SplineComponent",
@@ -83,6 +93,8 @@ namespace mikoto::scene {
         "CapsuleColliderComponent",
         "MeshColliderComponent",
         "DestructibleComponent",
+        "NavigationSurfaceComponent",
+        "NavigationAgentComponent",
     };
 
     static auto GetFilePosition( const ComponentSerializer &serializer ) -> core::usize {
@@ -113,6 +125,8 @@ namespace mikoto::scene {
             AddScriptingSerializers( serializers );
             AddUiSerializers( serializers );
             AddPhysicsSerializers( serializers );
+            AddNavigationSerializers( serializers );
+            AddMorphSerializers( serializers );
             serializers.Sort();
             return serializers;
         }() };
@@ -153,5 +167,22 @@ namespace mikoto::scene {
     auto CloseActorRecord( yaml::Emitter &emitter ) -> void {
         emitter << yaml::kEndSequence;
         emitter << yaml::kEndMap;
+    }
+
+    auto WriteActorRecords( yaml::Emitter &emitter, const Actor *root, const World &world, ActorMaterialTable &materials, ActorMaterialFiles &materialFiles ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( root == nullptr ) {
+            return;
+        }
+
+        ComponentWriter writer{ .mWorld = world, .mActor = *root, .mOutput = emitter, .mMaterialFiles = materialFiles, .mMaterials = materials };
+        OpenActorRecord( writer );
+
+        for ( const auto childID: root->GetComponent<RelationComponent>().GetChildren() ) {
+            WriteActorRecords( emitter, world.FindByID( childID ), world, materials, materialFiles );
+        }
+
+        CloseActorRecord( emitter );
     }
 }// namespace mikoto::scene

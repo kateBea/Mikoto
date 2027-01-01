@@ -68,7 +68,8 @@ namespace mikoto::audio {
             return { mSamples.data(), usize{ frames } * mChannels };
         }
 
-        /** Some formats don't say how long they are; those are read once to count. */
+        // Some formats don't say how long they are,
+        // those are read once to count.
         MKT_NODISCARD auto CountFrames() -> u64 {
             ma_uint64 count{};
             const ma_result result{ ma_decoder_get_length_in_pcm_frames( &mDecoder, &count ) };
@@ -101,10 +102,12 @@ namespace mikoto::audio {
 
     private:
         ma_decoder mDecoder{};
-        eastl::unique_ptr<ma_decoder, decltype( &ma_decoder_uninit )> mOwner{ nullptr, ma_decoder_uninit };
-        eastl::vector<f32> mSamples{};
         ma_uint32 mChannels{};
         ma_uint32 mSampleRate{};
+        
+        eastl::vector<f32> mSamples{};
+
+        eastl::unique_ptr<ma_decoder, decltype( &ma_decoder_uninit )> mOwner{ nullptr, ma_decoder_uninit };
     };
 
     auto ReadWaveform( const filesystem::Path &path, const u32 pieces ) -> Waveform {

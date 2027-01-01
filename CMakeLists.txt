@@ -14,6 +14,11 @@
 
 cmake_minimum_required(VERSION 3.30)
 
+# A phone is not the computer that builds: its triplet says so.
+if(VCPKG_TARGET_TRIPLET MATCHES "android")
+    include("${CMAKE_CURRENT_SOURCE_DIR}/CMake/Android.cmake")
+endif()
+
 # All of these come before project(), where vcpkg selects the manifest features.
 option(MIKOTO_ENABLE_NRD "Enable NVIDIA Real-Time Denoisers" ON)
 option(MIKOTO_ENABLE_OIDN "Enable Open Image Denoise on Vulkan" ON)
@@ -79,6 +84,12 @@ if(MSVC)
     set(CMAKE_MSVC_RUNTIME_LIBRARY
             "MultiThreaded$<$<CONFIG:Debug>:Debug>"
             CACHE STRING "" FORCE)
+elseif(ANDROID)
+    message("Target platform Android")
+    add_compile_options(-Wall)
+
+    # Without what nobody calls.
+    add_link_options(-Wl,--gc-sections)
 elseif(LINUX)
     message("Target platform Linux")
 

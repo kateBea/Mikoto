@@ -67,6 +67,10 @@ namespace mikoto::scriptgen {
         return function.mMember->mKind == MemberKind::eMethod && function.mMember->mList;
     }
 
+    static auto EngineList( const Schema &schema, const std::string &element ) -> std::string {
+        return schema.Find( element ).mKind == TypeKind::eValue ? "eastl::vector<" + GetEngineValueType( element ) + ">" : "eastl::vector<scene::Actor *>";
+    }
+
     static auto AbiOutput( const Schema &schema, const Function &function ) -> std::vector<std::string> {
         const auto result{ function.GetResult() };
 
@@ -77,7 +81,8 @@ namespace mikoto::scriptgen {
         // A list fills the caller's buffer up to its capacity and reports the full count, so a
         // caller with too small a buffer can call again.
         if ( IsList( function ) ) {
-            return { AbiType( "ActorRef" ) + " *buffer", "std::uint32_t capacity", "std::uint32_t *count" };
+            const bool isValue{ schema.Find( result ).mKind == TypeKind::eValue };
+            return { AbiType( isValue ? result : "ActorRef" ) + " *buffer", "std::uint32_t capacity", "std::uint32_t *count" };
         }
 
         const auto &type{ schema.Find( result ) };
@@ -176,7 +181,7 @@ namespace mikoto::scriptgen {
 
                 for ( const auto &field: type.mFields ) {
                     const auto &fieldType{ schema.Find( field.mType ) };
-                    const auto declared{ fieldType.mKind == TypeKind::eObject ? std::string{ "ActorRef" } : fieldType.mKind == TypeKind::eValue ? field.mType : "float" };
+                    const auto declared{ fieldType.mKind == TypeKind::eObject ? std::string{ "ActorRef" } : field.mType == "f32" ? "float" : field.mType == "i32" ? "std::int32_t" : field.mType };
                     out << "        " << declared << " " << MemberName( field.mName ) << "{};\n";
                 }
 
@@ -306,7 +311,7 @@ namespace mikoto::scriptgen {
                 const auto parameters{ Join( EngineParameters( schema, function ), ", " ) };
                 out << ( first ? "" : "\n" ) << "        /** " << function.mMember->mDoc << " */\n        "
                     << ( result.empty() ? "" : "MKT_NODISCARD " ) << "auto " << EngineName( function ) << ( parameters.empty() ? "()" : "( " + parameters + " )" )
-                    << " -> " << ( IsList( function ) ? std::string{ "eastl::vector<scene::Actor *>" } : EngineType( schema, result, true ) ) << ";\n";
+                    << " -> " << ( IsList( function ) ? EngineList( schema, result ) : EngineType( schema, result, true ) ) << ";\n";
                 first = false;
             }
 

@@ -17,7 +17,11 @@ file(GLOB SOURCE_FILES CONFIGURE_DEPENDS Sources/*.cc Api/Sources/*.cc Behaviour
 # The scripting API is described once, in Api/ScriptApi.yaml. MikotoScriptApiGen
 # turns it into the C ABI, the engine thunks, the Lua bindings and types, the C# layer, the header of
 # native script modules and the API reference; the hand-written engine side is Api/Sources.
-add_subdirectory(Tools/ScriptApiGen)
+if(ANDROID)
+    mikoto_import_host_tool(MikotoScriptApiGen Mikoto/Scripting/Tools/ScriptApiGen)
+else()
+    add_subdirectory(Tools/ScriptApiGen)
+endif()
 
 set(MIKOTO_SCRIPT_API_SCHEMA "${CMAKE_CURRENT_SOURCE_DIR}/Api/ScriptApi.yaml")
 set(MIKOTO_SCRIPT_API_GENERATED "${CMAKE_BINARY_DIR}/Generated/ScriptApi" CACHE INTERNAL "Generated scripting API")
@@ -48,7 +52,9 @@ add_dependencies(Mikoto MikotoScriptApi)
 
 # MikotoHeaderTool reads the reflection markers of a project's C++ scripts; the
 # applications ship it in the native script SDK ( CMake/Deployment.cmake ).
-add_subdirectory(Tools/HeaderTool)
+if(NOT ANDROID)
+    add_subdirectory(Tools/HeaderTool)
+endif()
 
 target_sources(Mikoto PRIVATE ${SOURCE_FILES} ${MIKOTO_SCRIPT_API_ENGINE_SOURCES})
 # Public: scripting headers that editor code includes use the generated ABI.

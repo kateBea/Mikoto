@@ -18,11 +18,11 @@
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
 #include <Core/Exception.hh>
+#include <Core/String.hh>
 
 #include <Logging/Assert.hh>
 #include <Logging/Logger.hh>
@@ -143,12 +143,14 @@ namespace mikoto::renderer::d3d11 {
             &mBytecode,
             &errors ) };
 
-        if ( errors != nullptr ) {
-            MKT_CORE_LOGGER_WARN( "shader compile failed with message: {}", core::as<const char*>( errors->GetBufferPointer() ) );
-        }
+        const core::cstr message{ errors ? core::as<const char*>( errors->GetBufferPointer() ) : "" };
 
         if ( FAILED( hrCompile ) || !mBytecode ) {
-            MKT_THROW_RUNTIME_ERROR( "D3D11 failed to compile HLSL." );
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Direct3D 11 cannot compile shader '{}': {}", mSourceName.c_str(), message ) );
+        }
+
+        if ( errors ) {
+            MKT_CORE_LOGGER_WARN( "Direct3D 11 compiled shader '{}' with warnings: {}", mSourceName.c_str(), message );
         }
 
 #if !defined( NDEBUG )

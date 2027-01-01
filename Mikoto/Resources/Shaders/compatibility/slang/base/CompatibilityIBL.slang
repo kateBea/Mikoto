@@ -67,6 +67,16 @@ float3 ReadFilteredEnvironment( float2 uv, uint layer, uint2 tileSize ) {
     return environmentAtlas.SampleLevel( environmentSampler, ( origin + uv * float2( tileSize ) ) / float2( extent ), 0.0 ).rgb;
 }
 
+// What a mirror shows. Phones have 16 textures in a stage, too few for six faces beside the material and the probes:
+// there a sky made of faces is a little blurred in mirrors.
+float3 ReadMirroredEnvironment( float3 reflection, float2 uv, uint2 tileSize, float source ) {
+#if defined( MKT_SUPPORT_OPENGLES )
+    return source == kCubeFacesEnvironment ? ReadFilteredEnvironment( uv, 1u, tileSize ) : ReadPanorama( reflection, 0.0, source );
+#else
+    return ReadEnvironment( reflection, 0.0, source );
+#endif
+}
+
 // The split-sum table's scale and bias ( A, B ): a white GGX lobe reflects E( mu, roughness ) = A + B of
 // the light, and F0 A + B for normal reflectance F0.
 // https://cdn2.unrealengine.com/Resources/files/2013SiggraphPresentationsNotes-26915738.pdf
@@ -113,7 +123,7 @@ float3 GetCompatibilityIBL( float3 position, float3 normal, float3 reflection, f
     uint upper = min( lower + 1u, kEnvironmentSpecularLevels );
     float2 reflectionUV = EnvironmentUV( reflection );
     float3 first = lower == 0u
-        ? ReadEnvironment( reflection, 0.0, source )
+        ? ReadMirroredEnvironment( reflection, reflectionUV, tileSize, source )
         : ReadFilteredEnvironment( reflectionUV, lower, tileSize );
     float3 second = ReadFilteredEnvironment( reflectionUV, upper, tileSize );
     float3 filtered = lerp( first, second, frac( level ) ) * ( frame.Probes.mBricks.x == 0.0 ? 1.0 : skyScale );

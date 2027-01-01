@@ -43,9 +43,12 @@ if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT CMAKE_SYSTEM_PROCESSOR MATCHES 
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
     set_target_properties(mikoto-steamaudio PROPERTIES
         IMPORTED_LOCATION "${MIKOTO_STEAMAUDIO_ROOT}/lib/linux-x64/libphonon.so")
+elseif(ANDROID AND CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64")
+    set_target_properties(mikoto-steamaudio PROPERTIES
+        IMPORTED_LOCATION "${MIKOTO_STEAMAUDIO_ROOT}/lib/android-armv8/libphonon.so")
 elseif(APPLE)
     set_target_properties(mikoto-steamaudio PROPERTIES
         IMPORTED_LOCATION "${MIKOTO_STEAMAUDIO_ROOT}/lib/osx/libphonon.dylib")
 else()
-    message(FATAL_ERROR "Steam Audio SDK integration supports Windows x64, Linux x64 and macOS desktop targets")
+    message(FATAL_ERROR "Steam Audio SDK integration supports Windows x64, Linux x64, Android arm64 and macOS")
 endif()

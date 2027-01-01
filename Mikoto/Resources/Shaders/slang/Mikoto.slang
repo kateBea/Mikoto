@@ -27,9 +27,6 @@
 #pragma once
 
 #include "base/Base.slang"
-#include "base/Memory_Helpers.slang"
-#include "base/Camera_Helpers.slang"
-#include "base/SurfaceGuides.slang"
 
 // Attributes of parameters.
 
@@ -45,10 +42,22 @@ struct RangeAttribute {
 struct ColorAttribute {
 };
 
+#if defined( MKT_SUPPORT_OPENGL ) || defined( MKT_SUPPORT_D3D11 )
+#define MKT_USER_SHADER_SLOTS
+#endif
+
 // What the engine hands every call ( UserShaderFrame and UserShaderCall in C++ ).
 
+// Where something is in the GPU Device's memory. Without tables nothing is read through one, and phones have no
+// numbers of 64 bits.
+#if defined( MKT_USER_SHADER_SLOTS )
+typealias MktAddress = uint2;
+#else
+typealias MktAddress = uint64_t;
+#endif
+
 struct MktFrame {
-    uint64_t mCamera;// CameraInfo; 0 outside a view
+    MktAddress mCamera;// CameraInfo; 0 outside a view
     float mTime;
     float mDeltaTime;
     uint mFrameIndex;
@@ -63,10 +72,10 @@ struct MktFrame {
 };
 
 struct MktCall {
-    uint64_t mParameters;
-    uint64_t mFrame;
-    uint64_t mVertices;
-    uint64_t mIndices;
+    MktAddress mParameters;
+    MktAddress mFrame;
+    MktAddress mVertices;
+    MktAddress mIndices;
     float4x4 mTransform;
     uint mColor;
     float mWeight;
@@ -74,20 +83,31 @@ struct MktCall {
 
 static const uint kMktNoTexture = 0xFFFFFFFF;
 
-MKT_DECLARE_PUSH_CONSTANT( MktCall, mktCall );
-MKT_DECLARE_TEXTURE_SRV( Texture2D ) mktTextures;
-MKT_DECLARE_TEXTURE_UAV( RWTexture2D<float4> ) mktRWTextures;
-MKT_DECLARE_STRUCTURED_SRV mktBuffers;
-MKT_DECLARE_STRUCTURED_UAV mktRWBuffers;
-MKT_DECLARE_SAMPLERS mktSamplers;
-MKT_DECLARE_ACCEL_STRUCTURES mktScenes;
+// A mesh's corner as it is stored ( UserMeshVertex ).
+struct MktMeshCorner {
+    float3 mPosition;
+    float3 mNormal;
+    float2 mUv;
+};
 
-static MktFrame mktFrame = LoadBufferValue<MktFrame>( mktCall.mFrame, 0 );
+// How a texture is read between its pixels and beyond its edges.
+enum Sampling {
+    LinearClamp,
+    LinearWrap,
+    PointClamp,
+    PointWrap,
+};
+
+#if defined( MKT_USER_SHADER_SLOTS )
+#include "base/UserShaderSlots.slang"
+#else
+#include "base/UserShaderTables.slang"
+#endif
 
 // Declares the shader's parameters: Type is a struct of yours, Name what the shader calls them.
 #define MKT_SHADER_PARAMETERS( Type, Name ) \
     typealias MktShaderParameters = Type;   \
-    static Type Name = LoadBufferValue<Type>( mktCall.mParameters, 0 )
+    static Type Name = MktLoadParameters<Type>()
 
 // The frame.
 
@@ -116,10 +136,12 @@ struct Buffer<T> {
 
     __subscript( uint index ) -> T {
         get {
-            return mktBuffers[NonUniformResourceIndex( mktIndex )].LoadByteOffset<T>( index * sizeof( T ) );
+            return MktLoadElement<T>( mktIndex, index );
         }
     }
 };
+
+#if !defined( MKT_USER_SHADER_SLOTS )
 
 // A buffer the shader reads and writes. Take an element out, change it and put it back: buffer[i].x += 1 also
 // writes the whole element, and loses what another thread changed in it at that moment.
@@ -154,24 +176,9 @@ extension RWBuffer<uint> {
     }
 }
 
+#endif
+
 // Textures.
-
-// How a texture is read between its pixels and beyond its edges.
-enum Sampling {
-    LinearClamp,
-    LinearWrap,
-    PointClamp,
-    PointWrap,
-};
-
-uint MktGetSampler( Sampling sampling ) {
-    switch ( sampling ) {
-        case Sampling::LinearWrap: return mktFrame.mLinearWrap;
-        case Sampling::PointClamp: return mktFrame.mPointClamp;
-        case Sampling::PointWrap: return mktFrame.mPointWrap;
-        default: return mktFrame.mLinearClamp;
-    }
-}
 
 // A texture the shader reads.
 struct Texture {
@@ -183,24 +190,20 @@ struct Texture {
     }
 
     float4 Sample( float2 uv, Sampling sampling = Sampling::LinearClamp, float mip = 0 ) {
-        return IsSet() ? mktTextures[NonUniformResourceIndex( mktIndex )].SampleLevel( mktSamplers[MktGetSampler( sampling )], uv, mip ) : float4( 0 );
+        return IsSet() ? MktSampleTexture( mktIndex, sampling, uv, mip ) : float4( 0 );
     }
 
     // One pixel; zero outside the texture.
     float4 Load( int2 pixel, int mip = 0 ) {
-        return IsSet() ? mktTextures[NonUniformResourceIndex( mktIndex )].Load( int3( pixel, mip ) ) : float4( 0 );
+        return IsSet() ? MktLoadTexture( mktIndex, int3( pixel, mip ) ) : float4( 0 );
     }
 
     uint2 GetSize() {
-        uint2 size = uint2( 0 );
-
-        if ( IsSet() ) {
-            mktTextures[NonUniformResourceIndex( mktIndex )].GetDimensions( size.x, size.y );
-        }
-
-        return size;
+        return IsSet() ? MktGetTextureSize( mktIndex ) : uint2( 0 );
     }
 };
+
+#if !defined( MKT_USER_SHADER_SLOTS )
 
 // A texture the shader writes, and reads pixel by pixel.
 struct RWTexture {
@@ -222,10 +225,12 @@ struct RWTexture {
     }
 };
 
+#endif
+
 // The view: for draws, screen effects and the passes of a view.
 
 CameraInfo GetCamera() {
-    return LoadBufferValue<CameraInfo>( mktFrame.mCamera, 0 );
+    return MktLoadCamera();
 }
 
 float3 GetCameraPosition() {
@@ -248,7 +253,7 @@ float3 GetCameraUp() {
 
 // The depth buffer as it is stored, from 0 near the camera to 1 where nothing is drawn. uv is 0 to 1 from the top left.
 float SampleRawDepth( float2 uv ) {
-    return mktFrame.mDepth == kMktNoTexture ? 1 : mktTextures[mktFrame.mDepth].SampleLevel( mktSamplers[mktFrame.mPointClamp], uv, 0 ).r;
+    return mktFrame.mDepth == kMktNoTexture ? 1 : MktSampleTexture( mktFrame.mDepth, Sampling::PointClamp, uv, 0 ).r;
 }
 
 float MktSampleDepth( float2 uv ) {
@@ -275,17 +280,12 @@ float3 SampleNormal( float2 uv ) {
 }
 
 float3 MktSampleNormal( float2 uv ) {
-    if ( mktFrame.mNormals == kMktNoTexture ) {
-        return float3( 0 );
-    }
-
-    float4 texel = mktTextures[mktFrame.mNormals].Load( int3( int2( uv * float2( mktFrame.mViewSize ) ), 0 ) );
-    return texel.a > 0 ? DecodeGuideNormal( texel ) : float3( 0 );
+    return mktFrame.mNormals == kMktNoTexture ? float3( 0 ) : MktLoadNormal( int2( uv * float2( mktFrame.mViewSize ) ) );
 }
 
 // How far the surface at uv moved since the last frame, in uv.
 float2 SampleMotion( float2 uv ) {
-    return mktFrame.mMotion == kMktNoTexture ? float2( 0 ) : mktTextures[mktFrame.mMotion].SampleLevel( mktSamplers[mktFrame.mPointClamp], uv, 0 ).xy;
+    return mktFrame.mMotion == kMktNoTexture ? float2( 0 ) : MktSampleTexture( mktFrame.mMotion, Sampling::PointClamp, uv, 0 ).xy;
 }
 
 // Drawing. A vertex shader gets SV_VertexID and SV_InstanceID, and takes its corner from here.
@@ -313,17 +313,17 @@ struct MeshVertex {
 };
 
 MeshVertex GetMeshVertex( uint vertex ) {
-    static const uint kStride = 32;// UserMeshVertex
-    uint index = LoadBufferValue<uint>( mktCall.mIndices, vertex * 4 );
-    MeshVertex stored = LoadBufferValue<MeshVertex>( mktCall.mVertices, index * kStride );
+    MktMeshCorner stored = MktLoadMeshCorner( vertex );
 
     MeshVertex result;
-    result.position = mul( mktCall.mTransform, float4( stored.position, 1 ) ).xyz;
+    result.position = mul( MktGetTransform(), float4( stored.mPosition, 1 ) ).xyz;
     // Right for turned and evenly scaled meshes.
-    result.normal = normalize( mul( ( float3x3 )mktCall.mTransform, stored.normal ) );
-    result.uv = stored.uv;
+    result.normal = normalize( mul( ( float3x3 )MktGetTransform(), stored.mNormal ) );
+    result.uv = stored.mUv;
     return result;
 }
+
+#if !defined( MKT_USER_SHADER_SLOTS )
 
 // Rays. In passes of a view, with a parameter that is set to the view's scene, where the GPU Device can trace.
 
@@ -387,6 +387,72 @@ struct RayScene {
     }
 };
 
+#endif
+
+#if defined( MKT_USER_SHADER_SLOTS )
+
+// What computes and traces rays doesn't run without descriptor tables. Files that have some of it still compile for the rest.
+
+struct RWBuffer<T> {
+    uint mktIndex;
+
+    __subscript( uint index ) -> T {
+        get { return MktLoadElement<T>( mktIndex, index ); }
+        [nonmutating] set {}
+    }
+};
+
+extension RWBuffer<uint> {
+    uint Add( uint index, uint value ) {
+        return 0;
+    }
+
+    void Min( uint index, uint value ) {}
+    void Max( uint index, uint value ) {}
+}
+
+struct RWTexture {
+    uint mktIndex;
+
+    __subscript( uint2 pixel ) -> float4 {
+        get { return float4( 0 ); }
+        [nonmutating] set {}
+    }
+
+    uint2 GetSize() {
+        return uint2( 0 );
+    }
+};
+
+struct RayHit {
+    bool hit;
+    float distance;
+    float3 position;
+};
+
+struct RayScene {
+    uint mktLow;
+    uint mktHigh;
+
+    bool IsSet() {
+        return false;
+    }
+
+    RayHit Trace( float3 origin, float3 direction, float maxDistance = 10000, float minDistance = 0.001 ) {
+        RayHit result;
+        result.hit = false;
+        result.distance = maxDistance;
+        result.position = origin + direction * maxDistance;
+        return result;
+    }
+
+    bool IsVisible( float3 from, float3 to ) {
+        return true;
+    }
+};
+
+#endif
+
 // Screen effects.
 
 // What an effect is asked about: one pixel of the picture.
@@ -397,7 +463,7 @@ struct ScreenEffectInput {
 
     // The picture so far: light before tone mapping, display colors after it.
     float4 SampleColor( float2 at, Sampling sampling = Sampling::LinearClamp ) {
-        return mktTextures[mktCall.mColor].SampleLevel( mktSamplers[MktGetSampler( sampling )], at, 0 );
+        return MktSampleTexture( mktCall.mColor, sampling, at, 0 );
     }
 
     // The same as SampleDepth( uv ), so that everything an effect reads can come from its input.

@@ -24,6 +24,8 @@
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
 
+#include <Renderer/Core/RenderSystem.hh>
+
 #include <Particles/ParticleSimulatorComponent.hh>
 #include <Particles/ParticleWorldSystem.hh>
 
@@ -147,6 +149,14 @@ namespace mikoto::particles {
         return crests;
     }
 
+    // Direct3D 11 and OpenGL draw what the processor moved. A server draws nothing, so nothing has to move there.
+    static auto IsGpuAvailable() -> bool {
+        const auto *rendering{ renderer::RenderSystem::GetPtr() };
+        const auto *device{ rendering ? rendering->GetGpuDevice() : nullptr };
+        return !device || device->IsGraphicsApi( renderer::rhi::GraphicsAPI::eNull ) ||
+               device->IsFeatureSupported( renderer::rhi::GpuFeatureSupportFlagsBits::BindlessDescriptorTables );
+    }
+
     auto ParticleWorldSystem::Update( scene::WorldFrame &frame ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -154,6 +164,7 @@ namespace mikoto::particles {
             return;
         }
 
+        const bool isGpuAvailable{ IsGpuAvailable() };
         std::erase_if( mTables, []( const auto &entry ) { return entry.second.expired(); } );
 
         // Script and animation transforms were published before this phase. Simulated bodies
@@ -165,6 +176,7 @@ namespace mikoto::particles {
             }
 
             const auto &placement{ transform.GetWorldTransform() };
+            simulator.SetGpuAvailable( isGpuAvailable );
 
             if ( simulator.UsesMesh() ) {
                 const auto *owner{ frame.mWorld.FindByID( tag.GetGuid() ) };

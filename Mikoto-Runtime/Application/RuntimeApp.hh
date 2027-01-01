@@ -52,6 +52,9 @@ namespace mikoto::runtime {
         // [Internal usage]
         auto InitEventCallbacks() -> void;
 
+        /** A phone shows something else, or the game again. */
+        auto SetInBackground( bool isInBackground ) -> void;
+
         /** Waits for the server's next step: nothing else slows it down. */
         auto WaitForStep() -> void;
 

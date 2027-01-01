@@ -25,3 +25,20 @@ bool IsTranslucentBlend( float alpha, bool blend ) {
 
     return blend && alpha < kOpaqueAlpha;
 }
+
+// How much of a surface has faded, in the bits above the face flags ( GeometryTypes.hh ): 0 none of it, 7 all.
+static const uint kFadeShift = 5;
+static const uint kFadeMask = 7u << kFadeShift;
+
+// Whether a pixel of a faded surface is left out. The pattern leaves out evenly spread pixels, which
+// temporal anti-aliasing turns into something one can see through. It keeps its shadow.
+bool IsFadedAway( uint flags, float2 pixel ) {
+    static const uint kSide = 4;
+    static const uint kGone = kFadeMask >> kFadeShift;
+    static const uint kStep = 2;
+    static const uint kOrder[kSide * kSide] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+
+    uint faded = ( flags & kFadeMask ) >> kFadeShift;
+    uint2 place = uint2( pixel ) % kSide;
+    return faded == kGone || kOrder[place.y * kSide + place.x] < faded * kStep;
+}

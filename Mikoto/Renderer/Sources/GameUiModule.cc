@@ -38,9 +38,6 @@ namespace mikoto::renderer {
 
     using namespace core;
 
-    // The view's final image, and the layers composited onto it.
-    static constexpr rhi::Format kImageFormat{ rhi::Format::eBGRA8_UNORM };
-
     static auto GetSize( const rhi::RenderResolution resolution ) -> uint2 {
         const auto [width, height]{ rhi::InferDimensions( resolution ) };
         return { as<u32>( width ), as<u32>( height ) };
@@ -105,7 +102,7 @@ namespace mikoto::renderer {
             }
         }
 
-        if ( mResources.mHasLayers && !source.mPanel && !mReportedDepth && source.mList->GetLayerCount() > kGameUiLayers ) {
+        if ( mTargets.mHasLayers && !source.mPanel && !mReportedDepth && source.mList->GetLayerCount() > kGameUiLayers ) {
             MKT_CORE_LOGGER_WARN( "Game UI: a document nests more than {} filtered layers; it draws without filters.", kGameUiLayers );
             mReportedDepth = true;
         }
@@ -165,55 +162,39 @@ namespace mikoto::renderer {
     }
 
     auto GameUiModule::RegisterUploadPass( FrameGraph &graph ) -> void {
-        const auto buffer = [&graph]( const eastl::string_view name, const usize bytes ) {
-            return graph.Create( FGBufferDescription{}
-                .SetName( name )
-                .SetSizeBytes( bytes )
-                .SetHeapType( rhi::HeapType::eDeviceLocal )
-                .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest ) );
-        };
+        mBinder = GameUiBinder::Create( graph );
+        mBinder->CreateBuffers( graph );
 
-        mResources.mVertices = buffer( "GameUi_Vertices", kMaxVertices * sizeof( ui::UiVertex ) );
-        mResources.mIndices = buffer( "GameUi_Indices", kMaxIndices * sizeof( u32 ) );
-        mResources.mDraws = buffer( "GameUi_Draws", kMaxDraws * sizeof( DrawRecord ) );
-        mResources.mGradients = buffer( "GameUi_Gradients", kMaxGradients * sizeof( ui::UiGradient ) );
-        mResources.mFilters = buffer( "GameUi_Filters", kMaxFilters * sizeof( ui::UiFilter ) );
-
-        graph.AddTask( FGTask::Transfer( "GameUi_Upload", kPassGroup )
-            .CopyDestination( mResources.mVertices )
-            .CopyDestination( mResources.mIndices )
-            .CopyDestination( mResources.mDraws )
-            .CopyDestination( mResources.mGradients )
-            .CopyDestination( mResources.mFilters )
-            .Executes( [this]( TransferContext &ctx, core::Blackboard & ) {
-                Upload( ctx );
-            } ) );
+        auto task{ FGTask::Transfer( "GameUi_Upload", kPassGroup ) };
+        mBinder->DeclareUpload( task );
+        graph.AddTask( task.Executes( [this]( TransferContext &ctx, core::Blackboard & ) {
+            MKT_BEGIN_PROFILER();
+            GatherFrame();
+            mBinder->Upload( ctx, mFrame );
+        } ) );
     }
 
-    // Copies this frame's lists into the buffers one after another; past their size the later
-    // draws are left out.
-    auto GameUiModule::Upload( TransferContext &ctx ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        mRecords.clear();
+    // Puts this frame's lists one behind the other; past the buffers' size the later ones are left out.
+    auto GameUiModule::GatherFrame() -> void {
+        mFrame.Clear();
         GatherSources();
 
         ankerl::unordered_dense::map<const rhi::ITexture *, u32> textures{};
         usize vertexBase{};
         usize indexBase{};
-        usize gradientBase{};
-        usize filterBase{};
         bool truncated{};
 
         for ( usize index{}; index < mSources.size(); ++index ) {
             auto &source{ mSources[index] };
             const auto *list{ source.mList };
+            const auto gradientBase{ mFrame.mGradients.size() };
+            const auto filterBase{ mFrame.mFilters.size() };
 
-            const auto fits{ vertexBase + list->mVertices.size() <= kMaxVertices &&
-                             indexBase + list->mIndices.size() <= kMaxIndices &&
-                             gradientBase + list->mGradients.size() <= kMaxGradients &&
-                             filterBase + list->mFilters.size() <= kMaxFilters &&
-                             mRecords.size() + list->mCommands.size() <= kMaxDraws };
+            const auto fits{ vertexBase + list->mVertices.size() <= GameUiBinder::kMaxVertices &&
+                             indexBase + list->mIndices.size() <= GameUiBinder::kMaxIndices &&
+                             gradientBase + list->mGradients.size() <= GameUiBinder::kMaxGradients &&
+                             filterBase + list->mFilters.size() <= GameUiBinder::kMaxFilters &&
+                             mFrame.mRecords.size() + list->mCommands.size() <= GameUiBinder::kMaxDraws };
 
             if ( !fits ) {
                 mSources.resize( index );
@@ -221,7 +202,7 @@ namespace mikoto::renderer {
                 break;
             }
 
-            source.mFirstDraw = as<u32>( mRecords.size() );
+            source.mFirstDraw = as<u32>( mFrame.mRecords.size() );
             source.mFirstFilter = as<u32>( filterBase );
 
             for ( const auto &command: list->mCommands ) {
@@ -231,18 +212,20 @@ namespace mikoto::renderer {
                     continue;
                 }
 
-                DrawRecord record{
+                GameUiDrawRecord record{
                     .mProjection = source.mProjection,
                     .mTransform = command.mTransform,
                     .mTranslation = { command.mTranslation, 0.0f, 0.0f },
                     .mClip = float4{ command.mScissor },
                     .mFirstIndex = as<u32>( indexBase ) + command.mFirstIndex,
                     .mFirstVertex = as<u32>( vertexBase ) + command.mFirstVertex,
-                    .mTexture = kNoTexture,
-                    .mGradient = command.mGradient == ui::kUiInvalidIndex ? kNoGradient : as<u32>( gradientBase ) + command.mGradient,
                     .mIndexCount = command.mIndexCount,
                     .mClipLevel = command.mClipLevel,
                 };
+
+                if ( command.mGradient != ui::kUiInvalidIndex ) {
+                    record.mGradient = as<u32>( gradientBase ) + command.mGradient;
+                }
 
                 if ( clipShape ) {
                     record.mClipLevel = command.mClipOperation == ui::UiClipOperation::eSetInverse ? 0 : 1;
@@ -250,43 +233,29 @@ namespace mikoto::renderer {
 
                 if ( command.mTexture != ui::kUiInvalidIndex ) {
                     const auto &texture{ list->mTextures[command.mTexture] };
-                    const auto [entry, inserted]{ textures.try_emplace( texture.mTexture.GetPtr(), 0u ) };
+                    const auto [entry, isNew]{ textures.try_emplace( texture.mTexture.GetPtr(), as<u32>( mFrame.mTextures.size() ) ) };
 
-                    if ( inserted ) {
-                        entry->second = ctx.GetExternalSRV( texture.mTexture );
+                    if ( isNew ) {
+                        mFrame.mTextures.push_back( texture.mTexture );
                     }
 
                     record.mTexture = entry->second;
                     record.mTextureFlags = texture.mFlags;
                 }
 
-                mRecords.push_back( record );
+                mFrame.mRecords.push_back( record );
             }
 
-            ctx.Upload( mResources.mVertices, vertexBase * sizeof( ui::UiVertex ), list->mVertices.data(), list->mVertices.size() * sizeof( ui::UiVertex ) );
-            ctx.Upload( mResources.mIndices, indexBase * sizeof( u32 ), list->mIndices.data(), list->mIndices.size() * sizeof( u32 ) );
-
-            if ( !list->mGradients.empty() ) {
-                ctx.Upload( mResources.mGradients, gradientBase * sizeof( ui::UiGradient ), list->mGradients.data(), list->mGradients.size() * sizeof( ui::UiGradient ) );
-            }
-
-            if ( !list->mFilters.empty() ) {
-                ctx.Upload( mResources.mFilters, filterBase * sizeof( ui::UiFilter ), list->mFilters.data(), list->mFilters.size() * sizeof( ui::UiFilter ) );
-            }
-
+            mFrame.mLists.push_back( list );
+            mFrame.mGradients.insert( mFrame.mGradients.end(), list->mGradients.begin(), list->mGradients.end() );
+            mFrame.mFilters.insert( mFrame.mFilters.end(), list->mFilters.begin(), list->mFilters.end() );
             vertexBase += list->mVertices.size();
             indexBase += list->mIndices.size();
-            gradientBase += list->mGradients.size();
-            filterBase += list->mFilters.size();
         }
 
         if ( truncated && !mReportedCapacity ) {
             MKT_CORE_LOGGER_WARN( "Game UI: a frame drew past the UI buffers; some documents are not shown." );
             mReportedCapacity = true;
-        }
-
-        if ( !mRecords.empty() ) {
-            ctx.Upload( mResources.mDraws, 0, mRecords.data(), mRecords.size() * sizeof( DrawRecord ) );
         }
     }
 
@@ -301,118 +270,55 @@ namespace mikoto::renderer {
                 .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource ) );
         } };
 
-        mResources.mClipMask = target( "GameUi_ClipMask", rhi::Format::eR8_UNORM );
-        mResources.mHasLayers = layers;
+        mTargets.mClipMask = target( "GameUi_ClipMask", rhi::Format::eR8_UNORM );
+        mTargets.mHasLayers = layers;
 
         if ( !layers ) {
             return;
         }
 
-        mResources.mMaskImage = target( "GameUi_MaskImage", kImageFormat );
+        mTargets.mMaskImage = target( "GameUi_MaskImage", kGameUiImageFormat );
 
-        for ( usize index{}; index < mResources.mLayers.size(); ++index ) {
-            mResources.mLayers[index] = target( string::Format( "GameUi_Layer{}", index + 1 ), kImageFormat );
+        for ( usize index{}; index < mTargets.mLayers.size(); ++index ) {
+            mTargets.mLayers[index] = target( string::Format( "GameUi_Layer{}", index + 1 ), kGameUiImageFormat );
         }
 
-        for ( usize index{}; index < mResources.mScratch.size(); ++index ) {
-            mResources.mScratch[index] = target( string::Format( "GameUi_Scratch{}", index ), kImageFormat );
+        for ( usize index{}; index < mTargets.mScratch.size(); ++index ) {
+            mTargets.mScratch[index] = target( string::Format( "GameUi_Scratch{}", index ), kGameUiImageFormat );
         }
-    }
-
-    auto GameUiModule::CreatePipelines( FrameGraph &graph ) -> void {
-        // Colours arrive premultiplied: the source adds as it is, covering by its alpha.
-        const rhi::BlendState over{
-            .mSrcColorFactor = rhi::BlendFactor::eOne,
-            .mDstColorFactor = rhi::BlendFactor::eOneMinusSrcAlpha,
-            .mSrcAlphaFactor = rhi::BlendFactor::eOne,
-            .mDstAlphaFactor = rhi::BlendFactor::eOneMinusSrcAlpha,
-        };
-
-        // Clip shapes count up.
-        const rhi::BlendState add{
-            .mSrcColorFactor = rhi::BlendFactor::eOne,
-            .mDstColorFactor = rhi::BlendFactor::eOne,
-            .mSrcAlphaFactor = rhi::BlendFactor::eOne,
-            .mDstAlphaFactor = rhi::BlendFactor::eOne,
-        };
-
-        const auto pipeline{ []( const eastl::string_view name, const cstr vertex, const cstr pixel, const rhi::Format format ) {
-            return FGPipelineDescription{}
-                .SetName( name )
-                .SetPipelineType( rhi::PipelineType::eGraphics )
-                .SetCullMode( rhi::CullMode::eNone )
-                .SetTopology( rhi::PrimitiveTopology::eTriangleList )
-                .SetDepthTest( false )
-                .SetDepthWrite( false )
-                .AddColorFormat( format )
-                .PushShader( vertex, FGStageType::eVertex )
-                .PushShader( pixel, FGStageType::ePixel );
-        } };
-
-        constexpr cstr kDraw{ "GameUi_Vert.slang" };
-        constexpr cstr kFilter{ "GameUiFilter_Vert.slang" };
-
-        // Panels sit in the scene, behind what is in front of them; screen documents cover everything.
-        mResources.mPanelPipeline = graph.Create( pipeline( "GameUi_Panels", kDraw, "GameUi_Frag.slang", kImageFormat )
-            .SetBlendEnable( true )
-            .SetAlphaBlendState( over )
-            .SetDepthTest( true )
-            .SetDepthFormat( rhi::Format::eD32 ) );
-        mResources.mLayerPipeline = graph.Create( pipeline( "GameUi_Layers", kDraw, "GameUi_Frag.slang", kImageFormat )
-            .SetBlendEnable( true )
-            .SetAlphaBlendState( over ) );
-
-        mResources.mClipAddPipeline = graph.Create( pipeline( "GameUi_ClipAdd", kDraw, "GameUi_ClipMask_Frag.slang", rhi::Format::eR8_UNORM )
-            .SetBlendEnable( true )
-            .SetAlphaBlendState( add ) );
-        mResources.mClipErasePipeline = graph.Create( pipeline( "GameUi_ClipErase", kDraw, "GameUi_ClipMask_Frag.slang", rhi::Format::eR8_UNORM ) );
-
-        mResources.mFilterPipeline = graph.Create( pipeline( "GameUi_Filter", kFilter, "GameUiFilter_Frag.slang", kImageFormat ) );
-        mResources.mCompositePipeline = graph.Create( pipeline( "GameUi_Composite", kFilter, "GameUiFilter_Frag.slang", kImageFormat )
-            .SetBlendEnable( true )
-            .SetAlphaBlendState( over ) );
-
-        mResources.mSampler = graph.Create( FGSamplerDescription{}
-            .SetName( "GameUi_Sampler" )
-            .SetFilter( rhi::SamplerFilter::eLinear )
-            .SetWrap( rhi::SamplerWrapMode::eClampToEdge ) );
     }
 
     auto GameUiModule::RegisterRenderPass( FrameGraph &graph, const FGTextureHandle image, const FGTextureHandle depth, const bool layers ) -> void {
-        mResources.mImage = image;
-        mResources.mDepth = depth;
+        mTargets.mImage = image;
+        mTargets.mDepth = depth;
         CreateTargets( graph, layers );
-        CreatePipelines( graph );
+        mBinder->CreatePipelines( graph );
 
         auto task{ FGTask::Raster( "GameUi_Render", kPassGroup ) };
-        task.Reads( FGPipelineStage::eVertexShader, mResources.mVertices )
-            .Reads( FGPipelineStage::eVertexShader, mResources.mIndices )
-            .Reads( mResources.mDraws )
-            .Reads( mResources.mGradients )
-            .Reads( mResources.mFilters )
-            .SwitchableTarget( mResources.mImage )
-            .SwitchableTarget( mResources.mClipMask )
-            .DepthAttachment( mResources.mDepth, FGResourceAccess::eRead );
+        mBinder->DeclareReads( task );
+        task.SwitchableTarget( mTargets.mImage )
+            .SwitchableTarget( mTargets.mClipMask )
+            .DepthAttachment( mTargets.mDepth, FGResourceAccess::eRead );
 
         if ( layers ) {
-            task.SwitchableTarget( mResources.mMaskImage );
+            task.SwitchableTarget( mTargets.mMaskImage );
 
-            for ( const auto layer: mResources.mLayers ) {
+            for ( const auto layer: mTargets.mLayers ) {
                 task.SwitchableTarget( layer );
             }
 
-            for ( const auto image: mResources.mScratch ) {
+            for ( const auto image: mTargets.mScratch ) {
                 task.SwitchableTarget( image );
             }
         }
 
         graph.AddTask( task.RunsWhen( [this] { return mTarget != ui::kNoUiTarget || mBackground || ( mWorld && mWorld->HasAny<scene::UiDocumentComponent>() ); } )
             .Executes( [this]( RasterContext &ctx, core::Blackboard & ) {
-            if ( mRecords.empty() ) {
+            if ( mFrame.mRecords.empty() ) {
                 return;
             }
 
-            GameUiReplay replay{ ctx, mResources, mSize };
+            GameUiReplay replay{ ctx, *mBinder, mTargets, mSize };
 
             for ( const auto &source: mSources ) {
                 replay.Run( source );

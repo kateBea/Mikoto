@@ -15,7 +15,9 @@
 #include <ankerl/unordered_dense.h>
 
 #include <EASTL/fixed_vector.h>
+#include <EASTL/optional.h>
 #include <EASTL/unique_ptr.h>
+#include <EASTL/vector.h>
 
 #include <entt/entt.hpp>
 
@@ -24,6 +26,8 @@
 #include <Core/Core.hh>
 #include <Core/Profiler.hh>
 #include <Core/Types.hh>
+
+#include <Navigation/NavigationSystem.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/Component.hh>
@@ -37,9 +41,12 @@
 
 #include <Scene/Systems/CameraShakeSystem.hh>
 #include <Scene/Systems/AnimatorSystem.hh>
+#include <Scene/Systems/MorphSystem.hh>
+#include <Scene/Systems/KeepInViewSystem.hh>
 #include <Scene/Systems/SpringArmSystem.hh>
 #include <Scene/Systems/SceneSystems.hh>
 #include <Scene/Systems/DestructibleSystem.hh>
+#include <Scene/Systems/SpriteMeshSystem.hh>
 #include <Scene/Systems/TextMeshSystem.hh>
 #include <Scene/World.hh>
 #include <Sequencer/SequencePlayerSystem.hh>
@@ -61,9 +68,12 @@ namespace mikoto::scene {
     static constexpr eastl::string_view kSmokeSystemName{ "Scene.Smoke" };
     static constexpr eastl::string_view kWeatherSystemName{ "Scene.Weather" };
     static constexpr eastl::string_view kAnimatorSystemName{ "Scene.Animators" };
+    static constexpr eastl::string_view kMorphSystemName{ "Scene.MorphTargets" };
     static constexpr eastl::string_view kSpringArmSystemName{ "Scene.SpringArms" };
+    static constexpr eastl::string_view kKeepInViewSystemName{ "Scene.KeepInView" };
     static constexpr eastl::string_view kCameraShakeSystemName{ "Scene.CameraShakes" };
     static constexpr eastl::string_view kTextMeshSystemName{ "Scene.TextMeshes" };
+    static constexpr eastl::string_view kSpriteMeshSystemName{ "Scene.SpriteMeshes" };
     static constexpr eastl::string_view kDestructibleSystemName{ "Scene.Destructibles" };
 
     // Captures resolved without a heap allocation in the common case.
@@ -118,15 +128,22 @@ namespace mikoto::scene {
         auto &registry{ frame.mWorld.GetRegistry() };
         const auto step{ frame.mState == WorldState::ePlaying ? frame.mTime.mDelta : 0.0f };
 
+        // While a scene is edited, a drawing that is saved in another program shows at once.
+        if ( frame.mState != WorldState::ePlaying ) {
+            SpriteSheet::RefreshChanged();
+        }
+
         for ( auto [handle, sprite, tag]: registry.view<SpriteRendererComponent, TagComponent>().each() ) {
-            registry.get_or_emplace<SpriteSheetSlot>( handle ).Follow( sprite.mSource );
+            auto &slot{ registry.get_or_emplace<SpriteSheetSlot>( handle ) };
+            slot.Follow( sprite.mSource );
+            const auto sheet{ slot.GetSheet() };
 
             // A sprite that just appeared, loaded or spawned, starts at its default animation.
             if ( !registry.all_of<SpritePlayback>( handle ) ) {
-                registry.emplace<SpritePlayback>( handle ).Reset( sprite );
+                registry.emplace<SpritePlayback>( handle ).Reset( sprite, sheet.get() );
             }
 
-            registry.get<SpritePlayback>( handle ).Advance( tag.IsActive() ? step : 0.0f );
+            registry.get<SpritePlayback>( handle ).Advance( sprite, sheet.get(), tag.IsActive() ? step : 0.0f );
         }
 
         for ( auto [handle, tilemap]: registry.view<TilemapComponent>().each() ) {
@@ -153,7 +170,9 @@ namespace mikoto::scene {
 
         // Every sprite starts Play, and leaves it, at its default animation's start.
         for ( auto [handle, sprite]: registry.view<SpriteRendererComponent>().each() ) {
-            registry.get_or_emplace<SpritePlayback>( handle ).Reset( sprite );
+            auto &slot{ registry.get_or_emplace<SpriteSheetSlot>( handle ) };
+            slot.Follow( sprite.mSource );
+            registry.get_or_emplace<SpritePlayback>( handle ).Reset( sprite, slot.GetSheet().get() );
         }
 
         // Decals spawned during Play do not outlive it, and placed ones' flipbooks start over.
@@ -195,6 +214,13 @@ namespace mikoto::scene {
 
     auto AudioSystem::GetPhase() const -> WorldPhase {
         return WorldPhase::eSimulation;
+    }
+
+    // Music right above a sound decides when it plays.
+    static auto FindMusic( World &world, const entt::entity entity ) -> MusicPlayer * {
+        const auto *relation{ world.GetRegistry().try_get<RelationComponent>( entity ) };
+        const auto *parent{ relation && relation->HasParent() ? world.FindByID( *relation->GetParent() ) : nullptr };
+        return parent && parent->HasComponent<MusicPlayer>() ? world.GetRegistry().try_get<MusicPlayer>( parent->Get() ) : nullptr;
     }
 
     auto AudioSystem::Update( WorldFrame &frame ) -> void {
@@ -262,6 +288,8 @@ namespace mikoto::scene {
             }
         }
 
+        eastl::optional<core::float3> ears{};
+
         for ( auto [entity, transform, listenerComponent, tag]: registry.view<TransformComponent, AudioListenerComponent, TagComponent>().each() ) {
             if ( !isHeard ) {
                 break;
@@ -287,6 +315,52 @@ namespace mikoto::scene {
 
             listener->SetOrientation( pose.mForward.x, pose.mForward.y, pose.mForward.z, pose.mUp.x, pose.mUp.y, pose.mUp.z );
             listener->SetEnabled( active );
+
+            if ( active && !ears ) {
+                ears = pose.mPosition;
+            }
+        }
+
+        // The places around the first listener answer. Another world that is heard instead says so itself.
+        if ( isHeard && device ) {
+            device->SetEchoes( ears ? GetEchoPlaces( world, *ears ) : eastl::vector<audio::EchoPlace>{} );
+        }
+
+        // The echo leaves past the mixers, so what it gets has their volumes already.
+        const auto getRouteVolume{ [&]( core::u64 outputID ) {
+            core::f32 volume{ 1.0f };
+
+            for ( core::usize depth{}; outputID != 0 && depth <= groups.size_hint() + 1; ++depth ) {
+                const auto *output{ world.FindByID( outputID ) };
+
+                if ( !output ) {
+                    break;
+                }
+
+                const bool isOn{ output->GetComponent<TagComponent>().IsActive() };
+
+                if ( output->HasComponent<AudioMixerGroupComponent>() ) {
+                    const auto &group{ output->GetComponent<AudioMixerGroupComponent>() };
+                    volume *= isOn && !group.mMuted ? group.mVolume : 0.0f;
+                    outputID = group.mOutputID != 0 ? group.mOutputID : group.mMixerID;
+                    continue;
+                }
+
+                if ( output->HasComponent<AudioMixerComponent>() ) {
+                    const auto &mixer{ output->GetComponent<AudioMixerComponent>() };
+                    volume *= isOn && !mixer.IsMuted() ? mixer.GetVolume() : 0.0f;
+                }
+
+                break;
+            }
+
+            return volume;
+        } };
+
+        const bool isPlaying{ frame.mState != WorldState::eIdle };
+
+        for ( auto [entity, music, tag]: registry.view<MusicComponent, TagComponent>().each() ) {
+            registry.get_or_emplace<MusicPlayer>( entity ).Advance( music, isPlaying && tag.IsActive() && device, frame.mTime.mUnscaledDelta, device ? device->GetFrame() : 0, device ? device->GetSampleRate() : 0 );
         }
 
         // Soloed itself, or a group or mixer it goes through is.
@@ -351,8 +425,16 @@ namespace mikoto::scene {
                 source->Stop();
             }
 
+            source->SetEcho( isHeard ? getRouteVolume( sourceComponent.mOutputID ) : 0.0f );
+
             // Last, when it is in its place and goes to its output.
-            voice.SetRunning( active && sourceComponent.mPlaysOnStart && frame.mState != WorldState::eIdle );
+            if ( auto *music{ FindMusic( world, entity ) } ) {
+                music->Conduct( voice, tag.GetGuid(), tag.GetTag(), active );
+            }
+            else {
+                source->SetFade( 1.0f );
+                voice.SetRunning( active && sourceComponent.mPlaysOnStart && isPlaying );
+            }
         }
     }
 
@@ -478,19 +560,25 @@ namespace mikoto::scene {
         WorldSystemRegistry::Register( kSmokeSystemName, [] { return eastl::make_unique<SmokeSystem>(); } );
         WorldSystemRegistry::Register( kWeatherSystemName, [] { return eastl::make_unique<WeatherSystem>(); } );
         WorldSystemRegistry::Register( kAnimatorSystemName, [] { return eastl::make_unique<AnimatorSystem>(); } );
+        // After the animators: clips have curves for morph targets.
+        WorldSystemRegistry::Register( kMorphSystemName, [] { return eastl::make_unique<MorphSystem>(); } );
+        navigation::NavigationSystem::Register();
         WorldSystemRegistry::Register( kSpringArmSystemName, [] { return eastl::make_unique<SpringArmSystem>(); } );
+        WorldSystemRegistry::Register( kKeepInViewSystemName, [] { return eastl::make_unique<KeepInViewSystem>(); } );
         // After the spring arms: shakes fade with the distance from the camera they placed.
         WorldSystemRegistry::Register( kCameraShakeSystemName, [] { return eastl::make_unique<CameraShakeSystem>(); } );
         WorldSystemRegistry::Register( kTextMeshSystemName, [] { return eastl::make_unique<TextMeshSystem>(); } );
+        WorldSystemRegistry::Register( kSpriteMeshSystemName, [] { return eastl::make_unique<SpriteMeshSystem>(); } );
         WorldSystemRegistry::Register( kDestructibleSystemName, [] { return eastl::make_unique<DestructibleSystem>(); } );
         mediaplayer::VideoWorldSystem::Register();
     }
 
     auto UnregisterSceneSystems() -> void {
-        for ( const auto name: { kPartitionSystemName, kAnimationSystemName, kAnimatorSystemName, kWindSystemName, kAudioSystemName, kWaterSystemName, kGroomSystemName, kCaptureSystemName, kReflectionProbeSystemName, kProbeVolumeSystemName, kSmokeSystemName, kWeatherSystemName, kSpringArmSystemName, kCameraShakeSystemName, kTextMeshSystemName, kDestructibleSystemName } ) {
+        for ( const auto name: { kPartitionSystemName, kAnimationSystemName, kAnimatorSystemName, kMorphSystemName, kWindSystemName, kAudioSystemName, kWaterSystemName, kGroomSystemName, kCaptureSystemName, kReflectionProbeSystemName, kProbeVolumeSystemName, kSmokeSystemName, kWeatherSystemName, kSpringArmSystemName, kKeepInViewSystemName, kCameraShakeSystemName, kTextMeshSystemName, kSpriteMeshSystemName, kDestructibleSystemName } ) {
             WorldSystemRegistry::Unregister( name );
         }
 
+        navigation::NavigationSystem::Unregister();
         sequencer::SequencePlayerSystem::Unregister();
         particles::UnregisterParticles();
         mediaplayer::VideoWorldSystem::Unregister();

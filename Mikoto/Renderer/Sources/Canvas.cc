@@ -48,6 +48,8 @@ namespace mikoto::renderer {
         command.mExpanded = false;
         command.mHighlighted = 0;
         command.mScroll = 0;
+        command.mStick = {};
+        command.mFinger = 0;
     }
 
     auto CanvasCommand::GetOptionCount() const -> core::i32 {
@@ -121,6 +123,7 @@ namespace mikoto::renderer {
         mPressedElement = mFocusedElement = 0;
         mNavigationFocus = false;
         mCancelled = false;
+        mIsTouchShown = true;
         mIndexDirty = true;
         mResolvedElements.clear();
 
@@ -412,7 +415,7 @@ namespace mikoto::renderer {
                                      glm::rotate( core::float4x4{ 1 }, glm::radians( command.mTransform.mRotation ), core::float3{ 0, 0, 1 } ) *
                                      glm::scale( core::float4x4{ 1 }, core::float3{ command.mTransform.mScale, 1 } ) *
                                      glm::translate( core::float4x4{ 1 }, core::float3{ -pivot, 0 } );
-            element.mVisible = command.mVisible && ( !parent || parent->mVisible );
+            element.mVisible = command.mVisible && ( mIsTouchShown || !command.mIsForTouch ) && ( !parent || parent->mVisible );
             element.mEnabled = command.mEnabled && ( !parent || parent->mEnabled );
             link.mResolvedIndex = mResolvedElements.size();
             mResolvedElements.push_back( element );
@@ -812,6 +815,79 @@ namespace mikoto::renderer {
         }
 
         return true;
+    }
+
+    auto Canvas::SetTouchShown( const bool isShown ) -> void {
+        mIsTouchShown = isShown;
+    }
+
+    // A stick takes a finger anywhere in its round base.
+    static auto GetStickRadius( const CanvasResolvedElement& element ) -> core::f32 {
+        return glm::max( glm::min( element.mRect.mSize.x, element.mRect.mSize.y ) * 0.5f, 1.0f );
+    }
+
+    auto Canvas::HoldControls( const eastl::span<const CanvasFinger> fingers, const core::float2 rootSize, platform::TouchGamepad& gamepad ) -> bool {
+        const auto elements{ GetResolvedElements( rootSize ) };
+        const auto getOffset{ [this]( const CanvasResolvedElement& element, const CanvasFinger& finger ) {
+            return ToLocal( element, finger.mPosition ) - element.mRect.mSize * 0.5f;
+        } };
+        const auto isHeld{ []( const CanvasCommand& command ) {
+            return command.mType == CanvasCommandType::eStick || ( command.mType == CanvasCommandType::eButton && command.mGamepadControl != kNoGamepadControl );
+        } };
+        const auto isOn{ [&]( const CanvasResolvedElement& element, const CanvasFinger& finger ) {
+            const bool isStick{ mCommands[element.mCommandIndex].mType == CanvasCommandType::eStick };
+            return HitTest( element, finger.mPosition ) && ( !isStick || glm::length( getOffset( element, finger ) ) <= GetStickRadius( element ) );
+        } };
+
+        bool hasControls{};
+
+        // What is in front takes a new finger first.
+        for ( auto element{ elements.rbegin() }; element != elements.rend(); ++element ) {
+            auto& command{ mCommands[element->mCommandIndex] };
+            command.mStick = {};
+
+            if ( !isHeld( command ) || !element->mVisible || !element->mEnabled || !command.mInteractable ) {
+                command.mFinger = 0;
+                continue;
+            }
+
+            hasControls = true;
+
+            const auto finger{ eastl::find_if( fingers.begin(), fingers.end(), [&]( const CanvasFinger& other ) {
+                if ( command.mFinger != 0 ) {
+                    return other.mId == command.mFinger;
+                }
+
+                const bool isTaken{ eastl::any_of( mCommands.begin(), mCommands.end(), [&other]( const CanvasCommand& holder ) { return holder.mFinger == other.mId; } ) };
+                return other.mIsNew && !isTaken && isOn( *element, other );
+            } ) };
+
+            if ( finger == fingers.end() ) {
+                command.mFinger = 0;
+                continue;
+            }
+
+            command.mFinger = finger->mId;
+            command.mPressed = true;
+
+            if ( command.mType == CanvasCommandType::eButton ) {
+                gamepad.mButtons.set( static_cast<core::usize>( command.mGamepadControl ) );
+                continue;
+            }
+
+            const auto push{ getOffset( *element, *finger ) / GetStickRadius( *element ) };
+            command.mStick = push / glm::max( glm::length( push ), 1.0f );
+
+            if ( command.mGamepadControl != kNoGamepadControl ) {
+                const bool isLeft{ command.mGamepadControl == static_cast<core::i32>( CanvasStickSide::eLeft ) };
+                const auto x{ isLeft ? platform::GamepadAxis::eLeftX : platform::GamepadAxis::eRightX };
+                const auto y{ isLeft ? platform::GamepadAxis::eLeftY : platform::GamepadAxis::eRightY };
+                gamepad.mAxes[static_cast<core::usize>( x )] = command.mStick.x;
+                gamepad.mAxes[static_cast<core::usize>( y )] = command.mStick.y;
+            }
+        }
+
+        return hasControls;
     }
 
     auto Canvas::HandleNavigation( CanvasNavigation action ) -> bool {

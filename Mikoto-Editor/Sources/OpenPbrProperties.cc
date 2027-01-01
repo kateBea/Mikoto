@@ -398,6 +398,15 @@ namespace mikoto::editor {
             changed = true;
         }
 
+        bool hasHardPixels{ material.HasHardPixels() };
+
+        if ( DrawSwitchProperty( Label( "openpbr_hard_pixels" ), hasHardPixels ) ) {
+            material.SetHardPixels( hasHardPixels );
+            changed = true;
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "openpbr_hard_pixels_help" ).c_str() );
+
         bool afterDepthOfField{ material.IsDrawnAfterDepthOfField() };
         ImGui::BeginDisabled( !material.IsTransparent() );
 

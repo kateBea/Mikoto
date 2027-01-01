@@ -45,7 +45,10 @@
 #include <Scripting/Api/LuaScriptApi.hh>
 #include <Scripting/Api/ScriptContext.hh>
 #include <Scripting/Behaviour/LuaBehaviourRuntime.hh>
+#include <Scripting/Behaviour/LuaDebugger.hh>
 #include <Scripting/Behaviour/LuaMachine.hh>
+#include <Scripting/Behaviour/LuaDataTable.hh>
+#include <Scripting/Behaviour/LuaSaveGame.hh>
 #include <Scripting/Behaviour/ProjectScripts.hh>
 #include <Scripting/Behaviour/ScriptableAssetFile.hh>
 #include <Scripting/ScriptGraph.hh>
@@ -72,6 +75,7 @@ namespace mikoto::scripting {
     // Functions of the coroutine scheduler below.
     static constexpr const char *kTickCoroutines{ "MikotoTickCoroutines" };
     static constexpr const char *kStopAllCoroutines{ "MikotoStopAllCoroutines" };
+    static constexpr const char *kCoroutineError{ "MikotoCoroutineError" };
 
     static constexpr eastl::string_view kConsoleCategory{ "Script" };
 
@@ -153,6 +157,7 @@ namespace mikoto::scripting {
             local ok, result = coroutine.resume( routine.thread, ... )
             if not ok then
                 finish( routine )
+                MikotoCoroutineError( routine.thread, tostring( result ) )
                 Debug.LogError( "coroutine: " .. tostring( result ) )
             elseif coroutine.status( routine.thread ) == "dead" then
                 finish( routine )
@@ -273,6 +278,12 @@ namespace mikoto::scripting {
         explicit LuaSession( core::f32 timeLimit ) : mMachine{ timeLimit } {
         }
 
+        DISABLE_COPY_AND_MOVE_FOR( LuaSession );
+
+        ~LuaSession() {
+            LuaDebugger::Get().Detach( mMachine );
+        }
+
         LuaMachine mMachine;
         core::u64 mWorld{};
 
@@ -282,6 +293,9 @@ namespace mikoto::scripting {
 
         LuaReference mMetatableFactory{};
         LuaReference mFindComponent{};
+
+        // The files by what Luau calls them in errors: a file's name, and its folder where two have the same.
+        ankerl::unordered_dense::map<std::string, std::string> mChunks{};
 
         // By absolute path; an empty entry is a file that failed to load ( until the session ends ).
         // Boxed, so instances can keep their class while other classes load.
@@ -1323,6 +1337,24 @@ namespace mikoto::scripting {
         return stream ? std::optional{ std::move( text ) } : std::nullopt;
     }
 
+    // "@Demon.luau", or "@Forest/Demon.luau" if another file is called Demon.luau.
+    static auto GetChunkName( LuaSession &session, const std::filesystem::path &file, const std::string &path ) -> std::string {
+        auto name{ file.filename() };
+
+        for ( auto folder{ file.parent_path() }; folder.has_filename(); folder = folder.parent_path() ) {
+            const auto text{ name.generic_u8string() };
+            const auto chunk{ "@" + std::string{ text.begin(), text.end() } };
+
+            if ( session.mChunks.try_emplace( chunk, path ).first->second == path ) {
+                return chunk;
+            }
+
+            name = folder.filename() / name;
+        }
+
+        return "@" + path;
+    }
+
     static auto LoadClass( LuaSession &session, const std::string &path ) -> eastl::optional<LuaClass> {
         static constexpr std::string_view kGraphExtension{ ".mkscriptgraph" };
 
@@ -1349,8 +1381,8 @@ namespace mikoto::scripting {
         std::string error{};
         LuaExecutionInfo execution{};
 
-        // "@name" names the chunk by its file in error messages.
-        if ( !machine.Run( *source, "@" + file.filename().string(), results, execution, error ) ) {
+        // A graph's source is written by its compiler, so there is no file to stop in.
+        if ( !machine.Run( *source, GetChunkName( session, file, path ), graph ? std::string{} : path, results, execution, error ) ) {
             return fail( error );
         }
 
@@ -1531,6 +1563,42 @@ namespace mikoto::scripting {
         }
     }
 
+    // For the debugger: "Demon on Oni 3", with what a behaviour has from the engine.
+    static auto DescribeTable( lua_State *lua, const int index ) -> LuaDescription {
+        const auto *session{ LuaMachine::GetOwner<LuaSession>( lua ) };
+        const LuaStackScope scope{ lua };
+        const auto table{ lua_absindex( lua, index ) };
+        lua_rawcheckstack( lua, 2 );
+
+        if ( !session || lua_rawgetfield( lua, table, kHandleKey ) != LUA_TUSERDATA ) {
+            return {};
+        }
+
+        for ( const auto &[id, behaviours]: session->mBehaviours ) {
+            for ( const auto *behaviour: behaviours ) {
+                behaviour->GetSelf().Push( lua );
+                const bool isSame{ lua_rawequal( lua, table, -1 ) != 0 };
+                lua_pop( lua, 1 );
+
+                if ( !isSame ) {
+                    continue;
+                }
+
+                const auto *world{ ScriptContext::FindWorld( session->mWorld ) };
+                const auto *actor{ world ? world->FindByID( id ) : nullptr };
+                const std::string name{ behaviour->GetClassName().c_str() };
+
+                return {
+                    .mText = actor ? fmt::format( "{} on {}", name, actor->GetComponent<scene::TagComponent>().GetTag() ) : name,
+                    .mMembers = { "Actor", "Enabled", "Transform" },
+                    .mHidden = kHandleKey,
+                };
+            }
+        }
+
+        return { .mText = "behaviour", .mHidden = kHandleKey };
+    }
+
     // A state with the scripting API, print, coroutines and ScriptableAsset.Load; @p world is the
     // id of the world its actors belong to ( none for the editor's metadata state ).
     static auto CreateSession( core::u64 world ) -> eastl::unique_ptr<LuaSession> {
@@ -1541,10 +1609,23 @@ namespace mikoto::scripting {
         machine.SetOwner( session.get() );
 
         api::RegisterLuaScriptApi( lua );
+        ExtendLuaSaveGame( lua );
+        ExtendLuaDataTable( lua );
         lua_pushcfunction( lua, &Print, "print" );
         lua_setglobal( lua, "print" );
         lua_newtable( lua );
         lua_setglobal( lua, "Shared" );
+        lua_pushcfunction( lua, []( lua_State *state ) {
+            LuaDebugger::Get().OnCoroutineError( lua_tothread( state, 1 ), luaL_checkstring( state, 2 ) );
+            return 0;
+        }, kCoroutineError );
+        lua_setglobal( lua, kCoroutineError );
+
+        // Only what runs in a world, and only where somebody can look at it.
+        if ( world != 0 && ProjectScripts::IsEditor() ) {
+            LuaDebugger::Get().Attach( machine, &DescribeTable );
+            machine.SetDebugger( &LuaDebugger::Get() );
+        }
 
         lua_newtable( lua );
         lua_pushcfunction( lua, []( lua_State *state ) {

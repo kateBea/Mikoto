@@ -70,7 +70,7 @@ namespace mikoto::renderer {
         /** IScenePicking */
         auto CancelPick() -> void override;
 
-        MKT_NODISCARD auto GetType() const -> SceneRendererType override { return SceneRendererType::eForwardPlus; }
+        MKT_NODISCARD auto GetType() const -> SceneRendererType override;
 
         MKT_NODISCARD auto GetFlags() const -> SceneRendererFlags override;
         MKT_NODISCARD auto GetQuality() const -> QualityDescription override;
@@ -87,7 +87,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetGraphInspection() const -> const IGraphInspection * override { return this; }
 
         /** ISceneCapture */
-        MKT_NODISCARD auto RequestCapture( const filesystem::Path &file ) -> bool override;
+        MKT_NODISCARD auto RequestCapture( const CaptureRequest &request ) -> bool override;
         MKT_NODISCARD auto RequestReferenceCapture() -> bool override;
         MKT_NODISCARD auto TakeReferenceCapture() -> eastl::optional<ReferenceImage> override;
 
@@ -234,7 +234,7 @@ namespace mikoto::renderer {
         bool mHasDlaaFailed{};
 
         // A requested capture, armed on the next rendered frame.
-        filesystem::Path mCaptureFile{};
+        CaptureRequest mCapture{};
         bool mReferenceCaptureRequested{};
 
         ViewInputs mInputs{};

@@ -366,14 +366,15 @@ namespace mikoto::renderer {
         const auto *node{ mesh.GetMesh() };
         // Simulated surfaces ( soft bodies, cloth ) only exist in the raster deformation cache.
         const auto *surface{ registry.try_get<DeformedMeshComponent>( entity ) };
-        const bool simulated{ surface && surface->mRevision != 0 };
+        // So does what morph targets make of a mesh.
+        const bool simulated{ ( surface && surface->mRevision != 0 ) || registry.all_of<MorphedMeshComponent>( entity ) };
         const auto fullMesh{ node ? node->GetRenderData() : MeshRenderDataHandle{} };
         // Rays meet the same version of a mesh that raster draws where it doesn't draw clusters.
         item.mMesh = mGeometry && fullMesh ? mGeometry->GetResidentMesh( fullMesh ) : fullMesh;
         item.mShadowOnly = mesh.IsShadowOnly();
         next.mFullMesh = fullMesh;
         next.mIsEmpty = !item.mMesh || item.mMesh->GetIndices().empty();
-        next.mIsRestless = surface != nullptr || next.mIsEmpty;
+        next.mIsRestless = surface != nullptr || next.mIsEmpty || registry.all_of<MorphedMeshComponent>( entity );
 
         // A picture that is gone leaves the list of textures.
         const auto finish{ [&] {

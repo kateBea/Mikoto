@@ -41,6 +41,10 @@ namespace mikoto::renderer {
         return *RenderSystem::Get().GetGpuDevice();
     }
 
+    auto HasUserTables() -> bool {
+        return GetDevice().GetDescriptorHeap() != nullptr;
+    }
+
     auto CreateUserBuffer( u32 count, u32 stride, eastl::string_view name, eastl::span<const ubyte> contents ) -> eastl::shared_ptr<UserBuffer> {
         MKT_BEGIN_PROFILER_NAMED();
 
@@ -49,6 +53,15 @@ namespace mikoto::renderer {
         // Never whatever the memory held before.
         eastl::vector<ubyte> data( bytes );
         eastl::copy_n( contents.begin(), eastl::min( contents.size(), bytes ), data.begin() );
+
+        if ( !HasUserTables() ) {
+            return eastl::make_shared<UserBuffer>( UserBuffer{
+                .mName = eastl::string{ name },
+                .mCount = count,
+                .mStride = stride,
+                .mBytes = eastl::move( data ),
+            } );
+        }
 
         auto storage{ eastl::make_shared<FGSharedBufferStorage>() };
         storage->mDescription = rhi::BufferCreateDescription{}
@@ -175,7 +188,8 @@ namespace mikoto::renderer {
         const auto first{ ( bytes.size() + kAlignment - 1 ) / kAlignment * kAlignment };
         const auto oldBytes{ bytes.size() };
         const auto oldUses{ uses.size() };
-        auto &heap{ *GetDevice().GetDescriptorHeap() };
+        auto *heap{ GetDevice().GetDescriptorHeap() };
+        const bool usesSlots{ !heap };
 
         // At least something: an empty struct still has an address.
         bytes.resize( first + eastl::max<usize>( layout.mSize, kAlignment ) );
@@ -189,6 +203,13 @@ namespace mikoto::renderer {
 
         const auto writeIndex{ [&]( const shaders::ShaderParameter &parameter, u32 index ) {
             std::memcpy( target + parameter.mOffset, &index, sizeof( index ) );
+        } };
+
+        // Its slot is chosen when the view draws.
+        const auto addSlotUse{ [&]( const shaders::ShaderParameter &parameter, UserResourceUse use ) {
+            use.mOffset = parameter.mOffset;
+            writeIndex( parameter, kNoUserResource );
+            uses.push_back( eastl::move( use ) );
         } };
 
         for ( const auto &parameter: layout.mParameters ) {
@@ -226,6 +247,10 @@ namespace mikoto::renderer {
                 continue;
             }
 
+            if ( usesSlots && ( parameter.IsWritten() || parameter.mType == shaders::ShaderValueType::eScene ) ) {
+                return fail( parameter, "needs Vulkan or Direct3D 12" );
+            }
+
             if ( const auto *resource{ value ? eastl::get_if<UserPassResource>( value ) : nullptr } ) {
                 writeIndex( parameter, kNoUserResource );
                 uses.push_back( UserResourceUse{
@@ -249,8 +274,13 @@ namespace mikoto::renderer {
                     return fail( parameter, string::Format( "has elements of {} bytes, but the buffer '{}' has {}", parameter.mStride, buffer->mName.c_str(), buffer->mStride ) );
                 }
 
+                if ( usesSlots ) {
+                    addSlotUse( parameter, { .mBuffer = buffer } );
+                    continue;
+                }
+
                 auto native{ buffer->mStorage->mBuffer };
-                writeIndex( parameter, parameter.IsWritten() ? heap.GetStorageIndex( *native ) : heap.GetIndex( *native ) );
+                writeIndex( parameter, parameter.IsWritten() ? heap->GetStorageIndex( *native ) : heap->GetIndex( *native ) );
                 uses.push_back( UserResourceUse{
                     .mBuffer = buffer,
                     .mWrites = parameter.IsWritten(),
@@ -268,7 +298,7 @@ namespace mikoto::renderer {
 
             if ( own && *own ) {
                 auto native{ ( *own )->mStorage->mTexture };
-                writeIndex( parameter, parameter.IsWritten() ? heap.GetStorageIndex( *native ) : heap.GetIndex( *native ) );
+                writeIndex( parameter, parameter.IsWritten() ? heap->GetStorageIndex( *native ) : heap->GetIndex( *native ) );
                 uses.push_back( UserResourceUse{
                     .mTexture = *own,
                     .mWrites = parameter.IsWritten(),
@@ -281,7 +311,13 @@ namespace mikoto::renderer {
             }
 
             auto native{ image ? *image : rhi::TextureHandle{} };
-            writeIndex( parameter, native ? heap.GetIndex( *native ) : kNoUserResource );
+
+            if ( usesSlots && native ) {
+                addSlotUse( parameter, { .mImage = eastl::move( native ) } );
+                continue;
+            }
+
+            writeIndex( parameter, native ? heap->GetIndex( *native ) : kNoUserResource );
         }
 
         return {};

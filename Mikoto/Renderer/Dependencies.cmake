@@ -292,10 +292,14 @@ else()
     endif()
 endif()
 
-if(NOT MKT_BUILD_SLANG)
-    mikoto_import_shipped_slang()
+# Phones have no shader compiler ( AndroidShaderCompiler.cc ).
+if(NOT ANDROID)
+    if(NOT MKT_BUILD_SLANG)
+        mikoto_import_shipped_slang()
+    endif()
+
+    target_link_libraries(Mikoto PUBLIC slang)
 endif()
-target_link_libraries(Mikoto PUBLIC slang)
 
 # The bundled OpenGL loader is shared by both dependency providers.
 target_sources(Mikoto PRIVATE "${MIKOTO_SOURCE_DIR}/Vendor/glad/src/gl.c")

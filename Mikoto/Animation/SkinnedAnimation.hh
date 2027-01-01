@@ -15,7 +15,9 @@
 #ifndef MIKOTO_ANIMATION_SKINNED_ANIMATION_HH
 #define MIKOTO_ANIMATION_SKINNED_ANIMATION_HH
 
+#include <EASTL/span.h>
 #include <EASTL/string.h>
+#include <EASTL/vector.h>
 
 #include <ozz/base/memory/unique_ptr.h>
 #include <ozz/animation/runtime/animation.h>
@@ -23,6 +25,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <Animation/ClipSettings.hh>
 #include <Animation/Skeleton.hh>
 
 namespace mikoto::animation {
@@ -34,7 +37,11 @@ namespace mikoto::animation {
     public:
         explicit SkinnedAnimation( ozz::unique_ptr<ozz::animation::Animation>&& data = nullptr );
 
+        /** The curves that the file brings: how far its morph targets count over time. */
+        auto SetCurves( eastl::vector<ClipCurve> curves ) -> void;
+
         MKT_NODISCARD auto GetDuration() const -> core::f32;
+        MKT_NODISCARD auto GetCurves() const -> eastl::span<const ClipCurve>;
 
         MKT_NODISCARD auto GetName() const -> const eastl::string&;
         MKT_NODISCARD auto GetOzzAnimation() -> ozz::animation::Animation*;
@@ -44,6 +51,7 @@ namespace mikoto::animation {
         // Runtime clip metadata; offline builders belong to the importer.
         eastl::string mName{};
         core::f32 mDuration{};// In seconds
+        eastl::vector<ClipCurve> mCurves{};
 
         // Final runtime animation
         ozz::unique_ptr<ozz::animation::Animation> mAnimation{};

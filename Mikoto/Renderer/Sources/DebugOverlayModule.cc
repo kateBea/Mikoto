@@ -32,6 +32,8 @@
 #include <Math/Math.hh>
 #include <Math/Random.hh>
 
+#include <Navigation/NavigationSystem.hh>
+
 #include <Physics/PhysicsSceneBridge.hh>
 
 #include <Renderer/Core/AudioListenerView.hh>
@@ -66,6 +68,16 @@ namespace mikoto::renderer {
 
     // Next to the line width of the view.
     static constexpr core::f32 kListenerLineWidth{ 2.5f };
+    static constexpr core::f32 kSurfaceEdgeWidth{ 1.5f };
+    static constexpr core::f32 kPathWidth{ 2.0f };
+
+    static constexpr core::float4 kSurfaceEdgeColor{ 0.2f, 0.75f, 1.0f, 1.0f };
+    static constexpr core::float4 kSurfaceInsideColor{ 0.1f, 0.35f, 0.5f, 1.0f };
+    static constexpr core::float4 kPathColor{ 1.0f, 0.85f, 0.3f, 1.0f };
+
+    // Surfaces farther away from the camera aren't drawn, in metres, and they float above the ground they are made from.
+    static constexpr core::f32 kSurfaceDistance{ 80.0f };
+    static constexpr core::f32 kSurfaceLift{ 0.06f };
 
     DebugOverlayModule::DebugOverlayModule( rhi::RenderResolution resolution )
         : mResolution{ resolution } {
@@ -184,6 +196,24 @@ namespace mikoto::renderer {
     auto DebugOverlayModule::AddLine( const core::float3 &from, const core::float3 &to, const core::float4 &color, const core::f32 width ) -> void {
         if ( mVolumeLines.size() < kMaxVolumeLines ) {
             mVolumeLines.push_back( DebugLine{ { core::float4{ from, width }, color }, { core::float4{ to, width }, color } } );
+        }
+    }
+
+    auto DebugOverlayModule::AddBox( const core::float3 &halfExtents, const core::float4x4 &world, const core::float4 &color ) -> void {
+        eastl::array<core::float3, 8> corners{};
+
+        for ( core::u32 corner{}; corner < corners.size(); ++corner ) {
+            const core::float3 sign{ corner & 1 ? 1.0f : -1.0f, corner & 2 ? 1.0f : -1.0f, corner & 4 ? 1.0f : -1.0f };
+            corners[corner] = core::float3{ world * core::float4{ sign * halfExtents, 1.0f } };
+        }
+
+        // To each neighbor along an axis, once.
+        for ( core::u32 corner{}; corner < corners.size(); ++corner ) {
+            for ( core::u32 axis{ 1 }; axis < corners.size(); axis <<= 1 ) {
+                if ( ( corner & axis ) == 0 ) {
+                    AddLine( corners[corner], corners[corner | axis], color );
+                }
+            }
         }
     }
 
@@ -329,6 +359,68 @@ namespace mikoto::renderer {
         }
     }
 
+    auto DebugOverlayModule::ShowsSurfaces() const -> bool {
+        const auto &settings{ mSceneVolumeSettings };
+
+        if ( !mScene || !mScene->GetNavigation() || settings.mShowNavigation ) {
+            return mScene && mScene->GetNavigation();
+        }
+
+        const auto *selected{ settings.mSelectedEntity != 0 ? mScene->FindByID( settings.mSelectedEntity ) : nullptr };
+        return selected && selected->HasComponent<scene::NavigationSurfaceComponent>();
+    }
+
+    auto DebugOverlayModule::ShowsPaths() const -> bool {
+        const auto &settings{ mSceneVolumeSettings };
+
+        if ( !mScene || !mScene->GetNavigation() || settings.mShowNavigation ) {
+            return mScene && mScene->GetNavigation();
+        }
+
+        const auto *selected{ settings.mSelectedEntity != 0 ? mScene->FindByID( settings.mSelectedEntity ) : nullptr };
+        return selected && selected->HasComponent<scene::NavigationAgentComponent>();
+    }
+
+    auto DebugOverlayModule::GatherNavigation() -> void {
+        const bool showsSurfaces{ ShowsSurfaces() };
+        const bool showsPaths{ ShowsPaths() };
+
+        if ( !showsSurfaces && !showsPaths ) {
+            return;
+        }
+
+        const auto &navigation{ *mScene->GetNavigation() };
+        const auto &settings{ mSceneVolumeSettings };
+        const auto &origin{ mScene->GetOrigin() };
+        const auto &camera{ mCamera->GetPosition() };
+
+        // Toward the eye: up, or out of the picture of a 2D world.
+        const bool isFlat{ mScene->GetPhysicsSettings().mDimension == physics::PhysicsDimension::e2D };
+        const core::float3 lift{ isFlat ? core::float3{ 0.0f, 0.0f, camera.z < 0.0f ? -kSurfaceLift : kSurfaceLift } : core::float3{ 0.0f, kSurfaceLift, 0.0f } };
+
+        const auto place = [&]( const core::double3 &point ) {
+            return core::float3{ point - origin } + lift;
+        };
+
+        if ( showsSurfaces ) {
+            navigation.VisitEdges( origin + core::double3{ camera }, kSurfaceDistance, [&]( const core::double3 &from, const core::double3 &to, const bool isOuter ) {
+                AddLine( place( from ), place( to ), isOuter ? kSurfaceEdgeColor : kSurfaceInsideColor, isOuter ? kSurfaceEdgeWidth : 1.0f );
+            } );
+        }
+
+        if ( showsPaths ) {
+            navigation.VisitPaths( [&]( const core::u64 actor, const eastl::span<const core::double3> corners ) {
+                if ( !settings.mShowNavigation && actor != settings.mSelectedEntity ) {
+                    return;
+                }
+
+                for ( core::usize corner{ 1 }; corner < corners.size(); ++corner ) {
+                    AddLine( place( corners[corner - 1] ), place( corners[corner] ), kPathColor, kPathWidth );
+                }
+            } );
+        }
+    }
+
     auto DebugOverlayModule::SetPostProcessVolumeDebugEnabled( bool enabled ) -> void {
         mPostProcessVolumeDebugEnabled = enabled;
     }
@@ -349,7 +441,7 @@ namespace mikoto::renderer {
 
         return mPostProcessVolumeDebugEnabled || settings.mShowBounds || settings.mWindDebugView != WindDebugView::eDisabled ||
                settings.mShowCameraFrustums || settings.mShowPointLightRanges || settings.mShowSpotLightRanges ||
-               ShowsAudioListeners();
+               ShowsAudioListeners() || ShowsSurfaces() || ShowsPaths();
     }
 
     auto DebugOverlayModule::HasVolumeLines() const -> bool {
@@ -390,6 +482,19 @@ namespace mikoto::renderer {
                     center + radius * ( right * glm::cos( b ) + up * glm::sin( b ) ), color );
             }
         };
+
+        for ( const auto [entity, area, transform, tag]: mScene->GetRegistry().view<scene::EchoAreaComponent, scene::TransformComponent, scene::TagComponent>().each() ) {
+            const bool isSelected{ tag.GetGuid() == settings.mSelectedEntity };
+
+            if ( tag.IsActive() && !area.mIsEverywhere && ( isSelected || ( settings.mShowBounds && !settings.mSelectedOnly ) ) ) {
+                constexpr core::float4 kEchoColor{ 0.85f, 0.6f, 1.0f, 1.0f };
+                const auto &world{ transform.GetWorldTransform() };
+                const core::float3 scale{ glm::length( core::float3{ world[0] } ), glm::length( core::float3{ world[1] } ), glm::length( core::float3{ world[2] } ) };
+                AddBox( area.mHalfExtents, world, kEchoColor );
+                AddBox( area.mHalfExtents + area.mFadeDistance / glm::max( scale, core::float3{ 0.001f } ), world, core::float4{ core::float3{ kEchoColor } * 0.45f, 1.0f } );
+            }
+        }
+
         if ( mPostProcessVolumeDebugEnabled || settings.mShowBounds ) {
             const auto contributions{ scene::GetPostProcessVolumes( mScene, mCamera ) };
             for ( const auto [entity, tag, transform, component]:
@@ -412,32 +517,19 @@ namespace mikoto::renderer {
                 const core::float4 inactive{ .12f, .55f, .9f, 1.0f };
                 const core::float4 active{ .25f, 1.0f, .25f, 1.0f };
                 const auto color{ glm::mix( inactive, active, weight ) };
-                const auto box{ [&]( const core::float3 &halfExtent, const core::float4 &lineColor ) {
-                    eastl::array<core::float3, 8> corners{};
-                    for ( core::u32 corner{}; corner < corners.size(); ++corner ) {
-                        const core::float3 sign{ corner & 1 ? 1.0f : -1.0f, corner & 2 ? 1.0f : -1.0f, corner & 4 ? 1.0f : -1.0f };
-                        corners[corner] = core::float3{ world * core::float4{ sign * halfExtent, 1.0f } };
-                    }
-                    for ( core::u32 corner{}; corner < corners.size(); ++corner ) {
-                        for ( core::u32 axis{ 1 }; axis <= 4; axis <<= 1 ) {
-                            if ( ( corner & axis ) == 0 ) {
-                                line( corners[corner], corners[corner | axis], lineColor );
-                            }
-                        }
-                    }
-                } };
-                box( volume.mHalfExtent, color );
+                AddBox( volume.mHalfExtent, world, color );
                 if ( volume.mBlendDistance > 0.0f ) {
                     const core::float3 scale{ glm::length( core::float3{ world[0] } ),
                         glm::length( core::float3{ world[1] } ), glm::length( core::float3{ world[2] } ) };
                     // This outer box is a conservative envelope of the rounded
                     // world-distance falloff, not another activation boundary.
-                    box( volume.mHalfExtent + volume.mBlendDistance / glm::max( scale, core::float3{ .001f } ),
+                    AddBox( volume.mHalfExtent + volume.mBlendDistance / glm::max( scale, core::float3{ .001f } ), world,
                         core::float4{ core::float3{ color } * .45f, 1.0f } );
                 }
             }
         }
         GatherAudioListeners();
+        GatherNavigation();
 
         // Post-process volumes and listeners visit their own small views above,
         // without traversing every mesh instance in a large runtime scene.

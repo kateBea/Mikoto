@@ -37,6 +37,10 @@ namespace mikoto::renderer {
             core::f32 mExposure{ 1.0f };
             core::i32 mToneMapper{};
 
+            // Bloom.
+            core::f32 mBloomStrength{};
+            core::f32 mBloomRemainder{ 1.0f };
+
             // Chromatic aberration.
             core::f32 mAberrationIntensity{};
             core::f32 mAberrationStartOffset{};

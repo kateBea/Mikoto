@@ -31,7 +31,7 @@ namespace mikoto::scene {
         MKT_BEGIN_PROFILER();
         emitter << yaml::kBeginMap;
         emitter << yaml::kKey << "Name" << yaml::kValue << tag.GetTag().c_str();
-        emitter << yaml::kKey << "Visibility" << yaml::kValue << tag.IsActive();
+        emitter << yaml::kKey << "Visibility" << yaml::kValue << tag.IsActiveSelf();
         emitter << yaml::kKey << "Static" << yaml::kValue << tag.IsStatic();
 
         if ( !tag.IsPickable() ) {
@@ -96,6 +96,24 @@ namespace mikoto::scene {
         emitter << yaml::kBeginMap;
         emitter << yaml::kKey << "PrefabPath" << yaml::kValue << prefab.GetSourcePath().GetC_Str();
         emitter << yaml::kKey << "Name" << yaml::kValue << prefab.GetPrefabName().data();
+
+        // Scene and prefab files have the short form instead ( PrefabLinks.hh ).
+        if ( prefab.IsLinked() ) {
+            emitter << yaml::kKey << "Linked" << yaml::kValue << true;
+            emitter << yaml::kKey << "Revision" << yaml::kValue << prefab.GetRevision();
+            emitter << yaml::kKey << "Actors" << yaml::kValue << yaml::kBeginSequence;
+
+            for ( const auto &actor: prefab.GetActors() ) {
+                emitter << yaml::kFlow << yaml::kBeginSequence << actor.mFile << actor.mActor << yaml::kEndSequence;
+            }
+
+            emitter << yaml::kEndSequence;
+        }
+
+        if ( !prefab.GetMissing().empty() ) {
+            emitter << yaml::kKey << "Missing" << yaml::kValue << prefab.GetMissing().c_str();
+        }
+
         emitter << yaml::kEndMap;
     }
 
@@ -110,8 +128,34 @@ namespace mikoto::scene {
     }
 
     static auto ReadPrefabInstance( const ComponentReader &reader ) -> ComponentInstaller {
-        return InstallComponent( PrefabInstanceComponent{ filesystem::Path{ reader.mNode["PrefabPath"].as<std::string>( "" ).c_str() },
-            reader.mNode["Name"].as<std::string>( "Prefab" ).c_str() } );
+        const auto &node{ reader.mNode };
+        PrefabInstanceComponent prefab{ filesystem::Path{ node["PrefabPath"].as<std::string>( "" ).c_str() }, node["Name"].as<std::string>( "Prefab" ).c_str() };
+
+        if ( const auto missing{ node["Missing"] } ) {
+            prefab.SetMissing( missing.as<std::string>().c_str() );
+        }
+        else if ( node["Linked"].as<bool>( false ) ) {
+            eastl::vector<PrefabInstanceComponent::LinkedActor> actors{};
+
+            for ( const auto &pair: node["Actors"] ) {
+                actors.push_back( { .mFile = pair[0].as<core::u64>(), .mActor = pair[1].as<core::u64>() } );
+            }
+
+            prefab.Link( node["Revision"].as<core::u32>( 0 ), eastl::move( actors ) );
+        }
+
+        return InstallComponent( prefab );
+    }
+
+    // One that isn't there keeps its id: an undo can bring it back.
+    static auto ReconnectPrefabInstance( ActorReferences &references ) -> void {
+        if ( references.mActor.HasComponent<PrefabInstanceComponent>() ) {
+            for ( auto &actor: references.mActor.GetComponent<PrefabInstanceComponent>().GetActors() ) {
+                if ( const auto id{ references.mFind( actor.mActor ) }; id != 0 ) {
+                    actor.mActor = id;
+                }
+            }
+        }
     }
 
     // The name is World's: actors are created with it.
@@ -132,7 +176,7 @@ namespace mikoto::scene {
     static auto CopyTag( ComponentCopy &copy ) -> void {
         const auto &source{ copy.mSource.GetComponent<TagComponent>() };
         auto &result{ copy.mResult.GetComponent<TagComponent>() };
-        result.SetActive( source.IsActive() );
+        result.SetActive( source.IsActiveSelf() );
         result.SetStatic( source.IsStatic() );
         result.SetPickable( source.IsPickable() );
         result.SetActorTag( source.GetActorTag() );
@@ -229,6 +273,7 @@ namespace mikoto::scene {
             },
             .mRead = &ReadPrefabInstance,
             .mCopy = &CopyComponent<PrefabInstanceComponent>,
+            .mReconnect = &ReconnectPrefabInstance,
         } );
 
         serializers.Add( {

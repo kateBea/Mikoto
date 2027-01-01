@@ -116,6 +116,10 @@ namespace mikoto::audio {
             MKT_THROW_RUNTIME_ERROR( "AudioDevice::Init could not initialize Steam Audio HRTF" );
         }
 
+        if ( !mImpl->mEcho.Initialize( mImpl->mAudioEngine ) ) {
+            MKT_CORE_LOGGER_WARN( "AudioDevice: places will have no echo." );
+        }
+
         mInitialized = true;
     }
 
@@ -141,6 +145,7 @@ namespace mikoto::audio {
             mImpl->mLiveMixers.back()->Shutdown();
         }
 
+        mImpl->mEcho.Shutdown();
         ma_engine_uninit( &mImpl->mAudioEngine );
 
         if ( mImpl->mIsSilent ) {
@@ -209,6 +214,18 @@ namespace mikoto::audio {
         return mInitialized ? ma_engine_get_listener_count( &mImpl->mAudioEngine ) : 0;
     }
 
+    auto AudioDevice::SetSuspended( const bool isSuspended ) -> void {
+        if ( !mInitialized ) {
+            return;
+        }
+
+        const auto result{ isSuspended ? ma_engine_stop( &mImpl->mAudioEngine ) : ma_engine_start( &mImpl->mAudioEngine ) };
+
+        if ( result != MA_SUCCESS ) {
+            MKT_CORE_LOGGER_ERROR( "Cannot {} the sound: {}", isSuspended ? "stop" : "continue", ma_result_description( result ) );
+        }
+    }
+
     auto AudioDevice::SetMasterVolume( float volume ) -> void {
         if ( mInitialized ) {
             ma_engine_set_volume( &mImpl->mAudioEngine, SanitizeAudio( SourceSettings{ .mVolume = volume } ).mVolume );
@@ -245,6 +262,22 @@ namespace mikoto::audio {
 
     auto AudioDevice::GetSampleRate() const -> u32 {
         return mInitialized ? ma_engine_get_sample_rate( &mImpl->mAudioEngine ) : 0;
+    }
+
+    auto AudioDevice::SetEchoes( const eastl::span<const EchoPlace> places ) -> void {
+        auto &echo{ mImpl->mEcho };
+        eastl::array<EchoPlace, EchoNode::kPlaces> wanted{};
+        eastl::copy_n( places.begin(), eastl::min( places.size(), wanted.size() ), wanted.begin() );
+        const std::lock_guard lock{ echo.mPlacesMutex };
+
+        if ( wanted != echo.mPlaces ) {
+            echo.mPlaces = wanted;
+            echo.mHasNewPlaces = true;
+        }
+    }
+
+    auto AudioDevice::GetFrame() const -> core::u64 {
+        return mInitialized ? ma_engine_get_time_in_pcm_frames( &mImpl->mAudioEngine ) : 0;
     }
 
     auto AudioDevice::StartCapture() -> void {

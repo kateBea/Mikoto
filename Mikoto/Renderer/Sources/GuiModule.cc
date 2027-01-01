@@ -12,25 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <EASTL/sort.h>
-#include <EASTL/algorithm.h>
-
-#include <ankerl/unordered_dense.h>
-
 #include <Logging/Logger.hh>
 
-#include <Text/Utility.hh>
-#include <Text/TextLayout.hh>
-
 #include <Renderer/ForwardRenderer/Passes/GuiModule.hh>
-#include <Renderer/Core/ActorQuads.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
 
 #include <Scene/World.hh>
 #include <Scene/Component.hh>
-#include <Scene/Components/SpriteComponents.hh>
 
 namespace mikoto::renderer {
 
@@ -42,7 +32,8 @@ namespace mikoto::renderer {
         : mResolution{ resolution } {
     }
 
-    auto GuiModule::SetScene( const scene::World* scene ) -> void {
+    auto GuiModule::SetScene( const scene::World* scene, const bool showsOverlays ) -> void {
+        mShowsOverlays = showsOverlays;
         mScene = scene;
     }
 
@@ -67,81 +58,130 @@ namespace mikoto::renderer {
             .SetFilter( renderer::rhi::SamplerFilter::eLinear )
             .SetWrap( renderer::rhi::SamplerWrapMode::eClampToEdge ) );
 
-        const auto worldPipeline{ graph.Create( CanvasStream::DescribePipeline( "Canvas_World", renderer::rhi::Format::eBGRA8_UNORM )
+        RegisterWorldPass( graph );
+        RegisterPixelArtPasses( graph );
+        RegisterOverlayPass( graph );
+    }
+
+    auto GuiModule::RegisterWorldPass( FrameGraph& graph ) -> void {
+        const auto pipeline{ graph.Create( CanvasStream::DescribePipeline( "Canvas_World", renderer::rhi::Format::eBGRA8_UNORM )
             .SetDepthTest( true )
             .SetDepthFormat( renderer::rhi::Format::eD32 ) ) };
-        const auto overlayPipeline{ graph.Create( CanvasStream::DescribePipeline( "Canvas_Overlay", renderer::rhi::Format::eBGRA8_UNORM )
-            .SetDepthFormat( renderer::rhi::Format::eD32 ) ) };
-
-        // Sprites and tile maps are drawn with the canvases ( EmitSprites ).
-        const auto hasQuads{ [this] {
-            return mScene && ( mScene->HasAny<scene::CanvasComponent>() || mScene->HasAny<scene::SpriteRendererComponent>() ||
-                               mScene->HasAny<scene::TilemapComponent>() );
-        } };
 
         auto render{ FGTask::Raster( "Canvas_Render", kPassGroup ) };
         mStream.DeclareReads( render );
         graph.AddTask( render
             .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
             .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )
-            .RunsWhen( hasQuads )
-            .Executes( [this, worldPipeline, overlayPipeline]( RasterContext& ctx, core::Blackboard& b ) {
-                if ( mStream.GetCount() == 0 ) {
-                    return;
-                }
-
-                const auto [width, height]{ InferDimensions( mResolution ) };
-
-                ctx.BeginRender( RenderBeginDescription{}
-                    .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
-                    .AddRenderTarget( b.Get<PresentationPassData>().mColorImage, renderer::rhi::Color{}, renderer::rhi::LoadOp::eLoad )
-                    .AddDepthTarget( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, renderer::rhi::LoadOp::eLoad ) );
-
-                ctx.SetViewport( renderer::rhi::ViewportState{}
-                    .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<float>( width ), core::as<float>( height ) ) ) );
-
-                CanvasDraw draw{
-                    .mPipeline = worldPipeline,
-                    .mSampler = mSampler,
-                    .mCount = mWorldQuads,
-                    .mTargetSize = { width, height },
-                };
-                mStream.Draw( ctx, draw );
-
-                draw.mPipeline = overlayPipeline;
-                draw.mFirst = mWorldQuads;
-                draw.mCount = mStream.GetCount() - mWorldQuads;
-                mStream.Draw( ctx, draw );
-
-                ctx.EndRender();
+            .RunsWhen( [this] { return mScene && WorldPainter::HasWorldQuads( *mScene ); } )
+            .Executes( [this, pipeline]( RasterContext& ctx, core::Blackboard& b ) {
+                DrawQuads( ctx, b, pipeline, 0, mWorldQuads );
             } ) );
     }
 
-    // Sprites and tile maps: textured quads on their actors' XY planes, drawn before
-    // the world canvases with the same pipeline ( depth tested against the scene, no depth
-    // writes ), by sorting order, then far to near.
-    auto GuiModule::EmitSprites( TransferContext& ctx ) -> void {
-        if ( !mCamera ) {
+    auto GuiModule::RegisterOverlayPass( FrameGraph& graph ) -> void {
+        const auto pipeline{ graph.Create( CanvasStream::DescribePipeline( "Canvas_Overlay", renderer::rhi::Format::eBGRA8_UNORM )
+            .SetDepthFormat( renderer::rhi::Format::eD32 ) ) };
+
+        auto render{ FGTask::Raster( "Canvas_RenderOverlay", kPassGroup ) };
+        mStream.DeclareReads( render );
+        graph.AddTask( render
+            .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
+            .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )
+            .RunsWhen( [this] { return mScene && mScene->HasAny<scene::CanvasComponent>(); } )
+            .Executes( [this, pipeline]( RasterContext& ctx, core::Blackboard& b ) {
+                DrawQuads( ctx, b, pipeline, mWorldQuads, mStream.GetCount() - mWorldQuads );
+            } ) );
+    }
+
+    auto GuiModule::DrawQuads( RasterContext& ctx, core::Blackboard& blackboard, const FGPipelineHandle pipeline, const core::u32 first, const core::u32 count ) -> void {
+        if ( count == 0 ) {
             return;
         }
 
-        const auto viewProjection{ mCamera->GetViewProjection() };
-        eastl::vector<SpriteQuad> sprites{};
-        GatherSpriteQuads( *mScene, viewProjection, sprites );
+        const auto [width, height]{ InferDimensions( mResolution ) };
 
-        for ( const auto &sprite: sprites ) {
-            CanvasQuad quad{};
-            GetSpriteCorners( sprite, viewProjection, quad.mPositions );
-            quad.mColor = sprite.mColor;
-            quad.mUV = sprite.mUv;
-            quad.mSize = { sprite.mRect.z - sprite.mRect.x, sprite.mRect.w - sprite.mRect.y };
-            quad.mKind = CanvasQuadKind::eSprite;
-            quad.mTexture = mStream.ResolveTexture( ctx, sprite.mTexture );
+        ctx.BeginRender( RenderBeginDescription{}
+            .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
+            .AddRenderTarget( blackboard.Get<PresentationPassData>().mColorImage, renderer::rhi::Color{}, renderer::rhi::LoadOp::eLoad )
+            .AddDepthTarget( blackboard.Get<PrepassModuleInfo>().mPrepassDepthTarget, renderer::rhi::LoadOp::eLoad ) );
 
-            if ( !mStream.Add( quad ) ) {
-                return;
-            }
-        }
+        ctx.SetViewport( renderer::rhi::ViewportState{}
+            .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<float>( width ), core::as<float>( height ) ) ) );
+
+        mStream.Draw( ctx, CanvasDraw{
+            .mPipeline = pipeline,
+            .mSampler = mSampler,
+            .mFirst = first,
+            .mCount = count,
+            .mTargetSize = { width, height },
+        } );
+
+        ctx.EndRender();
+    }
+
+    // Every block of the screen's pixels takes the color in its middle, from a copy of the image. Sprites already stand on
+    // the blocks ( Camera::SnapToPixels ), so each of their pixels fills one.
+    auto GuiModule::RegisterPixelArtPasses( FrameGraph& graph ) -> void {
+        const auto dimensions{ renderer::rhi::GetRenderDimensions( mResolution ) };
+        const auto image{ graph.GetData<PresentationPassData>().mColorImage };
+        const auto isPixelArt{ [this] { return mCamera && mCamera->GetPixelSize() > 1; } };
+
+        const auto copy{ graph.CreateTransient( FGTextureDescription{}
+            .SetName( "PixelArt_Copy" )
+            .SetWidth( dimensions.x )
+            .SetHeight( dimensions.y )
+            .SetFormat( renderer::rhi::Format::eBGRA8_UNORM )
+            .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource | renderer::rhi::TextureUsageFlagsBits::CopyDest ) ) };
+
+        const auto pipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "PixelArt_Blocks" )
+            .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
+            .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( renderer::rhi::CullMode::eNone )
+            .SetDepthTest( false )
+            .SetDepthWrite( false )
+            .AddColorFormat( renderer::rhi::Format::eBGRA8_UNORM )
+            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
+            .PushShader( "PixelArt_Frag.slang", FGStageType::ePixel ) ) };
+
+        graph.AddTask( FGTask::Transfer( "PixelArt_Copy", kPassGroup )
+            .CopySource( image )
+            .CopyDestination( copy )
+            .RunsWhen( isPixelArt )
+            .Executes( [image, copy, dimensions]( TransferContext& ctx, core::Blackboard& ) {
+                const renderer::rhi::TextureSlice slice{ .mWidth = dimensions.x, .mHeight = dimensions.y, .mDepth = 1 };
+                ctx.CopyTexture( image, slice, copy, slice );
+            } ) );
+
+        graph.AddTask( FGTask::Raster( "PixelArt_Blocks", kPassGroup )
+            .Reads( copy )
+            .ColorAttachment( image )
+            .RunsWhen( isPixelArt )
+            .Executes( [this, pipeline, image, copy, dimensions]( RasterContext& ctx, core::Blackboard& ) {
+                // Matches PixelArt_Frag DrawParams.
+                struct Parameters {
+                    core::float2 mSize{};
+                    core::f32 mBlock{};
+                    core::u32 mImage{};
+                };
+
+                const core::float2 size{ dimensions };
+                ctx.BeginRender( RenderBeginDescription{}
+                    .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.x ), core::as<core::i32>( dimensions.y ) } )
+                    .AddRenderTarget( image, renderer::rhi::Color{}, renderer::rhi::LoadOp::eLoad ) );
+                ctx.SetViewport( renderer::rhi::ViewportState{}.AddViewportAndScissorRect( renderer::rhi::Viewport( size.x, size.y ) ) );
+                ctx.Bind( pipeline );
+                ctx.SetParameters( Parameters{
+                    .mSize = size,
+
+                    // The image can have another size than the view it is shown in.
+                    .mBlock = core::as<core::f32>( mCamera->GetPixelSize() ) * size.y / mCamera->GetViewPort().second,
+                    .mImage = ctx.GetSRV( copy ),
+                } );
+                ctx.Draw( 3 );
+                ctx.EndRender();
+            } ) );
     }
 
     auto GuiModule::Upload( TransferContext& ctx ) -> void {
@@ -152,67 +192,23 @@ namespace mikoto::renderer {
             return;
         }
 
-        struct Item {
-            const Canvas* mCanvas{};
-            const scene::TransformComponent* mTransform{};
-            core::u64 mId{};
-        };
-
-        eastl::vector<Item> items{};
-
-        for ( const auto [entity, component, transform, tag]:
-            mScene->GetRegistry().view<scene::CanvasComponent, scene::TransformComponent, scene::TagComponent>().each() ) {
-            if ( tag.IsActive() ) {
-                items.push_back( { &component.GetCanvas(), &transform, tag.GetGuid() } );
-            }
-        }
-
-        eastl::sort( items.begin(), items.end(),
-            []( const Item& a, const Item& b ) {
-            if ( a.mCanvas->IsOverlay() != b.mCanvas->IsOverlay() ) {
-                return !a.mCanvas->IsOverlay();
-            }
-
-            if ( a.mCanvas->GetSortOrder() != b.mCanvas->GetSortOrder() ) {
-                return a.mCanvas->GetSortOrder() < b.mCanvas->GetSortOrder();
-            }
-
-            return a.mId < b.mId;
-        } );
-
         // Render targets can have a fixed resolution and be displayed in a
         // differently shaped viewport. Use the displayed camera dimensions
         // so the final image keeps the same UI scale on both axes.
         const auto [targetWidth, targetHeight]{ InferDimensions( mResolution ) };
         core::float2 viewportSize{ targetWidth, targetHeight };
+        CanvasStreamSink sink{ ctx, mStream };
 
         if ( mCamera ) {
             const auto [width, height]{ mCamera->GetViewPort() };
             viewportSize = { width, height };
+            mPainter.PaintWorld( sink, *mScene, *mCamera );
         }
 
-        EmitSprites( ctx );
         mWorldQuads = mStream.GetCount();
 
-        for ( const auto& item: items ) {
-            const auto& canvas = *item.mCanvas;
-            const auto rootSize{ canvas.GetLayoutSize( viewportSize ) };
-            const auto* camera = canvas.GetCamera() ? canvas.GetCamera() : mCamera;
-
-            if ( !canvas.IsOverlay() && !camera ) {
-                continue;
-            }
-
-            const auto projection = canvas.IsOverlay()
-                                        ? text::ScreenTextProjection( rootSize.x, rootSize.y )
-                                        : camera->GetViewProjection() * item.mTransform->GetWorldTransform() *
-                                              glm::scale( core::float4x4{ 1 }, core::float3{ canvas.GetWorldScale(), -canvas.GetWorldScale(), 1 } );
-
-            mPainter.Paint( ctx, mStream, canvas, projection, rootSize );
-
-            if ( !canvas.IsOverlay() ) {
-                mWorldQuads = mStream.GetCount();
-            }
+        if ( mShowsOverlays ) {
+            mPainter.PaintScreen( sink, *mScene, viewportSize );
         }
 
         if ( mStream.IsTruncated() && !mReportedCapacity ) {

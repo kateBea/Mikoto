@@ -62,6 +62,14 @@ namespace mikoto::renderer {
         eastl::string mSourceName{};
     };
 
+    /** A stage of a shader, as it is asked for ( ShaderLibrary::LoadShader ). */
+    struct ShaderStageRequest {
+        eastl::string mUri{};
+        rhi::ShaderType mStage{ rhi::ShaderType::eInvalid };
+        eastl::string mEntryPoint{ "main" };
+        eastl::vector<shaders::ShaderMacro> mMacros{};
+    };
+
     // Settings of the shader library.
     struct ShaderLibraryDescription {
         rhi::GraphicsAPI mApi{ rhi::GraphicsAPI::eVulkan };
@@ -130,14 +138,31 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetShader( eastl::string_view uri, rhi::ShaderType stage, eastl::string_view entryPoint = "main",
             eastl::span<const shaders::ShaderMacro> macros = {} ) -> rhi::ShaderModuleHandle;
 
-        /** Base directory of relative shader paths. */
         /** What a project's shader declares, read from its file every time. Throws with the compiler's diagnostics. */
         MKT_NODISCARD auto Reflect( const filesystem::Path &path ) -> shaders::ShaderReflection;
 
+        /** Base directory of relative shader paths. */
         MKT_NODISCARD auto GetRootPath() const -> const filesystem::Path & { return mRootPath; }
 
         /** The file of a shader: below the shader folder, unless @p uri is absolute. Then it is a project's. */
         MKT_NODISCARD auto Resolve( eastl::string_view uri ) const -> filesystem::Path;
+
+        /**
+         * Gives a game the modules in the user's cache that fit its shaders, so that it doesn't compile them when it is
+         * first started. They belong to the engine and to the open project ( CacheDirectories::SetProject ).
+         * @param folder The game's, with its Resources. Lines of text may end differently there, as on another system.
+         * @return How many there are.
+         */
+        static auto CopyFinished( rhi::GraphicsAPI api, const std::filesystem::path &folder ) -> core::u32;
+
+        // Phones have no compiler, so their games bring every shader along. A library without a compiler looks for these;
+        // what they were made from isn't looked at, because nothing there could make them again.
+
+        /** Compiles a stage into the folder of a game. Throws with the compiler's diagnostics. */
+        auto WriteSealed( const ShaderStageRequest &request, const std::filesystem::path &folder ) -> void;
+
+        /** The same for what a project's shader declares. */
+        auto WriteSealed( const filesystem::Path &path, const shaders::ShaderReflection &reflection, const std::filesystem::path &folder ) -> void;
 
         ~ShaderLibrary();
 
@@ -159,6 +184,10 @@ namespace mikoto::renderer {
         // How a file is compiled. A project's files change while the editor runs, and include each other by project path.
         MKT_NODISCARD auto MakeRequest( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint,
             eastl::span<const shaders::ShaderMacro> macros ) -> shaders::ShaderCompileRequest;
+
+        // Names a stage in the cache: with all that it is compiled with, or without a compiler only what was asked for.
+        MKT_NODISCARD auto GetIdentity( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint,
+            eastl::span<const shaders::ShaderMacro> macros, bool isSealed ) -> std::string;
 
         MKT_NODISCARD auto FindVariant( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint,
             eastl::span<const shaders::ShaderMacro> macros ) -> Variant *;

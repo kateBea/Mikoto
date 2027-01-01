@@ -37,10 +37,14 @@
 #include <Application/AssetImportDialog.hh>
 #include <Application/FileDropDialog.hh>
 #include <Application/ProjectApiDialog.hh>
+
+#include <Project/ExportSettings.hh>
 #include <Application/ProjectCreationDialog.hh>
 #include <Application/TerrainTools.hh>
 #include <Application/TileTools.hh>
 #include <Application/TransformSnap.hh>
+#include <Application/ActorMultiEdit.hh>
+#include <Application/PrefabEditing.hh>
 #include <Application/UndoHistory.hh>
 #include <Application/WorkspaceOperation.hh>
 
@@ -143,6 +147,17 @@ namespace mikoto::editor {
         eastl::string mClip{};
     };
 
+    /** A picture to cut into sprites, or a `.sprites` file. */
+    struct SpriteSheetRequest {
+        filesystem::Path mPath{};
+        core::u64 mActor{}; /**< whose sprite takes the sheet when it is saved; 0 for nobody's */
+    };
+
+    struct ScriptLineRequest {
+        filesystem::Path mScript{};
+        core::i32 mLine{}; /**< from 1 */
+    };
+
     /** Assets and files a panel was asked to open; the panel that edits each kind takes it. */
     struct EditorOpenRequests {
         // What the graph editors open.
@@ -151,6 +166,7 @@ namespace mikoto::editor {
         EditorRequest<filesystem::Path> mParameterCollection{};
         EditorRequest<filesystem::Path> mScriptGraph{};
         EditorRequest<filesystem::Path> mScript{};
+        EditorRequest<ScriptLineRequest> mScriptLine{};
         EditorRequest<filesystem::Path> mShader{};
         EditorRequest<filesystem::Path> mAnimationGraph{};
         EditorRequest<filesystem::Path> mAnimationRig{};
@@ -179,6 +195,11 @@ namespace mikoto::editor {
 
         /** The mode the Landscape panel opens in. */
         EditorRequest<TerrainEditMode> mLandscape{};
+
+        EditorRequest<SpriteSheetRequest> mSpriteSheet{};
+
+        /** The prefab to show alone ( EditorPrefabStage ). */
+        EditorRequest<filesystem::Path> mPrefab{};
 
         /** The Tile Palette, for the current tile map. */
         EditorRequest<bool> mTilePalette{};
@@ -289,6 +310,8 @@ namespace mikoto::editor {
             /** Every audio listener's directions and sounds; a selected one always shows them. */
             bool mShowAudioListeners{};
             bool mShowAudioListenerNames{ true };
+            /** Where can be walked and everybody's way; a selected surface or agent always shows its own. */
+            bool mShowNavigation{};
             renderer::WindDebugView mWindDebugView{ renderer::WindDebugView::eDisabled };
 
             // How the selection is shown and picked.
@@ -349,6 +372,18 @@ namespace mikoto::editor {
             imgui::TextEditorPalette mPalette{};
         } mScriptEditorSettings{};
 
+        /** How scripts are debugged ( EditorDebugging ). */
+        struct DebuggerSettings {
+            static constexpr core::u16 kDefaultPort{ 4712 };
+
+            bool mStopsAtErrors{ true };
+            bool mServesEditors{}; /**< VS Code and others may connect ( Preferences > Script editor ) */
+            core::u16 mPort{ kDefaultPort };
+        } mDebuggerSettings{};
+
+        /** The call whose variables are shown while a script stands still, the innermost first. */
+        core::usize mDebuggedCall{};
+
         /** How agents may use the editor through its MCP server ( Preferences › Assistant ). */
         mcp::McpSettings mMcpSettings{};
 
@@ -361,6 +396,9 @@ namespace mikoto::editor {
 
         /** What happens with files that are dropped from outside ( Preferences > Storage ). */
         FileDropAnswer mFileDropAnswer{ FileDropAnswer::eAsk };
+
+        /** Where finished players for other systems are, for exporting games ( project::FindExportPlayer ). */
+        eastl::array<filesystem::Path, project::kExportSystemCount> mPlayerFolders{};
         ProjectApiAnswer mProjectApiAnswer{ ProjectApiAnswer::eAsk };
 
         /** Opening a script goes to the Script workspace ( Preferences > Script editor ). */
@@ -413,6 +451,30 @@ namespace mikoto::editor {
 
         /** The undo history of the editor: scene, assets, settings and files. */
         UndoHistory mUndo{};
+
+        /** The prefab that is open alone instead of the scene ( EditorPrefabStage ). */
+        struct OpenPrefab {
+            core::u64 mRoot{}; /**< 0 when none is */
+            filesystem::Path mFile{};
+            eastl::string mName{};
+            eastl::string mBack{}; /**< the prefab it was opened from; empty for the scene */
+
+            /** Actors that are only there to see it, and aren't shown in lists. */
+            ankerl::unordered_dense::set<core::u64> mSurroundings{};
+
+            bool mWantsBack{};
+            bool mWantsSave{};
+
+            MKT_NODISCARD auto IsOpen() const -> bool { return mRoot != 0; }
+        };
+
+        OpenPrefab mOpenPrefab{};
+
+        /** Placed prefabs of the scene, which follow their files. */
+        PrefabEditing mPlacedPrefabs{};
+
+        /** Edits in the Inspector, for the other selected actors. */
+        ActorMultiEdit mMultiEdit{};
 
         /** That of the panel with the focus if it has one of its own: undo and redo go there then. */
         UndoHistory *mFocusedUndo{};

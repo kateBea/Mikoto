@@ -60,7 +60,7 @@ if(NOT VCPKG_TARGET_TRIPLET)
     endif()
 endif()
 
-if(CMAKE_HOST_WIN32 AND NOT VCPKG_TARGET_TRIPLET STREQUAL "x64-windows-mikoto")
+if(CMAKE_HOST_WIN32 AND NOT VCPKG_TARGET_TRIPLET MATCHES "^(x64-windows|arm64-android)-mikoto$")
     message(FATAL_ERROR "Use -DVCPKG_TARGET_TRIPLET=x64-windows-mikoto for the Windows build. Mikoto requires the static CRT and dependency settings defined by this triplet.")
 endif()
 

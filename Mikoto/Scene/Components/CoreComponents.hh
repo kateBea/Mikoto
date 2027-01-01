@@ -42,13 +42,36 @@ namespace mikoto::scene {
     class World;
     class Actor;
 
-    /** Source link on a prefab root; its children remain ordinary actors in the owning world. */
+    /**
+     * Source link on a prefab root; its children remain ordinary actors in the owning world.
+     *
+     * A linked one follows the file: it knows which of its actors is which there, and a scene only saves what differs
+     * ( PrefabLinks.hh ). Others, such as those of older scenes, are copies that only remember where they came from.
+     */
     class PrefabInstanceComponent {
     public:
         explicit PrefabInstanceComponent( const filesystem::Path &source = {}, eastl::string_view name = "Prefab" );
 
+        /** An actor of the file, and the one that it is here; 0 for one that was removed. */
+        struct LinkedActor {
+            core::u64 mFile{};
+            core::u64 mActor{};
+        };
+
         auto SetPrefabName( eastl::string_view name ) -> void;
         auto SetSourcePath( const filesystem::Path &source ) -> void;
+
+        /** Makes it follow the file as it was read with this number ( PrefabFiles ). */
+        auto Link( core::u32 revision, eastl::vector<LinkedActor> actors ) -> void;
+        /** What a document said of it, whose file is missing. */
+        auto SetMissing( eastl::string_view record ) -> void;
+
+        MKT_NODISCARD auto IsLinked() const -> bool;
+        MKT_NODISCARD auto GetRevision() const -> core::u32;
+        MKT_NODISCARD auto GetActors() -> eastl::vector<LinkedActor> &;
+        MKT_NODISCARD auto GetActors() const -> const eastl::vector<LinkedActor> &;
+        /** Empty unless its file is missing. */
+        MKT_NODISCARD auto GetMissing() const -> const eastl::string &;
 
         /**
          * Retrieves the source asset used to create this instance.
@@ -67,6 +90,11 @@ namespace mikoto::scene {
     private:
         filesystem::Path mSourcePath{};
         eastl::string mPrefabName{};
+
+        bool mIsLinked{};
+        core::u32 mRevision{};
+        eastl::vector<LinkedActor> mActors{};
+        eastl::string mMissing{};
     };
 
     /** An actor's name, identity, tag, layer and switches. Every actor has one. */
@@ -110,7 +138,13 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetGuid() const -> core::u32;
         /** Mutable identity access queues a pending renderer update. */
         MKT_NODISCARD auto GetGuidObject() -> math::random::Guid &;
+
+        /** Whether the actor takes part in the scene: it and every parent are switched on. */
         MKT_NODISCARD auto IsActive() const -> bool;
+
+        /** The actor's own switch, whatever its parents' are. Scenes save this one. */
+        MKT_NODISCARD auto IsActiveSelf() const -> bool;
+
         MKT_NODISCARD auto GetTag() const -> const eastl::string &;
 
     private:
@@ -126,6 +160,7 @@ namespace mikoto::scene {
         core::u32 mLayer{};
 
         bool mIsActive{};
+        bool mIsParentActive{ true }; // Kept by the world.
         bool mIsStatic{};
         bool mIsPickable{ true };
     };

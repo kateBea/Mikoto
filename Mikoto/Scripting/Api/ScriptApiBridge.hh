@@ -114,6 +114,16 @@ namespace mikoto::scripting::api {
      */
     auto CopyList( const eastl::vector<scene::Actor *> &actors, abi::ActorRef *buffer, std::uint32_t capacity, std::uint32_t *count ) -> void;
 
+    /** The same for a list of values. */
+    template<typename Engine, typename Abi>
+    auto CopyList( const eastl::vector<Engine> &values, Abi *buffer, std::uint32_t capacity, std::uint32_t *count ) -> void {
+        *count = static_cast<std::uint32_t>( values.size() );
+
+        for ( std::uint32_t index{}; buffer != nullptr && index < *count && index < capacity; ++index ) {
+            ToAbi( values[index], buffer[index] );
+        }
+    }
+
     /** An enum argument, checked against its value count. */
     template<typename Enum>
     MKT_NODISCARD auto ToEnum( std::uint32_t value, core::u32 count ) -> Enum {

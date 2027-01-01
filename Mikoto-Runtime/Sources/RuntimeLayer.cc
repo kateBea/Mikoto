@@ -30,7 +30,10 @@
 #include <Scripting/Game/GameFlow.hh>
 #include <Scripting/Game/GameRecorder.hh>
 #include <Scripting/Game/GameRendering.hh>
+#include <Scripting/Game/GameSaves.hh>
+#include <Scripting/Game/GameControls.hh>
 #include <Scripting/Game/GameSettings.hh>
+#include <Scripting/Game/GameTouch.hh>
 
 #include <Ui/RmlUiService.hh>
 #include <Ui/UiPanels.hh>
@@ -57,6 +60,7 @@ namespace mikoto::runtime {
         mScene = LoadFirstScene( *mProject );
 
         // The player's saved settings: the window and VSync now, quality below.
+        scripting::GameControls::Begin();
         scripting::GameSettings::SetProject( mProject->GetSceneRendererSettings() );
         scripting::GameSettings::Load();
         scripting::GameRendering::SetProject( mProject->GetSceneRendererSettings() );
@@ -113,10 +117,19 @@ namespace mikoto::runtime {
         auto* input{ platform::InputSystem::GetPtr() };
         const auto mouse{ input->GetMousePos() };
         const bool down{ input->IsMouseKeyPressed( platform::MouseButton::Mouse_Button_Left ) };
-        const core::float2 uv{
+        auto& cursor{ scripting::ScriptingService::Get()->GetCursor() };
+
+        const platform::WindowArea area{
+            .mSize = { mWindow->GetWidth(), mWindow->GetHeight() },
+        };
+
+        cursor.Update( *mWindow, area, true );
+
+        // A locked cursor stays in the middle, whatever its movement adds up to.
+        const core::float2 uv{ cursor.IsLocked() ? core::float2{ 0.5f } : core::float2{
             core::as<core::f32>( mouse.first ) / eastl::max( mWindow->GetWidth(), 1 ),
             core::as<core::f32>( mouse.second ) / eastl::max( mWindow->GetHeight(), 1 )
-        };
+        } };
         const bool inside{ uv.x >= 0.0f && uv.y >= 0.0f && uv.x <= 1.0f && uv.y <= 1.0f };
 
         // UI documents take the pointer and keys first: over a button, or typing into a field,
@@ -136,7 +149,13 @@ namespace mikoto::runtime {
         scripting::ScriptingService::Get()->SetInputFocus( !ui.mKeyboard, inside && !ui.mPointer );
         scripting::ScriptingService::Get()->SetGameView( uv, { core::as<core::f32>( mWindow->GetWidth() ), core::as<core::f32>( mWindow->GetHeight() ) } );
 
-        renderer::UpdateCanvasInput( *mScene, mCamera, uv, down, down && !mPointerDown, !down && mPointerDown, inside && !ui.mPointer );
+        renderer::UpdateCanvasInput( *mScene, mCamera, uv, down, down && !mPointerDown && !scripting::GameControls::IsRebinding(), !down && mPointerDown, inside && !ui.mPointer );
+        scripting::UpdateGameTouch( *mScene, mCamera, {
+            .mSize = { core::as<core::f32>( mWindow->GetWidth() ), core::as<core::f32>( mWindow->GetHeight() ) },
+            .mPointer = uv,
+            .mIsPointerDown = down,
+            .mIsPointerNew = down && !mPointerDown && inside && !ui.mPointer,
+        } );
         mPointerDown = down;
         // Keys and the gamepad navigate the canvases from the game itself ( scripting::GameUiInput ).
 
@@ -151,6 +170,7 @@ namespace mikoto::runtime {
         ui::RmlUiService::Get()->UpdateInterfaces();
 
         // Render from the pose produced by this frame's scripts and physics.
+        scripting::GameSaves::CapturePicture( *mRenderer );
         mRenderer->PrepareView( { .mWorld = mScene, .mCamera = &mCamera, .mUiTarget = ui::kScreenTarget } );
         mRenderer->Render();
         renderer::RenderSystem::Get()->SetPresentTarget( mRenderer->GetFinalImage() );
@@ -184,6 +204,7 @@ namespace mikoto::runtime {
             renderer::CancelCanvasInput( *mScene );
         }
 
+        scripting::CancelGameTouch();
         mPointerDown = false;
     }
 
@@ -195,6 +216,8 @@ namespace mikoto::runtime {
         }
 
         CancelInput();
+        scripting::ScriptingService::Get()->GetCursor().End( *mWindow );
+        platform::InputSystem::Get()->StopRumble();
         scripting::GameRecorder::Stop();
         scripting::GameSettings::SetWindow( nullptr );
 

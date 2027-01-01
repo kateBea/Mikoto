@@ -91,6 +91,7 @@ namespace mikoto::renderer {
         info.mFlags.x = core::as<core::u32>( source.GetModel() );
         info.mFlags.y = ( source.IsDoubleSided() ? kMaterialDoubleSidedBit : 0u ) | ( source.IsBloomy() ? kMaterialBloomBit : 0u ) |
                         ( source.DoesEmissionFollowExposure() ? kMaterialEmissionFollowsExposureBit : 0u ) |
+                        ( source.HasHardPixels() ? kMaterialHardPixelsBit : 0u ) |
                         ( source.IsTransparent() && source.IsDrawnAfterDepthOfField() ? kMaterialAfterDepthOfFieldBit : 0u ) |
                         ( material::kDecalChannelsAll & ~source.GetDecalChannels() ) << kMaterialDecalRefusedShift;
         info.mFlags.w = source.GetFeatures();

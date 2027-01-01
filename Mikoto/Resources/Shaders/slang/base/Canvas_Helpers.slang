@@ -28,6 +28,7 @@ static const uint kCanvasGlyphQuad = 2;
 static const uint kCanvasColorGlyphQuad = 3;
 static const uint kCanvasBlurredQuad = 4;   // frosted glass: the texture blurred where the quad covers it
 static const uint kCanvasSoftGlyphQuad = 5; // a letter's shadow or glow
+static const uint kCanvasPixelSpriteQuad = 6; // a sprite with hard edges between its pixels
 
 static const uint kCanvasKindMask = 0xFF;
 static const uint kCanvasRecordShift = 8;   // above the kind: 1 + the text's record, or 0
@@ -43,7 +44,7 @@ struct CanvasQuad {
     uint mTextureID;    // letters: their outline's colour, 8 bits a channel
     uint mKind;
     float mBlur;        // blurred quads: radius in texels; soft letters: how far the edge reaches in
-    uint mGlyph;        // letters: their GlyphRecord
+    uint mGlyph;        // letters: their GlyphRecord; sprites: a color that is added, 8 bits a channel
 };
 
 // Matches CanvasTextRecord: what a text with a material graph needs beyond its quads.

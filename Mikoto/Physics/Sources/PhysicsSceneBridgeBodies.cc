@@ -42,67 +42,6 @@ namespace mikoto::physics {
     // that long would fling whatever it touches.
     static constexpr core::f64 kKinematicSweepLimit{ 2.0 };
 
-    /** A tile map's solid cells as few rectangles: each takes the widest free run of a row, then
-     * grows upward while the rows above hold the same run. Merged floors have no inner seams for
-     * a sliding body to catch on ( Box2D's ghost collisions:
-     * https://box2d.org/posts/2020/06/ghost-collisions/ ).
-     * @returns Pairs of points in the actor's space: lower left, then upper right.
-     */
-    static auto MergeSolidCells( const scene::TilemapComponent &tilemap ) -> eastl::vector<core::float2> {
-        const auto width{ tilemap.GetWidth() };
-        const auto height{ tilemap.GetHeight() };
-        const auto cell{ tilemap.mCellSize };
-        const auto first{ tilemap.mFirstCell };
-        eastl::vector<bool> used( static_cast<core::usize>( width * height ), false );
-        eastl::vector<core::float2> rectangles{};
-
-        const auto isFree = [&]( const core::i32 x, const core::i32 y ) {
-            const auto *entry{ tilemap.FindLegend( tilemap.GetTile( first.x + x, first.y + y ) ) };
-            return entry != nullptr && entry->mSolid && !used[static_cast<core::usize>( y * width + x )];
-        };
-
-        for ( core::i32 y{}; y < height; ++y ) {
-            for ( core::i32 x{}; x < width; ++x ) {
-                if ( !isFree( x, y ) ) {
-                    continue;
-                }
-
-                core::i32 right{ x };
-
-                while ( right + 1 < width && isFree( right + 1, y ) ) {
-                    ++right;
-                }
-
-                core::i32 top{ y };
-
-                const auto rowFree = [&]( const core::i32 row ) {
-                    for ( core::i32 column{ x }; column <= right; ++column ) {
-                        if ( !isFree( column, row ) ) {
-                            return false;
-                        }
-                    }
-
-                    return true;
-                };
-
-                while ( top + 1 < height && rowFree( top + 1 ) ) {
-                    ++top;
-                }
-
-                for ( core::i32 row{ y }; row <= top; ++row ) {
-                    for ( core::i32 column{ x }; column <= right; ++column ) {
-                        used[static_cast<core::usize>( row * width + column )] = true;
-                    }
-                }
-
-                rectangles.push_back( core::float2{ first + core::int2{ x, y } } * cell );
-                rectangles.push_back( core::float2{ first + core::int2{ right + 1, top + 1 } } * cell );
-            }
-        }
-
-        return rectangles;
-    }
-
     auto PhysicsSceneBridge::ReadCollider2DDescription( const entt::entity entity, ColliderShapeDescription &desc, bool &trigger ) -> bool {
         auto &registry{ mScene.GetRegistry() };
 
@@ -168,7 +107,7 @@ namespace mikoto::physics {
             }
 
             desc.mKind = ColliderShapeKind::eRectangles2D;
-            desc.mPoints2D = MergeSolidCells( *tilemap );
+            desc.mPoints2D = tilemap->FindRectangles( []( const scene::TileLegendEntry &entry ) { return entry.mSolid; } );
             trigger = collider->IsTrigger();
         }
         else {

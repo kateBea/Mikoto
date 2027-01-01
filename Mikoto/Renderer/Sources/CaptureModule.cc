@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <EASTL/numeric_limits.h>
 #include <EASTL/vector.h>
 
 #include <Core/Profiler.hh>
@@ -26,6 +27,33 @@
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
 
 namespace mikoto::renderer {
+
+    /** Each pixel the mean of factor times factor, without what is left at the right and the bottom. */
+    static auto Shrink( const eastl::vector<core::u8> &pixels, const core::uint2 &size, const core::u32 factor ) -> eastl::vector<core::u8> {
+        static constexpr core::u32 kChannels{ 4 };
+        const auto result{ size / factor };
+        eastl::vector<core::u8> shrunk( core::usize{ result.x } * result.y * kChannels );
+
+        for ( core::u32 y{}; y < result.y; ++y ) {
+            for ( core::u32 x{}; x < result.x; ++x ) {
+                for ( core::u32 channel{}; channel < kChannels; ++channel ) {
+                    core::u32 sum{};
+
+                    for ( core::u32 row{}; row < factor; ++row ) {
+                        const auto first{ ( core::usize{ y * factor + row } * size.x + x * factor ) * kChannels + channel };
+
+                        for ( core::u32 column{}; column < factor; ++column ) {
+                            sum += pixels[first + column * kChannels];
+                        }
+                    }
+
+                    shrunk[( core::usize{ y } * result.x + x ) * kChannels + channel] = static_cast<core::u8>( sum / ( factor * factor ) );
+                }
+            }
+        }
+
+        return shrunk;
+    }
 
     CaptureModule::CaptureModule( rhi::RenderResolution resolution )
         : mResolution{ resolution } {
@@ -58,12 +86,12 @@ namespace mikoto::renderer {
             } ) );
     }
 
-    auto CaptureModule::Arm( FrameGraph &graph, const filesystem::Path &file ) -> bool {
+    auto CaptureModule::Arm( FrameGraph &graph, const CaptureRequest &request ) -> bool {
         if ( mArmed || mInFlight || mReadback.mHandle == 0 ) {
             return false;
         }
 
-        mFile = file;
+        mRequest = request;
         mArmed = true;
         mInFlight = true;
 
@@ -91,17 +119,26 @@ namespace mikoto::renderer {
             return;
         }
 
-        // BGRA to RGBA: swap the first and third channel of every pixel.
+        // BGRA to RGBA: swap the first and third channel of every pixel. What was on the screen is opaque.
         const core::usize size{ core::usize{ width } * height * kBytesPerPixel };
         eastl::vector<core::u8> pixels( bytes, bytes + size );
 
         for ( core::usize offset{}; offset < size; offset += kBytesPerPixel ) {
             eastl::swap( pixels[offset], pixels[offset + 2] );
+            pixels[offset + 3] = eastl::numeric_limits<core::u8>::max();
+        }
+
+        core::uint2 pictureSize{ width, height };
+
+        if ( mRequest.mMaxHeight > 0 && height > mRequest.mMaxHeight ) {
+            const auto factor{ ( height + mRequest.mMaxHeight - 1 ) / mRequest.mMaxHeight };
+            pixels = Shrink( pixels, pictureSize, factor );
+            pictureSize /= factor;
         }
 
         try {
-            asset::WriteImage( mFile, pixels.data(), width, height, asset::ImageFormat::eRGBA8_UINT );
-            MKT_CORE_LOGGER_INFO( "Saved the viewport image to {}.", mFile.GetC_Str() );
+            asset::WriteImage( mRequest.mFile, pixels.data(), pictureSize.x, pictureSize.y, asset::ImageFormat::eRGBA8_UINT );
+            MKT_CORE_LOGGER_INFO( "Saved the viewport image to {}.", mRequest.mFile.GetC_Str() );
         } catch ( const std::exception &exception ) {
             MKT_CORE_LOGGER_ERROR( "Image capture failed: {}", exception.what() );
         }

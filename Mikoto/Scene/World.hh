@@ -67,6 +67,10 @@ namespace mikoto::physics {
     class PhysicSystem;
 }// namespace mikoto::physics
 
+namespace mikoto::navigation {
+    class NavigationSystem;
+}
+
 namespace mikoto::renderer {
     class ISceneRenderer;
     class WorldRenderState;
@@ -319,6 +323,9 @@ namespace mikoto::scene {
         /** Set by the world's physics system while it is attached. */
         auto SetPhysics( physics::PhysicsSceneBridge *physics ) -> void;
 
+        /** Set by the world's navigation system while it is attached. */
+        auto SetNavigation( navigation::NavigationSystem *navigation ) -> void;
+
         /** Has the physics report the contacts of these actors, by GUID, and of no others. */
         auto SetContactListeners( physics::ContactListeners listeners ) -> void;
 
@@ -382,9 +389,10 @@ namespace mikoto::scene {
          * their relative poses and nested organizational groups remain intact.
          *
          * @param root Actor owned by this world, including transform children and group members.
+         * @param keepsLink Whether the root goes on following the prefab that it is an instance of; those below it always do.
          * @return Independent archive with internal references and an unparented root.
          */
-        MKT_NODISCARD auto CaptureHierarchy( const Actor &root ) const -> ActorArchive;
+        MKT_NODISCARD auto CaptureHierarchy( const Actor &root, bool keepsLink = false ) const -> ActorArchive;
 
         /** The hierarchies under @p roots as one document, identities kept: a streamed cell.
          * Materials the cell uses are retained by the archive.
@@ -528,6 +536,9 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto GetPhysicsSettings() const -> const physics::PhysicsSceneSettings &;
 
+        /** Where can be walked, and who walks there; null without the system. */
+        MKT_NODISCARD auto GetNavigation() const -> navigation::NavigationSystem *;
+
         /** The animators of this world; component animator IDs are local to it. */
         MKT_NODISCARD auto GetAnimation() -> animation::AnimationWorld &;
         MKT_NODISCARD auto GetAnimation() const -> const animation::AnimationWorld &;
@@ -572,6 +583,7 @@ namespace mikoto::scene {
 
     private:
         friend class ActorCreation;
+        friend class TagComponent;
         friend class WorldTextWriter;
 
     private:
@@ -593,7 +605,7 @@ namespace mikoto::scene {
             eastl::vector<core::u64> *createdRoots = nullptr, eastl::span<const core::u64> ids = {} ) -> Actor *;
 
         /** What a scene file holds beside its actors, as keys of the open map. */
-        auto SerializeSettings( yaml::Emitter &emitter ) const -> void;
+        auto SerializeSettings( yaml::Emitter &emitter, core::i32 version ) const -> void;
 
         auto RunSystems( WorldPhase phase, WorldFrame &frame ) -> void;
 
@@ -611,6 +623,10 @@ namespace mikoto::scene {
         auto OnGeometryMembershipChanged( entt::registry &registry, entt::entity entity ) -> void;
 
         auto RebuildTransformOrder() -> void;
+
+        /** Tells an actor, and everything under it, whether the parent is switched on. */
+        auto RefreshActive( Actor &actor ) -> void;
+        auto PassActiveDown( core::u64 entityID ) -> void;
 
         auto CreateActorDefault( const ActorCreateInfo &info ) -> Actor *;
 
@@ -657,6 +673,7 @@ namespace mikoto::scene {
 
 
         physics::PhysicsSceneBridge *mPhysics{};
+        navigation::NavigationSystem *mNavigation{};
 
         WorldTime mTime{};
         core::f32 mTimeScale{ 1.0f };

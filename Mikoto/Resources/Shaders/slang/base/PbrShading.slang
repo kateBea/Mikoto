@@ -980,7 +980,7 @@ bool EvaluatePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, Camer
     }
 
 #if !defined( MKT_PBR_COMPUTE )
-    if ( MaterialBackfaceDiscard( input.mFaceFlags, input.mIsFrontFace ) ) {
+    if ( MaterialBackfaceDiscard( input.mFaceFlags, input.mIsFrontFace ) || IsFadedAway( input.mFaceFlags, input.mScreenPos.xy ) ) {
         return false;
     }
 #endif

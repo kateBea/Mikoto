@@ -41,15 +41,25 @@ namespace mikoto::asset {
         core::usize mTotalBlocks{};
     };
 
+    /** Whose blocks a texture is compressed into. Graphics cards of computers read BC, and the chips of phones ASTC. */
+    enum class TextureBlocks : core::u8 {
+        eComputer,
+        ePhone,
+    };
+
     /** What to make of an image. */
     struct TextureCookDescription {
         ImageHandle mSource{};
         TextureKind mKind{ TextureKind::eImage };
         EncodeQuality mQuality{ EncodeQuality::eBalanced };
+        TextureBlocks mBlocks{ TextureBlocks::eComputer };
     };
 
-    /** The format a kind is stored in once it is compressed; HDR pixels are always light. */
-    MKT_NODISCARD auto GetCookedFormat( TextureKind kind, ImageFormat source ) -> ImageFormat;
+    /**
+     * The format a kind is stored in once it is compressed; HDR pixels are always light. Light is stored as for computers
+     * in any case: few phones read it in blocks, so it is decompressed there.
+     */
+    MKT_NODISCARD auto GetCookedFormat( TextureKind kind, ImageFormat source, TextureBlocks blocks = TextureBlocks::eComputer ) -> ImageFormat;
 
     /** Copies active compression work without waiting for the workers. */
     MKT_NODISCARD auto GetTextureCompressionProgress() -> eastl::vector<TextureCompressionProgress>;
@@ -74,13 +84,16 @@ namespace mikoto::asset {
      * follows the image's kind ( GetCookedFormat ). Images no block format can hold stay as they are:
      * numbers ( TextureKind::eData ), and light that is transparent, negative or above 65,504.
      */
-    MKT_NODISCARD auto CompressImage( const ImageHandle &image, EncodeQuality quality = EncodeQuality::eBalanced ) -> ImageHandle;
+    MKT_NODISCARD auto CompressImage( const ImageHandle &image, EncodeQuality quality = EncodeQuality::eBalanced, TextureBlocks blocks = TextureBlocks::eComputer ) -> ImageHandle;
 
     /** An image's levels as plain RGBA, for the processor to read. */
     MKT_NODISCARD auto DecompressImage( const ImageHandle &image ) -> ImageHandle;
 
     /** The finished chain with its format: levels, then blocks. */
     MKT_NODISCARD auto CookTexture( const TextureCookDescription &description ) -> ImageHandle;
+
+    /** Whether shaders can read a compressed format as it is. */
+    MKT_NODISCARD auto CanReadBlocks( const renderer::rhi::IGpuDevice &device, ImageFormat format ) -> bool;
 
     /** Builds missing levels and decompresses formats the device cannot take. */
     MKT_NODISCARD auto PrepareImageForUpload( const ImageHandle &image, renderer::rhi::IGpuDevice &device ) -> ImageHandle;
@@ -112,7 +125,7 @@ namespace mikoto::asset {
      * Cooks a texture and caches it, for the next time it is loaded.
      * Does nothing when the cache has it already.
      */
-    auto RefineTextureImage( const filesystem::Path &source, TextureKind kind, EncodeQuality quality = EncodeQuality::eBalanced ) -> void;
+    auto RefineTextureImage( const filesystem::Path &source, TextureKind kind, EncodeQuality quality = EncodeQuality::eBalanced, TextureBlocks blocks = TextureBlocks::eComputer ) -> void;
 }
 
 #endif// MIKOTO_ASSETS_TEXTURE_COOK_HH

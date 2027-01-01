@@ -27,8 +27,11 @@
 #include <Layers/EditorContext.hh>
 #include <Layers/EditorLayouts.hh>
 #include <Layers/EditorMcp.hh>
+#include <Layers/EditorDebugging.hh>
+#include <Layers/EditorFrame.hh>
 #include <Layers/EditorMenuBar.hh>
 #include <Layers/EditorPlaySession.hh>
+#include <Layers/EditorPrefabStage.hh>
 #include <Layers/EditorWorkspace.hh>
 
 namespace mikoto::editor {
@@ -38,7 +41,8 @@ namespace mikoto::editor {
      */
     class EditorLayer final : public engine::ILayer {
     public:
-        explicit EditorLayer( platform::IWindow *window );
+        /** @param frame The application's, for the time a script stands still. */
+        EditorLayer( platform::IWindow *window, EditorFrame frame );
 
         auto OnCreate() -> void override;
         auto OnDestroy() -> void override;
@@ -47,9 +51,9 @@ namespace mikoto::editor {
         auto OnEvent( platform::Event &event ) -> void override;
 
         /** Used by the parts. */
+        auto UpdateSceneState( float ts ) -> void;
         auto SetCameraCapture( bool enabled ) -> void;
         auto UpdateDockSpacePanels( float ts ) -> void;
-        auto UpdateSceneState( float ts ) -> void;
 
         MKT_NODISCARD auto GetName() const -> eastl::string_view override;
 
@@ -60,11 +64,19 @@ namespace mikoto::editor {
         /** Photographs imported plants, and loads models again whose pictures are new. */
         auto UpdateImpostors() -> void;
         auto UpdateGit() -> void;
+
         /** A notice for work that failed or took a while. */
         auto NotifyFinished( const BackgroundTaskResult &result ) -> void;
         auto RenderWorkspace( float timeStep ) -> void;
         auto DrawLoadingWorkspace( float timeStep ) -> void;
         auto UpdateWorkspaceViews( float timeStep ) -> void;
+        auto DrawViews( float timeStep ) -> void;
+
+        /**
+         * Runs whole frames until @p isOver, while the world and everything that changes it waits: a script stands still
+         * in the middle of OnUpdate ( EditorDebugging ). Goes back with a frame that is as far as the one it began with.
+         */
+        auto RunFrames( const std::function<bool()> &isOver ) -> void;
 
         auto DrawEmptyWorkspace() -> void;
         auto DrawEditorOverlays() -> void;
@@ -107,11 +119,16 @@ namespace mikoto::editor {
         eastl::unique_ptr<EditorLayouts> mLayouts{};
         eastl::unique_ptr<EditorWorkspace> mWorkspace{};
         eastl::unique_ptr<EditorPlaySession> mPlaySession{};
+        eastl::unique_ptr<EditorPrefabStage> mPrefabStage{};
         eastl::unique_ptr<EditorAssetDrop> mAssetDrop{};
+        eastl::unique_ptr<EditorDebugging> mDebugging{};
         eastl::unique_ptr<EditorMcp> mMcp{};
 
         MaterialMergePrompt mMaterialMerge{};
         SystemWatch mSystemWatch{};
+
+        EditorFrame mFrame{};
+        bool mAreViewsDrawn{}; /**< in this frame */
 
         eastl::string mName{};
         bool mShowRenderingUnavailableNotice{};

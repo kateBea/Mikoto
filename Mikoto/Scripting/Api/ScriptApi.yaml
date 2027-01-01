@@ -48,7 +48,7 @@
 #   members of static and object types:
 #     property: name, with type, doc, and readonly: true when there is no setter.
 #     method:   name, with params ( name, type, default; out: true for a value the call
-#               fills ), returns ( void when absent; "Actor[]" for a list of objects ), doc,
+#               fills ), returns ( void when absent; "Actor[]" or "Vector3[]" for a list of objects or values ), doc,
 #               and static: true on an object type for a member that takes no object.
 #   Types: bool, i32, u32, f32, f64, u64 ( internal members only ), string, bytes ( memory ), the value, enum and object types above. Objects
 #   may be null where a doc says so.
@@ -156,6 +156,16 @@ types:
     doc: "What a camera focuses on: a distance, an actor, or whatever is at a point of the picture."
     values: [ Distance, Actor, Screen ]
 
+  - name: TouchPhase
+    kind: enum
+    doc: What a finger did since the last frame ( Touch ). Ended and Canceled are its last frame.
+    values: [ Began, Moved, Stationary, Ended, Canceled ]
+
+  - name: CursorLockMode
+    kind: enum
+    doc: "Where the cursor may go ( Cursor.LockState ): anywhere, nowhere ( it stays in the middle of the game, and only Input.MouseDelta tells of it ), or anywhere in the game."
+    values: [ None, Locked, Confined ]
+
   - name: WindowMode
     kind: enum
     doc: How the game's window shows ( GameSettings.WindowMode ).
@@ -168,8 +178,8 @@ types:
 
   - name: CanvasElementType
     kind: enum
-    doc: A canvas element's kind ( Canvas.AddElement ). Dropdown and List choose from options, the text's lines.
-    values: [ Panel, Outline, Image, Text, Line, Button, Toggle, Slider, Dropdown, List ]
+    doc: A canvas element's kind ( Canvas.AddElement ). Dropdown and List choose from options, the text's lines. Stick is a thumb stick for touch screens.
+    values: [ Panel, Outline, Image, Text, Line, Button, Toggle, Slider, Dropdown, List, Stick ]
 
   - name: QualityPreset
     kind: enum
@@ -252,6 +262,16 @@ types:
     values: [ Calm, Breeze, Rough, Storm ]
 
   # ---------------------------------------------------------------- records
+  - name: Ray
+    kind: value
+    doc: A line from Origin along Direction, which has length 1 ( Camera.ViewportPointToRay, Physics.Raycast ).
+    fields: [ { name: Origin, type: Vector3 }, { name: Direction, type: Vector3 } ]
+
+  - name: Touch
+    kind: value
+    doc: A finger on the screen ( Input.GetTouch ). FingerId is its number as long as it stays down; Position and DeltaPosition are window pixels, ViewportPosition goes from ( 0, 0 ) at the game's top left to ( 1, 1 ).
+    fields: [ { name: FingerId, type: i32 }, { name: Position, type: Vector2 }, { name: ViewportPosition, type: Vector2 }, { name: DeltaPosition, type: Vector2 }, { name: Phase, type: TouchPhase } ]
+
   - name: RaycastHit
     kind: value
     doc: What a ray or sphere cast hit.
@@ -528,6 +548,50 @@ types:
       - method: ResetToDefaults
         doc: Puts every setting back to its default, quality to the project's, and applies it ( Save keeps that ).
 
+  - name: DataTable
+    kind: static
+    doc: "Tables of a game, such as its weapons or what demons drop, from .csv files in the project that Excel, LibreOffice or Google Sheets write. The first row names the columns. Cells are numbers, true and false, or texts. Lua reads rows as tables with DataTable.Read( path ), C# as objects with DataTable.Read<T>( path )."
+    members:
+      - method: ReadText
+        params: [ { name: path, type: string } ]
+        returns: string
+        doc: The rows as a JSON list of objects. A file that isn't there or can't be read is an error that names its line.
+
+  - name: SaveGame
+    kind: static
+    doc: "The player's saved games, one file for each slot, kept in the player's own folder and never in the project; the editor has saves of its own. C# and Lua write and read whole objects: SaveGame.Write( slot, value ) and SaveGame.Read( slot ). A slot's name has up to 64 letters, digits, spaces and _ - . characters."
+    members:
+      - method: WriteText
+        params: [ { name: slot, type: string }, { name: text, type: string } ]
+        returns: bool
+        doc: Writes a save, in place of the slot's old one. False when it can't be written; the old one is still there then.
+      - method: ReadText
+        params: [ { name: slot, type: string } ]
+        returns: string
+        doc: What was written to the slot; empty without a save.
+      - method: Exists
+        params: [ { name: slot, type: string } ]
+        returns: bool
+        doc: Whether the slot has a save.
+      - method: Delete
+        params: [ { name: slot, type: string } ]
+        returns: bool
+        doc: Deletes a save and its picture; false when there was none.
+      - method: GetSlots
+        returns: string
+        doc: The names of all slots with a save, one per line, the newest first. C# and Lua have SaveGame.List().
+      - method: GetTime
+        params: [ { name: slot, type: string } ]
+        returns: f64
+        doc: When the save was written, in seconds since 1970 ( UTC ), as os.date takes them in Lua; 0 without a save.
+      - method: TakePicture
+        params: [ { name: slot, type: string } ]
+        doc: Takes a small picture of the game's next frame for the slot, everything on the screen included; take it before a menu opens. It is there some frames later.
+      - method: GetPicture
+        params: [ { name: slot, type: string } ]
+        returns: string
+        doc: The file of the slot's picture, for Canvas.SetPicture; empty when there is none.
+
   - name: Rendering
     kind: static
     doc: "How the running game draws its picture, over its project's settings: for a path-traced photo mode, a cutscene with more samples, or to compare two ways to draw. It ends with the game and is never saved; what a player chooses in a menu is in GameSettings."
@@ -704,10 +768,22 @@ types:
         type: bool
         readonly: true
         doc: Whether the pointer is over the game ( in the editor, over the game view ).
+      - property: TouchCount
+        type: i32
+        readonly: true
+        doc: How many fingers are on the screen. The first one also moves the mouse and presses its left button.
+      - method: GetTouch
+        params: [ { name: index, type: i32 } ]
+        returns: Touch
+        doc: A finger by its place from 0 to TouchCount - 1, the one that came first at 0.
+      - property: TouchSupported
+        type: bool
+        readonly: true
+        doc: Whether there is a screen that feels fingers.
       - method: GetGamepadButton
         params: [ { name: button, type: GamepadButton }, { name: gamepad, type: i32, default: 0 } ]
         returns: bool
-        doc: Whether a gamepad's button is held. Gamepads are numbered from 0 in the order they connected.
+        doc: Whether a gamepad's button is held. Gamepads are numbered from 0 in the order they connected. Sticks and buttons of a canvas that stand for a gamepad count as one.
       - method: GetGamepadButtonDown
         params: [ { name: button, type: GamepadButton }, { name: gamepad, type: i32, default: 0 } ]
         returns: bool
@@ -740,6 +816,69 @@ types:
         params: [ { name: action, type: string } ]
         returns: f32
         doc: The named action's value from -1 to 1 ( Horizontal, Vertical ), with stick dead zones applied.
+      - method: Rumble
+        params: [ { name: gamepad, type: i32 }, { name: low, type: f32 }, { name: high, type: f32 }, { name: seconds, type: f32 } ]
+        returns: bool
+        doc: Shakes a gamepad. low is the strong, slow motor and high the weak, fast one, from 0 to 1; the next call replaces this one. False when the gamepad can't or the game does not have focus.
+
+  - name: Controls
+    kind: static
+    doc: "The keys and buttons of the project's input actions as the player has them, for a menu where they are changed. Changes work at once; GameSettings.Save keeps them. The editor's Add > Interface > Controls menu makes such a menu."
+    members:
+      - property: ActionCount
+        type: i32
+        readonly: true
+        doc: How many input actions the project has.
+      - method: GetActionName
+        params: [ { name: index, type: i32 } ]
+        returns: string
+        doc: An action's name by its place from 0 to ActionCount - 1; empty past the end.
+      - method: GetBindingCount
+        params: [ { name: action, type: string } ]
+        returns: i32
+        doc: How many keys, buttons and sticks an action has.
+      - method: GetBindingName
+        params: [ { name: action, type: string }, { name: binding, type: i32 } ]
+        returns: string
+        doc: "What a binding is: \"Space\", \"Mouse 1\" or \"Gamepad South\"; empty past the end."
+      - method: IsNegative
+        params: [ { name: action, type: string }, { name: binding, type: i32 } ]
+        returns: bool
+        doc: Whether a binding pushes its action to -1, such as the key for going left of Horizontal.
+      - method: Rebind
+        params: [ { name: action, type: string }, { name: binding, type: i32 }, { name: negative, type: bool, default: false } ]
+        returns: bool
+        doc: Waits for the next key or button, which takes the binding's place. The one after the last adds a binding, which pushes the action to -1 if negative is true. Escape leaves it as it was. False for an action or binding that isn't there.
+      - property: IsRebinding
+        type: bool
+        readonly: true
+        doc: Whether it still waits for a key, or the one that was pressed is still held. Input and menus read nothing meanwhile.
+      - method: CancelRebind
+        doc: Waits no longer; the binding stays as it was.
+      - method: FindOther
+        params: [ { name: action, type: string }, { name: binding, type: i32 } ]
+        returns: string
+        doc: Another action that has the same key or button, to warn about; empty if there is none.
+      - method: Remove
+        params: [ { name: action, type: string }, { name: binding, type: i32 } ]
+        returns: bool
+        doc: Takes a binding away; false when it isn't there.
+      - method: Reset
+        params: [ { name: action, type: string } ]
+        doc: Gives an action the project's keys and buttons again.
+      - method: ResetAll
+        doc: Gives all actions the project's keys and buttons again.
+
+  - name: Cursor
+    kind: static
+    doc: The mouse cursor over the game. In the editor this takes effect while the game view has focus, and Escape gives the cursor back until the next click into it.
+    members:
+      - property: Visible
+        type: bool
+        doc: Whether the cursor shows. Turn it off to draw your own.
+      - property: LockState
+        type: CursorLockMode
+        doc: Where the cursor may go.
 
   - name: Physics
     kind: static
@@ -1305,6 +1444,26 @@ types:
       - property: FieldOfView
         type: f32
         doc: The vertical field of view, in degrees.
+      - property: IsOrthographic
+        type: bool
+        doc: Whether things stay the same size however far away they are, as 2D games want it. OrthographicHeight then says how much is seen, instead of FieldOfView.
+      - property: OrthographicHeight
+        type: f32
+        doc: How many metres the picture shows from bottom to top while IsOrthographic is on; less brings the camera closer.
+      - property: PixelArt
+        type: bool
+        doc: Whether the camera draws everything it sees in large pixels, as old consoles did. Interfaces keep the screen's full resolution.
+      - property: PictureHeight
+        type: i32
+        doc: About how many large pixels the picture is high while PixelArt is on, such as 180 or 270. Each is a whole number of the screen's pixels.
+      - method: ViewportPointToRay
+        params: [ { name: point, type: Vector2 } ]
+        returns: Ray
+        doc: The ray from the camera through a point of its picture, from ( 0, 0 ) at the top left to ( 1, 1 ). With Input.MouseViewportPosition and Physics.Raycast it finds what the mouse points at. Camera shake does not move it.
+      - method: WorldToViewportPoint
+        params: [ { name: position, type: Vector3 } ]
+        returns: Vector3
+        doc: Where a place in the world is in the picture, as X and Y from ( 0, 0 ) at the top left to ( 1, 1 ), and how many metres ahead of the camera as Z; negative is behind it.
       - property: NearClipPlane
         type: f32
         doc: The nearest distance drawn, in metres.
@@ -1384,6 +1543,22 @@ types:
         params: [ { name: path, type: string } ]
         doc: Loads the audio file at path ( relative to the project ) as the source's clip and plays it.
 
+  - name: Music
+    kind: object
+    component: true
+    doc: "Music with moods, such as calm and fight: each actor below this one with an AudioSource is a mood, by its name, and one of them is heard at a time."
+    members:
+      - property: Mood
+        type: string
+        readonly: true
+        doc: The mood that is heard, or that it fades to; empty for silence.
+      - method: Play
+        params: [ { name: mood, type: string }, { name: seconds, type: f32, default: -1 } ]
+        doc: Goes over to another mood, in so many seconds or, without a number, in the time set in the editor. The same mood again changes nothing. A name that no actor below has is an error.
+      - method: Stop
+        params: [ { name: seconds, type: f32, default: -1 } ]
+        doc: Fades to silence.
+
   - name: Animator
     kind: object
     component: true
@@ -1430,6 +1605,13 @@ types:
         params: [ { name: name, type: string } ]
         returns: f32
         doc: The value of a curve of the clips that play now, by their weights; 0 when none has it.
+      - method: SetMorph
+        params: [ { name: name, type: string }, { name: value, type: f32 } ]
+        doc: Shows a morph target of the character, such as an expression of its face, by its name - 0 nothing of it, 1 all of it. It stays until it is set again; where a clip moves the same one, the larger value counts.
+      - method: GetMorph
+        params: [ { name: name, type: string } ]
+        returns: f32
+        doc: What SetMorph or the Inspector made of a morph target; else what the model shows by itself.
       - method: CrossFade
         params: [ { name: clip, type: string }, { name: seconds, type: f32, default: 0.2 } ]
         returns: bool
@@ -1465,6 +1647,26 @@ types:
       - method: SetAimIK
         params: [ { name: slot, type: i32 }, { name: joint, type: i32 }, { name: target, type: Vector3 }, { name: pole, type: Vector3 }, { name: forward, type: Vector3 }, { name: up, type: Vector3 }, { name: weight, type: f32, default: 1 }, { name: rig, type: u32, default: 0 } ]
         doc: Turns joint so its forward axis ( in the joint's space ) points at target and its up axis toward pole. Slots 0 to 31; weight 0 turns the slot off.
+
+  - name: MorphTargets
+    kind: object
+    component: true
+    doc: Other shapes of the meshes of this actor and of those below it, such as the expressions of a face. One name moves every part that has it.
+    members:
+      - method: SetWeight
+        params: [ { name: name, type: string }, { name: value, type: f32 } ]
+        doc: Shows a morph target, 0 nothing of it, 1 all of it. It stays until it is set again; where a clip moves the same one, the larger value counts.
+      - method: GetWeight
+        params: [ { name: name, type: string } ]
+        returns: f32
+        doc: What was set for a morph target; else what the model shows by itself.
+      - method: ResetWeight
+        params: [ { name: name, type: string } ]
+        doc: Leaves a morph target to the model and the clips again.
+      - method: Has
+        params: [ { name: name, type: string } ]
+        returns: bool
+        doc: Whether any of the meshes has a morph target of this name.
 
   - name: Ragdoll
     kind: object
@@ -1507,6 +1709,72 @@ types:
       - method: Move
         params: [ { name: velocity, type: Vector3 }, { name: jumpSpeed, type: f32, default: 0 } ]
         doc: The velocity to walk at ( metres per second, gravity added by the controller ); a positive jumpSpeed jumps at the next physics step if grounded. Call it every frame.
+
+  - name: NavigationAgent
+    kind: object
+    component: true
+    doc: Somebody who walks to a place by itself, around walls and around others that walk. It moves the actor's character controller, its rigid body, or the actor itself.
+    members:
+      - property: Speed
+        type: f32
+        doc: How fast it walks, in metres per second.
+      - property: Acceleration
+        type: f32
+        doc: How quickly it gets to its speed and to a stop, in metres per second, per second.
+      - property: TurnSpeed
+        type: f32
+        doc: How quickly it turns to where it walks, in degrees per second; 0 leaves turning to you.
+      - property: StoppingDistance
+        type: f32
+        doc: It has arrived when it is this close to its target, in metres.
+      - property: Radius
+        type: f32
+        doc: The room that others leave it, in metres.
+      - property: AvoidsOthers
+        type: bool
+        doc: Whether it walks around others that walk, or pushes through.
+      - method: MoveTo
+        params: [ { name: position, type: Vector3 } ]
+        doc: Walks to a position, or as close to it as there is a way. It can be called every frame, to follow somebody.
+      - method: Stop
+        doc: Forgets its target and stops where it is.
+      - property: IsWalking
+        type: bool
+        readonly: true
+        doc: Whether it has a target that it has not reached.
+      - property: HasArrived
+        type: bool
+        readonly: true
+        doc: Whether it reached its target, or got as close as others that are there already let it.
+      - property: RemainingDistance
+        type: f32
+        readonly: true
+        doc: Metres to the target, along its way.
+      - property: Velocity
+        type: Vector3
+        readonly: true
+        doc: How it wants to move now, in metres per second; for a walking animation, for instance.
+      - property: IsOnSurface
+        type: bool
+        readonly: true
+        doc: Whether there is a navigation surface under it. It can't walk without one.
+
+  - name: Navigation
+    kind: static
+    doc: Asks the navigation surfaces of the world where can be walked.
+    members:
+      - method: FindPath
+        params: [ { name: from, type: Vector3 }, { name: to, type: Vector3 } ]
+        returns: Vector3[]
+        doc: The corners of the shortest way between two places, both ends included. Empty if there is no way.
+      - method: FindNearest
+        params: [ { name: position, type: Vector3 }, { name: nearest, type: Vector3, out: true }, { name: maxDistance, type: f32, default: 2 } ]
+        returns: bool
+        doc: The nearest place where can be walked; false if there is none within maxDistance metres.
+      - method: FindRandomPoint
+        params: [ { name: center, type: Vector3 }, { name: radius, type: f32 }, { name: point, type: Vector3, out: true } ]
+        returns: bool
+        doc: Any place that can be walked to from center, at most radius metres from it; for somebody who strolls.
 
   - name: Vehicle
     kind: object
@@ -1590,6 +1858,10 @@ types:
       - method: SetSelected
         params: [ { name: element, type: string }, { name: index, type: i32 } ]
         doc: Chooses an option ( clamped to the options ); reported by WasValueChanged when it changes.
+      - method: GetStick
+        params: [ { name: element, type: string } ]
+        returns: Vector2
+        doc: Where a Stick is pushed, from -1 to 1 with +Y up, for sticks that stand for nothing of a gamepad.
       - method: Focus
         params: [ { name: element, type: string } ]
         doc: Gives a control the focus arrows and the gamepad move from, with its outline; a menu calls it when it opens.
@@ -1620,6 +1892,9 @@ types:
       - method: SetFontSize
         params: [ { name: element, type: string }, { name: size, type: f32 } ]
         doc: The text size in reference pixels; for dropdowns and lists it sets the row height too.
+      - method: SetPicture
+        params: [ { name: element, type: string }, { name: path, type: string } ]
+        doc: "Shows another picture in an Image element: a file of the project, such as an item's icon, or SaveGame.GetPicture's. An empty path shows none."
 
   - name: ParticleSystem
     kind: object
@@ -1761,16 +2036,22 @@ types:
       - property: SortingOrder
         type: i32
         doc: Higher draws over lower; equal orders draw far to near.
+      - property: IsLit
+        type: bool
+        doc: Whether lamps, shadows and fog reach the sprite. Parts of it that are less than half opaque are cut out then.
+      - property: Flash
+        type: Color
+        doc: A color that is added to the sprite, as much as its alpha says. White for a moment shows that something was hit; Color can't do that, because it only multiplies.
       - method: Play
         params: [ { name: animation, type: string } ]
         returns: bool
-        doc: Plays the named animation from its first frame ( the running one keeps going ); false when the sprite has none of that name.
+        doc: Plays the named animation of the sprite or its sheet from the first frame ( the running one keeps going ); false when there is none of that name.
       - method: Stop
         doc: Stops the animation on its current frame.
       - property: IsPlaying
         type: bool
         readonly: true
-        doc: Whether an animation plays.
+        doc: Whether an animation plays. One without a loop is over after its last frame, which stays visible.
       - property: Animation
         type: string
         readonly: true
@@ -1797,6 +2078,9 @@ types:
         type: f32
         readonly: true
         doc: A cell's side, in metres.
+      - property: IsLit
+        type: bool
+        doc: Whether lamps, shadows and fog reach the tiles, as SpriteRenderer.IsLit.
       - method: GetTile
         params: [ { name: x, type: i32 }, { name: y, type: i32 } ]
         returns: string
@@ -2701,7 +2985,7 @@ types:
         doc: This actor's video played to its end; a looping one never does.
       - message: OnAnimationEvent
         params: [ { name: name, type: string } ]
-        doc: A clip reached an event placed on its timeline, such as a footstep. The Animator's actor gets it, or the nearest one above it that listens; Animator.EventValue is the event's number.
+        doc: A clip reached an event placed on its timeline, such as a footstep, or a sprite's animation a frame that has a name. The actor of the Animator or SpriteRenderer gets it, or the nearest one above it that listens; Animator.EventValue is the number of a clip's event.
       - message: OnSequenceEvent
         params: [ { name: name, type: string } ]
         doc: A sequence came to an event. The actor the event's track is about gets it, or the SequencePlayer's own for a track of the whole sequence.
@@ -2755,7 +3039,11 @@ types:
       - property: IsSupported
         type: bool
         readonly: true
-        doc: Whether the project's own shaders run here. On Direct3D 11, OpenGL and a server without a screen the calls do nothing.
+        doc: Whether the project's own shaders can draw here. On a server without a screen the calls do nothing.
+      - property: SupportsCompute
+        type: bool
+        readonly: true
+        doc: Whether they can compute as well, which needs Vulkan or Direct3D 12. Without it, compute shaders, render textures, passes and draws whose counts come from a buffer do nothing. Everything else draws from buffers that scripts fill.
       - property: SupportsRays
         type: bool
         readonly: true

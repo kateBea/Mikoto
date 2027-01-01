@@ -761,6 +761,9 @@ public:
 		// specifies whether typing by the user triggers autocomplete
 		bool triggerOnTyping = true;
 
+		// characters besides those of words that trigger autocomplete when typed, such as "."
+		std::string triggerCharacters;
+
 		// specifies whether the specified shortcut triggers autocomplete
 		bool triggerOnShortcut = true;
 
@@ -1797,6 +1800,9 @@ protected:
 		// return value indicates whether autocomplete was initiated
 		bool startTyping(Cursors& cursors);
 		bool startShortcut(Cursors& cursors);
+
+		// see if a typed character starts autocomplete mode
+		bool isTrigger(ImWchar character) const;
 
 		// cancel autocomplete mode (if required)
 		void cancel();

@@ -55,7 +55,8 @@ namespace mikoto::asset {
     public:
         explicit Animation( const AnimationLoadDescription &description );
         Animation( ModelHandle model, const AnimationLoadDescription &description );
-        Animation( ozz::unique_ptr<ozz::animation::Animation> data, const AnimationImportDescription &description, core::u64 skeletonSignature, core::u32 channels );
+        Animation( ozz::unique_ptr<ozz::animation::Animation> data, const AnimationImportDescription &description, core::u64 skeletonSignature, core::u32 channels,
+            eastl::vector<animation::ClipCurve> curves = {} );
 
         /** Saves source settings and the baked runtime clip in one asset file.
          * @param path Destination .mktanim file; source files are never modified.

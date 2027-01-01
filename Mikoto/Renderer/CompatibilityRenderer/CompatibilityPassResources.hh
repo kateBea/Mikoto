@@ -19,6 +19,7 @@
 #include <Core/Types.hh>
 
 #include <Renderer/Core/FrameGraphTypes.hh>
+#include <Renderer/Gui/FixedCanvasStream.hh>
 #include <Renderer/Rhi/Types.hh>
 
 namespace mikoto::renderer {
@@ -63,6 +64,8 @@ namespace mikoto::renderer {
         FGTextureHandle mSelection{}; /**< Entity IDs and the highlight mask ( editor overlays only ). */
         FGTextureHandle mSelectionDepth{};
 
+        FGTextureHandle mBloom{}; /**< Light spread from bright places ( when enabled ). */
+
         // Final image.
         FGTextureHandle mToneMapped{};
         FGTextureHandle mSmaaEdges{};
@@ -85,6 +88,7 @@ namespace mikoto::renderer {
 
         bool mSmaaEnabled{};
         bool mAberrationEnabled{};
+        bool mBloomEnabled{};
     };
 
     /** A fullscreen pipeline drawn by CompatibilityFullscreen_Vert.slang with the fixed
@@ -93,9 +97,19 @@ namespace mikoto::renderer {
     MKT_NODISCARD auto CreateCompatibilityFullscreenPipeline( FrameGraph &graph, eastl::string_view name,
         eastl::string_view fragmentShader, rhi::Format output, bool extraSource = false ) -> FGPipelineHandle;
 
-    /** Begins rendering to a whole target ( and optional depth target ), with the viewport over it. */
+    /** Clears a whole target ( and an optional depth target ) and begins rendering to it, with the viewport over it. */
     auto BeginCompatibilityTarget( RasterContext &context, FGTextureHandle color, FGTextureHandle depth,
         rhi::Extent2D size, const rhi::Color &clear = {} ) -> void;
+
+    /** The same over what the targets hold already. */
+    auto ContinueCompatibilityTarget( RasterContext &context, FGTextureHandle color, FGTextureHandle depth, rhi::Extent2D size ) -> void;
+
+    /** Quads over a target of the view's size. */
+    MKT_NODISCARD auto MakeCompatibilityCanvasDraw( const CompatibilityTargets &targets, const FixedCanvasPart &part,
+        const FixedCanvasPipelines &pipelines ) -> FixedCanvasDraw;
+
+    /** Runs a pass in this frame, or leaves it out. */
+    auto SetPassEnabled( FrameGraph &graph, eastl::string_view pass, bool isEnabled ) -> void;
 }// namespace mikoto::renderer
 
 #endif// MIKOTO_RENDERER_COMPATIBILITY_RENDERER_PASS_RESOURCES_HH

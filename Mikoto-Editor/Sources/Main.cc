@@ -438,7 +438,7 @@ auto InitializeMainLayers() -> void {
     }
 
     // Editor layer always gets pushed
-    gApplication->PushLayer<mikoto::editor::EditorLayer>( gWindow );
+    gApplication->PushLayer<mikoto::editor::EditorLayer>( gWindow, gApplication->GetFrame() );
 }
 
 // The device is gone, and with it the editor's own windows: the operating system says what happened.

@@ -41,6 +41,7 @@ namespace mikoto::renderer {
         core::u32 mIndexCount{};
         core::u32 mFirstLodIndex{};
         core::u32 mMeshletOffset{}; /**< bytes into the meshlet arena */
+        core::u32 mMorphOffset{};   /**< bytes into the attribute arena; 0 without morph targets */
         core::u32 mSlot{ kGeometryInvalidIndex };
     };
 
@@ -52,7 +53,7 @@ namespace mikoto::renderer {
 
     /** World-owned residency of mesh data in three shared arenas:
      *
-     *   attributes   each mesh's packed MeshRenderData streams, starting 48-byte aligned
+     *   attributes   each mesh's packed MeshRenderData streams, starting 48-byte aligned, and its MorphTargets
      *   indices      mesh-local u32 indices, then those of its levels of detail
      *   meshlets     the mesh's meshlet blob (descriptions, vertex remap, triangles)
      *

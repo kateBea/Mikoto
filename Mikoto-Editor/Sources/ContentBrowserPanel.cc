@@ -58,6 +58,7 @@
 #include <Application/DecalInspector.hh>
 #include <Application/EditorPaths.hh>
 #include <Application/ShaderProperties.hh>
+#include <Application/SpriteInspector.hh>
 #include <Application/UiDocumentInspector.hh>
 #include <Application/FileUndo.hh>
 #include <Application/SceneUndo.hh>
@@ -1110,6 +1111,9 @@ namespace mikoto::editor {
         const bool scriptableAsset{ entry.mPath.IsExtension( scripting::kScriptableAssetExtension ) };
         const bool scriptGraph{ entry.mType == filesystem::FileType::eMikoto_ScriptGraph };
         const bool image{ asset::IsFileImage( entry.mType ) };
+
+        // An .xml file can be anything, so only its picture can be dragged.
+        const bool spriteSheet{ scene::SpriteSheet::IsSheetFile( entry.mPath ) && !entry.mPath.IsExtension( "xml" ) };
         const bool model{ asset::IsFileModel( entry.mType ) };
         const bool material{ entry.mType == filesystem::FileType::eMikoto_Material };
 
@@ -1213,6 +1217,9 @@ namespace mikoto::editor {
                 if ( entry.mType == filesystem::FileType::eMikoto_Material ) {
                     type = MKT_LOC( "content_browser_material" );
                 }
+                else if ( spriteSheet ) {
+                    type = MKT_LOC( "tiles_sheet" );
+                }
 
                 const core::f32 lineHeight{ ImGui::GetTextLineHeight() };
                 const core::f32 badgeHeight{ lineHeight + 2.0f * kCardBadgePaddingY };
@@ -1281,6 +1288,9 @@ namespace mikoto::editor {
             else if ( audio && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 mEditorState->mOpen.mAudio.Request( asset::AssetRef<asset::AudioClip>{ entry.mPath } );
             }
+            else if ( entry.mPath.IsExtension( scene::SpriteSheetFile::kExtension ) && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+                mEditorState->mOpen.mSpriteSheet.Request( { .mPath = entry.mPath } );
+            }
             else if ( entry.mType == filesystem::FileType::eMp4 && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 mEditorState->mOpen.mVideo.Request( entry.mPath );
             }
@@ -1296,21 +1306,7 @@ namespace mikoto::editor {
                 }
             }
             else if ( entry.mType == filesystem::FileType::eMikoto_Prefab && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
-                if ( mEditorState->mActiveScene && !mEditorState->mRuntimeActive ) {
-                    try {
-                        asset::Prefab prefab{};
-                        prefab.Deserialize( entry.mPath );
-                        auto *instance{ prefab.Instantiate( *mEditorState->mActiveScene ) };
-
-                        if ( instance ) {
-                            RecordCreatedActor( *mEditorState, *instance );
-                        }
-
-                        mEditorState->SelectEntity( instance );
-                    } catch ( const std::exception &error ) {
-                        MKT_CORE_LOGGER_ERROR( "Cannot instantiate prefab '{}': {}", entry.mPath.GetC_Str(), error.what() );
-                    }
-                }
+                mEditorState->mOpen.mPrefab.Request( entry.mPath );
             }
             else if ( entry.mType == filesystem::FileType::eMikoto_Scene && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 if ( mEditorState->mCommands.mOpenScene ) {
@@ -1350,7 +1346,7 @@ namespace mikoto::editor {
         const bool sequence{ entry.mType == filesystem::FileType::eMikoto_Sequence };
         const bool shader{ IsShaderFile( entry.mPath ) };
 
-        if ( ( scriptGraph || animation || image || model || material || prefab || scene || project || video || groom || audio || scriptableAsset || decal || uiDocument || animationGraph || animationRig || sequence || shader ) && ImGui::BeginDragDropSource() ) {
+        if ( ( scriptGraph || animation || image || model || material || prefab || scene || project || video || groom || audio || scriptableAsset || decal || uiDocument || animationGraph || animationRig || sequence || shader || spriteSheet ) && ImGui::BeginDragDropSource() ) {
             // ImGui copies bytes, not C++ objects. Payloads own UTF-8 text rather
             // than shallow-copying Path's strings and native filesystem storage.
             const auto path{ entry.mPath.GetPath() };
@@ -1370,6 +1366,7 @@ namespace mikoto::editor {
                 animationRig ? kAnimationRigDragPayload :
                 sequence ? kSequenceDragPayload :
                 shader ? kShaderDragPayload :
+                spriteSheet ? kSpriteSheetDragPayload :
                 audio ? kAudioDragPayload :
                 scriptableAsset ? kScriptableAssetDragPayload : "CONTENT_BROWSER_TEXT_PROJECT"
             };
@@ -1862,6 +1859,26 @@ namespace mikoto::editor {
 
                     if ( ImGui::MenuItem( MKT_LOC( "content_browser_open_in_script_editor" ).c_str() ) ) {
                         ( void )filesystem::OpenInTextEditor( mSelectedItem, mEditorState->mExternalEditor );
+                    }
+                }
+
+                if ( mSelectedItem.IsFile() && CanCutIntoSprites( mSelectedItem ) ) {
+                    if ( ImGui::MenuItem( MKT_LOC( scene::SpriteSheet::IsSheetFile( mSelectedItem ) ? "sprites_edit" : "sprites_cut" ).c_str() ) ) {
+                        mEditorState->mOpen.mSpriteSheet.Request( { .mPath = mSelectedItem } );
+                    }
+                }
+
+                if ( mSelectedItem.IsFile() && filesystem::InferFileTypeFromPath( mSelectedItem ) == filesystem::FileType::eMikoto_Prefab && !mEditorState->mRuntimeActive ) {
+                    if ( ImGui::MenuItem( MKT_LOC( "prefab_open" ).c_str() ) ) {
+                        mEditorState->mOpen.mPrefab.Request( mSelectedItem );
+                    }
+
+                    if ( ImGui::MenuItem( MKT_LOC( "prefab_place" ).c_str() ) ) {
+                        mEditorState->mPlacedPrefabs.Place( mSelectedItem );
+                    }
+
+                    if ( ImGui::MenuItem( MKT_LOC( "prefab_make_variant" ).c_str() ) ) {
+                        mEditorState->mPlacedPrefabs.MakeVariant( mSelectedItem );
                     }
                 }
 

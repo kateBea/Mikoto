@@ -17,26 +17,30 @@
 
 #include <EASTL/string_view.h>
 
+#include <EASTL/functional.h>
+
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
 #include <Renderer/Gui/Canvas.hh>
-#include <Renderer/Gui/CanvasStream.hh>
+#include <Renderer/Gui/CanvasSink.hh>
 #include <Renderer/Text/Font.hh>
 
 namespace mikoto::renderer {
 
-    class TransferContext;
-
-    /** Turns a canvas's widgets into the quads of a CanvasStream, in painter order. */
+    /** Turns a canvas's widgets into quads, in painter order. */
     class CanvasPainter final {
     public:
+        /** Gives what an actor's screen shows ( CanvasCommand::mPictureActor ); empty for nothing. */
+        using PictureFinder = eastl::function<rhi::TextureHandle( core::u64 )>;
+
         /**
-         * Adds what the canvas shows to the stream. For a module's upload pass.
+         * Adds what the canvas shows to the sink.
          * @param projection From canvas pixels to clip space.
          * @param rootSize The canvas's size in its own pixels ( Canvas::GetLayoutSize ).
+         * @param findPicture Without it, images that show an actor's screen stay empty.
          */
-        auto Paint( TransferContext &context, CanvasStream &stream, const Canvas &canvas, const core::float4x4 &projection, const core::float2 &rootSize ) -> void;
+        auto Paint( ICanvasSink &sink, const Canvas &canvas, const core::float4x4 &projection, const core::float2 &rootSize, const PictureFinder &findPicture = {} ) -> void;
 
     private:
         // [Internal types]
@@ -48,20 +52,21 @@ namespace mikoto::renderer {
 
         /** One widget while it is painted. */
         struct Widget {
-            TransferContext &mContext;
-            CanvasStream &mStream;
+            ICanvasSink &mSink;
             const CanvasCommand &mCommand;
 
             CanvasRect mRect{};
             core::float4x4 mTransform{ 1.0f };
             core::float4 mColor{};
             core::f32 mOpacity{ 1.0f };
+            rhi::TextureHandle mPicture{}; /**< of an image */
         };
 
     private:
         // [Internal usage]
         auto PaintWidget( const Widget &widget ) -> void;
         auto PaintSlider( const Widget &widget ) const -> void;
+        auto PaintStick( const Widget &widget ) const -> void;
         auto PaintLine( const Widget &widget ) const -> void;
         auto PaintDropdown( const Widget &widget ) -> void;
         auto PaintList( const Widget &widget ) -> void;
@@ -69,7 +74,8 @@ namespace mikoto::renderer {
         /** An open dropdown's options, in a list hanging below its box. */
         auto PaintOptions( const Widget &widget ) -> void;
 
-        static auto AddBox( const Widget &widget, const CanvasRect &box, core::float4 color, core::f32 rounding = 0.0f, core::f32 stroke = 0.0f ) -> CanvasQuad *;
+        static auto AddBox( const Widget &widget, const CanvasRect &box, core::float4 color, core::f32 rounding = 0.0f, core::f32 stroke = 0.0f ) -> void;
+        static auto AddPicture( const Widget &widget, const rhi::TextureHandle &picture ) -> void;
         auto AddText( const Widget &widget, eastl::string_view text, const CanvasRect &box, TextPlacement placement, core::float4 color ) -> void;
 
     private:

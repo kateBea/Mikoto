@@ -135,15 +135,13 @@ Missing
 
 ## Input
 
-- [x] Keyboard, mouse, gamepads and clipboard
+- [x] Keyboard, mouse, gamepads, touch screens and clipboard
 - [x] Input actions per project, with an editor in Preferences
 - [x] Buttons pressed, held and released, axes and pointer movement in scripts
 
 Missing
 
-- [ ] Gamepad rumble
 - [ ] A ready-made screen in which players change their keys
-- [ ] Touch
 
 ## Audio
 
@@ -191,6 +189,7 @@ Missing
       filters, blur, shadows and masks; reloaded when saved
 - [x] Canvas with buttons, toggles, sliders, dropdowns, lists, pictures and text, in the scene file or from scripts
 - [x] Pointer, keyboard and gamepad navigation in both
+- [x] Sticks and buttons for touch screens, which input actions and scripts take for a gamepad
 
 Missing
 
@@ -204,7 +203,7 @@ Missing
 - [x] Very large files imported mesh by mesh, within a memory limit (tried with NVIDIA's Zorah, 1.6 billion triangles)
 - [x] Missing normals made smooth, by angle or hard
 - [x] Files copied into the project on import, with everything they need
-- [x] Texture compression by what a texture means: BC7, BC5, BC4 and BC6H, with ISPC or built-in encoders in three qualities
+- [x] Texture compression by what a texture means: BC7, BC5, BC4 and BC6H, with ISPC or built-in encoders in three qualities, and ASTC for phones
 - [x] Textures streamed by what the picture needs, within a memory limit
 - [x] Cooked models, textures and animations in a cache per project, cleaned up by itself
 - [x] OpenVDB for clouds and smoke, Alembic for hair
@@ -245,14 +244,20 @@ Missing
 | | Vulkan | Direct3D 12 | Direct3D 11, OpenGL |
 |---|---|---|---|
 | Meshes, characters, cascaded shadows, atmosphere, text, picking, outlines | yes | yes | yes |
-| Hair, baked bounced light, SMAA | yes | yes | yes |
-| Clouds, fog, water, landscape, grass, particles, decals, sprites, game interfaces | yes | yes | no |
-| Virtual geometry, many-light shadows, your own shaders | yes | yes | no |
+| Hair, baked bounced light, SMAA, bloom | yes | yes | yes |
+| Sprites, tile maps, pixel art, game interfaces | yes | yes | yes |
+| Fog and particles | yes | yes | simple: even or height fog without shafts, particles moved by the processor |
+| Your own shaders | yes | yes | screen effects and draws, nothing that computes |
+| Clouds, water, landscape, grass, decals | yes | yes | no |
+| Virtual geometry, many-light shadows | yes | yes | no |
 | Ray tracing and path tracing | yes | yes | no |
 | Rays on clusters, structures built in parts, hair as tubes | yes | no | no |
 | DLAA and DLSS Ray Reconstruction | yes | yes | no |
 | OIDN | yes | no | no |
 | Recording video | yes | yes | no |
+
+OpenGL means 4.6 on computers. OpenGL ES 3.2, which phones have, draws the same picture and can be tried on a computer;
+games for Android use it.
 
 ## Geometry
 
@@ -564,6 +569,8 @@ Missing
 
 - [x] A player for finished games, configured by `game.yaml` or the command line
 - [x] Packaging from the command line: scenes, scripts and textures in the best quality, as a game or as a server
+- [x] A window that exports the project as a game for Windows, Linux and Android, with its icon, name and version, after it looked for what is missing
+- [x] Games for Android phones and tablets as one signed `.apk`, made without Android's tools, and started on a connected phone from the editor
 - [x] A log file per run, and a message when a game can't start
 - [x] Windows with MSVC, and Linux with GCC; both built on every change
 - [x] Dependencies through vcpkg or downloaded by CMake
@@ -573,9 +580,8 @@ Missing
 
 Missing
 
-- [ ] A window in the editor that packages a game
-- [ ] Installers, updates, and icons and version details for a packaged game
-- [ ] Android
+- [ ] Installers and updates
+- [ ] App bundles for Google Play ( `.aab` )
 - [ ] macOS, iOS and consoles
 - [ ] Virtual reality
 - [ ] A live connection to Blender
@@ -584,8 +590,9 @@ Missing
 
 # 5. Known limitations
 
-- **Direct3D 11 and OpenGL** are there for older machines. They draw a scene, but [much is missing](#graphics-apis).
+- **Direct3D 11 and OpenGL** are there for older machines. They draw a scene and whole 2D games, but [much is missing](#graphics-apis).
 - **Linux** builds on every change and runs on Vulkan, but is tried out far less than Windows.
+- **Android** is new and hardly tried out. Its player isn't in a release yet, and has to be [built once](BUILDING.md#games-for-android). C# and C++ scripts don't run there, only Luau.
 - **Rays on clusters** need an NVIDIA RTX card and Vulkan. Direct3D 12 waits for Microsoft's SDK.
 - **Very large scenes** are picked by a simple version of each mesh, so a click can miss fine parts.
 - **Camera captures** draw the whole scene once more each, at their own resolution and frame rate.
@@ -599,7 +606,6 @@ Missing
 Nothing here has a date.
 
 - [ ] Meshes made by node graphs
-- [ ] Android
 - [ ] Snow that deforms the ground
 - [ ] Live bounced light without ray tracing
 - [ ] Motion blur of moving things in path tracing

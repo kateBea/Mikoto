@@ -253,42 +253,6 @@ namespace mikoto::editor {
         ImGui::EndTable();
     }
 
-    static auto EditActor( const cstr id, scene::World &world, u64 &actor ) -> bool {
-        auto changed{ false };
-        const auto *selected{ world.FindByID( actor ) };
-
-        if ( ImGui::BeginCombo( id, selected ? selected->GetComponent<scene::TagComponent>().GetTag().c_str() : MKT_LOC( "animator_goal_free" ).c_str() ) ) {
-            if ( ImGui::Selectable( MKT_LOC( "animator_goal_free" ).c_str(), actor == 0 ) ) {
-                actor = 0;
-                changed = true;
-            }
-
-            for ( auto &&[entity, tag]: world.GetRegistry().view<scene::TagComponent>( entt::exclude<scene::RenderPartComponent> ).each() ) {
-                ImGui::PushID( static_cast<i32>( entity ) );
-
-                if ( ImGui::Selectable( tag.GetTag().c_str(), tag.GetGuid() == actor ) ) {
-                    actor = tag.GetGuid();
-                    changed = true;
-                }
-
-                ImGui::PopID();
-            }
-
-            ImGui::EndCombo();
-        }
-
-        if ( ImGui::BeginDragDropTarget() ) {
-            if ( const auto *payload{ ImGui::AcceptDragDropPayload( "MIKOTO_ENTITY" ) }; payload && payload->DataSize == sizeof( u64 ) ) {
-                actor = *static_cast<const u64 *>( payload->Data );
-                changed = true;
-            }
-
-            ImGui::EndDragDropTarget();
-        }
-
-        return changed;
-    }
-
     // The actor each goal of the rig follows.
     static auto DrawGoals( scene::World &world, scene::AnimatorComponent &component, const AnimationRig &rig ) -> void {
         if ( rig.mGoals.empty() ) {
@@ -310,7 +274,7 @@ namespace mikoto::editor {
             NextProperty( goal.mName );
             ImGui::PushID( goal.mName.c_str() );
 
-            if ( EditActor( "##Actor", world, set.mActor ) ) {
+            if ( DrawActorCombo( "##Actor", world, set.mActor, MKT_LOC( "animator_goal_free" ) ) ) {
                 if ( set.mActor != 0 ) {
                     component.SetGoal( set );
                 }

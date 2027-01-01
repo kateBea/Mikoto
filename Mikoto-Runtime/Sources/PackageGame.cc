@@ -16,6 +16,7 @@
 #include <fstream>
 #include <iostream>
 
+#include <EASTL/algorithm.h>
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
 
@@ -31,11 +32,14 @@
 #include <Filesystem/File.hh>
 #include <Filesystem/SavedPath.hh>
 
+#include <Project/ExportCheck.hh>
+
 #include <Scene/World.hh>
 
 #include <Scripting/Behaviour/ProjectScripts.hh>
 
 #include <Application/PackageGame.hh>
+#include <Application/WindowsProgram.hh>
 
 namespace mikoto::runtime {
     namespace fs = std::filesystem;
@@ -47,7 +51,6 @@ namespace mikoto::runtime {
     struct PackagePaths {
         fs::path mSource{};
         fs::path mOutput{};
-        fs::path mResources{};
         fs::path mCache{};
         fs::path mStartup{};
     };
@@ -145,38 +148,32 @@ namespace mikoto::runtime {
         }
     }
 
-    // What building the C# scripts leaves beside their project; a game needs only the result, from the cache.
-    MKT_NODISCARD static auto IsBuildFolder( const fs::path& folder ) -> bool {
-        const auto name{ folder.filename() };
-
-        if ( name != "obj" && name != "bin" ) {
-            return false;
+    static auto Tell( const project::ExportListener& listener, const project::ExportStep step, const core::u32 done, const core::u32 total ) -> void {
+        if ( listener ) {
+            listener( { .mStep = step, .mDone = done, .mTotal = total } );
         }
-
-        const fs::directory_iterator beside{ folder.parent_path() };
-        return std::any_of( fs::begin( beside ), fs::end( beside ), []( const auto& entry ) { return entry.path().extension() == ".csproj"; } );
     }
 
-    static auto CollectProjectFiles( const PackagePaths& paths, eastl::vector<fs::path>& files,
+    MKT_NODISCARD static auto IsLeftOut( const GameDescription& description, const fs::path& path ) -> bool {
+        return eastl::find( description.mLeftOut.begin(), description.mLeftOut.end(), path ) != description.mLeftOut.end();
+    }
+
+    static auto CollectProjectFiles( const PackagePaths& paths, const GameDescription& description, eastl::vector<fs::path>& files,
         eastl::vector<PackagedScene>& scenes ) -> void {
         for ( auto it{ fs::recursive_directory_iterator{ paths.mSource } }; it != fs::recursive_directory_iterator{}; ++it ) {
-            const auto name{ it->path().filename() };
-
             if ( it->is_symlink() ) {
                 MKT_THROW_RUNTIME_ERROR( string::Format( "Package input contains a symbolic link: {}", Utf8( it->path() ) ) );
             }
 
             if ( it->is_directory() ) {
-                if ( name == ".git" || name == ".idea" || name == ".vs" || filesystem::CacheDirectories::IsReserved( name ) ||
-                     IsBuildFolder( it->path() ) ||
-                     fs::weakly_canonical( it->path() ) == paths.mCache ) {
+                if ( project::IsLeftBehind( it->path(), paths.mCache ) || IsLeftOut( description, it->path() ) ) {
                     it.disable_recursion_pending();
                 }
 
                 continue;
             }
 
-            if ( !it->is_regular_file() ) {
+            if ( !it->is_regular_file() || IsLeftOut( description, it->path() ) ) {
                 continue;
             }
 
@@ -272,21 +269,24 @@ namespace mikoto::runtime {
     }
 
     // The best quality takes a while and is worth it once: players get the result, not the work.
-    static auto CookTextures( const PackagePaths& paths, const eastl::vector<PackagedTexture>& textures ) -> void {
+    static auto CookTextures( const PackagePaths& paths, const eastl::vector<PackagedTexture>& textures, const GameDescription& description,
+        const project::ExportListener& listener ) -> void {
         filesystem::CacheDirectories::SetProject( filesystem::Path{ paths.mOutput / kGameFolder }, filesystem::Path{ GetGameCache( paths ) } );
 
-        for ( core::usize index{}; index < textures.size(); ++index ) {
+        const auto count{ core::as<core::u32>( textures.size() ) };
+
+        for ( core::u32 index{}; index < count; ++index ) {
             const auto& [file, kind]{ textures[index] };
-            std::cout << "\rTextures: " << index + 1 << " of " << textures.size() << std::flush;
+            Tell( listener, project::ExportStep::eTextures, index, count );
 
             try {
-                asset::RefineTextureImage( filesystem::Path{ file }, kind, asset::EncodeQuality::eBest );
+                asset::RefineTextureImage( filesystem::Path{ file }, kind, description.mTextureQuality, description.mTextureBlocks );
             } catch ( const std::exception& error ) {
-                std::cout << "\n" << Utf8( file ).c_str() << ": " << error.what() << '\n';
+                std::cout << Utf8( file ).c_str() << ": " << error.what() << '\n';
             }
         }
 
-        std::cout << ( textures.empty() ? "" : "\n" );
+        Tell( listener, project::ExportStep::eTextures, count, count );
     }
 
     // Only a sealed cache is the game's own ( CacheDirectories::GetProjectCache ).
@@ -298,79 +298,61 @@ namespace mikoto::runtime {
         std::ofstream{ cache / std::string{ seal.data(), seal.size() } } << "Made for the files of this game.\n";
     }
 
-    // Windows opens a console for a program that is marked to have one, and a game has a window. The mark is a number in
-    // the program's header: https://learn.microsoft.com/windows/win32/debug/pe-format
-    static auto MarkAsWindowed( const fs::path& program ) -> void {
-        static constexpr std::streamoff kHeaderPlace{ 0x3C };
-        static constexpr std::streamoff kSubsystemPlace{ 4 + 20 + 68 }; // the signature, the file header, and into the optional one
-        static constexpr core::u32 kSignature{ 0x00004550 };
-        static constexpr core::u16 kConsole{ 3 };
-        static constexpr core::u16 kWindowed{ 2 };
+    auto StagePlayer( const project::ExportPlayer& player, const fs::path& folder, const eastl::string& name, const bool hasWindow ) -> fs::path {
+        // The program's own extension: the system that runs this may be another one.
+        const auto program{ folder / fs::u8path( name.c_str() ) += player.mProgram.extension() };
+        fs::create_directories( folder );
+        fs::copy_file( player.mProgram, program );
 
-        std::fstream file{ program, std::ios::binary | std::ios::in | std::ios::out };
-        const auto read{ [&file]( const std::streamoff place, auto value ) {
-            file.seekg( place );
-            file.read( reinterpret_cast<char*>( &value ), sizeof( value ) );
-            return file ? value : decltype( value ){};
-        } };
-        const std::streamoff header{ read( kHeaderPlace, core::u32{} ) };
-
-        if ( read( header, core::u32{} ) != kSignature || read( header + kSubsystemPlace, core::u16{} ) != kConsole ) {
-            return;
-        }
-
-        file.seekp( header + kSubsystemPlace );
-        file.write( reinterpret_cast<const char*>( &kWindowed ), sizeof( kWindowed ) );
-    }
-
-    static auto StageRuntime( const fs::path& executable, const PackagePaths& paths, const bool hasWindow ) -> void {
-        const auto program{ paths.mOutput / executable.filename() };
-        fs::copy_file( executable, program );
+        // A player that was unpacked on Windows has lost it.
+        std::error_code error{};
+        fs::permissions( program, fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec, fs::perm_options::add, error );
 
         if ( hasWindow ) {
             MarkAsWindowed( program );
         }
 
         // Native plugins are deliberately staged beside the executable by CMake.
-        for ( const auto& entry: fs::directory_iterator{ executable.parent_path() } ) {
+        for ( const auto& entry: fs::directory_iterator{ player.mProgram.parent_path() } ) {
             const auto extension{ entry.path().extension() };
-            const auto name{ Utf8( entry.path().filename() ) };
-            const bool library{ extension == ".dll" || extension == ".dylib" || name.find( ".so" ) != eastl::string::npos };
+            const auto file{ Utf8( entry.path().filename() ) };
+            const bool library{ extension == ".dll" || extension == ".dylib" || file.find( ".so" ) != eastl::string::npos };
 
             if ( entry.is_regular_file() && library ) {
-                fs::copy_file( entry.path(), paths.mOutput / entry.path().filename() );
+                fs::copy_file( entry.path(), folder / entry.path().filename() );
             }
         }
+
+        StageEngineFiles( player, folder );
+        return program;
+    }
+
+    auto StageEngineFiles( const project::ExportPlayer& player, const fs::path& folder ) -> void {
+        fs::create_directories( folder / "Resources" );
+
         // Runtime DLLs and their redistribution notices travel together.
-        const auto licenses{ executable.parent_path() / "Licenses" };
+        const auto licenses{ player.mProgram.parent_path() / "Licenses" };
 
         if ( fs::is_directory( licenses ) ) {
-            fs::copy( licenses, paths.mOutput / "Licenses", fs::copy_options::recursive );
+            fs::copy( licenses, folder / "Licenses", fs::copy_options::recursive );
         }
 
-        for ( const auto& entry: fs::directory_iterator{ paths.mResources } ) {
+        for ( const auto& entry: fs::directory_iterator{ player.mResources } ) {
             // A game needs the engine's resources, never the editor's.
             if ( entry.path().filename() != kEditorResources ) {
-                fs::copy( entry.path(), paths.mOutput / "Resources" / entry.path().filename(), fs::copy_options::recursive );
+                fs::copy( entry.path(), folder / "Resources" / entry.path().filename(), fs::copy_options::recursive );
             }
         }
     }
 
-    auto PackageGame( const project::Project& project, const fs::path& executable,
-        const fs::path& resources, const fs::path& destination, const NetworkStart& start ) -> void {
+    auto StageGame( const project::Project& project, const GameDescription& description, const fs::path& folder, const project::ExportListener& listener ) -> void {
         const auto projectFile{ fs::canonical( project.GetLocation().GetPathTyped<fs::path>() ) };
         const PackagePaths paths{
             .mSource = projectFile.parent_path(),
-            .mOutput = fs::weakly_canonical( destination ),
-            .mResources = fs::canonical( resources ),
+            .mOutput = fs::weakly_canonical( folder ),
             .mCache = fs::weakly_canonical( project.GetCacheDirectory().GetPathTyped<fs::path>() ),
-            .mStartup = fs::canonical( project.GetScenePath().GetPathTyped<fs::path>() )
+            .mStartup = fs::canonical( description.mFirstScene ),
         };
-
-        if ( fs::exists( paths.mOutput ) || IsInside( paths.mOutput, paths.mSource ) || IsInside( paths.mOutput, paths.mResources ) ) {
-            MKT_THROW_RUNTIME_ERROR( "Choose a new package directory outside the project and engine Resources directories." );
-        }
-
         const auto assets{ fs::canonical( project.GetAssetsDirectory().GetPathTyped<fs::path>() ) };
 
         if ( !IsInside( paths.mStartup, paths.mSource ) || !IsInside( assets, paths.mSource ) ) {
@@ -383,7 +365,7 @@ namespace mikoto::runtime {
         // sidecars and script imports by preserving the project's relative layout.
         eastl::vector<fs::path> files{};
         eastl::vector<PackagedScene> scenes{};
-        CollectProjectFiles( paths, files, scenes );
+        CollectProjectFiles( paths, description, files, scenes );
         CollectCached( paths, filesystem::CacheKind::eEmbedded, files );
         CollectCached( paths, filesystem::CacheKind::eScripts, files );
 
@@ -391,9 +373,14 @@ namespace mikoto::runtime {
         document["Scene"] = Utf8( fs::relative( paths.mStartup, paths.mSource ) ).c_str();
         document["Assets"] = Utf8( fs::relative( assets, paths.mSource ) ).c_str();
 
+        if ( !description.mName.empty() ) {
+            document["Project"] = description.mName.c_str();
+        }
+
+        // It names folders of whoever made the game.
+        document.remove( "Export" );
+
         fs::create_directories( paths.mOutput / kGameFolder );
-        fs::create_directories( paths.mOutput / "Resources" );
-        StageRuntime( executable, paths, start.mRole != multiplayer::NetworkRole::eServer );
 
         for ( const auto& file: files ) {
             const auto target{ GetGamePath( file, paths ) };
@@ -401,24 +388,53 @@ namespace mikoto::runtime {
             fs::copy_file( file, target );
         }
 
-        for ( const auto& scene: scenes ) {
-            WriteYaml( scene.mDestination, scene.mDocument, scene.mCompression );
+        const auto sceneCount{ core::as<core::u32>( scenes.size() ) };
+
+        for ( core::u32 index{}; index < sceneCount; ++index ) {
+            Tell( listener, project::ExportStep::eScenes, index, sceneCount );
+            WriteYaml( scenes[index].mDestination, scenes[index].mDocument, scenes[index].mCompression );
         }
 
+        Tell( listener, project::ExportStep::eScenes, sceneCount, sceneCount );
         WriteYaml( paths.mOutput / kGameFolder / projectFile.filename(), document );
         SealCache( paths );
 
         if ( project.GetCompressTextures() ) {
-            CookTextures( paths, CollectTextures( paths, files ) );
+            CookTextures( paths, CollectTextures( paths, files ), description, listener );
         }
+    }
 
+    auto WriteManifest( const fs::path& folder, const fs::path& projectFile, const NetworkStart& start, const eastl::string& icon,
+        const eastl::string& orientation ) -> void {
         yaml::Node manifest{};
         manifest["Project"] = Utf8( fs::path{ kGameFolder } / projectFile.filename() ).c_str();
+
+        if ( !icon.empty() ) {
+            manifest["Icon"] = icon.c_str();
+        }
+
+        if ( !orientation.empty() ) {
+            manifest["Orientation"] = orientation.c_str();
+        }
 
         if ( start.mRole != multiplayer::NetworkRole::eOffline ) {
             manifest["Network"] = WriteNetworkStart( start );
         }
 
-        WriteYaml( paths.mOutput / "game.yaml", manifest );
+        WriteYaml( folder / "game.yaml", manifest );
+    }
+
+    auto PackageGame( const project::Project& project, const project::ExportPlayer& player, const fs::path& destination, const NetworkStart& start,
+        const project::ExportListener& listener ) -> void {
+        const auto folder{ fs::weakly_canonical( destination ) };
+        const auto projectFile{ project.GetLocation().GetPathTyped<fs::path>() };
+
+        if ( fs::exists( folder ) || IsInside( folder, fs::canonical( projectFile ).parent_path() ) || IsInside( folder, fs::canonical( player.mResources ) ) ) {
+            MKT_THROW_RUNTIME_ERROR( "Choose a new package directory outside the project and engine Resources directories." );
+        }
+
+        StageGame( project, { .mFirstScene = project.GetScenePath().GetPathTyped<fs::path>() }, folder, listener );
+        StagePlayer( player, folder, Utf8( player.mProgram.stem() ), start.mRole != multiplayer::NetworkRole::eServer );
+        WriteManifest( folder, projectFile, start );
     }
 }// namespace mikoto::runtime

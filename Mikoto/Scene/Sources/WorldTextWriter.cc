@@ -13,6 +13,8 @@
 // limitations under the License.
 
 
+#include <algorithm>
+#include <exception>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -23,8 +25,11 @@
 
 #include <Filesystem/SavedPath.hh>
 
+#include <Logging/Logger.hh>
+
 #include <Scene/Actor.hh>
 #include <Scene/Component.hh>
+#include <Scene/PrefabLinks.hh>
 #include <Scene/World.hh>
 #include <Scene/WorldPreview.hh>
 #include <Scene/WorldTextWriter.hh>
@@ -114,10 +119,12 @@ namespace mikoto::scene {
     };
 
     WorldTextWriter::WorldTextWriter( const World &world, const filesystem::Path &filename, const bool copyMaterials )
-        : mWorld{ world }, mFilename{ filename }, mMaterialFiles{ filename, copyMaterials } {
+        : mWorld{ world }, mFilename{ filename }, mMaterialFiles{ filename, copyMaterials }, mIsLinked{ !copyMaterials } {
         const WorldPreviewPause pause{ mWorld };
+        const auto prefabs{ mWorld.GetRegistry().view<PrefabInstanceComponent>() };
+        const bool hasLinks{ mIsLinked && std::any_of( prefabs.begin(), prefabs.end(), [&]( const auto entity ) { return prefabs.template get<PrefabInstanceComponent>( entity ).IsLinked(); } ) };
         mEmitter << yaml::kBeginMap;
-        mWorld.SerializeSettings( mEmitter );
+        mWorld.SerializeSettings( mEmitter, hasLinks ? kPrefabLinksVersion : kActorDocumentVersion );
         mEmitter << yaml::kKey << "Objects" << yaml::kValue << yaml::kBeginSequence;
 
         for ( const auto *root: mWorld.GetRootActors() ) {
@@ -171,10 +178,33 @@ namespace mikoto::scene {
     }
 
     auto WorldTextWriter::OpenRecord( const u64 id ) -> void {
-        if ( const auto *actor{ mWorld.FindByID( id ) } ) {
+        const auto *actor{ mWorld.FindByID( id ) };
+
+        if ( actor && mIsLinked && actor->HasComponent<PrefabInstanceComponent>() && actor->GetComponent<PrefabInstanceComponent>().IsLinked() ) {
+            WritePrefab( *actor );
+        }
+        else if ( actor ) {
             ComponentWriter writer{ .mWorld = mWorld, .mActor = *actor, .mOutput = mEmitter, .mMaterialFiles = mMaterialFiles, .mMaterials = mMaterials };
             OpenActorRecord( writer );
             mOpen.push_back( { .mID = id } );
+        }
+    }
+
+    auto WorldTextWriter::WritePrefab( const Actor &actor ) -> void {
+        yaml::Emitter emitter{};
+        WriteActorRecords( emitter, MKT_ADDRESSOF( actor ), mWorld, mMaterials, mMaterialFiles );
+        const auto record{ core::YamlParser::Parse( { emitter.c_str(), emitter.size() } ) };
+
+        // Its actors may have brought materials that no one had before.
+        yaml::Node document{ yaml::NodeType::eMap };
+        document["Materials"] = mMaterials.mReferences;
+
+        try {
+            mEmitter << CollapsePrefabs( record, GetMaterialFiles( document, mFilename ) );
+        } catch ( const std::exception &error ) {
+            // The whole record can be read as well.
+            MKT_CORE_LOGGER_WARN( "{} is saved with everything in it: {}", actor.GetComponent<TagComponent>().GetTag().c_str(), error.what() );
+            mEmitter << record;
         }
     }
 

@@ -39,6 +39,7 @@
 #include <Panels/ShaderPanel.hh>
 
 #include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/UserShaders/UserShaderResources.hh>
 
 #include <Scripting/Behaviour/ProjectScripts.hh>
 
@@ -187,7 +188,8 @@ namespace mikoto::editor {
     }
 
     auto ShaderPanel::OnRender( const f32 timeStep ) -> void {
-        auto *shaders{ renderer::RenderSystem::Get().GetUserShaders() };
+        // The preview needs what the forward renderer has.
+        auto *shaders{ renderer::HasUserTables() ? renderer::RenderSystem::Get().GetUserShaders() : nullptr };
 
         if ( const auto requested{ mState->mOpen.mShader.Take() } ) {
             mPanelIsVisible = true;

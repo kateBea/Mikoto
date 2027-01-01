@@ -180,8 +180,10 @@ namespace mikoto::scriptgen {
         const auto result{ function.GetResult() };
 
         if ( function.mMember->mKind == MemberKind::eMethod && function.mMember->mList ) {
-            return body + indent + "lua_newtable( lua );\n" + indent + "int luaPosition{};\n\n" + indent + "for ( const auto *listed: " + call + " ) {\n" + indent + "    Push( lua, " +
-                   HandleName( result ) + "{ MakeRef( listed ) } );\n" + indent + "    lua_rawseti( lua, -2, ++luaPosition );\n" + indent + "}\n\n" + indent + "return 1;\n";
+            const bool isValue{ schema.Find( result ).mKind == TypeKind::eValue };
+            const auto element{ isValue ? "ToLuaValue<abi::" + result + ">( listed )" : HandleName( result ) + "{ MakeRef( listed ) }" };
+            return body + indent + "lua_newtable( lua );\n" + indent + "int luaPosition{};\n\n" + indent + "for ( const auto " + ( isValue ? "&" : "*" ) + "listed: " + call + " ) {\n" + indent +
+                   "    Push( lua, " + element + " );\n" + indent + "    lua_rawseti( lua, -2, ++luaPosition );\n" + indent + "}\n\n" + indent + "return 1;\n";
         }
 
         if ( result.empty() ) {
@@ -412,8 +414,9 @@ namespace mikoto::scriptgen {
                     continue;
                 }
 
-                const auto read{ fieldType.mKind == TypeKind::eValue ? "abi::" + field.mType : std::string{ "core::f32" } };
-                out << "            case " << Atom( field.mName ) << ": self." << MemberName( field.mName ) << " = Check<" << read << ">( lua, 3 ); return 0;\n";
+                const auto read{ fieldType.mKind == TypeKind::eEnum ? "CheckEnum<abi::" + field.mType + ">( lua, 3, " + std::to_string( fieldType.mValues.size() ) + " )"
+                                 : fieldType.mKind == TypeKind::eValue ? "Check<abi::" + field.mType + ">( lua, 3 )" : "Check<core::" + field.mType + ">( lua, 3 )" };
+                out << "            case " << Atom( field.mName ) << ": self." << MemberName( field.mName ) << " = " << read << "; return 0;\n";
             }
 
             out << "            default: RaiseUnknownMember( lua, \"" << type.mName << "\", true );\n        }\n    }\n\n";

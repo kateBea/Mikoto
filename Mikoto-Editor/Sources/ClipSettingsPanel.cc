@@ -17,6 +17,7 @@
 
 #include <glm/glm.hpp>
 
+#include <Application/MorphInspector.hh>
 #include <Application/PropertyWidgets.hh>
 
 #include <Core/Exception.hh>
@@ -387,7 +388,44 @@ namespace mikoto::editor {
             mSelection = { .mKind = ItemKind::eKey, .mCurve = settings.mCurves.size() - 1 };
         }
 
+        DrawMorphButton( settings, duration );
         ImGui::TextDisabled( "%s", MKT_LOC( "clip_timeline_help" ).c_str() );
+    }
+
+    // A curve with the name of a morph target moves the face along with the clip.
+    auto ClipSettingsPanel::DrawMorphButton( ClipSettings &settings, const f32 duration ) -> void {
+        const auto *animator{ mPreview.GetAnimator() };
+        const auto names{ animator && animator->GetModel() ? MorphInspector::GetNames( *animator->GetModel() ) : eastl::vector<eastl::string>{} };
+
+        if ( names.empty() ) {
+            return;
+        }
+
+        ImGui::SameLine();
+
+        if ( ImGui::Button( Label( "clip_add_morph" ).c_str() ) ) {
+            ImGui::OpenPopup( "##Morph" );
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "clip_add_morph_help" ).c_str() );
+
+        if ( !ImGui::BeginPopup( "##Morph" ) ) {
+            return;
+        }
+
+        if ( const auto *name{ MorphInspector::DrawTargetList( { names.data(), names.size() } ) } ) {
+            const auto found{ eastl::find_if( settings.mCurves.begin(), settings.mCurves.end(), [name]( const ClipCurve &curve ) { return curve.mName == *name; } ) };
+            const auto place{ static_cast<usize>( found - settings.mCurves.begin() ) };
+
+            if ( found == settings.mCurves.end() ) {
+                settings.mCurves.push_back( { .mName = *name, .mKeys = { { .mTime = 0.0f, .mValue = 0.0f }, { .mTime = duration, .mValue = 0.0f } } } );
+            }
+
+            mSelection = { .mKind = ItemKind::eKey, .mCurve = place };
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::EndPopup();
     }
 
     auto ClipSettingsPanel::DrawEvents( ClipSettings &settings, const Track &track ) -> void {

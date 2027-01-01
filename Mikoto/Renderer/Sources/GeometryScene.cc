@@ -567,15 +567,22 @@ namespace mikoto::renderer {
         // Simulated surfaces ( cloth, soft bodies ) draw the shared rest mesh through the
         // deformation cache; only their positions are uploaded.
         u32 simulation{ kGeometryInvalidIndex };
+        const auto *morph{ renderData->GetMorphTargets() ? registry.try_get<scene::MorphedMeshComponent>( entity ) : nullptr };
 
         if ( surface && surface->mRevision != 0 && !renderData->IsSkinned() ) {
             simulation = ResolveSimulation( slot, *surface );
+            morph = nullptr;
+        }
+        else if ( morph && morph->mWeights.size() == renderData->GetMorphTargets()->GetCount() ) {
+            simulation = ResolveMorph( slot, *morph );
         }
         else {
             ReleaseSimulation( slot );
+            morph = nullptr;
         }
 
-        const bool simulated{ simulation != kGeometryInvalidIndex };
+        const bool isMorphed{ morph != nullptr };
+        const bool simulated{ simulation != kGeometryInvalidIndex && !isMorphed };
 
         // Skinning palette.
         u32 palette{ kGeometryInvalidIndex };
@@ -624,6 +631,15 @@ namespace mikoto::renderer {
             instance.mPosedExtent = ( bounds.mMaximum - bounds.mMinimum ) * 0.5f;
         }
 
+        // Its morph targets move it as well, by no more than they reach together.
+        if ( isMorphed && ( instance.mHasPosedBounds || !posed ) ) {
+            const auto size{ glm::length( renderData->GetBoundsExtent() ) };
+            instance.mPosedCenter = posed ? instance.mPosedCenter : derived.mCenter;
+            instance.mPosedExtent = posed ? instance.mPosedExtent : derived.mExtent;
+            instance.mPosedExtent += float3{ size > 0.0f ? morph->mReach * glm::length( instance.mPosedExtent ) / size : 0.0f };
+            instance.mHasPosedBounds = true;
+        }
+
         // A screen's picture goes on top of the authored material.
         const auto screen{ scene::FindScreenContent( registry, entity ) };
         const auto authored{ materialComponent.GetMaterialReference() };
@@ -636,7 +652,7 @@ namespace mikoto::renderer {
         // Deformation: the cache holds posed (and/or displaced) positions and normals.
         u32 job{ kGeometryInvalidIndex };
 
-        if ( posed || material.mDisplacement || simulated ) {
+        if ( posed || material.mDisplacement || simulated || isMorphed ) {
             job = ResolveJob( mesh, palette, material.mDisplacement ? materialSlot : kGeometryInvalidIndex, simulation );
         }
 
@@ -665,6 +681,8 @@ namespace mikoto::renderer {
         instance.mDecalMesh = meshComponent.IsDecalMesh();
         instance.mDecalBuffer = decalBuffer;
         instance.mShadowOnly = meshComponent.IsShadowOnly();
+        const auto *faded{ registry.try_get<scene::FadedComponent>( entity ) };
+        instance.mFadeBits = faded ? GetGeometryFadeBits( faded->mAmount ) : 0u;
         instance.mDecalChannels = decalBuffer ? meshComponent.GetDecalMeshChannels() : 0u;
 
         if ( instance.mDecalMesh ) {
@@ -672,7 +690,7 @@ namespace mikoto::renderer {
         }
 
         // Only these change without a geometry notification.
-        instance.mDynamic = surface || posed || screen;
+        instance.mDynamic = surface || posed || screen || isMorphed;
 
         if ( derived.mRevision != instance.mDerivedRevision ) {
             const auto &m{ derived.mTransform };
@@ -776,9 +794,12 @@ namespace mikoto::renderer {
         const bool isStatic{ isRigid && !wind };
 
         // Mesh decals blend over the surface beneath them whatever their material's alpha mode.
-        const u32 geometryClass{ instance.mDecalMesh ? as<u32>( GeometryClass::eBlend ) : material.mClass };
+        // A faded surface leaves out pixels, which only the shaders of masked ones do.
+        const bool isFaded{ instance.mFadeBits != 0 };
+        const u32 ownClass{ instance.mDecalMesh ? as<u32>( GeometryClass::eBlend ) : material.mClass };
+        const u32 geometryClass{ isFaded && ownClass == as<u32>( GeometryClass::eOpaque ) ? as<u32>( GeometryClass::eMask ) : ownClass };
 
-        u32 flags{ kGeometryLiveBit | material.mFaceFlags | ( geometryClass << kGeometryAlphaShift ) };
+        u32 flags{ kGeometryLiveBit | material.mFaceFlags | instance.mFadeBits | ( geometryClass << kGeometryAlphaShift ) };
         flags |= instance.mDecalMesh ? kGeometryDecalMeshBit : 0u;
         flags |= instance.mDecalBuffer ? kGeometryDecalBufferBit : 0u;
         flags |= instance.mActorStatic ? kGeometryActorStaticBit : 0u;
@@ -789,7 +810,7 @@ namespace mikoto::renderer {
         flags |= isStatic ? kGeometryStaticBit : 0u;
         const bool keepsVertices{ isRigid || ( instance.mHasPosedBounds && !material.mDisplacement ) };
         flags |= keepsVertices && geometryClass != as<u32>( GeometryClass::eBlend ) ? kGeometryLodBit : 0u;
-        flags |= isRigid && cullable && !material.mKeepsMesh && geometryClass != as<u32>( GeometryClass::eBlend ) && mesh->GetVirtualMesh() ? kGeometryVirtualBit : 0u;
+        flags |= isRigid && cullable && !isFaded && !material.mKeepsMesh && geometryClass != as<u32>( GeometryClass::eBlend ) && mesh->GetVirtualMesh() ? kGeometryVirtualBit : 0u;
         flags |= wind ? kGeometryWindBit : 0u;
         flags |= instance.mIsMoving ? kGeometryMovingBit : 0u;
         // A DBuffer mesh decal receives no decals: the layer bits carry the channels it writes.
@@ -819,8 +840,12 @@ namespace mikoto::renderer {
 
         if ( std::memcmp( &record, &previous, sizeof( record ) ) != 0 ) {
             mDirtyRecords.push_back( slot );
-            NoteCaster( previous );
-            NoteCaster( record );
+
+            // It fades only for the camera: its shadow stays as it is.
+            if ( ( ( record.mFlags ^ previous.mFlags ) & kGeometryFadeMask ) == 0 ) {
+                NoteCaster( previous );
+                NoteCaster( record );
+            }
 
             if ( record.mCenter != previous.mCenter || record.mExtent != previous.mExtent || ( ( record.mFlags ^ previous.mFlags ) & kGeometryCullableBit ) != 0 ) {
                 mPartitions.Move( slot );
@@ -1271,35 +1296,11 @@ namespace mikoto::renderer {
             const eastl::span<const u32> indices{ allIndices.data(), allIndices.size() - allIndices.size() % kTriangleCorners };
             const u32 positionWords{ vertexCount * kWordsPerFloat4 };
             const u32 adjacencyWords{ vertexCount + 1 + as<u32>( indices.size() ) };
-            const u32 words{ ( positionWords + adjacencyWords + kWordsPerFloat4 - 1 ) / kWordsPerFloat4 * kWordsPerFloat4 };
+            auto &simulation{ AllocateSimulation( slot, positionWords + adjacencyWords ) };
+            simulation.mPoseWords = positionWords;
 
-            u32 index{};
-
-            if ( !mFreeSimulations.empty() ) {
-                index = mFreeSimulations.back();
-                mFreeSimulations.pop_back();
-            }
-            else {
-                index = as<u32>( mSimulations.size() );
-                mSimulations.emplace_back();
-            }
-
-            const auto offset{ as<u32>( mSimulationData.size() ) };
-            mSimulationData.resize( mSimulationData.size() + words, 0u );
-
-            auto *adjacency{ mSimulationData.data() + offset + positionWords };
+            auto *adjacency{ mSimulationData.data() + simulation.mOffset + positionWords };
             BuildAdjacency( indices, vertexCount, adjacency, adjacency + vertexCount + 1 );
-
-            mSimulations[index] = SimulationSlot{
-                .mEntity = instance.mEntity,
-                .mMesh = instance.mMesh,
-                .mVertexCount = vertexCount,
-                .mOffset = offset,
-                .mWords = words,
-            };
-            mSimulationLiveWords += words;
-            mSimulationUploadAll = true;
-            instance.mSimulation = index;
         }
 
         auto &simulation{ mSimulations[instance.mSimulation] };
@@ -1307,13 +1308,72 @@ namespace mikoto::renderer {
         if ( simulation.mRevision != surface.mRevision ) {
             std::memcpy( mSimulationData.data() + simulation.mOffset, surface.mPositions.data(), surface.mPositions.size() * sizeof( float4 ) );
             simulation.mRevision = surface.mRevision;
-            mDirtySimulations.push_back( instance.mSimulation );
+            NotePose( instance.mSimulation );
+        }
 
-            for ( auto &job: mJobs ) {
-                if ( job.mSimulation == instance.mSimulation ) {
-                    job.mInputRevision = ~job.mDeformedRevision;
-                }
+        return instance.mSimulation;
+    }
+
+    auto GeometryWorld::AllocateSimulation( const u32 slot, const u32 words ) -> SimulationSlot & {
+        auto &instance{ mInstances[slot] };
+        const auto aligned{ ( words + kWordsPerFloat4 - 1 ) / kWordsPerFloat4 * kWordsPerFloat4 };
+
+        if ( !mFreeSimulations.empty() ) {
+            instance.mSimulation = mFreeSimulations.back();
+            mFreeSimulations.pop_back();
+        }
+        else {
+            instance.mSimulation = as<u32>( mSimulations.size() );
+            mSimulations.emplace_back();
+        }
+
+        auto &simulation{ mSimulations[instance.mSimulation] };
+        simulation = SimulationSlot{
+            .mEntity = instance.mEntity,
+            .mMesh = instance.mMesh,
+            .mOffset = as<u32>( mSimulationData.size() ),
+            .mWords = aligned,
+        };
+        mSimulationData.resize( mSimulationData.size() + aligned, 0u );
+        mSimulationLiveWords += aligned;
+        mSimulationUploadAll = true;
+        return simulation;
+    }
+
+    auto GeometryWorld::NotePose( const u32 simulation ) -> void {
+        mDirtySimulations.push_back( simulation );
+
+        for ( auto &job: mJobs ) {
+            if ( job.mSimulation == simulation ) {
+                job.mInputRevision = ~job.mDeformedRevision;
             }
+        }
+    }
+
+    auto GeometryWorld::ResolveMorph( const u32 slot, const scene::MorphedMeshComponent &morph ) -> u32 {
+        auto &instance{ mInstances[slot] };
+
+        if ( instance.mSimulation != kGeometryInvalidIndex ) {
+            const auto &before{ mSimulations[instance.mSimulation] };
+
+            if ( before.mMesh != instance.mMesh || !before.mIsMorph || before.mPoseWords != morph.mWeights.size() ) {
+                ReleaseSimulation( slot );
+            }
+        }
+
+        if ( instance.mSimulation == kGeometryInvalidIndex ) {
+            auto &simulation{ AllocateSimulation( slot, as<u32>( morph.mWeights.size() ) ) };
+            simulation.mPoseWords = as<u32>( morph.mWeights.size() );
+            simulation.mIsMorph = true;
+        }
+
+        auto &simulation{ mSimulations[instance.mSimulation] };
+
+        if ( simulation.mRevision != morph.mRevision ) {
+            std::memcpy( mSimulationData.data() + simulation.mOffset, morph.mWeights.data(), morph.mWeights.size() * sizeof( f32 ) );
+            simulation.mRevision = morph.mRevision;
+            simulation.mIsResting = eastl::all_of( morph.mWeights.begin(), morph.mWeights.end(), []( const f32 weight ) { return weight == 0.0f; } );
+            NotePose( instance.mSimulation );
         }
 
         return instance.mSimulation;
@@ -2114,7 +2174,7 @@ namespace mikoto::renderer {
 
             if ( simulation.mOffset != kGeometryInvalidIndex ) {
                 context.Upload( info.mSimulationBuffer, usize{ simulation.mOffset } * sizeof( u32 ), mSimulationData.data() + simulation.mOffset,
-                    usize{ simulation.mVertexCount } * sizeof( float4 ) );
+                    usize{ simulation.mPoseWords } * sizeof( u32 ) );
             }
         }
 
@@ -2238,6 +2298,7 @@ namespace mikoto::renderer {
             u32 mHeightUvSet{};
             u32 mSampler{};
             u32 mHasPrevious{};
+            u64 mMorphWeights{};// 0 = none
         };
 
         constexpr u32 groupSize{ 128 };
@@ -2256,6 +2317,7 @@ namespace mikoto::renderer {
             }
 
             u64 simulation{};
+            u64 morphWeights{};
 
             if ( job.mSimulation != kGeometryInvalidIndex ) {
                 const auto &source{ mSimulations[job.mSimulation] };
@@ -2268,7 +2330,9 @@ namespace mikoto::renderer {
                     continue;
                 }
 
-                simulation = simulations + u64{ source.mOffset } * sizeof( u32 );
+                const auto region{ simulations + u64{ source.mOffset } * sizeof( u32 ) };
+                simulation = source.mIsMorph ? 0 : region;
+                morphWeights = source.mIsMorph && !source.mIsResting ? region : 0;
             }
 
             Parameters parameters{
@@ -2280,6 +2344,7 @@ namespace mikoto::renderer {
                 .mVertexCount = job.mVertexCount,
                 .mSampler = sampler,
                 .mHasPrevious = job.mHasPrevious ? 1u : 0u,
+                .mMorphWeights = morphWeights,
             };
 
             if ( const auto *surface{ job.mMaterial == kGeometryInvalidIndex ? nullptr : mMaterials[job.mMaterial].mSurface } ) {

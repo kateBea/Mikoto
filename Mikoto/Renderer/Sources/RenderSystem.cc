@@ -252,7 +252,7 @@ namespace mikoto::renderer {
     }
 
     auto RenderSystem::GetUserShaders() -> UserShaderLibrary * {
-        return GetGpuDevice()->GetDescriptorHeap() ? &mUserShaders : nullptr;
+        return GetGpuDevice()->IsGraphicsApi( rhi::GraphicsAPI::eNull ) ? nullptr : &mUserShaders;
     }
 
     auto RenderSystem::GetPhysicsDebugRenderer() -> PhysicsDebugRendererSimple * {

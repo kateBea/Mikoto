@@ -308,6 +308,11 @@ namespace mikoto::asset {
             return image;
         }
 
+        // Only games for phones have it, and nothing there can take it apart.
+        if ( image->mFormat == ImageFormat::eCompressed_ASTC ) {
+            return image;
+        }
+
         if ( IsBlockCompressed( image->mFormat ) ) {
             auto result{ CompressImage( GenerateImageMipChain( DecompressImage( image ) ) ) };
 
@@ -355,13 +360,17 @@ namespace mikoto::asset {
     // Blocks
     // ===============================
 
-    auto GetCookedFormat( const TextureKind kind, const ImageFormat source ) -> ImageFormat {
+    auto GetCookedFormat( const TextureKind kind, const ImageFormat source, const TextureBlocks blocks ) -> ImageFormat {
         if ( IsBlockCompressed( source ) || kind == TextureKind::eData ) {
             return source;
         }
 
         if ( source == ImageFormat::eRGBA32_FLOAT ) {
             return ImageFormat::eCompressed_BC6;
+        }
+
+        if ( blocks == TextureBlocks::ePhone ) {
+            return ImageFormat::eCompressed_ASTC;
         }
 
         switch ( kind ) {
@@ -423,11 +432,11 @@ namespace mikoto::asset {
         }
     }
 
-    auto CompressImage( const ImageHandle &image, const EncodeQuality quality ) -> ImageHandle {
+    auto CompressImage( const ImageHandle &image, const EncodeQuality quality, const TextureBlocks target ) -> ImageHandle {
         MKT_BEGIN_PROFILER();
         ValidateImage( image );
 
-        const auto format{ GetCookedFormat( image->mKind, image->mFormat ) };
+        const auto format{ GetCookedFormat( image->mKind, image->mFormat, target ) };
         const auto *encoder{ FindTextureEncoder( format ) };
 
         if ( format == image->mFormat || !encoder || ( format == ImageFormat::eCompressed_BC6 && !CanStoreLight( *image ) ) ) {
@@ -527,7 +536,11 @@ namespace mikoto::asset {
             source = image;
         }
 
-        return CompressImage( GenerateImageMipChain( source ), description.mQuality );
+        return CompressImage( GenerateImageMipChain( source ), description.mQuality, description.mBlocks );
+    }
+
+    auto CanReadBlocks( const renderer::rhi::IGpuDevice &device, const ImageFormat format ) -> bool {
+        return format == ImageFormat::eCompressed_ASTC ? device.SupportsASTCTextureCompression() : device.SupportsBCTextureCompression();
     }
 
     auto PrepareImageForUpload( const ImageHandle &image, renderer::rhi::IGpuDevice &device ) -> ImageHandle {
@@ -539,7 +552,7 @@ namespace mikoto::asset {
         const bool isDirect3D{ device.IsGraphicsApi( renderer::rhi::GraphicsAPI::eD3D12 ) };
         const bool hasPartialBlocks{ image->mWidth % kBlockSide != 0 || image->mHeight % kBlockSide != 0 };
 
-        if ( IsBlockCompressed( image->mFormat ) && ( !device.SupportsBCTextureCompression() || ( isDirect3D && hasPartialBlocks ) ) ) {
+        if ( IsBlockCompressed( image->mFormat ) && ( !CanReadBlocks( device, image->mFormat ) || ( isDirect3D && hasPartialBlocks ) ) ) {
             return GenerateImageMipChain( DecompressImage( image ) );
         }
 
@@ -676,7 +689,7 @@ namespace mikoto::asset {
         return cached.mFinal.Exists() || cached.mPreview.Exists();
     }
 
-    auto RefineTextureImage( const filesystem::Path &source, const TextureKind kind, const EncodeQuality quality ) -> void {
+    auto RefineTextureImage( const filesystem::Path &source, const TextureKind kind, const EncodeQuality quality, const TextureBlocks blocks ) -> void {
         MKT_BEGIN_PROFILER();
         const auto cached{ GetCachedTexture( source, kind ) };
 
@@ -688,6 +701,7 @@ namespace mikoto::asset {
             .mSource = DecodeSource( source, kind ),
             .mKind = kind,
             .mQuality = quality,
+            .mBlocks = blocks,
         } ), cached.mStamp );
 
         std::error_code ignored{};

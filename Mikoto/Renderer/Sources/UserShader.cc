@@ -32,6 +32,8 @@
 #include <Renderer/Rhi/DescriptorHeap.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/UserShaders/UserShader.hh>
+#include <Renderer/UserShaders/UserShaderResources.hh>
+#include <Renderer/UserShaders/UserSlots.hh>
 
 namespace mikoto::renderer {
 
@@ -95,20 +97,91 @@ namespace mikoto::renderer {
     }
 
     static auto GetBlendState( UserBlend blend ) -> rhi::BlendState {
+        // The compatibility renderer's picture counts in its alpha what covers the background.
+        const bool covers{ blend == UserBlend::eAlpha && !HasUserTables() };
+
         return rhi::BlendState{
             .mSrcColorFactor = rhi::BlendFactor::eSrcAlpha,
             .mDstColorFactor = blend == UserBlend::eAdditive ? rhi::BlendFactor::eOne : rhi::BlendFactor::eOneMinusSrcAlpha,
             .mColorOperation = rhi::BlendOperation::eAdd,
-            .mSrcAlphaFactor = rhi::BlendFactor::eZero,
-            .mDstAlphaFactor = rhi::BlendFactor::eOne,
+            .mSrcAlphaFactor = covers ? rhi::BlendFactor::eOne : rhi::BlendFactor::eZero,
+            .mDstAlphaFactor = covers ? rhi::BlendFactor::eOneMinusSrcAlpha : rhi::BlendFactor::eOne,
             .mAlphaOperation = rhi::BlendOperation::eAdd,
         };
+    }
+
+    static auto GetEffectStage( const eastl::string &file, const eastl::string &effect ) -> ShaderStageRequest {
+        return {
+            .mUri = kEffectPixelShader,
+            .mStage = rhi::ShaderType::ePixel,
+            .mMacros = {
+                { .mName = eastl::string{ kUserFileMacro }, .mValue = string::Format( "\"{}\"", file.c_str() ) },
+                { .mName = "MKT_USER_EFFECT", .mValue = effect },
+            },
+        };
+    }
+
+    auto GetUserDrawStages( const filesystem::Path &path, const shaders::ShaderReflection &reflection ) -> eastl::vector<ShaderStageRequest> {
+        eastl::vector<ShaderStageRequest> stages{};
+        const eastl::string file{ path.GetAbsolute() };
+
+        for ( const auto &entry: reflection.mEntryPoints ) {
+            if ( entry.mStage == shaders::ShaderEntryStage::eVertex || entry.mStage == shaders::ShaderEntryStage::ePixel ) {
+                stages.push_back( {
+                    .mUri = file,
+                    .mStage = entry.mStage == shaders::ShaderEntryStage::eVertex ? rhi::ShaderType::eVertex : rhi::ShaderType::ePixel,
+                    .mEntryPoint = entry.mName,
+                } );
+            }
+        }
+
+        for ( const auto &effect: reflection.mEffects ) {
+            stages.push_back( GetEffectStage( file, effect.mStruct ) );
+        }
+
+        return stages;
+    }
+
+    auto GetUserSlotBindings() -> eastl::span<const rhi::BindingLayoutItem> {
+        static const auto bindings{ [] {
+            eastl::vector<rhi::BindingLayoutItem> items{
+                rhi::BindingLayoutItem::ConstantBuffer( kUserCallSlot ),
+                rhi::BindingLayoutItem::Sampler( kUserSamplerSlot ),
+                rhi::BindingLayoutItem::TextureSRV( kUserWordSlot ),
+            };
+
+            for ( u32 texture{}; texture < kUserTextureSlots; ++texture ) {
+                items.push_back( rhi::BindingLayoutItem::TextureSRV( kUserFirstTextureSlot + texture ) );
+            }
+
+            return items;
+        }() };
+
+        return bindings;
+    }
+
+    static auto GetPipelineLayout( rhi::IGpuDevice &device ) -> rhi::PipelineLayoutHandle {
+        if ( HasUserTables() ) {
+            return device.GetDescriptorHeap()->GetPipelineLayout();
+        }
+
+        auto bindings{ rhi::BindingLayoutDescription{}
+            .SetRegisterSpace( 0 )
+            .SetShaderVisibility( rhi::ShaderFlagsBits::Vertex | rhi::ShaderFlagsBits::Pixel ) };
+
+        for ( const auto &item: GetUserSlotBindings() ) {
+            bindings.AddItem( item );
+        }
+
+        return device.CreatePipelineLayout( rhi::PipelineLayoutCreateDescription{}
+            .SetPushConstantSize( 0 )
+            .AddBindingLayout( device.CreateBindingLayout( bindings ) ) );
     }
 
     static auto CreateDrawPipeline( const rhi::ShaderModuleHandle &vertex, const rhi::ShaderModuleHandle &pixel, const UserDrawState &state ) -> rhi::PipelineHandle {
         auto &device{ *RenderSystem::Get().GetGpuDevice() };
         auto description{ rhi::GraphicsPipelineDescription{}
-            .SetPipelineLayout( device.GetDescriptorHeap()->GetPipelineLayout() )
+            .SetPipelineLayout( GetPipelineLayout( device ) )
             .SetTopology( state.mTopology )
             .SetCullMode( state.mTwoSided ? rhi::CullMode::eNone : rhi::CullMode::eCullBack )
             .SetDepthTest( state.mHasDepth && state.mDepthTest )
@@ -220,6 +293,10 @@ namespace mikoto::renderer {
             for ( const auto &entry: version->mReflection.mEntryPoints ) {
                 switch ( entry.mStage ) {
                     case shaders::ShaderEntryStage::eCompute: {
+                        if ( !HasUserTables() ) {
+                            break;
+                        }
+
                         version->mCompute[entry.mName] = device.CreatePipeline( rhi::ComputePipelineDescription{}
                             .SetPipelineLayout( device.GetDescriptorHeap()->GetPipelineLayout() )
                             .SetComputeStage( library.LoadShader( file, rhi::ShaderType::eCompute, entry.mName ) ) );
@@ -240,12 +317,8 @@ namespace mikoto::renderer {
             }
 
             for ( const auto &effect: version->mReflection.mEffects ) {
-                const shaders::ShaderMacro macros[]{
-                    { .mName = eastl::string{ kUserFileMacro }, .mValue = string::Format( "\"{}\"", file.c_str() ) },
-                    { .mName = "MKT_USER_EFFECT", .mValue = effect.mStruct },
-                };
-
-                version->mEffects[effect.mStruct] = library.LoadShader( kEffectPixelShader, rhi::ShaderType::ePixel, "main", macros );
+                const auto stage{ GetEffectStage( file, effect.mStruct ) };
+                version->mEffects[effect.mStruct] = library.LoadShader( stage.mUri, stage.mStage, stage.mEntryPoint, stage.mMacros );
             }
 
             if ( !version->mEffects.empty() ) {

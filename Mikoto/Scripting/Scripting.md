@@ -233,6 +233,142 @@ Mikoto follows Unreal's game framework. A game plays in one world from Play to S
 
 There is no DontDestroyOnLoad. Whatever must persist belongs in the Game Instance or a subsystem.
 
+## The mouse, the cursor and the gamepad
+
+`Input.MouseViewportPosition` says where the mouse is in the picture, and a camera turns that into a line in the world:
+
+```luau
+local ray = camera:ViewportPointToRay( Input.MouseViewportPosition )
+local isHit, hit = Physics.Raycast( ray.Origin, ray.Direction, 100 )
+
+if isHit then
+    self.Transform:LookAt( Vector3( hit.Point.X, self.Transform.Position.Y, hit.Point.Z ) )
+end
+```
+
+- `camera:WorldToViewportPoint( position )` goes the other way, for a name over a character's head. Its `Z` is how far ahead the place is, and negative behind the camera.
+- `camera.IsOrthographic` and `camera.OrthographicHeight` belong to flat games: a smaller height brings the camera closer. Both functions work with either kind of camera.
+- `Cursor.Visible` hides the cursor for one of your own. `Cursor.LockState` keeps it inside the game ( `Confined` ), or in its middle for looking around ( `Locked`, with `Input.MouseDelta` ).
+- In the editor both take effect while the game view has the keyboard. *Escape* gives the cursor back until the next click into the picture.
+- `Input.Rumble( gamepad, low, high, seconds )` shakes a gamepad.
+
+## Sprites and pixel art
+
+A sprite sheet is one file with many sprites and their animations. Mikoto reads four kinds:
+
+- **Any picture**, cut in the editor: right-click it in the Content Browser and pick *Cut into sprites...*. This writes a `.sprites` file beside it.
+- **Drawings of Aseprite** ( `.aseprite`, `.ase` ), as they are. Their tags are the animations, each picture shows for its own time, and the text in a cel's *User Data* is an event. A drawing that is saved again changes in the running editor.
+- **TexturePacker's** `.xml` files, and a picture alone as one sprite.
+
+```luau
+function Samurai:Attack()
+    self.Sprite:Play( "slash" )
+end
+
+function Samurai:OnAnimationEvent( name )
+    if name == "hit" then
+        self:Strike()
+    end
+end
+```
+
+- An animation without a loop ends at its last picture, and `IsPlaying` is false then. `Play` with the same name starts it again.
+- `camera.PixelArt` draws the world in large pixels that all have the same size, `camera.PictureHeight` of them from top to bottom. The camera and the sprites move in whole pixels then, so that nothing shimmers. The interface stays sharp.
+
+### Tile maps
+
+`Tilemap.SetTile( x, y, symbol )` puts a tile of the map's legend into a cell, and a space empties it. Tiles with edges choose the one that fits their neighbors by themselves, so a script can let a pond grow or a wall fall with nothing but `SetTile`. Mixed tiles look the same in the same cell each time the game runs.
+
+### Light on sprites
+
+Switch on *Lit* on a sprite or tile map ( `IsLit` in scripts ), and it belongs to the same world as everything else: lamps, the sun, shadows and fog reach it, and it throws shadows itself. A picture beside the sheet with `_n` behind its name, such as `walls_n.png`, is its normal map.
+
+- **Standing sprites** in a tilted view need nothing else.
+- **Flat games**, seen straight from the front: *Add > Light > 2D light* is a lamp a little in front of the picture. The closer it is, the more a normal map shows. Turn the sky's light down for dark places.
+- **Walls that stop light:** add a *Shadow caster 2D* to the tile map, sprite or 2D collider. It stops light behind its solid cells, its visible part or its shape, and stays lit itself.
+- **A hit:** `sprite.Flash = Color( 1, 1, 1, 1 )` shows the sprite in white until you set it back to `Color( 0, 0, 0, 0 )`.
+
+## Finding the way
+
+Add a *Navigation surface* to any actor of the scene, and a *Navigation agent* to everybody who should walk by themselves. The surface is where can be walked. It is made from the colliders and terrains of the scene in the background, follows every change by itself, and is kept in a folder beside the scene. Switch on *Show navigation* in the Scene view's overlay settings to see it.
+
+```lua
+local Demon = {}
+
+function Demon:Start()
+    self.Agent = self.Actor:GetComponent( "NavigationAgent" )
+    self.Agent.Speed = 3.5
+    self.Agent.StoppingDistance = 1.2
+    self.Player = Actor.FindWithTag( "Player" )
+end
+
+function Demon:Update()
+    self.Agent:MoveTo( self.Player.Transform.Position )
+
+    if self.Agent.HasArrived then
+        -- close enough to hit
+    end
+end
+
+return Demon
+```
+
+- **Who moves the actor:** its character controller, so that walls hold it and gravity pulls it. Without one the agent moves a dynamic rigid body, and without that the actor itself. `agent.Velocity` tells a walking animation how fast.
+- **Others:** agents walk around each other. A group that is sent to one place stands around it, and everybody counts as arrived.
+- **Doors and broken walls:** once something that stood in the way has come to rest somewhere else, the tiles around it are made again, and everybody looks for another way.
+- **What counts:** static and kinematic colliders on the layers of the surface. Dynamic bodies, and whoever has an agent, a character controller or a vehicle, do not. Give a player who is a kinematic body a layer of its own and switch it off in the surface.
+- **2D scenes:** the drawn tiles of the tile maps are the ground, seen from above. Solid tiles of a map with a tile map collider and all other 2D colliders stand in the way. Without a tile map, set the area of the surface to *Box*.
+- **Large and small ones:** a surface is made for one size. For a giant, add a second surface with a larger radius; each agent takes the one that fits it best.
+- **World partition:** in the editor, load all of the world and press *Build again*. While playing, only what changes near something is made again.
+
+Without an agent, a script can ask for itself:
+
+| | C# | Lua | C++ |
+|---|---|---|---|
+| a way | `Navigation.FindPath(from, to)` | `Navigation.FindPath( from, to )` | `Navigation::FindPath( from, to )` |
+| the nearest place | `Navigation.FindNearest(position, out var place)` | `local found, place = Navigation.FindNearest( position )` | `Navigation::FindNearest( position, place )` |
+| somewhere near | `Navigation.FindRandomPoint(center, 8, out var place)` | `local found, place = Navigation.FindRandomPoint( center, 8 )` | `Navigation::FindRandomPoint( center, 8, place )` |
+
+A way is a list of its corners, both ends included. It is empty if there is none.
+
+## Faces: expressions, blinking and talking
+
+Models of characters often bring *morph targets*, also called blend shapes: other shapes of a mesh, such as closed eyes or a smile. Mikoto reads them from glTF and FBX files. A model with some gets a **Morph targets** component when it is placed, with a slider for each; one name moves every part of the face that has it. A scene made earlier needs the component added by hand.
+
+```lua
+function Hero:OnHit()
+    self.Face = self.Actor:GetComponent( "MorphTargets" )
+    self.Face:SetWeight( "Angry", 1.0 )
+end
+
+function Hero:Calm()
+    self.Face:ResetWeight( "Angry" )
+end
+```
+
+- `Animator` has `SetMorph` and `GetMorph` for the same, so a script that holds the animator needs nothing else.
+- A name that no mesh has is an error. `Has` tells before.
+- **Clips** move faces along: files bring their own curves, and in the *Clips* panel **Add morph target** makes one. Where a script and a clip ask for the same target, the larger value counts.
+- **Blinking** closes the eyes now and then while the game runs. It finds the right target by its name, also by the Japanese ones of MMD models.
+- **Lip sync** opens the mouth as loud as an *Audio Source* speaks, however far away the listener is.
+- In the *Sequencer* an actor with a face has **Add > Morph target**.
+
+## Saved games
+
+A save is a file in the player's own folder, one for each slot. The editor keeps its saves apart from those of the built game.
+
+| | C# | Lua | C++ |
+|---|---|---|---|
+| save | `SaveGame.Write("slot1", data)` | `SaveGame.Write( "slot1", { Level = 7 } )` | `SaveGame::WriteText( "slot1", text )` |
+| load | `SaveGame.Read<Data>("slot1")` | `SaveGame.Read( "slot1" )` | `SaveGame::ReadText( "slot1" )` |
+| all slots | `SaveGame.List()` | `SaveGame.List()` | `SaveGame::GetSlots()`, one per line |
+
+- **What can be saved:** numbers, texts, yes and no, vectors, quaternions, colors, and lists and tables of them; in C# also classes and structs with such public fields and properties. C++ writes its own text, for instance with `json::Value`.
+- **What can't:** actors and components, because they are other ones the next time the game runs. Save what they are instead, such as a name and a position. Trying it is an error that says where in the data it is.
+- **Loading** gives `nil` ( `null` in C# ) without a save.
+- **A crash** while saving leaves the old save, because the new file only takes its place at the end.
+- **For a menu:** `GetTime` is when a slot was written. `TakePicture` takes a small picture of the next frame, and `canvas:SetPicture( "Slot1", SaveGame.GetPicture( "slot1" ) )` shows it in an Image element. Take it before the menu covers the game.
+
 ## Playing together
 
 One machine decides what happens: the *server*, or a *host* that also plays. A game that is played alone is its own
@@ -361,7 +497,9 @@ In Lua, `ComputeShader.Load( "Assets/Shaders/Flock.slang" )`, `SetNumber`, `SetV
 the data of a buffer is a `buffer`, or a table of numbers. Passes are for C# and C++. In C++ a field is a `ShaderFile`, and
 `ComputeShader::Load( file.mPath )` makes the shader.
 
-Shaders of a project need Vulkan or Direct3D 12; `Graphics.IsSupported` tells. The demo *Shader Lab* has all of this.
+On Direct3D 11 and OpenGL, a project's shaders draw: screen effects, `DrawProcedural` and `DrawMesh`, with numbers, up to eight
+textures and buffers that scripts fill. Compute shaders, render textures and passes need Vulkan or Direct3D 12;
+`Graphics.SupportsCompute` tells. Effects get no surface directions there. The demo *Shader Lab* has all of this.
 
 ## Hot reload
 
@@ -420,6 +558,43 @@ A type error does not stop a script from running; a syntax error does.
 ```
 
 The demo Lua Lab shows all of this.
+
+### Debugging Lua
+
+Open a script in the editor and click beside a line: a red dot is a breakpoint. When the game comes to that line during Play, everything stands still, the workspace *Script* comes up, and the *Debugger* panel shows the variables, which functions called this one, and the project's breakpoints. Behind the lines above is what they set.
+
+| Key | What it does |
+| --- | --- |
+| F5 | goes on to the next breakpoint |
+| F10 | runs the line, with everything it calls |
+| F11 | goes into the function that the line calls |
+| Shift+F11 | runs the rest of the function and stops where it was called |
+| Shift+F5 | ends the game, as always |
+
+While the panel is open, an error that no `pcall` catches stops the game where it happens, with the variables of that moment. *Stop at errors* turns that off. *Pause* stops at the next line that any script runs.
+
+- The editor goes on working while a script stands still: you can look around in the scene, select actors and read other scripts. The world itself waits, physics and animation included.
+- A breakpoint at a line without code stops at the next one that has some. It is pale until the game has loaded the script.
+- A `local` that never changes and holds a number, text or `true` is no variable for the compiler. It puts the value where the name is, so it isn't in the list.
+- Breakpoints are kept in `Breakpoints.json` in the project's work folder, not in the scripts.
+- `--!native` scripts run without machine code while there are breakpoints or the panel is open, so they are slower then. Built games have no debugger.
+
+**From Visual Studio Code.** Turn on *Preferences > Script editor > Debug from other editors*. Then the editor speaks the [Debug Adapter Protocol](https://microsoft.github.io/debug-adapter-protocol/) at port 4712, which only programs on the same computer can reach. Visual Studio Code needs a small extension for it, which is beside the editor in `Resources/Scripting/VSCode`: run the command *Developer: Install Extension from Location...* and choose that folder. Start Play, then the debugger in Visual Studio Code with F5, or the other way round. With a `launch.json` you can name another port:
+
+```json
+{
+  "version": "0.2.0",
+  "configurations": [
+    { "type": "mikoto", "request": "attach", "name": "Mikoto editor", "port": 4712 }
+  ]
+}
+```
+
+Other editors with the protocol, such as Neovim with nvim-dap, connect to the port with the request `attach`.
+
+## C#
+
+**Debugging.** Start the game with Play, then attach a debugger for .NET to the process `MikotoEditor`: in Visual Studio with *Debug > Attach to Process* and the code type *Managed (.NET Core)*, in Rider with *Run > Attach to Process*. Scripts are loaded with their `.pdb`, so breakpoints in `.cs` files hit. The whole editor stands still then, as the debugger stops the process. After a rebuild during Play, the breakpoints go to the new build.
 
 ## Native modules
 

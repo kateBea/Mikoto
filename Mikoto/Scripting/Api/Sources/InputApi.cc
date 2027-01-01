@@ -21,6 +21,8 @@
 #include <Platform/KeyCodes.hh>
 #include <Platform/MouseCodes.hh>
 
+#include <Scripting/Game/GameControls.hh>
+
 #include <Scene/World.hh>
 
 #include <Scripting/Api/ScriptContext.hh>
@@ -166,7 +168,7 @@ namespace mikoto::scripting::api {
         const auto *service{ ScriptingService::GetPtr() };
         const auto *world{ ScriptContext::GetCurrent() };
         const auto focused{ ( service == nullptr || service->HasInputFocus() ) && ( world == nullptr || world->IsInputEnabled() ) };
-        return focused ? platform::InputSystem::GetPtr() : nullptr;
+        return focused && !GameControls::IsRebinding() ? platform::InputSystem::GetPtr() : nullptr;
     }
 
     static auto GetGamepad( const platform::InputSystem &input, core::i32 gamepad ) -> eastl::optional<core::u32> {
@@ -224,6 +226,44 @@ namespace mikoto::scripting::api {
         const auto *input{ GetInput() };
         const auto delta{ input ? input->GetMouseScrollDelta() : eastl::pair<core::f32, core::f32>{} };
         return { delta.first, delta.second };
+    }
+
+    // The engine's fingers, or none while the game doesn't have the input.
+    static auto GetTouches() -> eastl::span<const GameTouch> {
+        const auto *service{ ScriptingService::GetPtr() };
+        return GetInput() && service ? service->GetTouches() : eastl::span<const GameTouch>{};
+    }
+
+    auto Input::GetTouchCount() -> core::i32 {
+        return static_cast<core::i32>( GetTouches().size() );
+    }
+
+    auto Input::GetTouch( const core::i32 index ) -> abi::Touch {
+        const auto touches{ GetTouches() };
+
+        if ( index < 0 || index >= static_cast<core::i32>( touches.size() ) ) {
+            ThrowScriptError( "there is no finger with this number; Input.TouchCount says how many there are" );
+        }
+
+        const auto toVector{ []( const core::float2 &value ) -> abi::Vector2 {
+            return { value.x, value.y };
+        } };
+
+        const auto &[touch, place]{ touches[index] };
+
+        // The script enum lists the phases in the engine's order.
+        return {
+            .mFingerId = touch.mId,
+            .mPosition = toVector( touch.mPosition ),
+            .mViewportPosition = toVector( place ),
+            .mDeltaPosition = toVector( touch.mDelta ),
+            .mPhase = static_cast<abi::TouchPhase>( touch.mPhase ),
+        };
+    }
+
+    auto Input::GetTouchSupported() -> bool {
+        const auto *input{ platform::InputSystem::GetPtr() };
+        return input && input->HasTouchScreen();
     }
 
     auto Input::GetGamepadButton( GamepadButton button, core::i32 gamepad ) -> bool {
@@ -292,6 +332,33 @@ namespace mikoto::scripting::api {
     auto Input::GetAxis( eastl::string_view action ) -> core::f32 {
         const auto *input{ GetInput() };
         return input ? input->GetActionValue( action ) : 0.0f;
+    }
+
+    auto Input::Rumble( const core::i32 gamepad, const core::f32 low, const core::f32 high, const core::f32 seconds ) -> bool {
+        const auto *input{ GetInput() };
+        const auto id{ input ? GetGamepad( *input, gamepad ) : eastl::nullopt };
+        return id && input->Rumble( *id, low, high, seconds );
+    }
+
+    // ---------------------------------------------------------------- Cursor
+
+    static constexpr GameCursorLock kCursorLocks[]{ GameCursorLock::eNone, GameCursorLock::eLocked, GameCursorLock::eConfined };
+    static constexpr CursorLockMode kCursorLockModes[]{ CursorLockMode::eNone, CursorLockMode::eLocked, CursorLockMode::eConfined };
+
+    auto Cursor::GetVisible() -> bool {
+        return ScriptingService::Get()->GetCursor().IsVisible();
+    }
+
+    auto Cursor::SetVisible( const bool value ) -> void {
+        ScriptingService::Get()->GetCursor().SetVisible( value );
+    }
+
+    auto Cursor::GetLockState() -> CursorLockMode {
+        return ToCode( kCursorLockModes, ScriptingService::Get()->GetCursor().GetLock() );
+    }
+
+    auto Cursor::SetLockState( const CursorLockMode value ) -> void {
+        ScriptingService::Get()->GetCursor().SetLock( ToCode( kCursorLocks, value ) );
     }
 
 }// namespace mikoto::scripting::api

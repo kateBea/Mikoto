@@ -22,6 +22,7 @@
 #include "BufferReference.slang"
 #include "ColorGradient_Helpers.slang"
 #include "MaterialGraph_Helpers.slang"
+#include "PixelArt_Helpers.slang"
 #include "TextureTransform_Helpers.slang"
 
 // material::SurfaceModel: OpenPBR, or a raster look outside it ( the path tracer shades every
@@ -56,6 +57,7 @@ static const uint MaterialAfterDepthOfFieldBit = 1u << 5;
 static const uint MaterialRoughnessInRedBit = 1u << 6;// and metalness in green: a map of two channels
 static const uint MaterialSpecularInRedBit = 1u << 7;// specular_weight from a map without alpha
 static const uint MaterialEmissionFollowsExposureBit = 1u << 14;// 1 is the picture's white ( GetUnlitLight )
+static const uint MaterialHardPixelsBit = 1u << 15;// pixel art: textures are read at the middle of a texel ( SnapToTexel )
 // The decal channels the material refuses ( kDecalChannel* bits ), from this bit up; 0 takes them all.
 static const uint MaterialDecalRefusedShift = 8;
 static const uint MaterialDecalRefusedMask = 0x3Fu;

@@ -16,6 +16,10 @@
 #include <array>
 #include <string>
 
+#include <EASTL/algorithm.h>
+
+#include <glm/common.hpp>
+
 #include <Audio/AudioSettings.hh>
 #include <Audio/Utility.hh>
 
@@ -255,7 +259,7 @@ namespace mikoto::scene {
         const auto resolution{ capture["Resolution"].as<core::u32>( core::as<core::u32>( rhi::RenderResolution::e1080P ) ) };
         const auto path{ capture["RenderPath"].as<core::u32>( 0 ) };
 
-        if ( resolution > core::as<core::u32>( rhi::RenderResolution::e3120P ) ||
+        if ( resolution > core::as<core::u32>( rhi::RenderResolution::eSquare512 ) ||
              path > core::as<core::u32>( TextureRenderPath::ePathTracing ) ) {
             MKT_THROW_RUNTIME_ERROR( "Invalid texture render settings." );
         }
@@ -333,6 +337,49 @@ namespace mikoto::scene {
         return InstallComponent( listener );
     }
 
+    static auto SerializeComponent( const MusicComponent &music, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap << yaml::kKey << "Mood" << yaml::kValue << music.mMood.c_str()
+                << yaml::kKey << "FadeSeconds" << yaml::kValue << music.mFadeSeconds
+                << yaml::kKey << "Change" << yaml::kValue << static_cast<core::u32>( music.mChange ) << yaml::kEndMap;
+    }
+
+    static auto ReadMusic( const ComponentReader &reader ) -> ComponentInstaller {
+        const auto &node{ reader.mNode };
+        const MusicComponent standard{};
+        const auto change{ eastl::min( node["Change"].as<core::u32>( 0 ), static_cast<core::u32>( MusicChange::eGoesOn ) ) };
+        return InstallComponent( MusicComponent{
+            .mMood = node["Mood"].as<std::string>( "" ).c_str(),
+            .mFadeSeconds = glm::max( node["FadeSeconds"].as<core::f32>( standard.mFadeSeconds ), 0.0f ),
+            .mChange = static_cast<MusicChange>( change ),
+        } );
+    }
+
+    static auto SerializeComponent( const EchoAreaComponent &area, yaml::Emitter &emitter ) -> void {
+        emitter << yaml::kBeginMap << yaml::kKey << "Seconds" << yaml::kValue << area.mEcho.mSeconds
+                << yaml::kKey << "Size" << yaml::kValue << area.mEcho.mSize
+                << yaml::kKey << "Brightness" << yaml::kValue << area.mEcho.mBrightness
+                << yaml::kKey << "Level" << yaml::kValue << area.mEcho.mLevel
+                << yaml::kKey << "HalfExtents" << yaml::kValue << area.mHalfExtents
+                << yaml::kKey << "FadeDistance" << yaml::kValue << area.mFadeDistance
+                << yaml::kKey << "Everywhere" << yaml::kValue << area.mIsEverywhere << yaml::kEndMap;
+    }
+
+    static auto ReadEchoArea( const ComponentReader &reader ) -> ComponentInstaller {
+        const auto &node{ reader.mNode };
+        const EchoAreaComponent standard{};
+        return InstallComponent( EchoAreaComponent{
+            .mEcho = audio::SanitizeEcho( {
+                .mSeconds = node["Seconds"].as<core::f32>( standard.mEcho.mSeconds ),
+                .mSize = node["Size"].as<core::f32>( standard.mEcho.mSize ),
+                .mBrightness = node["Brightness"].as<core::f32>( standard.mEcho.mBrightness ),
+                .mLevel = node["Level"].as<core::f32>( standard.mEcho.mLevel ),
+            } ),
+            .mHalfExtents = glm::max( node["HalfExtents"].as<core::float3>( standard.mHalfExtents ), core::float3{ 0.0f } ),
+            .mFadeDistance = glm::max( node["FadeDistance"].as<core::f32>( standard.mFadeDistance ), 0.0f ),
+            .mIsEverywhere = node["Everywhere"].as<bool>( false ),
+        } );
+    }
+
     auto AddMediaSerializers( ComponentSerializers &serializers ) -> void {
         serializers.Add( {
             .mKey = "AudioSourceComponent",
@@ -395,6 +442,26 @@ namespace mikoto::scene {
             },
             .mRead = &ReadAudioListener,
             .mCopy = &CopyComponent<AudioListenerComponent>,
+        } );
+
+        serializers.Add( {
+            .mKey = "MusicComponent",
+            .mHas = &HasComponentToWrite<MusicComponent>,
+            .mWrite = []( ComponentWriter &writer ) {
+                SerializeComponent( writer.mActor.GetComponent<MusicComponent>(), writer.mOutput );
+            },
+            .mRead = &ReadMusic,
+            .mCopy = &CopyComponent<MusicComponent>,
+        } );
+
+        serializers.Add( {
+            .mKey = "EchoAreaComponent",
+            .mHas = &HasComponentToWrite<EchoAreaComponent>,
+            .mWrite = []( ComponentWriter &writer ) {
+                SerializeComponent( writer.mActor.GetComponent<EchoAreaComponent>(), writer.mOutput );
+            },
+            .mRead = &ReadEchoArea,
+            .mCopy = &CopyComponent<EchoAreaComponent>,
         } );
     }
 }// namespace mikoto::scene

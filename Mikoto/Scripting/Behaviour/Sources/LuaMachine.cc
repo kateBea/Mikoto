@@ -30,14 +30,21 @@
 #include <Memory/HeapAllocator.hh>
 
 #include <Scripting/Api/LuaScriptApi.hh>
+#include <Scripting/Behaviour/LuaDebugger.hh>
 #include <Scripting/Behaviour/LuaMachine.hh>
 
 #include "LuaScriptApi.g.hh"
 
 namespace mikoto::scripting {
 
-    // Inlines and folds within a file; no debugger attaches that this would confuse.
+    // Inlines and folds within a file.
     static constexpr int kOptimizationLevel{ 2 };
+
+    // As fast as it gets while every line stays what it was.
+    static constexpr int kDebugOptimizationLevel{ 1 };
+
+    // Keeps the names of variables. Scripts take more memory for it, but run as fast.
+    static constexpr int kDebugLevel{ 2 };
 
     // Room for one string and its error position.
     static constexpr int kErrorSlots{ 4 };
@@ -58,6 +65,10 @@ namespace mikoto::scripting {
         ~CallScope() {
             if ( --mMachine.mDepth == 0 ) {
                 mMachine.mStarted.store( 0, std::memory_order_relaxed );
+
+                if ( mMachine.mDebugger ) {
+                    mMachine.mDebugger->OnCallEnded( mMachine );
+                }
             }
         }
 
@@ -65,9 +76,10 @@ namespace mikoto::scripting {
         LuaMachine &mMachine;
     };
 
-    static auto GetCompileOptions() -> Luau::CompileOptions {
+    static auto GetCompileOptions( const LuaDebugger *debugger = nullptr ) -> Luau::CompileOptions {
         Luau::CompileOptions options{};
-        options.optimizationLevel = kOptimizationLevel;
+        options.optimizationLevel = debugger && debugger->IsArmed() ? kDebugOptimizationLevel : kOptimizationLevel;
+        options.debugLevel = debugger ? kDebugLevel : options.debugLevel;
 
         // Vector3( x, y, z ) compiles to an instruction, and native code knows the type by name.
         options.vectorCtor = "Vector3";
@@ -167,6 +179,16 @@ namespace mikoto::scripting {
         return mState;
     }
 
+    auto LuaMachine::SetDebugger( LuaDebugger *debugger ) -> void {
+        mDebugger = debugger;
+    }
+
+    auto LuaMachine::RestartTimeLimit() -> void {
+        if ( mDepth > 0 && mLimit > 0 ) {
+            mStarted.store( GetTicks(), std::memory_order_relaxed );
+        }
+    }
+
     auto LuaMachine::GetTicks() -> core::i64 {
         return Clock::now().time_since_epoch().count();
     }
@@ -258,19 +280,41 @@ namespace mikoto::scripting {
         }
     }
 
-    auto LuaMachine::RunOn( lua_State *thread, const std::string &source, const std::string &name, int &results, LuaExecutionInfo &execution, std::string &error ) -> bool {
-        const auto bytecode{ Luau::compile( source, GetCompileOptions() ) };
+    auto LuaMachine::ProtectedCall( lua_State *thread, const int arguments, const int results ) -> int {
+        if ( !mDebugger || !mDebugger->IsArmed() ) {
+            return lua_pcall( thread, arguments, results, 0 );
+        }
+
+        const auto handler{ lua_gettop( thread ) - arguments };
+        lua_rawcheckstack( thread, 1 );
+        lua_pushcfunction( thread, &LuaDebugger::OnError, "debugger" );
+        lua_insert( thread, handler );
+        const auto status{ lua_pcall( thread, arguments, results, handler ) };
+        lua_remove( thread, handler );
+        return status;
+    }
+
+    auto LuaMachine::RunOn( lua_State *thread, const std::string &source, const std::string &name, const std::string &file, int &results, LuaExecutionInfo &execution, std::string &error ) -> bool {
+        const auto bytecode{ Luau::compile( source, GetCompileOptions( mDebugger ) ) };
 
         if ( luau_load( thread, name.c_str(), bytecode.data(), bytecode.size(), 0 ) != 0 ) {
             error = TakeError( thread );
             return false;
         }
 
-        CompileNative( thread, source, execution );
+        // Native code can't be followed line by line.
+        if ( !mDebugger || !mDebugger->IsArmed() ) {
+            CompileNative( thread, source, execution );
+        }
+
+        if ( mDebugger ) {
+            mDebugger->OnLoaded( *this, thread, name, file );
+        }
+
         const auto top{ lua_gettop( thread ) - 1 };
         const CallScope scope{ *this };
 
-        if ( lua_pcall( thread, 0, LUA_MULTRET, 0 ) != 0 ) {
+        if ( ProtectedCall( thread, 0, LUA_MULTRET ) != 0 ) {
             error = TakeError( thread );
             return false;
         }
@@ -281,11 +325,11 @@ namespace mikoto::scripting {
         return true;
     }
 
-    auto LuaMachine::Run( const std::string &source, const std::string &name, int &results, LuaExecutionInfo &execution, std::string &error ) -> bool {
+    auto LuaMachine::Run( const std::string &source, const std::string &name, const std::string &file, int &results, LuaExecutionInfo &execution, std::string &error ) -> bool {
         MKT_BEGIN_PROFILER();
         auto *thread{ lua_newthread( mState ) };
         luaL_sandboxthread( thread );
-        const auto succeeded{ RunOn( thread, source, name, results, execution, error ) };
+        const auto succeeded{ RunOn( thread, source, name, file, results, execution, error ) };
 
         // The thread sits below the results; the script's functions keep its globals alive.
         lua_remove( mState, succeeded ? -1 - results : -1 );
@@ -315,13 +359,13 @@ namespace mikoto::scripting {
         lua_pop( mState, 1 );
 
         LuaExecutionInfo execution{};
-        return RunOn( thread, source, "=console", results, execution, error );
+        return RunOn( thread, source, "=console", {}, results, execution, error );
     }
 
     auto LuaMachine::Call( int arguments, int results, std::string &error ) -> bool {
         const CallScope scope{ *this };
 
-        if ( lua_pcall( mState, arguments, results, 0 ) == 0 ) {
+        if ( ProtectedCall( mState, arguments, results ) == 0 ) {
             return true;
         }
 

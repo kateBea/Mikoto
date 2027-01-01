@@ -15,8 +15,9 @@
 #include "base/CompatibilitySurface.slang"
 #include "../../slang/base/Checkerboard_Helpers.slang"
 #include "../../slang/base/NormalMap_Helpers.slang"
-#include "base/CompatibilityLighting.slang"
+#include "base/CompatibilityFog.slang"
 #include "base/CompatibilityIBL.slang"
+#include "base/CompatibilityLighting.slang"
 
 [[vk::binding( 20, 0 )]] Texture2D metallicRoughness : register( t20 );
 [[vk::binding( 21, 0 )]] Texture2D normalMap : register( t21 );
@@ -99,7 +100,7 @@ float3 SurfaceNormal( SurfaceInput input ) {
     float3 bitangent = crossY * dtdx.y + crossX * dtdy.y;
     float scale = rsqrt( max( max( dot( tangent, tangent ), dot( bitangent, bitangent ) ), kEpsilon ) );
 
-    float3 sampleNormal = UnpackNormal( normalMap.Sample( materialSampler, uv ).xy );
+    float3 sampleNormal = UnpackNormal( SampleSurface( normalMap, input, draw.UVSets.z ).xy );
     sampleNormal.xy *= draw.Surface.z;
 
     return normalize( tangent * scale * sampleNormal.x + bitangent * scale * sampleNormal.y + normal * sampleNormal.z );
@@ -137,7 +138,7 @@ float3 LightAnime( float3 worldPosition, float3 color, float3 normal ) {
 [shader( "fragment" )]
 float4 main( SurfaceInput input, bool rasterFrontFace : SV_IsFrontFace ) : SV_Target {
     // Same material inputs as PBR_Shading_Frag.slang, using fixed slots.
-    float4 base = baseColor.Sample( materialSampler, SurfaceUV( input, draw.UVSets.x ) );
+    float4 base = SampleSurface( baseColor, input, draw.UVSets.x );
     if ( ( draw.Material.w & kBaseColorSRGB ) == 0u ) {
         base.rgb = pow( max( base.rgb, 0.0 ), 2.2 );
     }
@@ -150,10 +151,10 @@ float4 main( SurfaceInput input, bool rasterFrontFace : SV_IsFrontFace ) : SV_Ta
             draw.CheckerboardColorA, draw.CheckerboardColorB, draw.CheckerboardOffset );
     }
     float3 normal = SurfaceNormal( input );
-    float3 packed = metallicRoughness.Sample( materialSampler, SurfaceUV( input, draw.UVSets.y ) ).rgb;
+    float3 packed = SampleSurface( metallicRoughness, input, draw.UVSets.y ).rgb;
     float2 mr = ( draw.Material.w & kRoughnessInRed ) != 0u ? packed.gr : packed.bg;
-    float ao = occlusion.Sample( materialSampler, SurfaceUV( input, draw.UVSets.w ) ).r;
-    float3 emission = emissive.Sample( materialSampler, SurfaceUV( input, draw.Material.x ) ).rgb;
+    float ao = SampleSurface( occlusion, input, draw.UVSets.w ).r;
+    float3 emission = SampleSurface( emissive, input, draw.Material.x ).rgb;
     if ( ( draw.Material.w & kEmissiveSRGB ) == 0u ) {
         emission = pow( max( emission, 0.0 ), 2.2 );
     }
@@ -163,18 +164,18 @@ float4 main( SurfaceInput input, bool rasterFrontFace : SV_IsFrontFace ) : SV_Ta
     bool front = SurfaceFrontFacing( rasterFrontFace );
     float alpha = SurfaceAlpha( base.a );
     bool translucent = IsTranslucentBlend( alpha, draw.Object.z == kAlphaBlend );
-    if ( translucent != ( draw.Object.w != 0u ) ) {
+    if ( translucent != ( draw.Object.w != 0u ) || IsFadedAway( draw.Material.y, input.Position.xy ) ) {
         discard;
     }
 
     alpha = translucent ? alpha : 1.0;
     if ( draw.Material.z == kSurfaceModelUnlit ) {
-        return float4( EncodeSceneColor( base.rgb + emission ).rgb, alpha );
+        return float4( EncodeSceneColor( ApplyFog( base.rgb + emission, input.WorldPosition ) ).rgb, alpha );
     }
 
     normal = front ? normal : -normal;
     if ( draw.Material.z == kSurfaceModelAnime ) {
-        return float4( EncodeSceneColor( LightAnime( input.WorldPosition, base.rgb, normal ) + emission ).rgb, alpha );
+        return float4( EncodeSceneColor( ApplyFog( LightAnime( input.WorldPosition, base.rgb, normal ) + emission, input.WorldPosition ) ).rgb, alpha );
     }
 
     float metallic = saturate( mr.x * draw.Surface.x );
@@ -214,5 +215,5 @@ float4 main( SurfaceInput input, bool rasterFrontFace : SV_IsFrontFace ) : SV_Ta
         color += lighting * lerp( 1.0, ao, draw.Emission.w ) * frame.Environment.x;
     }
 
-    return float4( EncodeSceneColor( color + emission ).rgb, alpha );
+    return float4( EncodeSceneColor( ApplyFog( color + emission, input.WorldPosition ) ).rgb, alpha );
 }

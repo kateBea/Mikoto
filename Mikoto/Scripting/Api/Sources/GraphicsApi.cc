@@ -326,8 +326,12 @@ namespace mikoto::scripting::api {
         return GetShaders() != nullptr;
     }
 
+    auto Graphics::GetSupportsCompute() -> bool {
+        return GetIsSupported() && HasUserTables();
+    }
+
     auto Graphics::GetSupportsRays() -> bool {
-        return GetIsSupported() && RenderSystem::Get().GetShaderLibrary()->UsesInlineRayQueries();
+        return GetSupportsCompute() && RenderSystem::Get().GetShaderLibrary()->UsesInlineRayQueries();
     }
 
     auto Graphics::Release( core::u64 handle ) -> void {
@@ -533,6 +537,11 @@ namespace mikoto::scripting::api {
             return;
         }
 
+        if ( !HasUserTables() ) {
+            eastl::copy( data.begin(), data.end(), buffer.mBuffer->mBytes.begin() + offset );
+            return;
+        }
+
         auto &world{ GetWorldShaders() };
         world.Call( UserCall{
             .mKind = UserCall::Kind::eWrite,
@@ -547,7 +556,10 @@ namespace mikoto::scripting::api {
         const auto &buffer{ RequireBuffer( self ) };
         auto readback{ eastl::make_shared<UserReadback>( UserReadback{ .mSize = static_cast<core::usize>( buffer.mCount ) * static_cast<core::usize>( buffer.mStride ) } ) };
 
-        if ( buffer.mBuffer ) {
+        if ( buffer.mBuffer && !HasUserTables() ) {
+            readback->mBytes = buffer.mBuffer->mBytes;
+        }
+        else if ( buffer.mBuffer ) {
             readback->mBuffer = RenderSystem::Get().GetGpuDevice()->CreateBuffer( rhi::BufferCreateDescription{}
                 .SetName( "GraphicsReadback" )
                 .SetByteSize( readback->mSize )
@@ -580,6 +592,10 @@ namespace mikoto::scripting::api {
     auto GraphicsReadback::GetData( core::u64 self ) -> eastl::vector<core::ubyte> {
         const auto &readback{ Require<eastl::shared_ptr<UserReadback>>( self, "GraphicsReadback" ) };
 
+        if ( !readback->mBytes.empty() ) {
+            return readback->mBytes;
+        }
+
         if ( !readback->mBuffer ) {
             return eastl::vector<core::ubyte>( readback->mSize );
         }
@@ -601,7 +617,7 @@ namespace mikoto::scripting::api {
         return AddResource( TextureResource{
             .mWidth = width,
             .mHeight = height,
-            .mTexture = GetShaders() ? CreateUserTexture( core::uint2{ static_cast<core::u32>( width ), static_cast<core::u32>( height ) }, GetFormat( format ), "RenderTexture" ) : nullptr,
+            .mTexture = Graphics::GetSupportsCompute() ? CreateUserTexture( core::uint2{ static_cast<core::u32>( width ), static_cast<core::u32>( height ) }, GetFormat( format ), "RenderTexture" ) : nullptr,
         } );
     }
 
@@ -652,6 +668,11 @@ namespace mikoto::scripting::api {
         auto &shader{ RequireShader( self ) };
 
         if ( !IsRunnable( shader ) ) {
+            return {};
+        }
+
+        if ( !HasUserTables() ) {
+            Report( string::Format( "'{}' computes, which needs Vulkan or Direct3D 12 ( Graphics.SupportsCompute ).", shader.mPath.c_str() ), engine::ConsoleLogLevel::eWarning );
             return {};
         }
 
@@ -884,7 +905,7 @@ namespace mikoto::scripting::api {
             ThrowScriptError( "there is no such stage" );
         }
 
-        if ( !GetShaders() ) {
+        if ( !Graphics::GetSupportsCompute() ) {
             return;
         }
 

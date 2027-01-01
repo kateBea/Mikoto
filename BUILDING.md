@@ -217,8 +217,10 @@ output directory. Run it from there:
 .\MikotoRuntime.exe --project C:\path\to\Game.mktprj --api vulkan
 ```
 
-`--api` also takes `d3d12`, `d3d11` and `opengl`; without it, the project's own graphics API counts. DirectX 11 and
-OpenGL draw a simpler picture. On Linux, use `./MikotoRuntime`. The startup scene must have an active Main Camera.
+`--api` also takes `d3d12`, `d3d11`, `opengl` and `opengles`; without it, the project's own graphics API counts.
+DirectX 11 and OpenGL draw a simpler picture. `opengles` is OpenGL ES 3.2, which phones have: it shows on a computer
+what a game looks like there, if the driver offers it. On Linux, use `./MikotoRuntime`. The startup scene must have an
+active Main Camera.
 
 Games that are played together can host, join or serve from the command line. `--server` needs no
 window, no graphics card and no sound card:
@@ -250,6 +252,62 @@ C++ scripts first: the editor does when it opens the project. With `--server`, `
 game does the same when it is opened, and the manifest's `Network` entry says so. A packaged server has
 a console, every other game only its window. What the engine and the scripts log is in the game's `Logs` folder.
 The engine's resources go along ( about 30 MB ), the editor's never do.
+
+`--package` makes a plain folder for the system it runs on. To make a game for others, use *File > Export* in the
+editor, or the same from the command line:
+
+```powershell
+.\MikotoRuntime.exe --project C:\path\to\Game.mktproj --export
+.\MikotoRuntime.exe --project C:\path\to\Game.mktproj --export --system windows --system linux --player linux=C:\Mikoto-linux --to C:\Builds
+```
+
+Both use what the *Export* window says: name, version, icon, first scene, kind, texture quality, systems and
+folder. It is saved in the project. For each system there is a folder such as `Onikiri-0.1.0-windows`, and a `.zip`
+or `.tar.gz` of it. The program is called like the game. On Windows it has its icon, name and version; on Linux,
+`add-to-menu.sh` puts it into the menu of the desktop.
+
+Nothing is compiled for another system. Its game is made with the finished player from Mikoto's
+[release](https://github.com/kateBea/Mikoto/releases) for that system, of the same version: unpack it and
+say where it is, in the window or with `--player`. C++ scripts run only on the system that they were compiled on.
+Shaders that the editor has compiled go along, so that the game starts faster the first time.
+
+### Games for Android
+
+A game for phones and tablets is one file, such as `Onikiri-0.1.0-android.apk`. The editor makes and signs it by
+itself, but it needs Mikoto's player for Android, which is built once. That takes the NDK, a platform and the build
+tools of Android. Android Studio installs them: on its first page, *More Actions > SDK Manager*, a platform, and in
+*SDK Tools* the *NDK (Side by side)*, release 29 or newer, *Android SDK Build-Tools* and *Android SDK Platform-Tools*.
+Mikoto for the computer has to be built first, because the build uses one of its tools. Then:
+
+```powershell
+cmake --preset android-release
+cmake --build --preset android-release --parallel 4
+```
+
+It needs [vcpkg](#dependencies), which compiles the libraries for phones with the same NDK. If Android Studio put
+its files somewhere else, `MIKOTO_ANDROID_SDK` and `MIKOTO_ANDROID_NDK` say where, and `MIKOTO_HOST_BUILD` names the
+build folder for the computer if it isn't in `build`. The player is in `build/android-release/Mikoto-Runtime`, and the
+editor and `--export --system android` find it there. `Symbols` beside it has the library with its debug information.
+
+The game runs on Android 9 and newer with a 64-bit ARM processor and OpenGL ES 3.2. It always draws with OpenGL ES,
+whatever the project says, and brings every shader along, because nothing can be compiled there. To see on the computer
+what it looks like, start the project with `--api opengles`. Textures are compressed into ASTC, which phones read, so
+exporting for Android and for a computer at once prepares them twice. Luau scripts run as everywhere; C# and C++ scripts don't.
+
+The *Export* window asks for the ID that phones know the game by, how it is held, and the key that it is signed with.
+Without a key, Mikoto makes one that is good for trying the game out ( `android-test-key.p12` beside the preferences ).
+Shops want one of your own, as a keystore that Android Studio or `keytool` makes. From the command line its password is
+in the variable `MIKOTO_ANDROID_KEY_PASSWORD`. Keep the keystore safe: phones take an update only from the same key.
+
+*Run on phone* installs the finished game on every connected phone and starts it. For that, turn on *USB debugging* in
+the developer options of the phone and connect it with a cable. Without a cable, copy the file to the phone and open it.
+What the engine and the scripts log is in the phone's own log:
+
+```powershell
+adb logcat -s Mikoto SDL AndroidRuntime
+```
+
+Google Play takes app bundles ( `.aab` ), which Mikoto doesn't make yet.
 
 ## Giving the editor to others
 
@@ -316,7 +374,7 @@ again; settings start from their defaults.
 | What | Windows | Linux |
 |---|---|---|
 | Window layout ( `imgui.ini` ), workspaces ( `Layouts/` ), recent projects ( `Recent projects.yaml` ), the scene viewer's settings ( `Scene viewer.yaml` ) | `%APPDATA%\Mikoto\Editor` | `~/.local/share/Mikoto/Editor` |
-| Preferences ( `preferences.toml` ) and your own themes ( `Editor/Themes/` ) | `%APPDATA%\Mikoto` | `~/.config/Mikoto` |
+| Preferences ( `preferences.toml` ), the key for trying out games on phones ( `android-test-key.p12` ) and your own themes ( `Editor/Themes/` ) | `%APPDATA%\Mikoto` | `~/.config/Mikoto` |
 | A game's settings, one folder per project: `Settings.yaml`, or `Settings ( Editor Play ).yaml` in the editor's Play mode | `%APPDATA%\Mikoto\<project folder>` | `~/.local/share/Mikoto/<project folder>` |
 | Caches: compiled shaders ( `Shaders/` ), pipelines ( `Pipelines/` ), files shared by projects ( `Shared/` ), the demos' caches ( `Projects/` ) | `%LOCALAPPDATA%\Mikoto\Cache` | `~/.cache/Mikoto` |
 | GPU crash reports | `%LOCALAPPDATA%\Mikoto\CrashReports` | `~/.local/state/Mikoto/CrashReports` |

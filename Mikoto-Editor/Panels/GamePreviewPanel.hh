@@ -22,6 +22,8 @@
 
 #include <Panels/Panel.hh>
 
+#include <Platform/Window.hh>
+
 #include <Ui/UiPanels.hh>
 
 namespace mikoto::scene {
@@ -40,6 +42,7 @@ namespace mikoto::editor {
     /** What the Game Preview panel is made with. */
     struct GamePreviewPanelCreateInfo {
         EditorState* mState{};
+        platform::IWindow* mWindow{};
 
         eastl::string mGroup{ "Other" };
         bool mIsToggleable{ true };
@@ -66,6 +69,12 @@ namespace mikoto::editor {
             bool* mIsRequested{};
         };
 
+        /** Where a picture is, in the pixels of its window. */
+        struct ViewArea {
+            core::float2 mPosition{};
+            core::float2 mSize{};
+        };
+
         /** The first player's picture, then those of the players that Play lets in. */
         MKT_NODISCARD auto CollectViews() const -> eastl::vector<View>;
 
@@ -74,7 +83,11 @@ namespace mikoto::editor {
         auto DrawView( const View& view, core::u32 index, core::float2 position, core::float2 size ) -> void;
 
         /** The pointer and the keys go to the view that is played. */
-        auto FeedView( const View& view, core::float2 pointer, core::float2 size, bool hovered ) -> void;
+        auto FeedView( const View& view, const ViewArea& area, core::float2 pointer, bool hovered ) -> void;
+        static auto CancelView( const View& view ) -> void;
+
+        /** Lets the playing game hide or keep the cursor while its picture has the keyboard. */
+        auto UpdateCursor() -> void;
 
         /** Gives the game's UI documents this frame's pointer and, while the view is focused, the
          * keys. Returns whether a document element is under the pointer. */
@@ -86,6 +99,13 @@ namespace mikoto::editor {
 
     private:
         EditorState* mState{};
+        platform::IWindow* mWindow{};
+
+        // The played picture in the editor's window, while the game may hold the cursor.
+        eastl::optional<platform::WindowArea> mCursorArea{};
+
+        // Escape gave the cursor back; a click into the picture ends that.
+        bool mCursorIsFreed{};
     };
 }
 

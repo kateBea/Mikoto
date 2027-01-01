@@ -28,6 +28,10 @@
 #include <Scene/Components/ScriptingComponents.hh>
 #include <Scene/Components/SpriteComponents.hh>
 #include <Scene/Components/DecalComponent.hh>
+#include <Scene/Components/KeepInViewComponent.hh>
+#include <Scene/Components/MorphComponents.hh>
+#include <Scene/Components/MusicComponent.hh>
+#include <Scene/Components/NavigationComponents.hh>
 #include <Scene/Components/ProbeVolumeComponent.hh>
 #include <Scene/Components/ReflectionProbeComponent.hh>
 #include <Scene/Components/SmokeComponent.hh>
@@ -35,6 +39,7 @@
 #include <Scene/Components/WeatherComponent.hh>
 #include <Scene/Components/RiverComponent.hh>
 #include <Scene/Components/DryAreaComponent.hh>
+#include <Scene/Components/EchoAreaComponent.hh>
 #include <Scene/Components/SequencePlayerComponent.hh>
 #include <Scene/Components/SpringArmComponent.hh>
 #include <Particles/ParticleSimulatorComponent.hh>

@@ -17,6 +17,7 @@
 
 #include <Core/Core.hh>
 
+#include <Scene/Components/KeepInViewComponent.hh>
 #include <Scene/Components/SpringArmComponent.hh>
 
 namespace mikoto::scene {
@@ -25,11 +26,15 @@ namespace mikoto::scene {
 
 namespace mikoto::editor {
 
-    /** The Inspector's spring arm section: target, arm, view, shoulder, collision, lag, aiming and lens. */
+    /**
+     * The Inspector's spring arm section: target, arm, view, shoulder, collision, lag, aiming and lens; and the one of
+     * an actor that is kept in view.
+     */
     class SpringArmInspector final {
     public:
         /** True in the frame a value of the component changed. @p world names the target. */
         static auto DrawSpringArm( scene::SpringArmComponent &arm, const scene::World *world ) -> bool;
+        static auto DrawKeepInView( scene::KeepInViewComponent &keep ) -> void;
     };
 }// namespace mikoto::editor
 

@@ -75,7 +75,9 @@ namespace mikoto::editor {
     class EditorLayouts;
     class EditorWorkspace;
     class EditorPlaySession;
+    class EditorPrefabStage;
     class EditorAssetDrop;
+    class EditorDebugging;
     class EditorMcp;
 
     inline constexpr float kTitleBarVerticalPadding{ 8.0f };
@@ -149,7 +151,9 @@ namespace mikoto::editor {
         EditorLayouts *mLayouts{};
         EditorWorkspace *mWorkspace{};
         EditorPlaySession *mPlaySession{};
+        EditorPrefabStage *mPrefabStage{};
         EditorAssetDrop *mAssetDrop{};
+        EditorDebugging *mDebugging{};
         EditorMcp *mMcp{};
     };
 }// namespace mikoto::editor

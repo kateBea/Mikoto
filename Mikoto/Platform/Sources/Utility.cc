@@ -497,8 +497,26 @@ namespace mikoto::platform {
 #if MIKOTO_MODULE_RENDERER
     auto InitializeWindowBackend() -> void {
         MKT_BEGIN_PROFILER();
+        // On a phone, going back is a key like Escape, and not the end of the game.
+        SDL_SetHint( SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1" );
+
         if ( !SDL_Init( SDL_INIT_VIDEO | SDL_INIT_EVENTS ) ) {
             MKT_THROW_RUNTIME_ERROR( SDL_GetError() );
+        }
+    }
+
+    auto ShowScreenKeyboard( const bool isShown ) -> void {
+        auto *window{ SDL_GetKeyboardFocus() };
+
+        if ( !window || !SDL_HasScreenKeyboardSupport() ) {
+            return;
+        }
+
+        if ( isShown ) {
+            SDL_StartTextInput( window );
+        }
+        else {
+            SDL_StopTextInput( window );
         }
     }
 
@@ -891,6 +909,9 @@ namespace mikoto::platform {
             case SDL_SCANCODE_NONUSBACKSLASH:
                 return Key_World_2;
             case SDL_SCANCODE_ESCAPE:
+#if defined( MIKOTO_PLATFORM_ANDROID )
+            case SDL_SCANCODE_AC_BACK:
+#endif
                 return Key_Escape;
             case SDL_SCANCODE_RETURN:
                 return Key_Enter;

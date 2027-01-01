@@ -335,6 +335,9 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto SupportsBCTextureCompression() const -> bool = 0;
 
+        /** Whether shaders can read textures in ASTC, in blocks of 4 by 4: what phones have instead. */
+        MKT_NODISCARD virtual auto SupportsASTCTextureCompression() const -> bool = 0;
+
         /**
          * Creates an immutable ray-tracing pipeline.
          *

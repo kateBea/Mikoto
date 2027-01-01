@@ -99,14 +99,19 @@
 #include <Scene/World.hh>
 #include <Scene/SceneManager.hh>
 
+#include <Scripting/Behaviour/LuaDebugger.hh>
 #include <Scripting/Behaviour/ScriptBuilder.hh>
 #include <Scripting/Game/GameFlow.hh>
 #include <Scripting/Game/GameRecorder.hh>
 #include <Scripting/Game/GameRendering.hh>
+#include <Scripting/Game/GameSaves.hh>
+#include <Scripting/Game/GameControls.hh>
 #include <Scripting/Game/GameSettings.hh>
+#include <Scripting/ScriptingService.hh>
 #if defined( MIKOTO_EDITOR_TRACY_VIEWER )
 #endif
 #include <Application/RenderOutputViews.hh>
+#include <Layers/EditorDebugging.hh>
 #include <Layers/EditorLayer.hh>
 #include <Panels/GamePreviewPanel.hh>
 #include <Panels/ViewportPanel.hh>
@@ -155,6 +160,13 @@ namespace mikoto::editor {
         // What is dragged isn't a part of the scene yet.
         if ( mContext.mPlayRequested && mContext.mEditorState->mDraggedActor == 0 ) {
             mContext.mPlayRequested = false;
+
+            // The scene is what is played, not the prefab that is open alone.
+            if ( mContext.mPrefabStage->IsOpen() ) {
+                mContext.mPrefabStage->Close( [this] { mContext.mPlayRequested = true; } );
+                return;
+            }
+
             StartPlay();
         }
     }
@@ -322,6 +334,7 @@ namespace mikoto::editor {
         if ( mContext.mEditorState->mRuntimeActive ) {
             scripting::GameSettings::ApplyTo( gameSettings );
             scripting::GameRendering::ApplyTo( gameSettings );
+            scripting::GameSaves::CapturePicture( *mContext.mGameRenderer );
         }
 
         mContext.mGameRenderer->ApplySettings( gameSettings );
@@ -348,6 +361,8 @@ namespace mikoto::editor {
         if ( !mContext.mEditorState->HasWorkspace() || mContext.mEditorState->mRuntimeActive ) {
             return;
         }
+
+        scripting::LuaDebugger::Get().Arm();
 
         try {
             bool cameraFound{};
@@ -448,14 +463,21 @@ namespace mikoto::editor {
 
             // The player's settings as a settings menu would leave them; in the
             // editor only the quality and volumes apply.
+            scripting::GameControls::Begin();
             scripting::GameSettings::SetProject( mContext.mEditorRenderer->GetSettings() );
             scripting::GameSettings::Load();
             scripting::GameRendering::SetProject( mContext.mEditorRenderer->GetSettings() );
-            mRuntimeScene->SetState( scene::WorldState::ePlaying );
+
+            {
+                const EditorDebugging::Moment moment{ *mContext.mDebugging };
+                mRuntimeScene->SetState( scene::WorldState::ePlaying );
+            }
+
             StartGuests( snapshot );
             mContext.mWorkspace->ApplySceneLook( *mRuntimeScene );
             mContext.mEditorCamera->EnableCamera( false );
             mContext.mWindow->SetCursorMode( platform::CursorMode::eNormal );
+            scripting::ScriptingService::Get()->GetCursor().End( *mContext.mWindow );
             ShowGame();
         } catch ( const std::exception &error ) {
             StopPlay();
@@ -500,6 +522,9 @@ namespace mikoto::editor {
 
         mRuntimeScene->SetState( scene::WorldState::eIdle );
         scripting::GameRecorder::Stop();
+        scripting::ScriptingService::Get()->GetCursor().End( *mContext.mWindow );
+        scripting::GameControls::End();
+        platform::InputSystem::Get()->StopRumble();
         mContext.mWindow->SetCursorMode( platform::CursorMode::eNormal );
         mContext.mEditorCamera->EnableCamera( false );
         mContext.mDevice->WaitIdle();

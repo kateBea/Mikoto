@@ -32,6 +32,7 @@
 
 #include <Filesystem/Path.hh>
 
+#include <Renderer/Core/ShaderLibrary.hh>
 #include <Renderer/Rhi/Pipeline.hh>
 #include <Renderer/Rhi/Types.hh>
 
@@ -61,6 +62,9 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto operator==( const UserDrawState & ) const -> bool = default;
     };
+
+    /** The stages of a project's shader that draw: its own, and one for each screen effect. */
+    MKT_NODISCARD auto GetUserDrawStages( const filesystem::Path &path, const shaders::ShaderReflection &reflection ) -> eastl::vector<ShaderStageRequest>;
 
     /** Where a shader's compilation stands. */
     enum class UserShaderState : core::u8 {

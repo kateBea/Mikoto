@@ -1187,10 +1187,8 @@ namespace mikoto::renderer {
         mRecording.GetCommands().BeginRenderPass( pass );
     }
 
-    auto RasterContext::SampleTarget( const FGTextureHandle target ) -> core::u32 {
+    auto RasterContext::MakeTargetReadable( const FGTextureHandle target ) -> void {
         mRecording.SwitchTarget( target, FGTargetUse::eSampled );
-
-        return GetSRV( target );
     }
 
     auto RasterContext::CopyTarget( const FGTextureHandle target, const rhi::TextureSlice &region, const rhi::TextureHandle &destination ) -> void {

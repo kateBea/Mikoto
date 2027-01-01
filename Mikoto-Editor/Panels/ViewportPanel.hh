@@ -172,6 +172,7 @@ namespace mikoto::editor {
             eFog,
             eSmoke,
             eWeather,
+            eNavigation,
         };
 
         // A volume with handles: a box of full size mSize in the frame mWorld, or a sphere's cube.
@@ -235,6 +236,7 @@ namespace mikoto::editor {
         auto DrawCameraFrustum() -> void;
         /** Which camera the view looks through, and the way out of it. */
         auto DrawPilotBar() -> void;
+        auto DrawPrefabBar() -> void;
         auto DrawReflectionProbeVolumes() -> void;
         auto DrawClipSpaceLine( ImDrawList &draw, core::float4 a, core::float4 b, ImU32 color, core::f32 width ) const -> void;
 

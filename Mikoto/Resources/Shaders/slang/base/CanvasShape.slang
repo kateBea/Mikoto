@@ -30,3 +30,9 @@ float GetCanvasShapeCoverage( float2 size, float rounding, float stroke, float2 
 float4 UnpackCanvasColor( uint packed ) {
     return float4( packed & 0xFFu, ( packed >> 8 ) & 0xFFu, ( packed >> 16 ) & 0xFFu, packed >> 24 ) / 255.0;
 }
+
+// What is added to a sprite, as much as its alpha says: white for a moment when it is hit.
+float3 UnpackCanvasFlash( uint packed ) {
+    float4 flash = UnpackCanvasColor( packed );
+    return flash.rgb * flash.a;
+}

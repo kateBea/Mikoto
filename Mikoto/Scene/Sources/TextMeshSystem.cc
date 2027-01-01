@@ -26,6 +26,7 @@
 #include <Material/SurfaceMaterial.hh>
 
 #include <Scene/Component.hh>
+#include <Scene/Systems/RenderParts.hh>
 #include <Scene/Systems/TextMeshSystem.hh>
 #include <Scene/World.hh>
 
@@ -70,21 +71,6 @@ namespace mikoto::scene {
             .mFrontMaterial = text.GetFrontMaterial(),
             .mSideMaterial = text.GetSideMaterial(),
         };
-    }
-
-    // The text's actor decides what its letters are part of: seen, picked, captured.
-    static auto FollowOwner( const TagComponent &owner, TagComponent &part ) -> void {
-        if ( part.IsActive() != owner.IsActive() ) {
-            part.SetActive( owner.IsActive() );
-        }
-
-        if ( part.IsStatic() != owner.IsStatic() ) {
-            part.SetStatic( owner.IsStatic() );
-        }
-
-        if ( part.IsPickable() != owner.IsPickable() ) {
-            part.SetPickable( owner.IsPickable() );
-        }
     }
 
     auto TextMeshSystem::Update( WorldFrame &frame ) -> void {

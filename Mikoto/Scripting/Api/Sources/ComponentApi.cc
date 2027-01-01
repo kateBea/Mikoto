@@ -35,10 +35,14 @@
 
 #include <Scene/Components/AudioRuntime.hh>
 #include <Scene/Actor.hh>
+#include <Scene/Systems/MorphSystem.hh>
 #include <Scene/World.hh>
 
+#include <Scripting/Api/ScriptApiBridge.hh>
 #include <Scripting/Api/ScriptContext.hh>
 #include <Scripting/Behaviour/ProjectScripts.hh>
+#include <Scripting/Game/GameSaves.hh>
+#include <Scripting/ScriptingService.hh>
 
 #include "ScriptApiImplementation.g.hh"
 
@@ -54,6 +58,9 @@ namespace mikoto::scripting::api {
     static constexpr core::f32 kMinAxisLengthSquared{ 1.0e-6f };
 
     static constexpr core::f32 kFullTurnDegrees{ 360.0f };
+
+    // In metres, so a place beside the camera doesn't divide by zero.
+    static constexpr core::f32 kMinViewDistance{ 1.0e-4f };
 
     template<typename Component>
     static auto Require( scene::Actor &self, const char *name ) -> Component & {
@@ -181,6 +188,100 @@ namespace mikoto::scripting::api {
 
     auto Camera::SetFieldOfView( scene::Actor &self, core::f32 value ) -> void {
         RequireCamera( self ).GetCamera().SetFieldOfView( RequireFinite( value ) );
+    }
+
+    auto Camera::GetIsOrthographic( scene::Actor &self ) -> bool {
+        return RequireCamera( self ).GetCamera().IsOrthographic();
+    }
+
+    auto Camera::SetIsOrthographic( scene::Actor &self, const bool value ) -> void {
+        RequireCamera( self ).GetCamera().SetProjectionType( value ? scene::ProjectionType::eOrthographic : scene::ProjectionType::ePerspective );
+    }
+
+    auto Camera::GetOrthographicHeight( scene::Actor &self ) -> core::f32 {
+        return RequireCamera( self ).GetCamera().GetOrthographicHeight();
+    }
+
+    auto Camera::SetOrthographicHeight( scene::Actor &self, const core::f32 value ) -> void {
+        RequireCamera( self ).GetCamera().SetOrthographicHeight( RequireFinite( value ) );
+    }
+
+    auto Camera::GetPixelArt( scene::Actor &self ) -> bool {
+        return RequireCamera( self ).GetCamera().GetPixelArt().mEnabled;
+    }
+
+    auto Camera::SetPixelArt( scene::Actor &self, const bool value ) -> void {
+        auto &camera{ RequireCamera( self ).GetCamera() };
+        camera.SetPixelArt( { .mEnabled = value, .mPictureHeight = camera.GetPixelArt().mPictureHeight } );
+    }
+
+    auto Camera::GetPictureHeight( scene::Actor &self ) -> core::i32 {
+        return core::as<core::i32>( RequireCamera( self ).GetCamera().GetPixelArt().mPictureHeight );
+    }
+
+    auto Camera::SetPictureHeight( scene::Actor &self, const core::i32 value ) -> void {
+        auto &camera{ RequireCamera( self ).GetCamera() };
+        camera.SetPixelArt( { .mEnabled = camera.GetPixelArt().mEnabled, .mPictureHeight = core::as<core::u32>( glm::max( value, 0 ) ) } );
+    }
+
+    /** A camera's place and lens as its picture shows the world. */
+    struct CameraPicture {
+        core::float3x3 mAxes{ 1.0f }; // To the right, up and backward.
+        core::float3 mPosition{};
+
+        // Half the picture's size: one metre ahead in perspective, anywhere without it.
+        core::float2 mHalfSize{};
+        core::f32 mNearPlane{};
+        bool mIsOrthographic{};
+    };
+
+    // From the actor and not from the last picture, so what a script moved this frame counts.
+    static auto GetPicture( scene::Actor &self ) -> CameraPicture {
+        const auto &component{ RequireCamera( self ) };
+        scene::SceneCamera camera{};
+        camera.CopyView( component.GetCamera() );
+
+        // The component's own lens has no size: the view that shows it gives it one.
+        if ( const auto *service{ ScriptingService::GetPtr() }; service && !component.IsAspectRatioFixed() ) {
+            camera.SetViewportSize( service->GetViewSize().x, service->GetViewSize().y );
+        }
+
+        camera.FitPixelArt();
+        const auto pose{ scene::Camera::ExtractRenderPose( glm::mat4_cast( Transform::GetRotation( self ) ) ) };
+        const auto &projection{ camera.GetProjection() };
+
+        return {
+            .mAxes = core::float3x3{ pose },
+            .mPosition = Transform::GetPosition( self ),
+            .mHalfSize = 1.0f / core::float2{ projection[0][0], projection[1][1] },
+            .mNearPlane = camera.GetNearPlane(),
+            .mIsOrthographic = camera.IsOrthographic(),
+        };
+    }
+
+    auto Camera::ViewportPointToRay( scene::Actor &self, const core::float2 &point ) -> abi::Ray {
+        const auto picture{ GetPicture( self ) };
+        const auto offset{ ( RequireFinite( point ) * 2.0f - 1.0f ) * core::float2{ 1.0f, -1.0f } * picture.mHalfSize };
+        const core::float3 ahead{ 0.0f, 0.0f, -1.0f };
+        const auto across{ core::float3{ offset, 0.0f } };
+        const auto direction{ picture.mIsOrthographic ? ahead : ahead + across };
+        const auto origin{ picture.mIsOrthographic ? across + ahead * picture.mNearPlane : direction * picture.mNearPlane };
+
+        abi::Ray ray{};
+        ToAbi( picture.mPosition + picture.mAxes * origin, ray.mOrigin );
+        ToAbi( picture.mAxes * glm::normalize( direction ), ray.mDirection );
+        return ray;
+    }
+
+    auto Camera::WorldToViewportPoint( scene::Actor &self, const core::float3 &position ) -> core::float3 {
+        const auto picture{ GetPicture( self ) };
+        const auto local{ glm::transpose( picture.mAxes ) * ( RequireFinite( position ) - picture.mPosition ) };
+        const auto distance{ -local.z };
+
+        // At the camera's own depth nothing has a place in the picture.
+        const auto scale{ picture.mIsOrthographic ? 1.0f : glm::max( glm::abs( distance ), kMinViewDistance ) * ( distance < 0.0f ? -1.0f : 1.0f ) };
+        const auto point{ core::float2{ local } / ( picture.mHalfSize * scale ) * core::float2{ 0.5f, -0.5f } + 0.5f };
+        return { point, distance };
     }
 
     auto Camera::GetNearClipPlane( scene::Actor &self ) -> core::f32 {
@@ -426,6 +527,50 @@ namespace mikoto::scripting::api {
         }
     }
 
+    // ---------------------------------------------------------------- Music
+
+    static auto RequireMusic( scene::Actor &self ) -> scene::MusicPlayer & {
+        ( void )Require<scene::MusicComponent>( self, "Music" );
+        return self.GetOrEmplace<scene::MusicPlayer>();
+    }
+
+    // Less than nothing stands for the component's own time.
+    static auto GetFadeSeconds( const core::f32 seconds ) -> eastl::optional<core::f32> {
+        return RequireFinite( seconds ) < 0.0f ? eastl::optional<core::f32>{} : seconds;
+    }
+
+    static auto HasMood( const scene::World &world, const scene::Actor &self, const eastl::string_view mood ) -> bool {
+        const auto &children{ self.GetComponent<scene::RelationComponent>().GetChildren() };
+        return std::ranges::any_of( children, [&]( const core::u64 id ) {
+            const auto *child{ world.FindByID( id ) };
+            return child && child->HasComponent<scene::AudioSourceComponent>() && mood == child->GetComponent<scene::TagComponent>().GetTag();
+        } );
+    }
+
+    auto Music::Exists( scene::Actor &self ) -> bool {
+        return self.HasComponent<scene::MusicComponent>();
+    }
+
+    auto Music::GetMood( scene::Actor &self ) -> eastl::string {
+        return RequireMusic( self ).GetMood();
+    }
+
+    auto Music::Play( scene::Actor &self, const eastl::string_view mood, const core::f32 seconds ) -> void {
+        auto &player{ RequireMusic( self ) };
+
+        if ( !HasMood( ScriptContext::RequireCurrent(), self, mood ) ) {
+            ThrowScriptError( "no actor below this music has that name and an AudioSource" );
+        }
+
+        if ( player.GetMood() != mood ) {
+            player.SetMood( mood, GetFadeSeconds( seconds ) );
+        }
+    }
+
+    auto Music::Stop( scene::Actor &self, const core::f32 seconds ) -> void {
+        RequireMusic( self ).SetMood( {}, GetFadeSeconds( seconds ) );
+    }
+
     // ---------------------------------------------------------------- Animator
 
     static auto RequireAnimator( scene::Actor &self ) -> animation::Animator & {
@@ -604,6 +749,65 @@ namespace mikoto::scripting::api {
         const auto &curves{ RequireAnimator( self ).GetOutput().mCurves };
         const auto found{ curves.find( eastl::string{ name } ) };
         return found == curves.end() ? 0.0f : found->second;
+    }
+
+    // Nothing happens at once when no mesh has it: a name that is wrong would stay a riddle.
+    static auto RequireMorph( const scene::Actor &self, const eastl::string_view name ) -> void {
+        const auto names{ scene::MorphSystem::GetNames( ScriptContext::RequireCurrent(), self ) };
+
+        if ( eastl::none_of( names.begin(), names.end(), [name]( const eastl::string &candidate ) { return eastl::string_view{ candidate } == name; } ) ) {
+            ThrowScriptError( "no mesh of the character has a morph target with this name" );
+        }
+    }
+
+    static auto GetMorphWeight( const scene::Actor &self, const eastl::string_view name ) -> core::f32 {
+        const auto *component{ self.HasComponent<scene::MorphTargetsComponent>() ? &self.GetComponent<scene::MorphTargetsComponent>() : nullptr };
+        const auto *weight{ component ? component->FindWeight( name ) : nullptr };
+        return weight ? *weight : scene::MorphSystem::GetModelWeight( ScriptContext::RequireCurrent(), self, name );
+    }
+
+    static auto SetMorphWeight( scene::Actor &self, const eastl::string_view name, const core::f32 value ) -> void {
+        auto &component{ self.GetOrEmplace<scene::MorphTargetsComponent>() };
+
+        // Looked up once: what is set already was found before.
+        if ( component.FindWeight( name ) == nullptr ) {
+            RequireMorph( self, name );
+        }
+
+        component.SetWeight( name, RequireFinite( value ) );
+    }
+
+    auto Animator::SetMorph( scene::Actor &self, const eastl::string_view name, const core::f32 value ) -> void {
+        ( void )RequireAnimator( self );
+        SetMorphWeight( self, name, value );
+    }
+
+    auto Animator::GetMorph( scene::Actor &self, const eastl::string_view name ) -> core::f32 {
+        ( void )RequireAnimator( self );
+        return GetMorphWeight( self, name );
+    }
+
+    auto MorphTargets::Exists( scene::Actor &self ) -> bool {
+        return self.HasComponent<scene::MorphTargetsComponent>();
+    }
+
+    auto MorphTargets::SetWeight( scene::Actor &self, const eastl::string_view name, const core::f32 value ) -> void {
+        ( void )Require<scene::MorphTargetsComponent>( self, "MorphTargets" );
+        SetMorphWeight( self, name, value );
+    }
+
+    auto MorphTargets::GetWeight( scene::Actor &self, const eastl::string_view name ) -> core::f32 {
+        ( void )Require<scene::MorphTargetsComponent>( self, "MorphTargets" );
+        return GetMorphWeight( self, name );
+    }
+
+    auto MorphTargets::ResetWeight( scene::Actor &self, const eastl::string_view name ) -> void {
+        Require<scene::MorphTargetsComponent>( self, "MorphTargets" ).ResetWeight( name );
+    }
+
+    auto MorphTargets::Has( scene::Actor &self, const eastl::string_view name ) -> bool {
+        const auto names{ scene::MorphSystem::GetNames( ScriptContext::RequireCurrent(), self ) };
+        return eastl::any_of( names.begin(), names.end(), [name]( const eastl::string &candidate ) { return eastl::string_view{ candidate } == name; } );
     }
 
     auto Animator::PlayOnce( scene::Actor &self, const eastl::string_view clip, const core::f32 seconds ) -> bool {
@@ -964,7 +1168,8 @@ namespace mikoto::scripting::api {
 
         // The script enum lists the canvas's kinds in its order.
         const auto kind{ static_cast<renderer::CanvasCommandType>( type ) };
-        const bool control{ renderer::IsCanvasControl( kind ) };
+        const bool isStick{ kind == renderer::CanvasCommandType::eStick };
+        const bool control{ renderer::IsCanvasControl( kind ) || isStick };
         const auto color{ control ? kControlColor : kind == renderer::CanvasCommandType::eQuad ? kPanelColor : kTextColor };
 
         renderer::CanvasCommand command{};
@@ -982,7 +1187,22 @@ namespace mikoto::scripting::api {
         command.mTransform.mAnchoredPosition = RequireFinite( position );
         command.mTransform.mSizeDelta = glm::max( size, core::float2{ 0.0f } );
 
+        if ( isStick ) {
+            command.mGamepadControl = static_cast<core::i32>( renderer::CanvasStickSide::eLeft );
+        }
+
         ( void )canvas.AddElement( eastl::move( command ) );
+    }
+
+    // The canvas counts +Y down; scripts get +Y up, as from a gamepad.
+    auto Canvas::GetStick( scene::Actor &self, const eastl::string_view element ) -> core::float2 {
+        const auto &command{ RequireElement( RequireCanvas( self ), element ) };
+
+        if ( command.mType != renderer::CanvasCommandType::eStick ) {
+            ThrowScriptError( "the element is not a stick" );
+        }
+
+        return { command.mStick.x, -command.mStick.y };
     }
 
     auto Canvas::RemoveElement( scene::Actor &self, eastl::string_view element ) -> void {
@@ -1014,6 +1234,28 @@ namespace mikoto::scripting::api {
 
     auto Canvas::SetFontSize( scene::Actor &self, eastl::string_view element, core::f32 size ) -> void {
         RequireElement( RequireCanvas( self ), element ).mFontSize = glm::clamp( RequireFinite( size ), 1.0f, kMaximumFontSize );
+    }
+
+    auto Canvas::SetPicture( scene::Actor &self, const eastl::string_view element, const eastl::string_view path ) -> void {
+        auto &command{ RequireElement( RequireCanvas( self ), element ) };
+
+        if ( command.mType != renderer::CanvasCommandType::eSprite ) {
+            ThrowScriptError( "only an Image element shows a picture" );
+        }
+
+        const auto file{ path.empty() ? filesystem::Path{} : ProjectScripts::Resolve( path ) };
+
+        if ( file.IsEmpty() ) {
+            command.SetTexture( renderer::rhi::TextureHandle{} );
+        }
+        else if ( GameSaves::IsPicture( file ) ) {
+            command.SetTexture( GameSaves::LoadPicture( file ) );
+        }
+        else {
+            command.SetTexture( asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::TextureLoadDescription{
+                .mPath = file,
+            } ) );
+        }
     }
 
     // ---------------------------------------------------------------- ParticleSystem

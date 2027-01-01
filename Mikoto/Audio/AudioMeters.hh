@@ -22,14 +22,16 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-// What the audio thread measures. It writes without waiting, and any other thread may read at any time.
+// What the audio thread measures. It writes without
+// waiting, and any other thread may read at any time.
 
 namespace mikoto::audio {
 
-    /** What the mixer runs at, in frames a second. */
+    // What the mixer runs at, in frames a second.
     inline constexpr core::u32 kSampleRate{ 48000 };
 
-    /** How loud something is, on the left and on the right: a peak that falls off slowly, so the eye can follow it. */
+    // How loud something is, on the left and on the right,
+    // a peak that falls off slowly, so the eye can follow it.
     class LevelMeter final {
     public:
         /**
@@ -46,7 +48,8 @@ namespace mikoto::audio {
         std::atomic<core::u64> mTime{};
     };
 
-    /** The share of the time that a part of the mix takes: 1 would be all of it, with sound cutting out. */
+    // The share of the time that a part of the mix takes,
+    // 1 would be all of it, with sound cutting out. */
     class LoadMeter final {
     public:
         auto Measure( core::f64 seconds, core::u32 frames ) -> void;

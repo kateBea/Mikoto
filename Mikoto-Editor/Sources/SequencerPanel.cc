@@ -27,6 +27,7 @@
 #include <Application/AnimationAssignment.hh>
 #include <Application/BehaviourFieldsEditor.hh>
 #include <Application/EditorState.hh>
+#include <Application/MorphInspector.hh>
 #include <Application/SequenceDetails.hh>
 #include <Application/SequenceKeyMenu.hh>
 #include <Application/SequencePlayerInspector.hh>
@@ -43,6 +44,7 @@
 #include <Panels/HierarchyPanel.hh>
 #include <Panels/SequencerPanel.hh>
 #include <Scene/Component.hh>
+#include <Scene/Systems/MorphSystem.hh>
 #include <Scene/World.hh>
 #include <Scripting/Api/ScriptContext.hh>
 #include <Scripting/Behaviour/ProjectScripts.hh>
@@ -457,6 +459,14 @@ namespace mikoto::editor {
             return;
         }
 
+        if ( track.mType == SequenceTrackType::eMorph ) {
+            if ( const auto *morphed{ actor ? FindMorphed( *mState->mActiveScene, GetId( *actor ) ) : nullptr } ) {
+                KeyMorph( mDocument, track.mBinding, *mState->mActiveScene, *morphed, eastl::string{ track.mProperty }, time );
+            }
+
+            return;
+        }
+
         auto &selection{ mTimeline.GetSelection() };
 
         if ( track.mType == SequenceTrackType::eEvent ) {
@@ -566,6 +576,17 @@ namespace mikoto::editor {
                 if ( moved.IsAny() ) {
                     start();
                     KeyTransform( mDocument, binding, *actor, GetFrameTime(), moved );
+                }
+            }
+            else if ( type == SequenceTrackType::eMorph ) {
+                const auto target{ mDocument.mTracks[index].mProperty };
+                const auto *morphed{ FindMorphed( *mState->mActiveScene, GetId( *actor ) ) };
+                const auto *shown{ morphed ? instance->GetValues().FindMorph( GetId( *morphed ), target ) : nullptr };
+                const auto *weight{ morphed ? morphed->GetComponent<scene::MorphTargetsComponent>().FindWeight( target ) : nullptr };
+
+                if ( shown && weight && std::abs( *weight - *shown ) > kMovedValue ) {
+                    start();
+                    KeyMorph( mDocument, binding, *mState->mActiveScene, *morphed, target, GetFrameTime() );
                 }
             }
             else if ( const auto *property{ type == SequenceTrackType::eProperty ? scripting::api::FindAnimatableProperty( mDocument.mTracks[index].mProperty ) : nullptr } ) {
@@ -679,6 +700,22 @@ namespace mikoto::editor {
         if ( animated ) {
             track( SequenceTrackType::eAnimation );
             track( SequenceTrackType::eGoal );
+        }
+
+        if ( const auto *morphed{ actor ? FindMorphed( *mState->mActiveScene, GetId( *actor ) ) : nullptr } ) {
+            const auto name{ string::Format( "{}  {}", GetTrackIcon( SequenceTrackType::eMorph ), GetTrackLabel( { .mType = SequenceTrackType::eMorph } ) ) };
+
+            if ( ImGui::BeginMenu( name.c_str() ) ) {
+                const auto names{ scene::MorphSystem::GetNames( *mState->mActiveScene, *morphed ) };
+
+                if ( const auto *target{ MorphInspector::DrawTargetList( { names.data(), names.size() } ) } ) {
+                    KeyMorph( mDocument, binding, *mState->mActiveScene, *morphed, *target, GetFrameTime() );
+                    Changed();
+                    ImGui::CloseCurrentPopup();
+                }
+
+                ImGui::EndMenu();
+            }
         }
 
         track( SequenceTrackType::eActive );

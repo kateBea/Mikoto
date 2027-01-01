@@ -22,8 +22,16 @@
 
 #include <Application/PropertyWidgets.hh>
 
+#include <Core/String.hh>
+
+#include <ImGui/IconsMaterialDesign.h>
+#include <ImGui/ImGuiService.hh>
 #include <ImGui/ImGuiWidget.hh>
+#include <ImGui/Theme.hh>
 #include <imgui_stdlib.h>
+
+#include <Scene/Component.hh>
+#include <Scene/World.hh>
 
 #include <Text/LocalizationService.hh>
 
@@ -35,6 +43,114 @@ namespace mikoto::editor {
     static constexpr core::f32 kNameShare{ 2.0f };
     static constexpr core::f32 kValueShare{ 3.0f };
     static constexpr core::f32 kMinRowWidth{ 280.0f };
+
+    // The line before a row that stands out.
+    static constexpr core::f32 kMarkWidth{ 2.0f };
+    static constexpr core::f32 kMarkGap{ 5.0f };
+
+    static eastl::span<MarkedProperty> sMarkedProperties{};
+    static eastl::string sPropertyScope{};
+
+    // Letters and digits in lower case: a file's "InnerConeAngle" and the label "Inner cone angle" are the same.
+    static auto GetPlainName( const eastl::string_view name ) -> eastl::string {
+        eastl::string plain{};
+
+        for ( const char letter: name ) {
+            if ( ( letter >= 'a' && letter <= 'z' ) || ( letter >= '0' && letter <= '9' ) ) {
+                plain.push_back( letter );
+            }
+            else if ( letter >= 'A' && letter <= 'Z' ) {
+                plain.push_back( static_cast<char>( letter - 'A' + 'a' ) );
+            }
+        }
+
+        return plain;
+    }
+
+    static auto FindMarkedProperty( const eastl::string_view label ) -> MarkedProperty * {
+        if ( sMarkedProperties.empty() ) {
+            return nullptr;
+        }
+
+        auto name{ GetPlainName( text::LocalizationService::Get()->TranslateBack( label ) ) };
+
+        // What the Transform calls it.
+        if ( name == "translation" ) {
+            name = "position";
+        }
+
+        const auto found{ eastl::find_if( sMarkedProperties.begin(), sMarkedProperties.end(), [&name]( const MarkedProperty &property ) {
+            return ( property.mScope.empty() || property.mScope == sPropertyScope ) && GetPlainName( property.mName ) == name;
+        } ) };
+
+        return name.empty() || found == sMarkedProperties.end() ? nullptr : &*found;
+    }
+
+    MarkedProperties::MarkedProperties( const eastl::span<MarkedProperty> properties )
+        : mPrevious{ eastl::exchange( sMarkedProperties, properties ) } {
+    }
+
+    MarkedProperties::~MarkedProperties() {
+        sMarkedProperties = mPrevious;
+    }
+
+    PropertyScope::PropertyScope( eastl::string name )
+        : mPrevious{ eastl::exchange( sPropertyScope, eastl::move( name ) ) } {
+    }
+
+    PropertyScope::~PropertyScope() {
+        sPropertyScope = eastl::move( mPrevious );
+    }
+
+    auto DrawPropertyMark( const ImVec2 &left, const core::f32 height ) -> void {
+        ImGui::GetWindowDrawList()->AddRectFilled( { left.x - kMarkGap - kMarkWidth, left.y }, { left.x - kMarkGap, left.y + height }, imgui::GetColorU32( imgui::ThemeColor::eAccent ) );
+    }
+
+    auto DrawTakeBackButton( const core::cstr id, const eastl::string_view original ) -> bool {
+        const bool isPressed{ imgui::widget::IconButton( id, ICON_MD_UNDO, { ImGui::GetFrameHeight(), ImGui::GetFrameHeight() } ) };
+
+        if ( original.empty() ) {
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "prefab_take_back" ).c_str() );
+        }
+        else {
+            imgui::widget::ItemTooltip( "%s", string::Format( fmt::runtime( MKT_LOC( "prefab_take_back_to" ).c_str() ), original ).c_str() );
+        }
+
+        return isPressed;
+    }
+
+    auto DrawPropertyName( const eastl::string_view name, const core::f32 width, const bool isWrapped ) -> void {
+        auto *mark{ FindMarkedProperty( name ) };
+        const core::f32 start{ ImGui::GetCursorPosX() };
+        const core::f32 end{ start + ( width > 0.0f ? width : ImGui::GetContentRegionAvail().x ) };
+        const core::f32 button{ mark ? ImGui::GetFrameHeight() : 0.0f };
+
+        if ( mark ) {
+            DrawPropertyMark( ImGui::GetCursorScreenPos(), ImGui::GetFrameHeight() );
+            ImGui::PushFont( imgui::ImGuiService::Get()->GetStrongFont() );
+        }
+
+        if ( isWrapped ) {
+            ImGui::PushTextWrapPos( end - button );
+        }
+
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted( name.data(), name.data() + name.size() );
+
+        if ( isWrapped ) {
+            ImGui::PopTextWrapPos();
+        }
+
+        if ( mark ) {
+            ImGui::PopFont();
+            ImGui::SameLine();
+            ImGui::SetCursorPosX( end - button );
+            ImGui::PushID( name.data(), name.data() + name.size() );
+            mark->mIsDrawn = true;
+            mark->mIsTakenBack |= DrawTakeBackButton( "##TakeBack", mark->mOriginal );
+            ImGui::PopID();
+        }
+    }
 
     namespace {
 
@@ -59,8 +175,7 @@ namespace mikoto::editor {
                         ImGui::TableNextColumn();
                     }
 
-                    ImGui::AlignTextToFramePadding();
-                    ImGui::TextWrapped( "%.*s", static_cast<int>( visible.size() ), visible.data() );
+                    DrawPropertyName( visible, 0.0f );
 
                     if ( mTable ) {
                         ImGui::TableNextColumn();
@@ -169,8 +284,7 @@ namespace mikoto::editor {
     auto NextProperty( const eastl::string_view name, const eastl::string_view help ) -> void {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted( name.data(), name.data() + name.size() );
+        DrawPropertyName( name, 0.0f, false );
 
         if ( !help.empty() ) {
             imgui::widget::TooltipText( help );
@@ -233,10 +347,7 @@ namespace mikoto::editor {
         const core::f32 nameWidth{ ( available - gap ) * kNameShare / ( kNameShare + kValueShare ) };
         const bool isBeside{ available >= kMinRowWidth };
 
-        ImGui::PushTextWrapPos( isBeside ? start + nameWidth : 0.0f );
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted( name.data(), name.data() + name.size() );
-        ImGui::PopTextWrapPos();
+        DrawPropertyName( name, isBeside ? nameWidth : 0.0f );
 
         if ( isBeside ) {
             ImGui::SameLine();
@@ -316,6 +427,43 @@ namespace mikoto::editor {
         if ( ImGui::BeginDragDropTarget() ) {
             if ( auto dropped{ AcceptPath( payloadType ) }; !dropped.IsEmpty() ) {
                 path = dropped;
+                changed = true;
+            }
+
+            ImGui::EndDragDropTarget();
+        }
+
+        return changed;
+    }
+
+    auto DrawActorCombo( const core::cstr id, scene::World &world, core::u64 &actor, const eastl::string_view noneText ) -> bool {
+        const eastl::string none{ noneText };
+        auto changed{ false };
+        const auto *selected{ world.FindByID( actor ) };
+
+        if ( ImGui::BeginCombo( id, selected ? selected->GetComponent<scene::TagComponent>().GetTag().c_str() : none.c_str() ) ) {
+            if ( ImGui::Selectable( none.c_str(), actor == 0 ) ) {
+                actor = 0;
+                changed = true;
+            }
+
+            for ( auto &&[entity, tag]: world.GetRegistry().view<scene::TagComponent>( entt::exclude<scene::RenderPartComponent> ).each() ) {
+                ImGui::PushID( static_cast<core::i32>( entity ) );
+
+                if ( ImGui::Selectable( tag.GetTag().c_str(), tag.GetGuid() == actor ) ) {
+                    actor = tag.GetGuid();
+                    changed = true;
+                }
+
+                ImGui::PopID();
+            }
+
+            ImGui::EndCombo();
+        }
+
+        if ( ImGui::BeginDragDropTarget() ) {
+            if ( const auto *payload{ ImGui::AcceptDragDropPayload( "MIKOTO_ENTITY" ) }; payload && payload->DataSize == sizeof( core::u64 ) ) {
+                actor = *static_cast<const core::u64 *>( payload->Data );
                 changed = true;
             }
 

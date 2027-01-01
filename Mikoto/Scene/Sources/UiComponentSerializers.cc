@@ -107,6 +107,22 @@ namespace mikoto::scene {
             c["Rounding"] = command.mRounding;
             c["Value"] = command.mValue;
 
+            if ( command.mIsPixelArt ) {
+                c["PixelArt"] = true;
+            }
+
+            if ( command.mPictureActor != 0 ) {
+                c["PictureActor"] = command.mPictureActor;
+            }
+
+            if ( command.mGamepadControl != renderer::kNoGamepadControl ) {
+                c["GamepadControl"] = command.mGamepadControl;
+            }
+
+            if ( command.mIsForTouch ) {
+                c["ForTouch"] = true;
+            }
+
             if ( command.mType == renderer::CanvasCommandType::eDropdown || command.mType == renderer::CanvasCommandType::eList ) {
                 c["Selected"] = command.mSelected;
             }
@@ -163,7 +179,7 @@ namespace mikoto::scene {
             const int type = c["Type"].as<int>();
             const int layout = c["Layout"].as<int>( 0 );
 
-            if ( type < 0 || type > static_cast<int>( renderer::CanvasCommandType::eList ) || layout < 0 || layout > 2 ) {
+            if ( type < 0 || type > static_cast<int>( renderer::CanvasCommandType::eStick ) || layout < 0 || layout > 2 ) {
                 MKT_THROW_RUNTIME_ERROR( "Invalid Canvas element type or layout." );
             }
 
@@ -227,6 +243,11 @@ namespace mikoto::scene {
             command.mThickness = glm::max( 0.0f, CanvasScalar( c["Thickness"] ) );
             command.mRounding = glm::max( 0.0f, CanvasScalar( c["Rounding"] ) );
             command.mValue = glm::clamp( CanvasScalar( c["Value"] ), 0.0f, 1.0f );
+            command.mIsPixelArt = c["PixelArt"].as<bool>( false );
+            command.mPictureActor = c["PictureActor"].as<core::u64>( 0 );
+            command.mIsForTouch = c["ForTouch"].as<bool>( false );
+            command.mGamepadControl = glm::clamp( c["GamepadControl"].as<int>( renderer::kNoGamepadControl ), renderer::kNoGamepadControl,
+                static_cast<int>( platform::GamepadButton::eCount ) - 1 );
             command.mSelected = glm::max( 0, c["Selected"].as<int>( 0 ) );
             const auto texture = c["TexturePath"].as<std::string>( "" );
             const auto font = c["FontPath"].as<std::string>( "" );
@@ -315,6 +336,30 @@ namespace mikoto::scene {
         emitter << yaml::kEndMap;
     }
 
+    // Written only where it isn't left to the sheet, so older scenes stay as they are.
+    static constexpr core::cstr kLookKey{ "Look" };
+    static constexpr core::cstr kPixelLook{ "Pixels" };
+    static constexpr core::cstr kSmoothLook{ "Smooth" };
+
+    static auto WriteLook( const eastl::optional<SpriteLook> &look, yaml::Emitter &emitter ) -> void {
+        if ( look ) {
+            emitter << yaml::kKey << kLookKey << yaml::kValue << ( *look == SpriteLook::ePixels ? kPixelLook : kSmoothLook );
+        }
+    }
+
+    static constexpr core::cstr kLitKey{ "Lit" };
+
+    static auto WriteLit( const bool isLit, yaml::Emitter &emitter ) -> void {
+        if ( isLit ) {
+            emitter << yaml::kKey << kLitKey << yaml::kValue << true;
+        }
+    }
+
+    static auto ReadLook( const yaml::Node &node ) -> eastl::optional<SpriteLook> {
+        const auto text{ node[kLookKey].as<std::string>( "" ) };
+        return text == kPixelLook ? eastl::make_optional( SpriteLook::ePixels ) : text == kSmoothLook ? eastl::make_optional( SpriteLook::eSmooth ) : eastl::nullopt;
+    }
+
     // Sources use the TexturePath key, which ConvertSceneAssetPaths keeps relative to the scene.
     static auto SerializeComponent( const SpriteRendererComponent &sprite, yaml::Emitter &emitter ) -> void {
         emitter << yaml::kBeginMap;
@@ -328,22 +373,19 @@ namespace mikoto::scene {
         emitter << yaml::kKey << "SortingOrder" << yaml::kValue << sprite.mSortingOrder;
         emitter << yaml::kKey << "FlipX" << yaml::kValue << sprite.mFlipX;
         emitter << yaml::kKey << "FlipY" << yaml::kValue << sprite.mFlipY;
+        WriteLook( sprite.mLook, emitter );
+        WriteLit( sprite.mIsLit, emitter );
+
+        if ( sprite.mFlash != core::float4{} ) {
+            emitter << yaml::kKey << "Flash" << yaml::kValue;
+            EmitFloats( emitter, { sprite.mFlash.r, sprite.mFlash.g, sprite.mFlash.b, sprite.mFlash.a } );
+        }
+
         emitter << yaml::kKey << "DefaultAnimation" << yaml::kValue << sprite.mDefaultAnimation.c_str();
         emitter << yaml::kKey << "Animations" << yaml::kValue << yaml::kBeginSequence;
 
         for ( const auto &animation: sprite.mAnimations ) {
-            emitter << yaml::kBeginMap;
-            emitter << yaml::kKey << "Name" << yaml::kValue << animation.mName.c_str();
-            emitter << yaml::kKey << "Frames" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence;
-
-            for ( const auto &frame: animation.mFrames ) {
-                emitter << frame.c_str();
-            }
-
-            emitter << yaml::kEndSequence;
-            emitter << yaml::kKey << "FramesPerSecond" << yaml::kValue << animation.mFramesPerSecond;
-            emitter << yaml::kKey << "Looping" << yaml::kValue << animation.mLooping;
-            emitter << yaml::kEndMap;
+            WriteSpriteAnimation( emitter, animation );
         }
 
         emitter << yaml::kEndSequence << yaml::kEndMap;
@@ -363,25 +405,59 @@ namespace mikoto::scene {
         sprite.mSortingOrder = node["SortingOrder"].as<core::i32>( 0 );
         sprite.mFlipX = node["FlipX"].as<bool>( false );
         sprite.mFlipY = node["FlipY"].as<bool>( false );
+        sprite.mLook = ReadLook( node );
+        sprite.mIsLit = node[kLitKey].as<bool>( false );
+        sprite.mFlash = ReadFloat4( node["Flash"], core::float4{} );
         sprite.mDefaultAnimation = node["DefaultAnimation"].as<std::string>( "" ).c_str();
 
         if ( const auto animations{ node["Animations"] }; animations && animations.IsSequence() ) {
             for ( const auto &entry: animations ) {
-                SpriteAnimation animation{
-                    .mName = entry["Name"].as<std::string>( "" ).c_str(),
-                    .mFramesPerSecond = entry["FramesPerSecond"].as<core::f32>( 10.0f ),
-                    .mLooping = entry["Looping"].as<bool>( true ),
-                };
-
-                for ( const auto &frame: entry["Frames"] ) {
-                    animation.mFrames.push_back( frame.as<std::string>( "" ).c_str() );
-                }
-
-                sprite.mAnimations.push_back( eastl::move( animation ) );
+                sprite.mAnimations.push_back( ReadSpriteAnimation( entry ) );
             }
         }
 
         return sprite;
+    }
+
+    static constexpr eastl::array<core::cstr, static_cast<core::usize>( TileKind::eCount )> kTileKinds{ "Single", "Edges", "Mix" };
+
+    // Only what a plain tile doesn't have.
+    static auto WriteTileKind( const TileLegendEntry &tile, yaml::Emitter &emitter ) -> void {
+        if ( tile.mKind != TileKind::eSingle ) {
+            emitter << yaml::kKey << "Kind" << yaml::kValue << kTileKinds[static_cast<core::usize>( tile.mKind )];
+            emitter << yaml::kKey << "Frames" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence;
+
+            for ( const auto &frame: tile.mFrames ) {
+                emitter << frame.c_str();
+            }
+
+            emitter << yaml::kEndSequence;
+        }
+
+        if ( const auto &motion{ tile.mMotion }; motion.mPictures > 1 ) {
+            emitter << yaml::kKey << "Pictures" << yaml::kValue << motion.mPictures;
+            emitter << yaml::kKey << "PicturesPerSecond" << yaml::kValue << motion.mPicturesPerSecond;
+            emitter << yaml::kKey << "PictureStepX" << yaml::kValue << motion.mStep.x;
+            emitter << yaml::kKey << "PictureStepY" << yaml::kValue << motion.mStep.y;
+        }
+    }
+
+    static auto ReadTileKind( const yaml::Node &node, TileLegendEntry &tile ) -> void {
+        const auto kind{ node["Kind"].as<std::string>( "" ) };
+        const auto found{ eastl::find_if( kTileKinds.begin(), kTileKinds.end(), [&kind]( const core::cstr name ) { return kind == name; } ) };
+        tile.mKind = found != kTileKinds.end() ? static_cast<TileKind>( found - kTileKinds.begin() ) : TileKind::eSingle;
+
+        if ( const auto frames{ node["Frames"] }; frames && frames.IsSequence() ) {
+            for ( const auto &frame: frames ) {
+                tile.mFrames.push_back( frame.as<std::string>( "" ).c_str() );
+            }
+        }
+
+        tile.mMotion = {
+            .mPictures = std::max( node["Pictures"].as<core::u32>( 1u ), 1u ),
+            .mPicturesPerSecond = node["PicturesPerSecond"].as<core::f32>( tile.mMotion.mPicturesPerSecond ),
+            .mStep = { node["PictureStepX"].as<core::i32>( 0 ), node["PictureStepY"].as<core::i32>( 0 ) },
+        };
     }
 
     static auto SerializeComponent( const TilemapComponent &tilemap, yaml::Emitter &emitter ) -> void {
@@ -391,6 +467,8 @@ namespace mikoto::scene {
         emitter << yaml::kKey << "Color" << yaml::kValue;
         EmitFloats( emitter, { tilemap.mColor.r, tilemap.mColor.g, tilemap.mColor.b, tilemap.mColor.a } );
         emitter << yaml::kKey << "SortingOrder" << yaml::kValue << tilemap.mSortingOrder;
+        WriteLook( tilemap.mLook, emitter );
+        WriteLit( tilemap.mIsLit, emitter );
 
         if ( tilemap.mFirstCell != core::int2{} ) {
             emitter << yaml::kKey << "FirstCellX" << yaml::kValue << tilemap.mFirstCell.x;
@@ -401,9 +479,10 @@ namespace mikoto::scene {
 
         for ( const auto &entry: tilemap.mLegend ) {
             emitter << yaml::kFlow << yaml::kBeginMap;
-            emitter << yaml::kKey << "Symbol" << yaml::kValue << std::string( 1, entry.mSymbol );
+            emitter << yaml::kKey << "Symbol" << yaml::kValue << WriteTileSymbols( { &entry.mSymbol, 1 } ).c_str();
             emitter << yaml::kKey << "Frame" << yaml::kValue << entry.mFrame.c_str();
             emitter << yaml::kKey << "Solid" << yaml::kValue << entry.mSolid;
+            WriteTileKind( entry, emitter );
             emitter << yaml::kEndMap;
         }
 
@@ -412,10 +491,22 @@ namespace mikoto::scene {
 
         // Quoted, so leading spaces survive.
         for ( const auto &row: tilemap.mRows ) {
-            emitter << yaml::kDoubleQuoted << row.c_str();
+            emitter << yaml::kDoubleQuoted << WriteTileSymbols( row ).c_str();
         }
 
-        emitter << yaml::kEndSequence << yaml::kEndMap;
+        emitter << yaml::kEndSequence;
+
+        if ( eastl::any_of( tilemap.mTurns.begin(), tilemap.mTurns.end(), []( const eastl::string &row ) { return row.find_first_not_of( '0' ) != eastl::string::npos; } ) ) {
+            emitter << yaml::kKey << "Turns" << yaml::kValue << yaml::kBeginSequence;
+
+            for ( const auto &row: tilemap.mTurns ) {
+                emitter << yaml::kDoubleQuoted << row.c_str();
+            }
+
+            emitter << yaml::kEndSequence;
+        }
+
+        emitter << yaml::kEndMap;
     }
 
     static auto DeserializeTilemap( const yaml::Node &node ) -> TilemapComponent {
@@ -424,21 +515,33 @@ namespace mikoto::scene {
         tilemap.mCellSize = std::max( node["CellSize"].as<core::f32>( 1.0f ), 0.001f );
         tilemap.mColor = ReadFloat4( node["Color"], core::float4{ 1.0f } );
         tilemap.mSortingOrder = node["SortingOrder"].as<core::i32>( 0 );
+        tilemap.mLook = ReadLook( node );
+        tilemap.mIsLit = node[kLitKey].as<bool>( false );
         tilemap.mFirstCell = { node["FirstCellX"].as<core::i32>( 0 ), node["FirstCellY"].as<core::i32>( 0 ) };
 
         if ( const auto legend{ node["Legend"] }; legend && legend.IsSequence() ) {
             for ( const auto &entry: legend ) {
-                const auto symbol{ entry["Symbol"].as<std::string>( "" ) };
+                const auto symbol{ ReadTileSymbols( entry["Symbol"].as<std::string>( "" ).c_str() ) };
 
                 if ( !symbol.empty() ) {
-                    tilemap.mLegend.push_back( { .mSymbol = symbol.front(), .mFrame = entry["Frame"].as<std::string>( "" ).c_str(), .mSolid = entry["Solid"].as<bool>( true ) } );
+                    auto &tile{ tilemap.mLegend.push_back() };
+                    tile.mSymbol = symbol.front();
+                    tile.mFrame = entry["Frame"].as<std::string>( "" ).c_str();
+                    tile.mSolid = entry["Solid"].as<bool>( true );
+                    ReadTileKind( entry, tile );
                 }
             }
         }
 
         if ( const auto rows{ node["Rows"] }; rows && rows.IsSequence() ) {
             for ( const auto &row: rows ) {
-                tilemap.mRows.push_back( row.as<std::string>( "" ).c_str() );
+                tilemap.mRows.push_back( ReadTileSymbols( row.as<std::string>( "" ).c_str() ) );
+            }
+        }
+
+        if ( const auto turns{ node["Turns"] }; turns && turns.IsSequence() ) {
+            for ( const auto &row: turns ) {
+                tilemap.mTurns.push_back( row.as<std::string>( "" ).c_str() );
             }
         }
 
@@ -608,6 +711,19 @@ namespace mikoto::scene {
         return InstallComponent( component );
     }
 
+    // An image may show what an actor's camera sees.
+    static auto ReconnectCanvas( ActorReferences &references ) -> void {
+        if ( !references.mActor.HasComponent<CanvasComponent>() ) {
+            return;
+        }
+
+        for ( auto &command: references.mActor.GetComponent<CanvasComponent>().GetCanvas().GetEditableCommands() ) {
+            if ( command.mPictureActor != 0 ) {
+                command.mPictureActor = references.mFind( command.mPictureActor );
+            }
+        }
+    }
+
     auto AddUiSerializers( ComponentSerializers &serializers ) -> void {
         serializers.Add( {
             .mKey = "SpriteRendererComponent",
@@ -631,6 +747,22 @@ namespace mikoto::scene {
                 return InstallComponent( DeserializeTilemap( reader.mNode ) );
             },
             .mCopy = &CopyComponent<TilemapComponent>,
+        } );
+
+        serializers.Add( {
+            .mKey = "ShadowCaster2DComponent",
+            .mHas = &HasComponentToWrite<ShadowCaster2DComponent>,
+            .mWrite = []( ComponentWriter &writer ) {
+                writer.mOutput << yaml::kBeginMap;
+                writer.mOutput << yaml::kKey << "Height" << yaml::kValue << writer.mActor.GetComponent<ShadowCaster2DComponent>().mHeight;
+                writer.mOutput << yaml::kEndMap;
+            },
+            .mRead = []( const ComponentReader &reader ) {
+                ShadowCaster2DComponent caster{};
+                caster.mHeight = std::max( reader.mNode["Height"].as<core::f32>( caster.mHeight ), 0.0f );
+                return InstallComponent( caster );
+            },
+            .mCopy = &CopyComponent<ShadowCaster2DComponent>,
         } );
 
         serializers.Add( {
@@ -663,6 +795,7 @@ namespace mikoto::scene {
             },
             .mRead = &ReadCanvas,
             .mCopy = &CopyComponent<CanvasComponent>,
+            .mReconnect = &ReconnectCanvas,
         } );
     }
 }// namespace mikoto::scene

@@ -46,6 +46,7 @@
 #endif
 
 #include <Scripting/Behaviour/ProjectScripts.hh>
+#include <Scripting/Game/GameControls.hh>
 #include <Scripting/Game/GameSettings.hh>
 
 namespace mikoto::scripting {
@@ -192,7 +193,7 @@ namespace mikoto::scripting {
         return sRevision;
     }
 
-    auto GameSettings::GetFilePath() -> filesystem::Path {
+    auto GameSettings::GetUserFolder() -> filesystem::Path {
         const auto project{ ProjectScripts::GetDirectory().GetPathTyped<std::filesystem::path>().filename().u8string() };
         char *folder{ SDL_GetPrefPath( kOrganization, reinterpret_cast<const char *>( project.c_str() ) ) };
 
@@ -202,9 +203,14 @@ namespace mikoto::scripting {
 
         // SDL gives UTF-8.
         const std::u8string utf8{ reinterpret_cast<const char8_t *>( folder ) };
-        const auto path{ std::filesystem::path{ utf8 } / ( ProjectScripts::IsEditor() ? kEditorFile : kGameFile ) };
         SDL_free( folder );
-        return filesystem::Path{ path };
+        return filesystem::Path{ std::filesystem::path{ utf8 } };
+    }
+
+    auto GameSettings::GetFilePath() -> filesystem::Path {
+        const auto folder{ GetUserFolder() };
+        const auto *file{ ProjectScripts::IsEditor() ? kEditorFile : kGameFile };
+        return folder.IsEmpty() ? folder : filesystem::Path{ folder.GetPathTyped<std::filesystem::path>() / file };
     }
 
     auto GameSettings::Load() -> void {
@@ -212,6 +218,7 @@ namespace mikoto::scripting {
 
         auto values{ sDefaults };
         const auto path{ GetFilePath() };
+        GameControls::ResetAll();
 
         try {
             if ( !path.IsEmpty() && std::filesystem::exists( path.GetPathTyped<std::filesystem::path>() ) ) {
@@ -242,6 +249,8 @@ namespace mikoto::scripting {
                 values.mBloom = quality["Bloom"].as<bool>( values.mBloom );
                 values.mRayTracedShadows = quality["RayTracedShadows"].as<bool>( values.mRayTracedShadows );
                 values.mIndirectLightQuality = readQuality( "IndirectLightQuality", values.mIndirectLightQuality, GameIndirectLightQuality::eBest );
+
+                GameControls::Deserialize( document["Controls"] );
 
                 values.mMasterVolume = audio["Master"].as<core::f32>( values.mMasterVolume );
 
@@ -319,7 +328,10 @@ namespace mikoto::scripting {
             out << yaml::kKey << volume.mName.c_str() << yaml::kValue << volume.mValue;
         }
 
-        out << yaml::kEndMap << yaml::kEndMap << yaml::kEndMap;
+        out << yaml::kEndMap << yaml::kEndMap;
+        out << yaml::kKey << "Controls" << yaml::kValue;
+        GameControls::Serialize( out );
+        out << yaml::kEndMap;
 
         std::ofstream stream{ path.GetPathTyped<std::filesystem::path>(), std::ios::binary | std::ios::trunc };
 

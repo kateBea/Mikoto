@@ -332,6 +332,9 @@ namespace mikoto::renderer {
          */
         const scene::Camera *mShutterOpen{};
 
+        /** Whether canvases over the whole picture are drawn. A picture for a screen in the world has none. */
+        bool mShowsOverlays{ true };
+
         // Game UI documents drawn over the image ( ui::kScreenTarget for the game's own view );
         // editor and preview views draw none.
         ui::UiTargetId mUiTarget{ ui::kNoUiTarget };
@@ -379,8 +382,7 @@ namespace mikoto::renderer {
          *
          * @return Sorted unique nonzero IDs; empty when unavailable.
          */
-        MKT_NODISCARD virtual auto ReadSelectionRectangle( const ReadPixelViewportInfo &first,
-            const ReadPixelViewportInfo &last ) const -> eastl::vector<core::u32> = 0;
+        MKT_NODISCARD virtual auto ReadSelectionRectangle( const ReadPixelViewportInfo &first, const ReadPixelViewportInfo &last ) const -> eastl::vector<core::u32> = 0;
 
         virtual ~IScenePicking() = default;
     };
@@ -483,16 +485,24 @@ namespace mikoto::renderer {
         eastl::vector<core::f32> mCoverage{};
     };
 
+    /** A picture to take of the next frame. */
+    struct CaptureRequest {
+        /** The PNG file, written once the frame has finished on the GPU Device. */
+        filesystem::Path mFile{};
+
+        /** The picture is made smaller, by a whole factor, until it is no higher; 0 keeps its size. */
+        core::u32 mMaxHeight{};
+    };
+
     /** Takes pictures of what a scene renderer drew. */
     class ISceneCapture {
     public:
         /**
          * Saves the next rendered frame, as presented and without the info overlay, to a PNG file.
          *
-         * @param file Destination path, written once the frame has finished on the GPU.
          * @return False while an earlier capture is still in flight.
          */
-        MKT_NODISCARD virtual auto RequestCapture( const filesystem::Path &file ) -> bool = 0;
+        MKT_NODISCARD virtual auto RequestCapture( const CaptureRequest &request ) -> bool = 0;
 
         /**
          * Reads the view's scene-linear radiance back after the next rendered frame: the path

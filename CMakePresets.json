@@ -118,6 +118,17 @@
         "MIKOTO_EDITOR_TRACY_VIEWER": false,
         "MIKOTO_ENABLE_TRACY_PROFILING": false
       }
+    },
+    {
+      "name": "android-release",
+      "displayName": "Android release (the player for phones)",
+      "inherits": "common",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "MIKOTO_BUILD_EDITOR": false,
+        "MIKOTO_DEPENDENCY_PROVIDER": "VCPKG",
+        "VCPKG_TARGET_TRIPLET": "arm64-android-mikoto"
+      }
     }
   ],
   "buildPresets": [
@@ -175,6 +186,13 @@
       "configurePreset": "linux-distribution",
       "targets": [
         "MikotoDistribution"
+      ]
+    },
+    {
+      "name": "android-release",
+      "configurePreset": "android-release",
+      "targets": [
+        "MikotoRuntime"
       ]
     }
   ]

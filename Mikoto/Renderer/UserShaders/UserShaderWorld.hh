@@ -84,6 +84,7 @@ namespace mikoto::renderer {
         rhi::BufferHandle mBuffer{};
         core::usize mSize{};
         core::u64 mRecordedFrame{}; /**< 0 until its copy was recorded */
+        eastl::vector<core::ubyte> mBytes{}; /**< instead of the buffer, where the processor has the contents anyway */
 
         /** Whether the copy is finished; a few frames after it was asked for. */
         MKT_NODISCARD auto IsReady() const -> bool;
@@ -142,6 +143,9 @@ namespace mikoto::renderer {
         /** A box around all of it in the world; views that don't see it skip the draw. No size: always drawn. */
         core::float3 mCenter{};
         core::float3 mExtent{};
+
+        /** Whether a camera sees it, and its shader is still the one that it was made for. */
+        MKT_NODISCARD auto IsShown( const core::float4x4 &viewProjection ) const -> bool;
     };
 
     /** Where in a view's frame a pass runs. */

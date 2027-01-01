@@ -121,23 +121,12 @@ namespace mikoto::scripting::api {
     }
 
     auto Actor::GetActiveSelf( scene::Actor &self ) -> bool {
-        return self.GetComponent<scene::TagComponent>().IsActive();
+        return self.GetComponent<scene::TagComponent>().IsActiveSelf();
     }
 
     // An inactive parent deactivates everything under it, as in Unity's hierarchy.
     auto Actor::GetActiveInHierarchy( scene::Actor &self ) -> bool {
-        auto &world{ ScriptContext::RequireCurrent() };
-
-        for ( const auto *current{ &self }; current != nullptr; ) {
-            if ( !current->GetComponent<scene::TagComponent>().IsActive() ) {
-                return false;
-            }
-
-            const auto &parent{ current->GetComponent<scene::RelationComponent>().GetParent() };
-            current = parent ? world.FindByID( *parent ) : nullptr;
-        }
-
-        return true;
+        return self.GetComponent<scene::TagComponent>().IsActive();
     }
 
     auto Actor::GetTransform( scene::Actor &self ) -> scene::Actor * {
@@ -214,9 +203,12 @@ namespace mikoto::scripting::api {
             case ComponentType::eLight: return visit.template operator()<scene::LightComponent>();
             case ComponentType::eCamera: return visit.template operator()<scene::CameraComponent>();
             case ComponentType::eAudioSource: return visit.template operator()<scene::AudioSourceComponent>();
+            case ComponentType::eMusic: return visit.template operator()<scene::MusicComponent>();
             case ComponentType::eAnimator: return visit.template operator()<scene::AnimatorComponent>();
+            case ComponentType::eMorphTargets: return visit.template operator()<scene::MorphTargetsComponent>();
             case ComponentType::eRagdoll: return visit.template operator()<scene::RagdollComponent>();
             case ComponentType::eCharacterController: return visit.template operator()<scene::CharacterControllerComponent>();
+            case ComponentType::eNavigationAgent: return visit.template operator()<scene::NavigationAgentComponent>();
             case ComponentType::eVehicle: return visit.template operator()<scene::VehicleComponent>();
             case ComponentType::eCanvas: return visit.template operator()<scene::CanvasComponent>();
             case ComponentType::eParticleSystem: return visit.template operator()<particles::ParticleSimulatorComponent>();

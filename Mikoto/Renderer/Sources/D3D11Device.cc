@@ -1824,6 +1824,11 @@ namespace mikoto::renderer::d3d11 {
         return false;
     }
 
+    auto Device::SupportsASTCTextureCompression() const -> bool {
+        // Graphics cards of computers don't have it.
+        return false;
+    }
+
     auto Device::CreateFence( MKT_UNUSED_VAR core::u64 fenceInitialValue ) -> renderer::rhi::FenceHandle {
         MKT_BEGIN_PROFILER();
         renderer::rhi::FenceHandle fence{ core::Ref<Fence>::New() };

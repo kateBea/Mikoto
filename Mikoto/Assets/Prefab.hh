@@ -57,7 +57,7 @@ namespace mikoto::asset {
      * Reusable, single-root actor hierarchy stored as .mktprefab or .mktprefab.zst.
      * Uses the world component codec for capture and reconstruction.
      * PrefabData owns the archive, with no live registry, physics world or renderer.
-     * Instances receive independent actor IDs; nested prefab links and overrides are deferred.
+     * Instances receive independent actor IDs, and those of a file follow it ( scene::PrefabLinks ).
      */
     class Prefab final : public core::ISerializable {
     public:
@@ -90,9 +90,13 @@ namespace mikoto::asset {
          *
          * @param source World owning root, borrowed for this call.
          * @param root Actor to capture with its hierarchy; its external parent is detached.
+         * @param keepsLink The prefab goes on following the one that root is an instance of: a variant.
          * @pre Called on the source world's owning thread.
          */
-        auto Capture( const scene::World& source, const scene::Actor& root ) -> void;
+        auto Capture( const scene::World& source, const scene::Actor& root, bool keepsLink = false ) -> void;
+
+        /** Takes actors that were captured before, and keeps its name. Throws if they aren't one hierarchy. */
+        auto SetContents( scene::ActorArchive archive ) -> void;
 
         /** Discards archived actors while retaining the asset name and compression setting. */
         auto Clear() -> void;
@@ -156,6 +160,9 @@ namespace mikoto::asset {
          * @return True when a hierarchy is available; false for an empty asset.
          */
         MKT_NODISCARD auto HasContents() const -> bool;
+
+        /** The prefabs in it, each once. */
+        MKT_NODISCARD auto GetLinkedPrefabs() const -> std::vector<filesystem::Path>;
 
         /**
          * Retrieves the archived hierarchy's actor count.

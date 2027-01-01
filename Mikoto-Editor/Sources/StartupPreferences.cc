@@ -19,6 +19,8 @@
 
 #include <Core/Types.hh>
 
+#include <Filesystem/FileSystem.hh>
+
 #include <Application/Configuration.hh>
 #include <Application/ProjectApiDialog.hh>
 #include <Application/StartupPreferences.hh>
@@ -31,20 +33,7 @@ namespace mikoto::editor {
     static constexpr std::string_view kProjectApi{ "project_api" };
 
     auto GetUserDirectory() -> std::filesystem::path {
-#if defined( _WIN32 )
-        if ( const char *path{ std::getenv( "APPDATA" ) } ) {
-            return std::filesystem::path{ path } / "Mikoto";
-        }
-#else
-        if ( const char *path{ std::getenv( "XDG_CONFIG_HOME" ) } ) {
-            return std::filesystem::path{ path } / "Mikoto";
-        }
-
-        if ( const char *path{ std::getenv( "HOME" ) } ) {
-            return std::filesystem::path{ path } / ".config" / "Mikoto";
-        }
-#endif
-        return std::filesystem::temp_directory_path() / "Mikoto";
+        return filesystem::GetSettingsDirectory();
     }
 
     auto GetPreferencesPath() -> std::filesystem::path {

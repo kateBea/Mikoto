@@ -52,11 +52,15 @@ namespace mikoto::renderer {
         core::float4 mRect{}; /**< left, bottom, right, top in the actor's space */
         core::float4 mUv{};
         core::float4 mColor{ 1.0f };
+        core::float4 mFlash{}; /**< added to it, as much as its alpha says */
         rhi::TextureHandle mTexture{};
+        bool mIsPixelArt{}; /**< hard edges between its pixels */
+        core::u32 mQuarters{}; /**< quarter turns of its picture, clockwise */
     };
 
-    /** The world's sprites and tiles whose textures are ready, by sorting order, then far to near. */
-    auto GatherSpriteQuads( const scene::World &world, const core::float4x4 &viewProjection, eastl::vector<SpriteQuad> &sprites ) -> void;
+    /** The world's sprites and tiles whose textures are ready, by sorting order, then far to near. Lit ones are meshes instead
+     * ( scene::SpriteMeshSystem ). A camera for pixel art places them on its pixels. */
+    auto GatherSpriteQuads( const scene::World &world, const scene::Camera &camera, eastl::vector<SpriteQuad> &sprites ) -> void;
 
     /** The sprite's corners in clip space, in ActorQuad's order. */
     auto GetSpriteCorners( const SpriteQuad &sprite, const core::float4x4 &viewProjection, core::float4 ( &corners )[4] ) -> void;

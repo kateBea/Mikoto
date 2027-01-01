@@ -94,8 +94,28 @@ namespace mikoto::scripting::api {
         RequireSprite( self ).mSortingOrder = value;
     }
 
+    auto SpriteRenderer::GetIsLit( scene::Actor &self ) -> bool {
+        return RequireSprite( self ).mIsLit;
+    }
+
+    auto SpriteRenderer::SetIsLit( scene::Actor &self, const bool value ) -> void {
+        RequireSprite( self ).mIsLit = value;
+    }
+
+    auto SpriteRenderer::GetFlash( scene::Actor &self ) -> core::float4 {
+        return RequireSprite( self ).mFlash;
+    }
+
+    auto SpriteRenderer::SetFlash( scene::Actor &self, const core::float4 &value ) -> void {
+        RequireSprite( self ).mFlash = value;
+    }
+
     auto SpriteRenderer::Play( scene::Actor &self, eastl::string_view animation ) -> bool {
-        return RequirePlayback( self ).Play( RequireSprite( self ), animation );
+        const auto &sprite{ RequireSprite( self ) };
+        auto &slot{ self.GetOrEmplace<scene::SpriteSheetSlot>() };
+        slot.Follow( sprite.mSource );
+        const auto sheet{ slot.GetSheet() };
+        return RequirePlayback( self ).Play( sprite, sheet.get(), animation );
     }
 
     auto SpriteRenderer::Stop( scene::Actor &self ) -> void {
@@ -130,16 +150,27 @@ namespace mikoto::scripting::api {
         return RequireTilemap( self ).mCellSize;
     }
 
+    auto Tilemap::GetIsLit( scene::Actor &self ) -> bool {
+        return RequireTilemap( self ).mIsLit;
+    }
+
+    auto Tilemap::SetIsLit( scene::Actor &self, const bool value ) -> void {
+        RequireTilemap( self ).mIsLit = value;
+    }
+
     auto Tilemap::GetTile( scene::Actor &self, core::i32 x, core::i32 y ) -> eastl::string {
-        return eastl::string( 1, RequireTilemap( self ).GetTile( x, y ) );
+        const auto symbol{ RequireTilemap( self ).GetTile( x, y ) };
+        return scene::WriteTileSymbols( { &symbol, 1 } );
     }
 
     auto Tilemap::SetTile( scene::Actor &self, core::i32 x, core::i32 y, eastl::string_view symbol ) -> void {
-        if ( symbol.size() != 1 ) {
+        const auto symbols{ scene::ReadTileSymbols( symbol ) };
+
+        if ( symbols.size() != 1 ) {
             ThrowScriptError( "a tile is one character of the legend ( a space empties the cell )" );
         }
 
-        RequireTilemap( self ).SetTile( x, y, symbol.front() );
+        RequireTilemap( self ).SetTile( x, y, symbols.front() );
     }
 
     auto Tilemap::WorldToCell( scene::Actor &self, const core::float3 &position ) -> core::float2 {

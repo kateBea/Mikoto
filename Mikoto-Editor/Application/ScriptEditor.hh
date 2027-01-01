@@ -29,6 +29,8 @@
 
 #include <ImGui/TextEditor.hh>
 
+#include <Scripting/Behaviour/LuaCompletion.hh>
+
 #include <Application/CodeSymbols.hh>
 #include <Application/CodeView.hh>
 
@@ -43,6 +45,9 @@ namespace mikoto::editor {
 
         /** Opens the script in a tab, or goes to the one it has. */
         auto Open( const filesystem::Path &path ) -> void;
+
+        /** The same, at a line counted from 1. */
+        auto ShowLine( const filesystem::Path &path, core::i32 line ) -> void;
 
         auto Draw() -> void;
 
@@ -74,6 +79,12 @@ namespace mikoto::editor {
             bool mIsError{};
         };
 
+        // What a variable is worth while a script stands still, behind the line that set it.
+        struct LineValue {
+            core::i32 mLine{};
+            eastl::string mText{};
+        };
+
         struct Document {
             filesystem::Path mPath{};
             imgui::TextEditor mText{};
@@ -89,6 +100,12 @@ namespace mikoto::editor {
             core::u64 mRevision{ eastl::numeric_limits<core::u64>::max() };
             core::u64 mBuild{ eastl::numeric_limits<core::u64>::max() };
 
+            // Lines counted from 0, as the debugger has them, and what it read in the call it shows.
+            eastl::vector<core::i32> mBreakpoints{};
+            eastl::vector<LineValue> mValues{};
+            core::u64 mValuesStop{};
+            core::usize mValuesCall{};
+
             bool mIsUnsaved{};
             bool mIsMissing{};
             bool mChangedOnDisk{}; /**< While it has unsaved changes. */
@@ -103,6 +120,13 @@ namespace mikoto::editor {
         auto DrawTools( Document &document ) -> void;
         auto DrawNotice( Document &document ) -> void;
         auto DrawTextMenu( Document &document ) -> void;
+
+        // The debugger, for Luau scripts: where the game stands, over the text, and the breakpoints beside it.
+        auto DrawDebugging( Document &document ) -> void;
+        auto DrawMargin( const Document &document, const imgui::TextMarginLine &line ) -> void;
+        auto RefreshBreakpoints( Document &document ) -> void;
+        auto KeepBreakpoints( Document &document ) -> void;
+        auto RefreshValues( Document &document ) -> void;
         auto DrawStatus( Document &document ) -> void;
         auto DrawProblems( Document &document ) -> void;
         auto DrawSavePrompt() -> void;
@@ -142,6 +166,7 @@ namespace mikoto::editor {
         bool mTakesFocus{};
 
         GoToLinePrompt mGoToLine{};
+        scripting::LuaCompletion mLuaCompletion{};
 
         // The changed scripts the user is asked about, and what follows.
         eastl::vector<filesystem::Path> mAsked{};

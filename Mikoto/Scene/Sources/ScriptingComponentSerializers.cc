@@ -19,6 +19,7 @@
 
 #include <Scene/Component.hh>
 #include <Scene/ComponentSerializer.hh>
+#include <Scene/PrefabLinks.hh>
 #include <Scene/SerializationHelpers.hh>
 #include <Scene/World.hh>
 
@@ -163,6 +164,21 @@ namespace mikoto::scene {
         return component;
     }
 
+    // A field can mean an actor of the same prefab or duplicate.
+    static auto ReconnectBehaviours( ActorReferences &references ) -> void {
+        if ( !references.mActor.HasComponent<BehaviourComponent>() ) {
+            return;
+        }
+
+        auto &behaviours{ references.mActor.GetComponent<BehaviourComponent>() };
+
+        for ( const auto &slot: behaviours.GetSlots() ) {
+            if ( const auto fields{ MapFieldReferences( { slot.mFields.data(), slot.mFields.size() }, references.mFind ) } ) {
+                ( void )behaviours.SetFields( slot.mId, { fields->data(), fields->size() } );
+            }
+        }
+    }
+
     auto AddScriptingSerializers( ComponentSerializers &serializers ) -> void {
         // Plain data: a copy gets its own instances from the behaviour system.
         serializers.Add( {
@@ -175,6 +191,7 @@ namespace mikoto::scene {
                 return InstallComponent( DeserializeBehaviours( reader.mNode ) );
             },
             .mCopy = &CopyComponent<BehaviourComponent>,
+            .mReconnect = &ReconnectBehaviours,
         } );
 
         serializers.Add( {

@@ -16,7 +16,7 @@
 
 [shader( "fragment" )]
 float main( SurfaceInput input, bool rasterFrontFace : SV_IsFrontFace ) : SV_Target0 {
-    float alpha = baseColor.Sample( materialSampler, SurfaceUV( input, draw.UVSets.x ) ).a * draw.BaseColor.a * input.Color.a;
+    float alpha = SampleSurface( baseColor, input, draw.UVSets.x ).a * draw.BaseColor.a * input.Color.a;
     SurfaceFrontFacing( rasterFrontFace );
     float coverage = SurfaceAlpha( alpha );
 

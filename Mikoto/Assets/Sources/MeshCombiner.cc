@@ -31,10 +31,11 @@ namespace mikoto::asset {
         return node.mGeometrySourceIndex < 0 ? index : static_cast<usize>( node.mGeometrySourceIndex );
     }
 
-    // Whether a node's mesh can join others: skinned meshes, and those attached to a rig, move on their own.
+    // Whether a node's mesh can join others: skinned meshes, and those attached to a rig, move on their own. Morph targets
+    // belong to the vertices of one mesh.
     static auto IsCombinable( const MeshNodeDescription &node ) -> bool {
         return node.mHasGeometry && node.mSkinBinding.mJoints.empty() && !node.mSkinBinding.mIsRigidAttachment &&
-               !node.mIsPunctualLight && !node.mCamera;
+               !node.mIsPunctualLight && !node.mCamera && node.mMorphTargets.empty();
     }
 
     auto AppendMesh( const MeshNodeDescription &geometry, const float4x4 &transform, MeshNodeDescription &combined ) -> void {

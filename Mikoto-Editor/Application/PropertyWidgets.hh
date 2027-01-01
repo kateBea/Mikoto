@@ -18,10 +18,20 @@
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 
+#include <EASTL/span.h>
+#include <EASTL/string.h>
+#include <EASTL/string_view.h>
+
+#include <imgui.h>
+
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
 #include <Filesystem/Path.hh>
+
+namespace mikoto::scene {
+    class World;
+}
 
 namespace mikoto::editor {
 
@@ -80,8 +90,56 @@ namespace mikoto::editor {
     /** A switch right after its name, for toolbars and graph nodes. */
     auto DrawInlineSwitch( eastl::string_view label, bool &value ) -> bool;
 
+    /**
+     * A property's name at the cursor, as the rows here draw it ( MarkedProperties ).
+     * @param width Of its column, or 0 for all there is.
+     */
+    auto DrawPropertyName( eastl::string_view name, core::f32 width, bool isWrapped = true ) -> void;
+
+    /** A property that stands out, because its value isn't the usual one, and can go back to that. */
+    struct MarkedProperty {
+        eastl::string mName{};     /**< as its file calls it */
+        eastl::string mScope{};    /**< the PropertyScope that it has to be in, or empty */
+        eastl::string mOriginal{}; /**< the usual value, for people */
+
+        bool mIsDrawn{};     /**< a row with this name was there */
+        bool mIsTakenBack{}; /**< its button was pressed */
+    };
+
+    /** The rows drawn while it exists look for their names among these. */
+    class MarkedProperties final : public core::INonCopyable, public core::INonMoveable {
+    public:
+        explicit MarkedProperties( eastl::span<MarkedProperty> properties );
+        ~MarkedProperties();
+
+    private:
+        eastl::span<MarkedProperty> mPrevious{};
+    };
+
+    /** Rows drawn while it exists belong to one of several things of the same kind, such as one of an actor's scripts. */
+    class PropertyScope final : public core::INonCopyable, public core::INonMoveable {
+    public:
+        explicit PropertyScope( eastl::string name );
+        ~PropertyScope();
+
+    private:
+        eastl::string mPrevious{};
+    };
+
+    /** The line before a row that stands out. @param left Where the row starts on the screen. */
+    auto DrawPropertyMark( const ImVec2 &left, core::f32 height ) -> void;
+
+    /** The button that takes a value back, as tall as a row. @param original The value it goes back to, or empty. */
+    auto DrawTakeBackButton( core::cstr id, eastl::string_view original ) -> bool;
+
     /** A line of text, as long as an ImGui input holds. */
     auto EditText( core::cstr label, eastl::string &text ) -> bool;
+
+    /**
+     * A dropdown of the scene's actors, on which one can be dropped as well.
+     * @param noneText What 0 is called.
+     */
+    auto DrawActorCombo( core::cstr id, scene::World &world, core::u64 &actor, eastl::string_view noneText ) -> bool;
 
 }// namespace mikoto::editor
 

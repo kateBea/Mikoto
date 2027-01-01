@@ -114,6 +114,26 @@ namespace mikoto::physics {
         bool mPinned{};
     };
 
+    /** A body that no force moves, as whoever looks for ways around it sees it. */
+    struct StillBody {
+        entt::entity mEntity{ entt::null };
+        core::u64 mVersion{}; /**< another one when its shape changed */
+        core::double3 mPosition{};
+        core::quat mRotation{ 1, 0, 0, 0 };
+        core::u32 mLayer{};
+    };
+
+    /** A shape of a still body: a collider, a part of a compound, or a piece of something breakable. */
+    struct StillShape {
+        ColliderShapeDescription mDescription{};
+        core::double3 mPosition{};
+        core::quat mRotation{ 1, 0, 0, 0 };
+
+        // What the description points into.
+        asset::ModelHandle mModel{};
+        eastl::shared_ptr<const asset::Fracture> mFracture{};
+    };
+
     /** Keeps one scene and its physics world in step. It reads the physics
      * components, turns them into actors, joints and features of the world, and writes the
      * simulated poses back. The world never sees the scene, so every backend shares this code.
@@ -252,6 +272,10 @@ namespace mikoto::physics {
         MKT_NODISCARD auto FindFractureGraph( entt::entity entity ) const -> const FractureGraph *;
 
         MKT_NODISCARD auto GetLoosePieceCount() const -> core::usize;
+
+        /** Every static and kinematic body that is no trigger, and what still stands of breakable actors. */
+        auto VisitStillBodies( const eastl::function<void( const StillBody & )> &visit ) const -> void;
+        MKT_NODISCARD auto ReadStillBody( entt::entity entity ) const -> eastl::vector<StillShape>;
 
         MKT_NODISCARD auto IsSoftBodyGrabActive() const -> bool;
         MKT_NODISCARD auto BeginSoftBodyGrab( const SoftBodyHit &hit ) -> bool;
@@ -555,6 +579,7 @@ namespace mikoto::physics {
         auto SynchronizeBodyProperties( entt::entity entity, const core::double3 &position, const core::quat &rotation, bool trigger, bool shapeChanged ) -> void;
         auto DisableBody( entt::entity entity, const char *message ) -> void;
         auto ReleaseActor( PhysicsActorID actor ) -> void;
+        auto ReadStillShapes( entt::entity entity, core::u32 depth, eastl::vector<StillShape> &shapes ) const -> void;
         auto AddPendingBodies() -> void;
         auto StartBackgroundBatch() -> void;
         auto FinishBackgroundBatches() -> void;

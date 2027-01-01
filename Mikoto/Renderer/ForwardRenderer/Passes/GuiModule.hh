@@ -18,8 +18,8 @@
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Gui/Canvas.hh>
-#include <Renderer/Gui/CanvasPainter.hh>
 #include <Renderer/Gui/CanvasStream.hh>
+#include <Renderer/Gui/WorldPainter.hh>
 
 namespace mikoto::renderer {
 
@@ -31,7 +31,8 @@ namespace mikoto::renderer {
 
         explicit GuiModule( rhi::RenderResolution resolution );
 
-        auto SetScene( const scene::World* scene ) -> void;
+        /** @param showsOverlays Whether its canvases over the whole picture are drawn. */
+        auto SetScene( const scene::World* scene, bool showsOverlays = true ) -> void;
         auto SetCamera( const scene::Camera* camera ) -> void;
 
         auto RegisterUploadPass( FrameGraph& graph ) -> void;
@@ -45,8 +46,13 @@ namespace mikoto::renderer {
         // [Internal usage]
         auto Upload( TransferContext& ctx ) -> void;
 
-        /** Adds the scene's sprites and tile maps to the world quads. */
-        auto EmitSprites( TransferContext& ctx ) -> void;
+        /** What stands in the world, then the picture's large pixels, then what is on the screen. */
+        auto RegisterWorldPass( FrameGraph& graph ) -> void;
+        auto RegisterPixelArtPasses( FrameGraph& graph ) -> void;
+        auto RegisterOverlayPass( FrameGraph& graph ) -> void;
+
+        /** Draws a part of the stream over the presented image. */
+        auto DrawQuads( RasterContext& ctx, core::Blackboard& blackboard, FGPipelineHandle pipeline, core::u32 first, core::u32 count ) -> void;
 
     private:
         FGSamplerHandle mSampler{};
@@ -55,8 +61,9 @@ namespace mikoto::renderer {
         CanvasStream mStream{ kMaxQuads };
         core::u32 mWorldQuads{};
 
-        CanvasPainter mPainter{};
+        WorldPainter mPainter{};
         bool mReportedCapacity{};
+        bool mShowsOverlays{ true };
 
         const scene::World* mScene{};
         const scene::Camera* mCamera{};

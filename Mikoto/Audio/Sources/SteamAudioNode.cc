@@ -17,6 +17,8 @@
 #include <glm/glm.hpp>
 #include <glm/exponential.hpp>
 
+#include <Core/Types.hh>
+
 #include <Audio/AudioBackend.hh>
 
 // Adapted from David Reid's miniaudio Steam Audio custom-node example:
@@ -26,10 +28,15 @@
 
 namespace mikoto::audio {
 
+    using namespace mikoto::core;
+
     // https://valvesoftware.github.io/steam-audio/doc/capi/integration.html
+
+    static constexpr float kFadeSeconds{ 0.01f };
 
     static auto ResetHistory( SteamAudioNode& node ) -> void {
         iplBinauralEffectReset( node.mEffect );
+
         node.mInput.fill( 0.0f );
         node.mOutput.fill( {} );
         node.mCursor = 0;
@@ -47,6 +54,7 @@ namespace mikoto::audio {
     static auto RenderBlock( SteamAudioNode& node ) -> void {
         eastl::array<float*, 1> input{ node.mInput.data() };
         eastl::array<float*, 2> output{ node.mOutput[0].data(), node.mOutput[1].data() };
+
         IPLAudioBuffer source{ 1, kAudioBlockFrames, input.data() };
         IPLAudioBuffer destination{ 2, kAudioBlockFrames, output.data() };
 
@@ -112,7 +120,7 @@ namespace mikoto::audio {
             const float mid{ ( node.mOutput[0][i] + node.mOutput[1][i] ) * .5f };
             const float side{ ( node.mOutput[0][i] - node.mOutput[1][i] ) * .5f * width };
 
-            for ( size_t ch{}; ch < 2; ++ch ) {
+            for ( usize ch{}; ch < 2; ++ch ) {
                 float sample{ gain * ( blend * ( mid + ( ch ? -side : side ) ) + ( 1 - blend ) * node.mDry[ch][i] ) };
                 node.mLowPassHistory[ch] += coefficient * ( sample - node.mLowPassHistory[ch] );
 
@@ -148,9 +156,6 @@ namespace mikoto::audio {
         }
     }
 
-    // Solo comes and goes within this time.
-    static constexpr float kFadeSeconds{ 0.01f };
-
     static auto Fade( SteamAudioNode& node, float* samples, const ma_uint32 frames ) -> void {
         const float target{ node.mIsSilenced.load( std::memory_order_relaxed ) ? 0.0f : 1.0f };
 
@@ -167,8 +172,7 @@ namespace mikoto::audio {
         }
     }
 
-    static auto Process( ma_node* base, const float** input, ma_uint32* inputFrames,
-        float** output, ma_uint32* outputFrames ) -> void {
+    static auto Process( ma_node* base, const float** input, ma_uint32* inputFrames, float** output, ma_uint32* outputFrames ) -> void {
         auto& node{ *reinterpret_cast<SteamAudioNode*>( base ) };
         // Never block the mixer thread when the inspector publishes settings.
         if ( std::unique_lock lock{ node.mSettingsMutex, std::try_to_lock }; lock.owns_lock() ) {
@@ -215,18 +219,24 @@ namespace mikoto::audio {
         }
 
         Fade( node, output[0], *outputFrames );
+
+        // Music and interface sounds have no place, so nothing answers to them.
+        if ( spatialized ) {
+            eastl::copy_n( output[0], *outputFrames * 2, output[1] );
+        }
+        else {
+            eastl::fill_n( output[1], *outputFrames * 2, 0.0f );
+        }
+
         node.mLevels.Measure( output[0], *outputFrames, ma_engine_get_time_in_pcm_frames( ma_sound_get_engine( node.mSound ) ) );
 
         // The sound was read right before, so this counts its decoding and pitch as well.
         node.mLoad.Measure( node.mClock->EndPart(), *outputFrames );
     }
 
-    static const ma_node_vtable kBinauralVTable{
-        Process, nullptr, 1, 1, MA_NODE_FLAG_CONTINUOUS_PROCESSING
-    };
+    static const ma_node_vtable kBinauralVTable{ Process, nullptr, 1, 2, MA_NODE_FLAG_CONTINUOUS_PROCESSING };
 
-
-    auto SteamAudioNode::Initialize( ma_engine& engine, ma_sound& sound, MixClock& clock, IPLContext context, IPLHRTF hrtf ) -> bool {
+    auto SteamAudioNode::Initialize( ma_engine& engine, ma_sound& sound, MixClock& clock, IPLContext context, IPLHRTF hrtf, EchoNode& echo ) -> bool {
         if ( mInitialized ) {
             return false;
         }
@@ -253,11 +263,12 @@ namespace mikoto::audio {
 
         ResetHistory( *this );
 
-        const ma_uint32 channels{ 2 };
+        // One way out is heard, the other goes to the echo.
+        const ma_uint32 channels[]{ 2, 2 };
         auto config{ ma_node_config_init() };
         config.vtable = &kBinauralVTable;
-        config.pInputChannels = &channels;
-        config.pOutputChannels = &channels;
+        config.pInputChannels = channels;
+        config.pOutputChannels = channels;
 
         if ( ma_node_init( ma_engine_get_node_graph( &engine ), &config, nullptr, &mNode ) != MA_SUCCESS ) {
             iplBinauralEffectRelease( &mEffect );
@@ -268,9 +279,16 @@ namespace mikoto::audio {
 
         // Publish the graph only after the effect and its scratch memory exist.
         if ( ma_node_attach_output_bus( &sound, 0, &mNode, 0 ) != MA_SUCCESS ||
-             ma_node_attach_output_bus( &mNode, 0, ma_engine_get_endpoint( &engine ), 0 ) != MA_SUCCESS ) {
+             ma_node_attach_output_bus( &mNode, 0, ma_engine_get_endpoint( &engine ), 0 ) != MA_SUCCESS ) 
+        {
             Shutdown();
             return false;
+        }
+
+        // Without an echo it sounds all the same.
+        if ( echo.mIsReady ) {
+            ma_node_set_output_bus_volume( &mNode, kEchoBus, 0.0f );
+            ma_node_attach_output_bus( &mNode, kEchoBus, &echo.mNode, 0 );
         }
 
         return true;
@@ -280,9 +298,11 @@ namespace mikoto::audio {
         if ( !mInitialized ) {
             return;
         }
+
         // Detach and wait for graph readers before releasing anything that the
         // callback can touch, including the source's ma_sound.
         ma_node_uninit( &mNode, nullptr );
+
         iplBinauralEffectRelease( &mEffect );
         mInitialized = false;
     }

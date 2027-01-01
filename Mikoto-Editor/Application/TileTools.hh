@@ -15,10 +15,13 @@
 #ifndef MIKOTO_EDITOR_APPLICATION_TILE_TOOLS_HH
 #define MIKOTO_EDITOR_APPLICATION_TILE_TOOLS_HH
 
+#include <EASTL/array.h>
 #include <EASTL/optional.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 #include <EASTL/vector.h>
+
+#include <imgui.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
@@ -46,19 +49,56 @@ namespace mikoto::editor {
         eCount
     };
 
+    /** What is painted: frames of the map's sheet by their names, and how they lie. */
     struct TileToolState {
         TileTool mTool{ TileTool::eBrush };
-        eastl::string mFrame{};  /**< the tile that is painted, by its name in the map's sheet */
-        bool mIsSolid{ true };   /**< whether a tile that is new to the map is solid */
-        bool mEnabled{};         /**< the tool follows the mouse in the Scene view */
+        bool mEnabled{}; /**< the tool follows the mouse in the Scene view */
+
+        scene::TileKind mKind{ scene::TileKind::eSingle };
+
+        // eSingle: tiles that are painted together, row by row from the top. An empty name leaves its cell as it is.
+        core::int2 mStampSize{ 1, 1 };
+        eastl::vector<eastl::string> mStamp{};
+        scene::TileTurn mTurn{};
+
+        eastl::vector<eastl::string> mEdges{}; /**< eEdges: nine, as scene::TileLegendEntry::mFrames */
+        eastl::vector<eastl::string> mMix{};   /**< eMix: a name that is there more often comes up more often */
+
+        // For a tile that is new to the map.
+        bool mIsSolid{ true };
+        scene::TileMotion mMotion{};
     };
+
+    /** One cell of a pattern. */
+    struct TilePatternCell {
+        eastl::optional<scene::TileLegendEntry> mTile{}; /**< its symbol says nothing yet; without one the cell stays as it is */
+        scene::TileTurn mTurn{};
+    };
+
+    /** What the brush paints at once: the tool's tiles, mirrored and turned. Rows go from the top. */
+    struct TilePattern {
+        core::int2 mSize{};
+        eastl::vector<TilePatternCell> mCells{};
+
+        MKT_NODISCARD auto Get( const core::int2 &place ) const -> const TilePatternCell &;
+    };
+
+    /** Empty when nothing is picked yet. */
+    MKT_NODISCARD auto MakeTilePattern( const TileToolState &tool ) -> TilePattern;
+
+    /** The cell of a pattern's upper left corner when the mouse is at @p cell. */
+    MKT_NODISCARD auto GetPatternCorner( const core::int2 &cell, const core::int2 &size ) -> core::int2;
+
+    /** Takes what a map has in a cell for the brush. */
+    auto PickTile( TileToolState &tool, const scene::TilemapComponent &tilemap, const core::int2 &cell ) -> void;
 
     /** Everything about a tile map that its tools change. */
     struct TileSnapshot {
         filesystem::Path mSource{};
         core::f32 mCellSize{};
         core::int2 mFirstCell{};
-        eastl::vector<eastl::string> mRows{};
+        eastl::vector<eastl::u32string> mRows{};
+        eastl::vector<eastl::string> mTurns{};
         eastl::vector<scene::TileLegendEntry> mLegend{};
 
         MKT_NODISCARD auto operator==( const TileSnapshot & ) const -> bool = default;
@@ -72,8 +112,11 @@ namespace mikoto::editor {
     /** Adds an empty tile map to the scene and selects it. @return Null when the scene doesn't take one. */
     auto CreateTilemap( EditorState &state ) -> scene::Actor *;
 
-    /** What the map knows of a tile; null for one that it has nowhere yet. */
-    MKT_NODISCARD auto FindTile( scene::TilemapComponent &tilemap, eastl::string_view frame ) -> scene::TileLegendEntry *;
+    /** What the map knows of a tile, by what it draws; null for one that it has nowhere yet. */
+    MKT_NODISCARD auto FindTile( scene::TilemapComponent &tilemap, const scene::TileLegendEntry &tile ) -> scene::TileLegendEntry *;
+
+    /** Where a frame's picture is read at the corners of its cell, clockwise from the upper left. */
+    MKT_NODISCARD auto GetTurnedUvs( const scene::SpriteFrame &frame, scene::TileTurn turn ) -> eastl::array<ImVec2, 4>;
 
     /** The picture of a sheet once it is loaded, else none. */
     MKT_NODISCARD auto GetSheetTexture( const scene::SpriteSheet &sheet ) -> renderer::rhi::TextureHandle;
@@ -81,7 +124,7 @@ namespace mikoto::editor {
     /** What the mouse does to a tile map from the button's press to its release; each is one undo step. */
     class TileGesture final {
     public:
-        /** Paints the tool state's tile, or empties cells. */
+        /** Paints the tool state's tiles, or empties cells. */
         auto Begin( EditorState &state, scene::Actor &tilemap, const core::int2 &cell, bool isErasing ) -> void;
         auto Update( EditorState &state, const core::int2 &cell ) -> void;
         auto End( EditorState &state ) -> void;
@@ -95,12 +138,23 @@ namespace mikoto::editor {
         // [Internal usage]
         MKT_NODISCARD auto FindTilemap( const EditorState &state ) const -> scene::TilemapComponent *;
 
+        /** Gives every tile of the pattern its symbol in the map. @return Whether there was one for each. */
+        MKT_NODISCARD auto TakeSymbols( scene::TilemapComponent &tilemap ) -> bool;
+
+        /** The pattern's tile for a cell; it repeats in all directions. */
+        auto PaintCell( scene::TilemapComponent &tilemap, const core::int2 &cell ) const -> void;
+        auto PaintStamp( scene::TilemapComponent &tilemap, const core::int2 &cell ) const -> void;
+        auto PaintLine( scene::TilemapComponent &tilemap, core::int2 from, const core::int2 &to ) const -> void;
+        auto PaintRectangle( scene::TilemapComponent &tilemap, const core::int2 &from, const core::int2 &to ) const -> void;
+        auto Fill( scene::TilemapComponent &tilemap, const core::int2 &start ) const -> void;
+
     private:
         core::u64 mActor{};
         TileTool mTool{};
         core::cstr mProblem{};
 
-        char mSymbol{};
+        TilePattern mPattern{};
+        core::int2 mCorner{}; /**< the cell of the pattern's upper left corner where the gesture began */
         TileSnapshot mBefore{};
 
         // Cells: where it began, and where the brush was last.

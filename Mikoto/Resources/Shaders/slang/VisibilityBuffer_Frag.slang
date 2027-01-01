@@ -25,6 +25,10 @@ MKT_DECLARE_PUSH_CONSTANT( VisibilityDrawParams, parameters );
 
 [shader( "fragment" )]
 uint2 main( VisibilityVertexOutput input, uint triangle : SV_PrimitiveID ) : SV_Target0 {
+    if ( IsFadedAway( input.mFaceFlags, input.mPosition.xy ) ) {
+        discard;
+    }
+
     MaterialParameters material = LoadMaterial( parameters.mMaterialsPtr, input.mMaterialIndex );
 
     // Include only the fully opaque coverage of BLEND materials. Fractional

@@ -17,6 +17,7 @@
 
 // error C2039: 'GetDefaultAllocator': is not a member of 'eastl'
 #include <EASTL/allocator.h>
+#include <EASTL/optional.h>
 #include <EASTL/utility.h>
 #include <EASTL/any.h>
 #include <EASTL/string.h>
@@ -57,6 +58,14 @@ namespace mikoto::platform {
         eCrossHair,
         eResizeHorizontal,
         eResizeVertical
+    };
+
+    /** A rectangle of a window, from its top left. */
+    struct WindowArea {
+        core::int2 mPosition{};
+        core::int2 mSize{};
+
+        auto operator==( const WindowArea& other ) const -> bool = default;
     };
 
     /**
@@ -265,6 +274,13 @@ namespace mikoto::platform {
          * @param mode Normal, hidden or disabled cursor mode to apply.
          */
         virtual auto SetCursorMode( CursorMode mode ) -> void = 0;
+
+        /**
+         * Keeps the cursor inside a part of the window while the window has the keyboard.
+         * @param area Where it may go; nothing lets it leave the window again.
+         * @pre The cursor mode is not disabled, which keeps the cursor in place by itself.
+         */
+        virtual auto SetCursorArea( const eastl::optional<WindowArea>& area ) -> void = 0;
 
         /**
          * Changes the native cursor shape.

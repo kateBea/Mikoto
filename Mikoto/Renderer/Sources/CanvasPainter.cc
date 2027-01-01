@@ -24,7 +24,6 @@
 
 #include <Core/Profiler.hh>
 
-#include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Gui/CanvasPainter.hh>
 
 #include <Text/TextLayout.hh>
@@ -54,6 +53,9 @@ namespace mikoto::renderer {
     static constexpr f32 kPressedShade{ 0.75f };
     static constexpr f32 kHoveredLight{ 0.18f };
 
+    static constexpr f32 kStickKnobShare{ 0.45f };
+    static constexpr f32 kStickPlateOpacity{ 0.4f };
+
     static constexpr f32 kKnobWidth{ 8.0f };
     static constexpr f32 kKnobRounding{ 3.0f };
 
@@ -81,7 +83,7 @@ namespace mikoto::renderer {
         return command.mHovered ? float4{ glm::mix( float3{ color }, float3{ 1.0f }, kHoveredLight ), color.a } : color;
     }
 
-    auto CanvasPainter::Paint( TransferContext &context, CanvasStream &stream, const Canvas &canvas, const float4x4 &projection, const float2 &rootSize ) -> void {
+    auto CanvasPainter::Paint( ICanvasSink &sink, const Canvas &canvas, const float4x4 &projection, const float2 &rootSize, const PictureFinder &findPicture ) -> void {
         MKT_BEGIN_PROFILER();
 
         // Drawing and input share the same hierarchy and transforms. Child
@@ -89,17 +91,21 @@ namespace mikoto::renderer {
         const auto commands{ canvas.GetCommands() };
         const CanvasResolvedElement *open{};
 
+        const auto getPicture{ [&]( const CanvasCommand &command ) {
+            return command.mPictureActor == 0 ? command.GetTexture() : findPicture ? findPicture( command.mPictureActor ) : rhi::TextureHandle{};
+        } };
+
         const auto makeWidget{ [&]( const CanvasResolvedElement &element ) -> Widget {
             const auto &command{ commands[element.mCommandIndex] };
 
             return {
-                .mContext = context,
-                .mStream = stream,
+                .mSink = sink,
                 .mCommand = command,
                 .mRect = element.mRect,
                 .mTransform = projection * element.mLocalToCanvas,
                 .mColor = GetShownColor( command, element.mEnabled ),
                 .mOpacity = element.mEnabled ? 1.0f : kDisabledOpacity,
+                .mPicture = command.mType == CanvasCommandType::eSprite ? getPicture( command ) : rhi::TextureHandle{},
             };
         } };
 
@@ -136,7 +142,7 @@ namespace mikoto::renderer {
     }
 
     auto CanvasPainter::PaintWidget( const Widget &widget ) -> void {
-        const auto &[context, stream, command, rect, transform, color, opacity]{ widget };
+        const auto &[sink, command, rect, transform, color, opacity, picture]{ widget };
 
         switch ( command.mType ) {
             case CanvasCommandType::eQuad:
@@ -147,11 +153,8 @@ namespace mikoto::renderer {
                 AddBox( widget, rect, color, command.mRounding, command.mThickness );
                 break;
             case CanvasCommandType::eSprite:
-                if ( const auto texture{ command.GetTexture() } ) {
-                    if ( auto *quad{ AddBox( widget, rect, color, command.mRounding ) } ) {
-                        quad->mKind = CanvasQuadKind::eSprite;
-                        quad->mTexture = stream.ResolveTexture( context, texture );
-                    }
+                if ( picture ) {
+                    AddPicture( widget, picture );
                 }
 
                 break;
@@ -169,6 +172,9 @@ namespace mikoto::renderer {
                 break;
             case CanvasCommandType::eList:
                 PaintList( widget );
+                break;
+            case CanvasCommandType::eStick:
+                PaintStick( widget );
                 break;
             default:
                 break;
@@ -194,7 +200,7 @@ namespace mikoto::renderer {
 
         quad.mColor = float4{ float3{ widget.mColor }, widget.mColor.a * widget.mOpacity };
         quad.mSize = { length, command.mThickness };
-        widget.mStream.Add( quad );
+        widget.mSink.AddQuad( quad, {} );
     }
 
     auto CanvasPainter::PaintSlider( const Widget &widget ) const -> void {
@@ -210,9 +216,26 @@ namespace mikoto::renderer {
         AddBox( widget, { { value * glm::max( 0.0f, rect.mSize.x - width ), 0.0f }, { width, rect.mSize.y } }, float4{ 1.0f, 1.0f, 1.0f, color.a }, rounding );
     }
 
+    // A round plate with a knob where the thumb pushes it.
+    auto CanvasPainter::PaintStick( const Widget &widget ) const -> void {
+        const auto &rect{ widget.mRect };
+        const auto &color{ widget.mColor };
+        const auto radius{ glm::min( rect.mSize.x, rect.mSize.y ) * 0.5f };
+        const auto middle{ rect.mPosition + rect.mSize * 0.5f };
+        const auto knob{ radius * kStickKnobShare };
+        const auto place{ middle + widget.mCommand.mStick * ( radius - knob ) };
+
+        const auto addDisc{ [&]( const float2 &center, const f32 size, const float4 &filled ) {
+            AddBox( widget, { center - size, float2{ size * 2.0f } }, filled, size );
+        } };
+
+        addDisc( middle, radius, float4{ float3{ color }, color.a * kStickPlateOpacity } );
+        addDisc( place, knob, color );
+    }
+
     // The box, the chosen option, and a darker square with an arrow at the right.
     auto CanvasPainter::PaintDropdown( const Widget &widget ) -> void {
-        const auto &[context, stream, command, rect, transform, color, opacity]{ widget };
+        const auto &[sink, command, rect, transform, color, opacity, picture]{ widget };
         const auto arrowWidth{ glm::min( rect.mSize.y, rect.mSize.x * 0.5f ) };
         const CanvasRect arrow{ { rect.mPosition.x + rect.mSize.x - arrowWidth, rect.mPosition.y }, { arrowWidth, rect.mSize.y } };
         const float4 textColor{ kLabelColor, color.a };
@@ -225,7 +248,7 @@ namespace mikoto::renderer {
 
     // A dark well with one row per visible option; the chosen one is filled.
     auto CanvasPainter::PaintList( const Widget &widget ) -> void {
-        const auto &[context, stream, command, rect, transform, color, opacity]{ widget };
+        const auto &[sink, command, rect, transform, color, opacity, picture]{ widget };
         const auto rowHeight{ command.GetRowHeight() };
         const auto rows{ glm::min( command.GetVisibleRows( rect.mSize.y ), command.GetOptionCount() - command.mScroll ) };
         AddBox( widget, rect, float4{ kWellColor, color.a }, command.mRounding );
@@ -262,20 +285,29 @@ namespace mikoto::renderer {
         }
     }
 
-    auto CanvasPainter::AddBox( const Widget &widget, const CanvasRect &box, float4 color, const f32 rounding, const f32 stroke ) -> CanvasQuad * {
+    auto CanvasPainter::AddBox( const Widget &widget, const CanvasRect &box, float4 color, const f32 rounding, const f32 stroke ) -> void {
         if ( box.mSize.x <= 0.0f || box.mSize.y <= 0.0f ) {
-            return nullptr;
+            return;
         }
 
         color.a *= widget.mOpacity;
-        auto *quad{ widget.mStream.AddRectangle( widget.mTransform, box, color ) };
+        auto quad{ MakeCanvasRectangle( widget.mTransform, box, color ) };
+        quad.mRounding = rounding;
+        quad.mStroke = stroke;
+        widget.mSink.AddQuad( quad, {} );
+    }
 
-        if ( quad ) {
-            quad->mRounding = rounding;
-            quad->mStroke = stroke;
+    auto CanvasPainter::AddPicture( const Widget &widget, const rhi::TextureHandle &picture ) -> void {
+        const auto &rect{ widget.mRect };
+
+        if ( rect.mSize.x <= 0.0f || rect.mSize.y <= 0.0f ) {
+            return;
         }
 
-        return quad;
+        auto quad{ MakeCanvasRectangle( widget.mTransform, rect, float4{ float3{ widget.mColor }, widget.mColor.a * widget.mOpacity } ) };
+        quad.mRounding = widget.mCommand.mRounding;
+        quad.mKind = widget.mCommand.mIsPixelArt ? CanvasQuadKind::ePixelSprite : CanvasQuadKind::eSprite;
+        widget.mSink.AddQuad( quad, picture );
     }
 
     auto CanvasPainter::AddText( const Widget &widget, const eastl::string_view text, const CanvasRect &box, const TextPlacement placement, float4 color ) -> void {
@@ -303,7 +335,7 @@ namespace mikoto::renderer {
         asset::FontFactory::Get()->EnsureGlyphs( *font, { points.data(), points.size() } );
 
         const auto layout{ text::LayoutText( *font, std::span<const u32>{ points.data(), points.size() },
-            { command.mFontSize, 0, 1, text::Alignment::eLeft, true }, widget.mStream.GetFreeCount() ) };
+            { command.mFontSize, 0, 1, text::Alignment::eLeft, true }, widget.mSink.GetFreeCount() ) };
         const auto extent{ layout.mMaximum - layout.mMinimum };
         auto origin{ box.mPosition };
 
@@ -317,7 +349,7 @@ namespace mikoto::renderer {
         color.a *= widget.mOpacity;
 
         // Canvases give the outline in pixels, as they do the font size.
-        widget.mStream.AddText( widget.mContext, CanvasText{
+        widget.mSink.AddText( CanvasText{
             .mFont = font.GetPtr(),
             .mLayout = &layout,
             .mTransform = widget.mTransform * glm::translate( float4x4{ 1.0f }, float3{ origin, 0.0f } ),

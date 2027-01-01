@@ -41,8 +41,7 @@ namespace mikoto::audio {
         auto& mixers{ mDevice->mImpl->mLiveMixers };
         mixers.reserve( mixers.size() + 1 );
 
-        if ( ma_sound_group_init( &mDevice->mImpl->mAudioEngine,
-                 MA_SOUND_FLAG_NO_SPATIALIZATION, nullptr, &mImpl->mMaster ) != MA_SUCCESS ) {
+        if ( ma_sound_group_init( &mDevice->mImpl->mAudioEngine, MA_SOUND_FLAG_NO_SPATIALIZATION, nullptr, &mImpl->mMaster ) != MA_SUCCESS ) {
             MKT_THROW_RUNTIME_ERROR( "AudioMixer::Initialize could not create the master bus." );
         }
 

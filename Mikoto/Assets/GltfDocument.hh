@@ -21,6 +21,8 @@
 #include <span>
 
 #include <EASTL/shared_ptr.h>
+#include <EASTL/span.h>
+#include <EASTL/string.h>
 #include <EASTL/unique_ptr.h>
 #include <EASTL/utility.h>
 #include <EASTL/vector.h>
@@ -63,6 +65,9 @@ namespace mikoto::asset {
 
         MKT_NODISCARD auto GetView( core::usize index ) const -> View;
 
+        /** What the morph targets of a mesh are called; empty for files that don't say. */
+        MKT_NODISCARD auto GetMorphNames( core::usize mesh ) const -> eastl::span<const eastl::string>;
+
         /** The contents of a whole buffer; empty for one that only stands for compressed data. */
         MKT_NODISCARD static auto GetBytes( const fastgltf::DataSource &source ) -> std::span<const std::byte>;
 
@@ -76,12 +81,14 @@ namespace mikoto::asset {
         };
 
         // [Internal usage]
+        auto ReadMorphNames( std::span<const std::byte> file ) -> void;
         MKT_NODISCARD auto Unpack( const fastgltf::CompressedBufferView &view ) const -> eastl::shared_ptr<const Bytes>;
         auto Keep( eastl::shared_ptr<const Bytes> bytes ) const -> void;
 
     private:
         eastl::vector<filesystem::MappedFile> mFiles{};
         fastgltf::Asset mAsset{};
+        eastl::vector<eastl::vector<eastl::string>> mMorphNames{}; /**< by mesh */
 
         // Views in use are shared, and the last ones kept: many meshes may lie in one.
         eastl::unique_ptr<Unpacked[]> mUnpacked{};

@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <EASTL/algorithm.h>
+#include <EASTL/array.h>
 #include <EASTL/unique_ptr.h>
 #include <EASTL/utility.h>
 
@@ -34,15 +35,23 @@
 namespace mikoto::editor {
     using namespace mikoto::core;
 
-    static constexpr char kEmptyTile{ ' ' };
+    /** Characters for tiles, both ends included. */
+    struct SymbolRange {
+        scene::TileSymbol mFirst{};
+        scene::TileSymbol mLast{};
+    };
 
-    // A map is typed in the scene file: every kind of tile is a character that needs no escape there.
-    static constexpr char kFirstSymbol{ '!' };
-    static constexpr char kLastSymbol{ '~' };
-    static constexpr eastl::string_view kReservedSymbols{ "\"\\" };
-
-    // Letters are easier to tell apart in the file.
-    static constexpr eastl::string_view kFavoriteSymbols{ "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789" };
+    // A map is typed in the scene file: every kind of tile is a character that needs no escape there. Letters come first, which
+    // are easy to tell apart, and Chinese characters last, of which there are more than any map has tiles.
+    static constexpr eastl::array kSymbolRanges{
+        SymbolRange{ U'A', U'Z' },
+        SymbolRange{ U'a', U'z' },
+        SymbolRange{ U'0', U'9' },
+        SymbolRange{ U'#', U'/' },
+        SymbolRange{ U':', U'@' },
+        SymbolRange{ 0x00C0, 0x017F },
+        SymbolRange{ 0x4E00, 0x9FFF },
+    };
 
     // How far from the actor a map reaches, so that a slip with the view far away doesn't make a huge one.
     static constexpr i32 kFarthestCell{ 2048 };
@@ -53,6 +62,7 @@ namespace mikoto::editor {
             .mCellSize = tilemap.mCellSize,
             .mFirstCell = tilemap.mFirstCell,
             .mRows = tilemap.mRows,
+            .mTurns = tilemap.mTurns,
             .mLegend = tilemap.mLegend,
         };
     }
@@ -62,6 +72,7 @@ namespace mikoto::editor {
         tilemap.mCellSize = snapshot.mCellSize;
         tilemap.mFirstCell = snapshot.mFirstCell;
         tilemap.mRows = snapshot.mRows;
+        tilemap.mTurns = snapshot.mTurns;
         tilemap.mLegend = snapshot.mLegend;
         tilemap.MarkChanged();
     }
@@ -70,6 +81,10 @@ namespace mikoto::editor {
         usize bytes{};
 
         for ( const auto &row: snapshot.mRows ) {
+            bytes += row.size() * sizeof( scene::TileSymbol ) + sizeof( row );
+        }
+
+        for ( const auto &row: snapshot.mTurns ) {
             bytes += row.size() + sizeof( row );
         }
 
@@ -106,49 +121,174 @@ namespace mikoto::editor {
         return actor;
     }
 
-    auto FindTile( scene::TilemapComponent &tilemap, const eastl::string_view frame ) -> scene::TileLegendEntry * {
-        auto *found{ eastl::find_if( tilemap.mLegend.begin(), tilemap.mLegend.end(), [frame]( const scene::TileLegendEntry &entry ) { return frame == entry.mFrame; } ) };
+    auto FindTile( scene::TilemapComponent &tilemap, const scene::TileLegendEntry &tile ) -> scene::TileLegendEntry * {
+        auto *found{ eastl::find_if( tilemap.mLegend.begin(), tilemap.mLegend.end(), [&tile]( const scene::TileLegendEntry &entry ) {
+            return entry.mKind == tile.mKind && ( tile.mKind == scene::TileKind::eSingle ? entry.mFrame == tile.mFrame : entry.mFrames == tile.mFrames );
+        } ) };
         return found == tilemap.mLegend.end() ? nullptr : found;
     }
 
     // The tile's character in the map, which gets a new one for a tile it doesn't have. None when all are taken.
-    static auto TakeSymbol( scene::TilemapComponent &tilemap, const eastl::string_view frame, const bool isSolid ) -> eastl::optional<char> {
-        if ( const auto *known{ FindTile( tilemap, frame ) } ) {
+    static auto TakeSymbol( scene::TilemapComponent &tilemap, const scene::TileLegendEntry &tile ) -> eastl::optional<scene::TileSymbol> {
+        if ( const auto *known{ FindTile( tilemap, tile ) } ) {
             return known->mSymbol;
         }
 
-        const auto isFree{ [&tilemap]( const char symbol ) { return kReservedSymbols.find( symbol ) == eastl::string_view::npos && !tilemap.FindLegend( symbol ); } };
-        eastl::optional<char> symbol{};
-
-        if ( const auto *favorite{ eastl::find_if( kFavoriteSymbols.begin(), kFavoriteSymbols.end(), isFree ) }; favorite != kFavoriteSymbols.end() ) {
-            symbol = *favorite;
+        for ( const auto &[first, last]: kSymbolRanges ) {
+            for ( auto symbol{ first }; symbol <= last; ++symbol ) {
+                if ( !tilemap.FindLegend( symbol ) ) {
+                    tilemap.mLegend.push_back( tile );
+                    tilemap.mLegend.back().mSymbol = symbol;
+                    return symbol;
+                }
+            }
         }
 
-        for ( auto next{ kFirstSymbol }; !symbol && next <= kLastSymbol; ++next ) {
-            symbol = isFree( next ) ? eastl::optional<char>{ next } : eastl::nullopt;
+        return eastl::nullopt;
+    }
+
+    // =================================================
+    // Patterns
+    // =================================================
+
+    static auto GetPlace( const int2 &place, const int2 &size ) -> usize {
+        return static_cast<usize>( place.y * size.x + place.x );
+    }
+
+    auto TilePattern::Get( const int2 &place ) const -> const TilePatternCell & {
+        return mCells[GetPlace( place, mSize )];
+    }
+
+    auto MakeTilePattern( const TileToolState &tool ) -> TilePattern {
+        const auto makeTile{ [&tool]( const eastl::string &frame ) {
+            return scene::TileLegendEntry{ .mFrame = frame, .mSolid = tool.mIsSolid, .mKind = tool.mKind, .mMotion = tool.mMotion };
+        } };
+
+        if ( tool.mKind != scene::TileKind::eSingle ) {
+            const bool isEdges{ tool.mKind == scene::TileKind::eEdges };
+            const auto &frames{ isEdges ? tool.mEdges : tool.mMix };
+
+            if ( frames.empty() || ( isEdges && frames.size() != scene::TileLegendEntry::kEdgeFrames ) ) {
+                return {};
+            }
+
+            auto tile{ makeTile( frames[isEdges ? scene::TileLegendEntry::kEdgeFrames / 2 : 0] ) };
+            tile.mFrames = frames;
+            TilePattern pattern{ .mSize = { 1, 1 } };
+            pattern.mCells.push_back( { .mTile = eastl::move( tile ), .mTurn = isEdges ? scene::TileTurn{} : tool.mTurn } );
+            return pattern;
         }
 
-        if ( symbol ) {
-            tilemap.mLegend.push_back( { .mSymbol = *symbol, .mFrame = eastl::string{ frame }, .mSolid = isSolid } );
+        const auto &size{ tool.mStampSize };
+
+        if ( tool.mStamp.empty() || tool.mStamp.size() != static_cast<usize>( size.x * size.y ) ) {
+            return {};
         }
 
-        return symbol;
+        // The places move with the picture, each tile turned by itself.
+        const bool isUpright{ tool.mTurn.GetQuarters() % 2 == 0 };
+        TilePattern pattern{ .mSize = isUpright ? size : int2{ size.y, size.x } };
+        pattern.mCells.resize( tool.mStamp.size() );
+
+        for ( int2 place{}; place.y < size.y; ++place.y ) {
+            for ( place.x = 0; place.x < size.x; ++place.x ) {
+                int2 target{ tool.mTurn.IsMirrored() ? size.x - 1 - place.x : place.x, place.y };
+                auto height{ size.y };
+                auto width{ size.x };
+
+                for ( u32 quarter{}; quarter < tool.mTurn.GetQuarters(); ++quarter ) {
+                    target = { height - 1 - target.y, target.x };
+                    eastl::swap( width, height );
+                }
+
+                if ( const auto &frame{ tool.mStamp[GetPlace( place, size )] }; !frame.empty() ) {
+                    pattern.mCells[GetPlace( target, pattern.mSize )] = { .mTile = makeTile( frame ), .mTurn = tool.mTurn };
+                }
+            }
+        }
+
+        return pattern;
+    }
+
+    auto GetPatternCorner( const int2 &cell, const int2 &size ) -> int2 {
+        return { cell.x - ( size.x - 1 ) / 2, cell.y + ( size.y - 1 ) / 2 };
+    }
+
+    auto PickTile( TileToolState &tool, const scene::TilemapComponent &tilemap, const int2 &cell ) -> void {
+        const auto *tile{ tilemap.FindLegend( tilemap.GetTile( cell.x, cell.y ) ) };
+
+        if ( !tile ) {
+            return;
+        }
+
+        tool.mKind = tile->mKind;
+        tool.mTurn = tilemap.GetTurn( cell.x, cell.y );
+        tool.mIsSolid = tile->mSolid;
+        tool.mMotion = tile->mMotion;
+
+        switch ( tile->mKind ) {
+            case scene::TileKind::eEdges: tool.mEdges = tile->mFrames; break;
+            case scene::TileKind::eMix: tool.mMix = tile->mFrames; break;
+
+            default:
+                tool.mStampSize = { 1, 1 };
+                tool.mStamp.assign( 1, tile->mFrame );
+                break;
+        }
+
+        tool.mTool = tool.mTool == TileTool::ePicker || tool.mTool == TileTool::eEraser ? TileTool::eBrush : tool.mTool;
+    }
+
+    auto GetTurnedUvs( const scene::SpriteFrame &frame, const scene::TileTurn turn ) -> eastl::array<ImVec2, 4> {
+        const auto left{ turn.IsMirrored() ? frame.mUv.z : frame.mUv.x };
+        const auto right{ turn.IsMirrored() ? frame.mUv.x : frame.mUv.z };
+        eastl::array<ImVec2, 4> corners{ ImVec2{ left, frame.mUv.y }, ImVec2{ right, frame.mUv.y }, ImVec2{ right, frame.mUv.w }, ImVec2{ left, frame.mUv.w } };
+        eastl::rotate( corners.begin(), corners.end() - turn.GetQuarters(), corners.end() );
+        return corners;
     }
 
     auto GetSheetTexture( const scene::SpriteSheet &sheet ) -> renderer::rhi::TextureHandle {
-        const auto &texture{ sheet.GetTexture() };
-        const auto resource{ texture ? texture.GetIfReady() : nullptr };
-        return resource ? resource->GetResource() : renderer::rhi::TextureHandle{};
+        return sheet.GetTexture( sheet.GetLook() );
+    }
+
+    // =================================================
+    // Painting
+    // =================================================
+
+    static auto RoundDown( const i32 value, const i32 step ) -> i32 {
+        return static_cast<i32>( glm::floor( static_cast<f32>( value ) / static_cast<f32>( step ) ) ) * step;
+    }
+
+    auto TileGesture::PaintCell( scene::TilemapComponent &tilemap, const int2 &cell ) const -> void {
+        const auto &size{ mPattern.mSize };
+        const int2 offset{ cell.x - mCorner.x, mCorner.y - cell.y };
+
+        if ( const auto &[tile, turn]{ mPattern.Get( { offset.x - RoundDown( offset.x, size.x ), offset.y - RoundDown( offset.y, size.y ) } ) }; tile ) {
+            tilemap.SetTile( cell.x, cell.y, tile->mSymbol, turn );
+        }
+    }
+
+    // All of the pattern. While the brush is down the stamps lie side by side, never over each other.
+    auto TileGesture::PaintStamp( scene::TilemapComponent &tilemap, const int2 &cell ) const -> void {
+        const auto &size{ mPattern.mSize };
+        const auto corner{ GetPatternCorner( cell, size ) };
+        const int2 first{ mCorner.x + RoundDown( corner.x - mCorner.x, size.x ), mCorner.y + RoundDown( corner.y - mCorner.y, size.y ) };
+
+        for ( int2 place{}; place.y < size.y; ++place.y ) {
+            for ( place.x = 0; place.x < size.x; ++place.x ) {
+                PaintCell( tilemap, { first.x + place.x, first.y - place.y } );
+            }
+        }
     }
 
     // Every cell on the way, so that a fast stroke has no gaps ( Bresenham, 1965 ).
-    static auto DrawTileLine( scene::TilemapComponent &tilemap, int2 from, const int2 &to, const char symbol ) -> void {
+    auto TileGesture::PaintLine( scene::TilemapComponent &tilemap, int2 from, const int2 &to ) const -> void {
         const int2 distance{ glm::abs( to - from ) };
         const int2 step{ from.x < to.x ? 1 : -1, from.y < to.y ? 1 : -1 };
         auto error{ distance.x - distance.y };
 
         while ( true ) {
-            tilemap.SetTile( from.x, from.y, symbol );
+            PaintStamp( tilemap, from );
 
             if ( from == to ) {
                 return;
@@ -168,43 +308,46 @@ namespace mikoto::editor {
         }
     }
 
-    static auto DrawTileRectangle( scene::TilemapComponent &tilemap, const int2 &from, const int2 &to, const char symbol ) -> void {
+    auto TileGesture::PaintRectangle( scene::TilemapComponent &tilemap, const int2 &from, const int2 &to ) const -> void {
         const auto low{ glm::min( from, to ) };
         const auto high{ glm::max( from, to ) };
 
         for ( auto y{ low.y }; y <= high.y; ++y ) {
             for ( auto x{ low.x }; x <= high.x; ++x ) {
-                tilemap.SetTile( x, y, symbol );
+                PaintCell( tilemap, { x, y } );
             }
         }
     }
 
     // Goes no further than the map: what is empty around it has no end.
-    static auto FillTiles( scene::TilemapComponent &tilemap, const int2 &start, const char symbol ) -> void {
+    auto TileGesture::Fill( scene::TilemapComponent &tilemap, const int2 &start ) const -> void {
         const auto first{ tilemap.mFirstCell };
-        const int2 end{ first + int2{ tilemap.GetWidth(), tilemap.GetHeight() } };
+        const int2 size{ tilemap.GetWidth(), tilemap.GetHeight() };
         const auto old{ tilemap.GetTile( start.x, start.y ) };
-        const auto isInside{ [&]( const int2 &cell ) { return cell.x >= first.x && cell.y >= first.y && cell.x < end.x && cell.y < end.y; } };
-
-        if ( old == symbol || !isInside( start ) ) {
-            return;
-        }
-
+        eastl::vector<bool> known( static_cast<usize>( size.x * size.y ), false );
         eastl::vector<int2> open{ start };
+        eastl::vector<int2> found{};
 
         while ( !open.empty() ) {
             const auto cell{ open.back() };
             open.pop_back();
+            const auto place{ cell - first };
 
-            if ( !isInside( cell ) || tilemap.GetTile( cell.x, cell.y ) != old ) {
+            if ( place.x < 0 || place.y < 0 || place.x >= size.x || place.y >= size.y || known[GetPlace( place, size )] || tilemap.GetTile( cell.x, cell.y ) != old ) {
                 continue;
             }
 
-            tilemap.SetTile( cell.x, cell.y, symbol );
+            known[GetPlace( place, size )] = true;
+            found.push_back( cell );
 
             for ( const auto &way: { int2{ 1, 0 }, int2{ -1, 0 }, int2{ 0, 1 }, int2{ 0, -1 } } ) {
                 open.push_back( cell + way );
             }
+        }
+
+        // Painted at the end: a pattern can hold the tile that it replaces.
+        for ( const auto &cell: found ) {
+            PaintCell( tilemap, cell );
         }
     }
 
@@ -216,30 +359,64 @@ namespace mikoto::editor {
         return FindTilemapOf( state, mActor );
     }
 
+    auto TileGesture::TakeSymbols( scene::TilemapComponent &tilemap ) -> bool {
+        for ( auto &cell: mPattern.mCells ) {
+            if ( cell.mTile ) {
+                const auto symbol{ TakeSymbol( tilemap, *cell.mTile ) };
+
+                if ( !symbol ) {
+                    return false;
+                }
+
+                cell.mTile->mSymbol = *symbol;
+            }
+        }
+
+        return true;
+    }
+
     auto TileGesture::Begin( EditorState &state, scene::Actor &actor, const int2 &cell, const bool isErasing ) -> void {
         End( state );
 
         const auto &tool{ state.mTileTool };
+        const auto &tag{ actor.GetComponent<scene::TagComponent>() };
         auto &tilemap{ actor.GetComponent<scene::TilemapComponent>() };
-        mBefore = CaptureTiles( tilemap );
-        const auto symbol{ isErasing || tool.mTool == TileTool::eEraser ? eastl::optional<char>{ kEmptyTile } : TakeSymbol( tilemap, tool.mFrame, tool.mIsSolid ) };
-        mProblem = symbol ? nullptr : "tiles_no_symbol";
+        mProblem = tag.IsPickable() ? nullptr : "tiles_locked";
 
-        if ( !symbol ) {
+        if ( mProblem ) {
             return;
         }
 
-        mActor = actor.GetComponent<scene::TagComponent>().GetGuid();
-        mTool = tool.mTool;
-        mSymbol = *symbol;
-        mStart = mLast = ClampCell( cell );
+        mBefore = CaptureTiles( tilemap );
 
-        if ( mTool == TileTool::eFill ) {
-            FillTiles( tilemap, mStart, mSymbol );
+        if ( isErasing || tool.mTool == TileTool::eEraser ) {
+            mPattern = { .mSize = { 1, 1 }, .mCells = { TilePatternCell{ .mTile = scene::TileLegendEntry{ .mSymbol = scene::kNoTile } } } };
         }
         else {
-            tilemap.SetTile( mStart.x, mStart.y, mSymbol );
+            mPattern = MakeTilePattern( tool );
+            mProblem = mPattern.mCells.empty() ? "tiles_nothing_picked" : TakeSymbols( tilemap ) ? nullptr : "tiles_no_symbol";
+
+            if ( mProblem ) {
+                return;
+            }
         }
+
+        mActor = tag.GetGuid();
+        mTool = tool.mTool;
+        mStart = mLast = ClampCell( cell );
+        mCorner = mTool == TileTool::eRectangle || mTool == TileTool::eFill ? mStart : GetPatternCorner( mStart, mPattern.mSize );
+
+        if ( mTool == TileTool::eFill ) {
+            Fill( tilemap, mStart );
+        }
+        else if ( mTool == TileTool::eRectangle ) {
+            PaintCell( tilemap, mStart );
+        }
+        else {
+            PaintStamp( tilemap, mStart );
+        }
+
+        tilemap.MarkChanged();
     }
 
     auto TileGesture::Update( EditorState &state, const int2 &cell ) -> void {
@@ -251,13 +428,15 @@ namespace mikoto::editor {
         }
 
         if ( mTool == TileTool::eRectangle ) {
-            // The one from before goes: only the tile's own entry stays.
+            // The one from before goes: only the tiles' own entries stay.
             tilemap->mFirstCell = mBefore.mFirstCell;
             tilemap->mRows = mBefore.mRows;
-            DrawTileRectangle( *tilemap, mStart, next, mSymbol );
+            tilemap->mTurns = mBefore.mTurns;
+            mCorner = { glm::min( mStart.x, next.x ), glm::max( mStart.y, next.y ) };
+            PaintRectangle( *tilemap, mStart, next );
         }
         else {
-            DrawTileLine( *tilemap, mLast, next, mSymbol );
+            PaintLine( *tilemap, mLast, next );
         }
 
         tilemap->MarkChanged();

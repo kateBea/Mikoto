@@ -16,12 +16,7 @@
 
 #include "base/GameUiFilter_Helpers.slang"
 
-static const uint kCornerCount = 6;
-static const float2 kCorners[kCornerCount] = { float2( 0, 0 ), float2( 1, 0 ), float2( 1, 1 ), float2( 0, 0 ), float2( 1, 1 ), float2( 0, 1 ) };
-
 [shader( "vertex" )]
 float4 main( uint vertexID : SV_VertexID ) : SV_Position {
-    float2 pixel = lerp( parameters.mRectangle.xy, parameters.mRectangle.zw, kCorners[vertexID] );
-
-    return float4( pixel / parameters.mTargetSize * float2( 2, -2 ) + float2( -1, 1 ), 0, 1 );
+    return GetGameUiFilterCorner( vertexID, parameters.mRectangle, parameters.mTargetSize );
 }

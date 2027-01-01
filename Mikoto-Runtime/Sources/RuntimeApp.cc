@@ -38,6 +38,8 @@
 
 #include <Layers/ServerLayer.hh>
 
+#include <Audio/AudioService.hh>
+
 #include <Logging/Logger.hh>
 
 #include <Physics/PhysicSystem.hh>
@@ -88,6 +90,7 @@ namespace mikoto::runtime {
 
         MKT_CORE_LOGGER_INFO( "{} runs with {}.", mProject->GetName(), renderer::rhi::GetGraphicsApiName( renderer::RenderSystem::Get()->GetActiveGraphicsApi() ) );
         mGame = mLayers.PushLayer<RuntimeLayer>( mWindow, *mProject, mNetwork, mDebug );
+        platform::SetBackgroundListener( [this]( const bool isInBackground ) { SetInBackground( isInBackground ); } );
     }
 
     auto RuntimeApp::InitEventCallbacks() -> void {
@@ -106,6 +109,19 @@ namespace mikoto::runtime {
         AddHandler<platform::KeyPressedEvent>( forward );
         AddHandler<platform::KeyReleasedEvent>( forward );
         AddHandler<platform::KeyCharEvent>( forward );
+    }
+
+    auto RuntimeApp::SetInBackground( const bool isInBackground ) -> void {
+        if ( auto* audio{ audio::AudioService::GetPtr() }; audio && audio->GetDevice() ) {
+            audio->GetDevice()->SetSuspended( isInBackground );
+        }
+
+        // Scripts hear OnApplicationPause, in which they save.
+        if ( isInBackground && mGame ) {
+            mGame->CancelInput();
+        }
+
+        scripting::ScriptingService::Get()->SetPaused( isInBackground );
     }
 
     auto RuntimeApp::Run() -> void {
@@ -198,6 +214,7 @@ namespace mikoto::runtime {
         }
 
         mState = engine::ApplicationStatus::eStopped;
+        platform::SetBackgroundListener( {} );
 
         // Also what was said before the first frame, when there never was one.
         WriteLog();

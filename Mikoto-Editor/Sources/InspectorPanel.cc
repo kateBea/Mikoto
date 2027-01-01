@@ -86,6 +86,8 @@
 #include <Application/DecalInspector.hh>
 #include <Application/DestructibleInspector.hh>
 #include <Application/WeatherInspector.hh>
+#include <Application/MorphInspector.hh>
+#include <Application/NavigationInspector.hh>
 #include <Application/ProbeVolumeInspector.hh>
 #include <Application/ReflectionProbeInspector.hh>
 #include <Application/SceneUndo.hh>
@@ -237,6 +239,7 @@ namespace mikoto::editor {
             imgui::SetCursorHandOnLastItemHovered();
 
             ImGui::PopStyleColor( 2 );
+            panel.GetPrefabInspector().MarkHeader( headerMin, headerMax );
 
             if ( hasRemoveButton ) {
                 constexpr float inset{ 2.0f };
@@ -267,6 +270,7 @@ namespace mikoto::editor {
                 DrawPhysicsSupportWarning<ComponentType>( panel.GetActiveScene() );
                 DrawPhysics2DNote<ComponentType>( panel.GetActiveScene() );
                 ( panel.*uiFunc )( entity );
+                panel.GetPrefabInspector().DrawOtherValues();
                 ImGui::TreePop();
                 ImGui::PopStyleVar();
             }
@@ -512,8 +516,7 @@ namespace mikoto::editor {
         const float available{ ImGui::GetContentRegionAvail().x };
         const float startX{ ImGui::GetCursorPosX() };
         const float labelWidth{ glm::min( 100.0f, available * 0.27f ) };
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted( label.data(), label.data() + label.size() );
+        DrawPropertyName( { label.data(), label.size() }, labelWidth - ImGui::GetStyle().ItemInnerSpacing.x, false );
 
         // Narrow inspectors put the label above the controls instead of clipping Z.
         if ( available >= 340.0f ) {
@@ -1611,6 +1614,28 @@ namespace mikoto::editor {
         ImGui::PopID();
     }
 
+    // The picture in large pixels, as old consoles drew it.
+    static auto DrawCameraPixelArt( scene::SceneCamera &camera ) -> void {
+        auto settings{ camera.GetPixelArt() };
+        bool hasChanged{ DrawSwitchProperty( MKT_LOC( "camera_pixel_art" ), settings.mEnabled ) };
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "camera_pixel_art_help" ).c_str() );
+
+        if ( settings.mEnabled ) {
+            auto height{ core::as<core::i32>( settings.mPictureHeight ) };
+
+            if ( ImGui::InputInt( PropertyLabel( MKT_LOC( "camera_picture_height" ) ).c_str(), &height ) ) {
+                settings.mPictureHeight = core::as<core::u32>( glm::clamp( height, core::as<core::i32>( scene::PixelArtSettings::kLeastHeight ), core::as<core::i32>( scene::PixelArtSettings::kMostHeight ) ) );
+                hasChanged = true;
+            }
+
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "camera_picture_height_help" ).c_str() );
+        }
+
+        if ( hasChanged ) {
+            camera.SetPixelArt( settings );
+        }
+    }
+
     static auto DrawCameraVignetteOptions( scene::SceneCamera &camera ) -> void {
         MKT_BEGIN_PROFILER();
         ImGui::Spacing();
@@ -2015,20 +2040,6 @@ namespace mikoto::editor {
         }
     }
 
-
-    auto InspectorPanel::DrawPrefabComponentTab( scene::Actor &actor ) -> void {
-        const auto &prefab{ actor.GetComponent<scene::PrefabInstanceComponent>() };
-        ImGui::TextUnformatted( "Source asset" );
-        ImGui::SetNextItemWidth( -1 );
-        auto path{ eastl::string{ prefab.GetSourcePath().GetC_Str() } };
-        ImGui::InputText( "##PrefabSource", path.data(), path.size() + 1, ImGuiInputTextFlags_ReadOnly );
-        ImGui::TextWrapped( "This root and its children are actors owned by the world. Save its hierarchy as a prefab to update an asset; unpacking removes only the source link." );
-        ImGui::TextDisabled( "Nested links and Apply/Revert are not available yet." );
-
-        if ( !prefab.GetSourcePath().IsEmpty() && ImGui::Button( "Show source in Explorer" ) ) {
-            filesystem::OpenInExplorer( prefab.GetSourcePath() );
-        }
-    }
 
     // World partition: whether this hierarchy streams with its cell.
     auto InspectorPanel::DrawStreamingComponentTab( scene::Actor &actor ) -> void {
@@ -3593,7 +3604,7 @@ namespace mikoto::editor {
 
     // 2D: the sections are SpriteInspector's; edits mark the scene unsaved.
     auto InspectorPanel::DrawSpriteRendererComponentTab( scene::Actor &entity ) -> void {
-        if ( SpriteInspector::DrawSprite( entity.GetComponent<scene::SpriteRendererComponent>() ) ) {
+        if ( SpriteInspector::DrawSprite( *mState, entity.GetComponent<scene::TagComponent>().GetGuid(), entity.GetComponent<scene::SpriteRendererComponent>() ) ) {
             mState->mHasUnsavedChanges = true;
         }
     }
@@ -3604,7 +3615,13 @@ namespace mikoto::editor {
             mState->mTileTool.mEnabled = !mState->mRuntimeActive;
         }
 
-        if ( SpriteInspector::DrawTilemap( entity.GetComponent<scene::TilemapComponent>() ) ) {
+        if ( SpriteInspector::DrawTilemap( *mState, entity.GetComponent<scene::TilemapComponent>() ) ) {
+            mState->mHasUnsavedChanges = true;
+        }
+    }
+
+    auto InspectorPanel::DrawShadowCaster2DComponentTab( scene::Actor &entity ) -> void {
+        if ( SpriteInspector::DrawShadowCaster( entity.GetComponent<scene::ShadowCaster2DComponent>() ) ) {
             mState->mHasUnsavedChanges = true;
         }
     }
@@ -3627,6 +3644,36 @@ namespace mikoto::editor {
 
     auto InspectorPanel::DrawProbeVolumeComponentTab( scene::Actor &entity ) -> void {
         if ( ProbeVolumeInspector::DrawProbeVolume( *mState->mActiveScene, entity ) ) {
+            mState->mHasUnsavedChanges = true;
+        }
+    }
+
+    auto InspectorPanel::DrawNavigationSurfaceComponentTab( scene::Actor &entity ) -> void {
+        if ( NavigationInspector::DrawSurface( *mState->mActiveScene, entity ) ) {
+            mState->mHasUnsavedChanges = true;
+        }
+    }
+
+    auto InspectorPanel::DrawNavigationAgentComponentTab( scene::Actor &entity ) -> void {
+        if ( NavigationInspector::DrawAgent( *mState->mActiveScene, entity ) ) {
+            mState->mHasUnsavedChanges = true;
+        }
+    }
+
+    auto InspectorPanel::DrawMorphTargetsComponentTab( scene::Actor &entity ) -> void {
+        if ( MorphInspector::DrawMorphTargets( *mState->mActiveScene, entity ) ) {
+            mState->mHasUnsavedChanges = true;
+        }
+    }
+
+    auto InspectorPanel::DrawBlinkComponentTab( scene::Actor &entity ) -> void {
+        if ( MorphInspector::DrawBlink( *mState->mActiveScene, entity ) ) {
+            mState->mHasUnsavedChanges = true;
+        }
+    }
+
+    auto InspectorPanel::DrawLipSyncComponentTab( scene::Actor &entity ) -> void {
+        if ( MorphInspector::DrawLipSync( *mState->mActiveScene, entity ) ) {
             mState->mHasUnsavedChanges = true;
         }
     }
@@ -3708,6 +3755,10 @@ namespace mikoto::editor {
         }
     }
 
+    auto InspectorPanel::DrawKeepInViewComponentTab( scene::Actor &entity ) -> void {
+        SpringArmInspector::DrawKeepInView( entity.GetComponent<scene::KeepInViewComponent>() );
+    }
+
     // Spring arms: the section is SpringArmInspector's; edits mark the scene unsaved.
     auto InspectorPanel::DrawSpringArmComponentTab( scene::Actor &entity ) -> void {
         if ( SpringArmInspector::DrawSpringArm( entity.GetComponent<scene::SpringArmComponent>(), mState->mActiveScene ) ) {
@@ -3771,6 +3822,14 @@ namespace mikoto::editor {
 
     auto InspectorPanel::DrawAudioListenerComponentTab( scene::Actor &entity ) -> void {
         AudioInspector::DrawListener( *mState, entity );
+    }
+
+    auto InspectorPanel::DrawMusicComponentTab( scene::Actor &entity ) -> void {
+        AudioInspector::DrawMusic( *mState, entity );
+    }
+
+    auto InspectorPanel::DrawEchoAreaComponentTab( scene::Actor &entity ) -> void {
+        AudioInspector::DrawEchoArea( entity.GetComponent<scene::EchoAreaComponent>() );
     }
 
     auto InspectorPanel::DrawAudioMixerComponentTab( scene::Actor &entity ) -> void {
@@ -3855,7 +3914,7 @@ namespace mikoto::editor {
         ImGui::Spacing();
 
         i32 resolution{ as<i32>( component.GetResolution() ) };
-        constexpr cstr resolutions[]{ "1280 x 720", "1920 x 1080", "2560 x 1440", "3840 x 2160" };
+        constexpr cstr resolutions[]{ "1280 x 720", "1920 x 1080", "2560 x 1440", "3840 x 2160", "128 x 128", "256 x 256", "512 x 512" };
 
         if ( ImGui::Combo( PropertyLabel( MKT_LOC( "renderer_resolution" ) ).c_str(), &resolution, resolutions, as<i32>( eastl::size( resolutions ) ) ) ) {
             component.SetResolution( as<RenderResolution>( resolution ) );
@@ -4167,6 +4226,7 @@ namespace mikoto::editor {
             ImGui::EndTable();
         }
 
+        DrawCameraPixelArt( sceneCamera );
         DrawCameraDepthOfFieldOptions( *mState, entity.GetComponent<scene::TagComponent>().GetGuid(), sceneCamera );
         DrawCameraVignetteOptions( sceneCamera );
         DrawCameraExposure( cameraComponent.GetCamera(), mState->mActiveScene,
@@ -4715,11 +4775,28 @@ namespace mikoto::editor {
         return mState ? mState->mActiveScene : nullptr;
     }
 
+    auto InspectorPanel::GetPrefabInspector() -> PrefabInspector & {
+        return mPrefabInspector;
+    }
+
+    // What records of actors call a component: nearly always as its type is called ( ComponentSerializer::mKey ).
+    template<typename ComponentType>
+    static auto GetFileKey() -> eastl::string {
+        if constexpr ( eastl::is_same_v<ComponentType, scene::BehaviourComponent> ) {
+            return "Behaviours";
+        }
+        else {
+            const auto name{ entt::type_name<ComponentType>::value() };
+            return { name.data() + name.rfind( ':' ) + 1, name.data() + name.size() };
+        }
+    }
+
     template<typename ComponentType>
     auto InspectorPanel::RegisterComponent( eastl::string label, ComponentUIFunc callback, core::cstr group ) -> void {
         MKT_BEGIN_PROFILER();
         mComponentUis.push_back( ComponentUiInfo{
             .mLabel = eastl::move( label ),
+            .mFileKey = GetFileKey<ComponentType>(),
             .mGroup = group,
             .mPresent = []( const scene::Actor &entity ) {
                 return entity.HasComponent<ComponentType>();
@@ -4742,7 +4819,6 @@ namespace mikoto::editor {
 
         RegisterComponent<scene::MeshComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_mesh" ).c_str() ), ICON_MD_VIEW_IN_AR ), &InspectorPanel::DrawRenderComponentTab, "Rendering" );
 
-        RegisterComponent<scene::PrefabInstanceComponent>( "Prefab instance", &InspectorPanel::DrawPrefabComponentTab, "Core" );
         RegisterComponent<scene::StreamingComponent>( MKT_LOC( "inspector_streaming" ).c_str(), &InspectorPanel::DrawStreamingComponentTab, "Core" );
         RegisterComponent<scene::GroomComponent>( MKT_LOC( "inspector_groom" ).c_str(), &InspectorPanel::DrawGroomComponentTab, "Rendering" );
 
@@ -4775,16 +4851,21 @@ namespace mikoto::editor {
         RegisterComponent<scene::AudioListenerComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_audio_listener" ).c_str() ), ICON_MD_SPATIAL_AUDIO ), &InspectorPanel::DrawAudioListenerComponentTab, "Audio" );
         RegisterComponent<scene::SpriteRendererComponent>( string::Format( "{} {}", ICON_MD_IMAGE, MKT_LOC( "inspector_sprite_renderer" ) ), &InspectorPanel::DrawSpriteRendererComponentTab, "Rendering" );
         RegisterComponent<scene::TilemapComponent>( string::Format( "{} {}", ICON_MD_GRID_ON, MKT_LOC( "inspector_tilemap" ) ), &InspectorPanel::DrawTilemapComponentTab, "Rendering" );
+        RegisterComponent<scene::ShadowCaster2DComponent>( string::Format( "{} {}", ICON_MD_WB_SHADE, MKT_LOC( "inspector_shadow_caster_2d" ) ), &InspectorPanel::DrawShadowCaster2DComponentTab, "Rendering" );
         RegisterComponent<scene::DecalComponent>( string::Format( "{} {}", ICON_MDI_STICKER, MKT_LOC( "inspector_decal" ) ), &InspectorPanel::DrawDecalComponentTab, "Rendering" );
         RegisterComponent<scene::ReflectionProbeComponent>( string::Format( "{} {}", ICON_MD_PANORAMA_PHOTOSPHERE, MKT_LOC( "inspector_reflection_probe" ) ), &InspectorPanel::DrawReflectionProbeComponentTab, "Rendering" );
         RegisterComponent<scene::ProbeVolumeComponent>( string::Format( "{} {}", ICON_MD_GRAIN, MKT_LOC( "inspector_probe_volume" ) ), &InspectorPanel::DrawProbeVolumeComponentTab, "Rendering" );
         RegisterComponent<scene::SmokeComponent>( string::Format( "{} {}", ICON_MDI_SMOKE, MKT_LOC( "inspector_smoke" ) ), &InspectorPanel::DrawSmokeComponentTab, "Rendering" );
         RegisterComponent<scene::DestructibleComponent>( string::Format( "{} {}", ICON_MDI_WALL, MKT_LOC( "inspector_destructible" ) ), &InspectorPanel::DrawDestructibleComponentTab, "Physics" );
+        RegisterComponent<scene::NavigationSurfaceComponent>( string::Format( "{} {}", ICON_MD_MAP, MKT_LOC( "inspector_navigation_surface" ) ), &InspectorPanel::DrawNavigationSurfaceComponentTab, "Physics" );
+        RegisterComponent<scene::NavigationAgentComponent>( string::Format( "{} {}", ICON_MD_DIRECTIONS_WALK, MKT_LOC( "inspector_navigation_agent" ) ), &InspectorPanel::DrawNavigationAgentComponentTab, "Physics" );
         RegisterComponent<scene::WeatherComponent>( string::Format( "{} {}", ICON_MDI_WEATHER_PARTLY_RAINY, MKT_LOC( "inspector_weather" ) ), &InspectorPanel::DrawWeatherComponentTab, "Rendering" );
         RegisterComponent<scene::SplineComponent>( string::Format( "{} {}", ICON_MD_TIMELINE, MKT_LOC( "inspector_spline" ) ), &InspectorPanel::DrawSplineComponentTab, "Rendering" );
 
         RegisterComponent<scene::AudioSourceComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_audio" ).c_str() ), ICON_MD_AUDIOTRACK ), &InspectorPanel::DrawAudioComponentTab, "Audio" );
         RegisterComponent<scene::VideoComponent>( string::Format( "{} {}", ICON_MD_MOVIE, MKT_LOC( "inspector_video" ) ), &InspectorPanel::DrawVideoComponentTab, "Rendering" );
+        RegisterComponent<scene::MusicComponent>( string::Format( "{} {}", ICON_MD_QUEUE_MUSIC, MKT_LOC( "inspector_music" ) ), &InspectorPanel::DrawMusicComponentTab, "Audio" );
+        RegisterComponent<scene::EchoAreaComponent>( string::Format( "{} {}", ICON_MD_SURROUND_SOUND, MKT_LOC( "inspector_echo_area" ) ), &InspectorPanel::DrawEchoAreaComponentTab, "Audio" );
         RegisterComponent<scene::AudioMixerComponent>( MKT_LOC( "audio_mixer_title" ), &InspectorPanel::DrawAudioMixerComponentTab, "Audio" );
         RegisterComponent<scene::AudioMixerGroupComponent>( MKT_LOC( "audio_group_component" ), &InspectorPanel::DrawAudioMixerGroupComponentTab, "Audio" );
         RegisterComponent<particles::ParticleSimulatorComponent>( MKT_LOC( "particle_simulator_component" ).c_str(), &InspectorPanel::DrawParticleSimulatorComponentTab, "Rendering" );
@@ -4797,6 +4878,10 @@ namespace mikoto::editor {
 
         RegisterComponent<scene::CameraComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_camera" ).c_str() ), ICON_MD_CAMERA_ALT ), &InspectorPanel::DrawCameraComponentTab, "Rendering" );
         RegisterComponent<scene::SequencePlayerComponent>( string::Format( "{} {}", ICON_MDI_FILMSTRIP, MKT_LOC( "inspector_sequence_player" ) ), &InspectorPanel::DrawSequencePlayerComponentTab, "Rendering" );
+        RegisterComponent<scene::MorphTargetsComponent>( string::Format( "{} {}", ICON_MD_FACE, MKT_LOC( "inspector_morph_targets" ) ), &InspectorPanel::DrawMorphTargetsComponentTab, "Rendering" );
+        RegisterComponent<scene::BlinkComponent>( string::Format( "{} {}", ICON_MDI_EYE, MKT_LOC( "inspector_blink" ) ), &InspectorPanel::DrawBlinkComponentTab, "Rendering" );
+        RegisterComponent<scene::LipSyncComponent>( string::Format( "{} {}", ICON_MDI_ACCOUNT_VOICE, MKT_LOC( "inspector_lip_sync" ) ), &InspectorPanel::DrawLipSyncComponentTab, "Rendering" );
+        RegisterComponent<scene::KeepInViewComponent>( string::Format( "{} {}", ICON_MD_VISIBILITY, MKT_LOC( "inspector_keep_in_view" ) ), &InspectorPanel::DrawKeepInViewComponentTab, "Rendering" );
         RegisterComponent<scene::SpringArmComponent>( string::Format( "{} {}", ICON_MD_VIDEOCAM, MKT_LOC( "inspector_spring_arm" ) ), &InspectorPanel::DrawSpringArmComponentTab, "Rendering" );
         RegisterComponent<scene::OutlineComponent>( string::Format( "{} {}", ICON_MD_BORDER_OUTER, MKT_LOC( "outline_component" ) ), &InspectorPanel::DrawOutlineComponentTab, "Rendering" );
         RegisterComponent<scene::CameraShakeSourceComponent>( string::Format( "{} {}", ICON_MD_VIBRATION, MKT_LOC( "camera_shake_source" ) ), &InspectorPanel::DrawCameraShakeSourceComponentTab, "Rendering" );
@@ -4855,7 +4940,9 @@ namespace mikoto::editor {
                     heading = true;
                 }
 
+                mPrefabInspector.BeginComponent( component.mFileKey );
                 component.mDraw( *this, *entity, component.mLabel, component.mCallback );
+                mPrefabInspector.EndComponent( *mState );
             }
         }
     }
@@ -4906,6 +4993,15 @@ namespace mikoto::editor {
             const core::u64 id{ selectedEntity->GetComponent<scene::TagComponent>().GetGuid() };
             ImGui::PushID( static_cast<core::i32>( id >> 32 ) );
             ImGui::PushID( static_cast<core::i32>( id ) );
+
+            if ( const auto count{ mState->mSelectedEntityIDs.size() }; count > 1 ) {
+                ImGui::PushStyleColor( ImGuiCol_Text, ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );
+                ImGui::TextWrapped( "%s", string::Format( fmt::runtime( MKT_LOC( "inspector_several_selected" ).c_str() ), count ).c_str() );
+                ImGui::PopStyleColor();
+                ImGui::Spacing();
+            }
+
+            mPrefabInspector.DrawCard( *mState, *selectedEntity );
             DrawVisibilityCheckBox( selectedEntity );
 
             ImGui::SameLine();
@@ -5007,7 +5103,22 @@ namespace mikoto::editor {
                 label += actor->GetComponent<scene::TagComponent>().GetTag();
             }
 
-            mState->mUndo.Push( *mState, label, eastl::make_unique<ActorSnapshotCommand>( eastl::move( before ), eastl::move( after ) ) );
+            auto others{ mState->mSelectedEntityIDs };
+            eastl::erase( others, mUndoActor );
+
+            if ( others.empty() ) {
+                mState->mUndo.Push( *mState, label, eastl::make_unique<ActorSnapshotCommand>( eastl::move( before ), eastl::move( after ) ) );
+                return;
+            }
+
+            // The others get the same before the next frame, and all of it is one step.
+            mState->mMultiEdit.Queue( {
+                .mActor = mUndoActor,
+                .mBefore = eastl::move( before ),
+                .mAfter = eastl::move( after ),
+                .mOthers = eastl::move( others ),
+                .mLabel = label,
+            } );
         } );
 
         ImGui::End();
@@ -5223,6 +5334,36 @@ namespace mikoto::editor {
         }
     }
 
+    // The screen that an image shows instead of its file: a camera's view or a video.
+    static auto DrawPictureActor( const scene::World &world, u64 &id ) -> void {
+        const auto *shown{ id != 0 ? world.FindByID( id ) : nullptr };
+        const auto &none{ MKT_LOC( "canvas_picture_file" ) };
+
+        if ( widget::BeginDropdown( PropertyLabel( MKT_LOC( "canvas_picture_actor" ) ).c_str(), shown ? shown->GetComponent<scene::TagComponent>().GetTag().c_str() : none.c_str() ) ) {
+            if ( ImGui::Selectable( none.c_str(), id == 0 ) ) {
+                id = 0;
+            }
+
+            for ( const auto [entity, tag]: world.GetRegistry().view<scene::TagComponent>().each() ) {
+                if ( !world.GetRegistry().any_of<scene::TextureRenderComponent, scene::VideoComponent>( entity ) ) {
+                    continue;
+                }
+
+                ImGui::PushID( as<int>( entt::to_integral( entity ) ) );
+
+                if ( ImGui::Selectable( tag.GetTag().c_str(), tag.GetGuid() == id ) ) {
+                    id = tag.GetGuid();
+                }
+
+                ImGui::PopID();
+            }
+
+            ImGui::EndCombo();
+        }
+
+        widget::ItemTooltip( "%s", MKT_LOC( "canvas_picture_actor_help" ).c_str() );
+    }
+
     auto InspectorPanel::DrawCanvasComponentTab( scene::Actor &entity ) -> void {
         if ( ImGui::Button( MKT_LOC( "canvas_editor_open" ).c_str(), { -FLT_MIN, 0.0f } ) ) {
             mState->mOpen.mCanvasEditor.Request( true );
@@ -5375,6 +5516,7 @@ namespace mikoto::editor {
         DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_enabled", "Enabled" ), c.mEnabled );
         DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_interactable", "Interactable" ), c.mInteractable );
         ImGui::TextDisabled( MKT_LOC( "inspector_tab_to_focus_enter_space_to_activate_arrows_adjust_sliders" ).c_str() );
+        DrawCanvasTouchRows( c );
         auto &t = c.mTransform;
         int mode = static_cast<int>( t.mLayoutMode );
 
@@ -5515,9 +5657,12 @@ namespace mikoto::editor {
             }
 
             ImGui::EndDisabled();
+            DrawPictureActor( *mState->mActiveScene, c.mPictureActor );
+            ( void )DrawSwitchProperty( MKT_LOC( "sprite_hard_pixels" ), c.mIsPixelArt );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "sprite_hard_pixels_help" ).c_str() );
         }
 
-        if ( c.mType == renderer::CanvasCommandType::eText || c.mType >= renderer::CanvasCommandType::eButton ) {
+        if ( c.mType == renderer::CanvasCommandType::eText || renderer::IsCanvasControl( c.mType ) ) {
             prepareBuffer( mCanvasTextBuffer, c.mText, 4096 );
 
             if ( ImGui::InputTextMultiline( PropertyLabel( imgui::widget::LocalizedLabel( "inspector_text", "Text" ) ).c_str(), mCanvasTextBuffer.data(), mCanvasTextBuffer.size(), { 0, 90 } ) ) {

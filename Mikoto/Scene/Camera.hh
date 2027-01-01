@@ -101,6 +101,19 @@ namespace mikoto::scene {
         core::f32 mBladeRotation{};      /**< Degrees. */
     };
 
+    /** A picture of few, large pixels, as old consoles had it: whatever the camera sees, drawn in blocks of the screen's pixels. */
+    struct PixelArtSettings {
+        static constexpr core::u32 kLeastHeight{ 32 };
+        static constexpr core::u32 kMostHeight{ 2160 };
+
+        bool mEnabled{};
+
+        /** How many of them the picture is high, more or less: each is a whole number of the screen's pixels. */
+        core::u32 mPictureHeight{ 270 };
+
+        auto operator==( const PixelArtSettings & ) const -> bool = default;
+    };
+
     /** What a camera shows behind the scene. */
     enum class CameraClearFlags {
         eClearColor,
@@ -156,6 +169,20 @@ namespace mikoto::scene {
         auto SetOrthographicHeight( core::f32 height ) -> void;
 
         auto SetRenderPose( const core::float4x4& pose ) -> void;
+
+        auto SetPixelArt( const PixelArtSettings &settings ) -> void;
+
+        /** For pixel art without perspective: shows as much more or less that a pixel of a sprite is one of the picture's pixels at
+         * the height the camera was set up with. Once, after the size of the picture is known. */
+        auto FitPixelArt() -> void;
+
+        MKT_NODISCARD auto GetPixelArt() const -> const PixelArtSettings &;
+
+        /** The side of one of its large pixels, in pixels of the screen; 1 without pixel art. */
+        MKT_NODISCARD auto GetPixelSize() const -> core::u32;
+
+        /** The nearest place where a large pixel of the picture begins; the place itself with perspective or without pixel art. */
+        MKT_NODISCARD auto SnapToPixels( const core::float3 &position ) const -> core::float3;
 
         MKT_NODISCARD auto GetLook() const -> const CameraLook &;
 
@@ -237,6 +264,7 @@ namespace mikoto::scene {
         core::f32 mPitch{ 0.0f };
 
         ProjectionType mProjectionType{ ProjectionType::ePerspective };
+        PixelArtSettings mPixelArt{};
     };
 }// namespace mikoto::scene
 

@@ -196,6 +196,9 @@ namespace mikoto::filesystem {
     /** Process current working directory (absolute) */
     MKT_NODISCARD auto GetProcessPath() -> Path;
 
+    /** What belongs to the user and not to a project, such as the editor's preferences: %APPDATA%/Mikoto, or ~/.config/Mikoto. */
+    MKT_NODISCARD auto GetSettingsDirectory() -> std::filesystem::path;
+
     MKT_NODISCARD auto StripFileName(eastl::string_view path) -> eastl::string;
 
     MKT_NODISCARD auto GetGetAbsolutePath( std::string_view path ) -> Path;

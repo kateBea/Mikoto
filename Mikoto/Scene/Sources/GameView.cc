@@ -33,6 +33,8 @@ namespace mikoto::scene {
         core::float3 mPosition{};
         core::quat mRotation{ 1.0f, 0.0f, 0.0f, 0.0f };
         core::f32 mFieldOfView{};
+        core::f32 mOrthographicHeight{};
+        ProjectionType mProjection{};
         core::f32 mFocusDistance{};
         core::f32 mAperture{};
     };
@@ -47,6 +49,8 @@ namespace mikoto::scene {
             .mPosition = core::float3{ pose[3] },
             .mRotation = glm::quat_cast( pose ),
             .mFieldOfView = camera.GetFOV(),
+            .mOrthographicHeight = camera.GetOrthographicHeight(),
+            .mProjection = camera.GetProjectionType(),
             .mFocusDistance = lens.mFocusDistance,
             .mAperture = lens.mAperture,
         };
@@ -57,6 +61,10 @@ namespace mikoto::scene {
             .mPosition = glm::mix( from.mPosition, to.mPosition, weight ),
             .mRotation = glm::slerp( from.mRotation, to.mRotation, weight ),
             .mFieldOfView = glm::mix( from.mFieldOfView, to.mFieldOfView, weight ),
+
+            // A height only leads over to another height, not from a perspective camera's unused one.
+            .mOrthographicHeight = from.mProjection == to.mProjection ? glm::mix( from.mOrthographicHeight, to.mOrthographicHeight, weight ) : to.mOrthographicHeight,
+            .mProjection = to.mProjection,
             .mFocusDistance = glm::mix( from.mFocusDistance, to.mFocusDistance, weight ),
             .mAperture = glm::mix( from.mAperture, to.mAperture, weight ),
         };
@@ -84,6 +92,7 @@ namespace mikoto::scene {
 
             pose = glm::translate( core::float4x4{ 1.0f }, blended.mPosition ) * glm::mat4_cast( blended.mRotation );
             camera.SetFieldOfView( blended.mFieldOfView );
+            camera.SetOrthographicHeight( blended.mOrthographicHeight );
 
             auto lens{ camera.GetDepthOfFieldSettings() };
             lens.mFocusDistance = blended.mFocusDistance;
@@ -96,8 +105,17 @@ namespace mikoto::scene {
             camera.SetViewportSize( size.x, size.y );
         }
 
+        camera.FitPixelArt();
+
         // Camera shakes move the view only, on top of the camera actors' poses.
         ApplyCameraShake( camera, pose, world.GetCameraShakes().GetOffset() );
+
+        // The view moves by whole pixels, or sprites that stand still would flicker.
+        if ( camera.GetPixelArt().mEnabled ) {
+            auto snapped{ camera.GetTransform() };
+            snapped[3] = core::float4{ camera.SnapToPixels( core::float3{ snapped[3] } ), 1.0f };
+            camera.SetRenderPose( snapped );
+        }
         return true;
     }
 

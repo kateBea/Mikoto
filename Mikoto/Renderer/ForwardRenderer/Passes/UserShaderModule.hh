@@ -34,6 +34,7 @@
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Rhi/Types.hh>
+#include <Renderer/UserShaders/ScreenEffects.hh>
 #include <Renderer/UserShaders/UserShader.hh>
 #include <Renderer/UserShaders/UserShaderResources.hh>
 #include <Renderer/UserShaders/UserShaderWorld.hh>
@@ -127,8 +128,6 @@ namespace mikoto::renderer {
         // [Internal usage]
         auto CollectDraws() -> void;
         auto CollectEffects( material::PostProcessStage stage ) -> void;
-        auto AddEffect( const material::PostProcessMaterial &material, core::f32 weight, eastl::vector<Effect> &effects ) -> void;
-        auto ReportOnce( const eastl::string &message ) -> void;
 
         auto Upload( TransferContext &context, core::Blackboard &blackboard ) -> void;
         auto RunDraws( RasterContext &context, core::Blackboard &blackboard ) -> void;
@@ -141,7 +140,6 @@ namespace mikoto::renderer {
         // Puts the numbers of the pass's own resources into the parameters of its commands.
         auto PatchTask( TransferContext &context, const PassInstance &pass, core::usize task ) -> void;
 
-        MKT_NODISCARD auto LoadTexture( const filesystem::Path &path ) -> rhi::TextureHandle;
         MKT_NODISCARD auto MakeCall( PassContext &context, core::usize firstByte, core::u32 images ) const -> UserShaderCall;
         MKT_NODISCARD auto FindTexture( const PassInstance &pass, UserPassResource resource ) const -> FGTextureHandle;
         MKT_NODISCARD auto GetTextureSize( const PassInstance &pass, UserPassResource resource ) const -> core::uint2;
@@ -163,8 +161,7 @@ namespace mikoto::renderer {
         FGPipelineHandle mCopyPipeline{};
         rhi::Format mPictureFormat{ rhi::Format::eRGBA16_FLOAT };
         eastl::vector<PassInstance> mPasses{};
-        eastl::vector<eastl::string> mReported{};// problems, once each
-        eastl::hash_map<eastl::string, asset::AssetHandle<asset::Texture>> mTextures{};// that effects use, by file
+        ScreenEffects mScreenEffects{};
     };
 }// namespace mikoto::renderer
 

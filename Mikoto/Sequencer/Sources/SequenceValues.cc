@@ -22,6 +22,7 @@
 #include <Scene/Actor.hh>
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
+#include <Scene/Systems/MorphSystem.hh>
 #include <Scripting/Api/ScriptContext.hh>
 #include <Sequencer/SequenceValues.hh>
 
@@ -86,6 +87,7 @@ namespace mikoto::sequencer {
         start( mProperties );
         start( mActives );
         start( mGoals );
+        start( mMorphs );
 
         for ( auto &clips: mClips ) {
             clips.mLayers.clear();
@@ -131,6 +133,14 @@ namespace mikoto::sequencer {
         giveBack( mActives );
         giveBack( mGoals );
 
+        for ( const auto &entry: mMorphs ) {
+            if ( isLeft( entry ) ) {
+                GiveBack( entry );
+            }
+        }
+
+        eastl::erase_if( mMorphs, isLeft );
+
         for ( const auto &clips: mClips ) {
             if ( clips.mLayers.empty() ) {
                 WriteClips( clips, false );
@@ -156,6 +166,10 @@ namespace mikoto::sequencer {
         }
 
         for ( const auto &entry: mGoals ) {
+            Write( entry, entry.mValue );
+        }
+
+        for ( const auto &entry: mMorphs ) {
             Write( entry, entry.mValue );
         }
 
@@ -209,6 +223,10 @@ namespace mikoto::sequencer {
             Write( entry, entry.mRest );
         }
 
+        for ( const auto &entry: mMorphs ) {
+            GiveBack( entry );
+        }
+
         for ( const auto &entry: mClips ) {
             WriteClips( entry, false );
         }
@@ -245,11 +263,13 @@ namespace mikoto::sequencer {
         eastl::erase_if( mTransforms, stays );
         eastl::erase_if( mProperties, stays );
         eastl::erase_if( mActives, stays );
+        eastl::erase_if( mMorphs, stays );
         GiveAllBack();
         mTransforms.clear();
         mProperties.clear();
         mActives.clear();
         mGoals.clear();
+        mMorphs.clear();
         mClips.clear();
 
         GiveTimeBack();
@@ -326,7 +346,7 @@ namespace mikoto::sequencer {
         auto entry{ FindEntry( mActives, GetId( actor ) ) };
 
         if ( entry == mActives.end() ) {
-            const auto active{ actor.GetComponent<scene::TagComponent>().IsActive() };
+            const auto active{ actor.GetComponent<scene::TagComponent>().IsActiveSelf() };
             mActives.push_back( Entry<bool>{
                 .mActor = GetId( actor ),
                 .mRest = active,
@@ -383,6 +403,37 @@ namespace mikoto::sequencer {
         entry->mValue = goal;
     }
 
+    auto SequenceValues::TakeMorph( const scene::Actor &morphed, const eastl::string_view target, const bool keeps ) -> f32 * {
+        const auto id{ GetId( morphed ) };
+        auto entry{ eastl::find_if( mMorphs.begin(), mMorphs.end(), [&]( const MorphEntry &candidate ) {
+            return candidate.mActor == id && eastl::string_view{ candidate.mName } == target;
+        } ) };
+
+        if ( entry == mMorphs.end() ) {
+            const auto *before{ morphed.GetComponent<scene::MorphTargetsComponent>().FindWeight( target ) };
+            MorphEntry made{};
+            made.mActor = id;
+            made.mName = eastl::string{ target };
+            made.mWasFree = before == nullptr;
+            made.mRest = before != nullptr ? *before : scene::MorphSystem::GetModelWeight( mWorld, morphed, target );
+            made.mValue = made.mRest;
+            mMorphs.push_back( eastl::move( made ) );
+            entry = mMorphs.end() - 1;
+        }
+
+        entry->mTouched = true;
+        entry->mKeeps = keeps;
+        return &entry->mValue;
+    }
+
+    auto SequenceValues::FindMorph( const u64 actor, const eastl::string_view target ) const -> const f32 * {
+        const auto entry{ eastl::find_if( mMorphs.begin(), mMorphs.end(), [&]( const MorphEntry &candidate ) {
+            return candidate.mActor == actor && eastl::string_view{ candidate.mName } == target;
+        } ) };
+
+        return entry != mMorphs.end() ? &entry->mValue : nullptr;
+    }
+
     auto SequenceValues::FindTransform( const u64 actor ) const -> const SequenceTransform * {
         const auto entry{ FindEntry( mTransforms, actor ) };
         return entry != mTransforms.end() ? &entry->mValue : nullptr;
@@ -404,6 +455,21 @@ namespace mikoto::sequencer {
             transform.SetTranslation( value.mPosition );
             transform.SetRotation( value.mRotation );
             transform.SetScale( value.mScale );
+        }
+    }
+
+    auto SequenceValues::Write( const MorphEntry &entry, const f32 value ) const -> void {
+        if ( auto *actor{ mWorld.FindByID( entry.mActor ) }; actor && actor->HasComponent<scene::MorphTargetsComponent>() ) {
+            actor->GetComponent<scene::MorphTargetsComponent>().SetWeight( entry.mName, value );
+        }
+    }
+
+    auto SequenceValues::GiveBack( const MorphEntry &entry ) const -> void {
+        if ( !entry.mWasFree ) {
+            Write( entry, entry.mRest );
+        }
+        else if ( auto *actor{ mWorld.FindByID( entry.mActor ) }; actor && actor->HasComponent<scene::MorphTargetsComponent>() ) {
+            actor->GetComponent<scene::MorphTargetsComponent>().ResetWeight( entry.mName );
         }
     }
 
@@ -442,7 +508,7 @@ namespace mikoto::sequencer {
     }
 
     auto SequenceValues::Write( const Entry<bool> &entry, const bool value ) const -> void {
-        if ( auto *actor{ mWorld.FindByID( entry.mActor ) }; actor && actor->GetComponent<scene::TagComponent>().IsActive() != value ) {
+        if ( auto *actor{ mWorld.FindByID( entry.mActor ) }; actor && actor->GetComponent<scene::TagComponent>().IsActiveSelf() != value ) {
             actor->GetComponent<scene::TagComponent>().SetActive( value );
         }
     }

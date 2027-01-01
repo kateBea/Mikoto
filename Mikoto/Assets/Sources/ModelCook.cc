@@ -19,11 +19,14 @@
 #include <fstream>
 #include <string>
 #include <system_error>
+#include <algorithm>
+#include <functional>
 #include <type_traits>
 
 #include <EASTL/algorithm.h>
 #include <EASTL/array.h>
 #include <EASTL/optional.h>
+#include <EASTL/shared_ptr.h>
 #include <EASTL/span.h>
 #include <EASTL/string.h>
 #include <EASTL/unique_ptr.h>
@@ -53,6 +56,7 @@
 
 #include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/FileSystem.hh>
+#include <Filesystem/MappedFile.hh>
 
 #include <Assets/ModelCook.hh>
 #include <Assets/Utility.hh>
@@ -867,7 +871,126 @@ namespace mikoto::asset {
         &material::SurfaceMaterialDescription::mIsTransmissionTinted,
     };
 
-    static auto WriteAdditions( CookWriter& writer, const ModelDataDescription& data ) -> void {
+    // What the morph targets of a mesh take: nothing but a count for a mesh without any.
+    static constexpr core::usize kMorphWordBytes{ sizeof( core::u32 ) };
+
+    static auto WriteMorphTargets( CookWriter& writer, const renderer::MorphTargets* targets ) -> void {
+        writer( core::u64{ targets != nullptr ? targets->GetCount() : 0 } );
+
+        if ( targets != nullptr && targets->GetCount() != 0 ) {
+            for ( const auto& name: targets->GetNames() ) {
+                writer( name );
+            }
+
+            writer( targets->GetWeights() );
+            writer( targets->GetReaches() );
+            writer( core::u64{ targets->GetData().size() } );
+            WriteVertices( writer, targets->GetData().data(), targets->GetData().size() / kMorphWordBytes, kMorphWordBytes );
+        }
+    }
+
+    static auto ReadMorphTargets( CookReader& reader, renderer::MeshRenderData* mesh ) -> void {
+        renderer::MorphTargetParts parts{};
+        parts.mNames.resize( reader.Count( sizeof( core::u64 ) ) );
+
+        if ( parts.mNames.empty() ) {
+            return;
+        }
+
+        for ( auto& name: parts.mNames ) {
+            reader( name );
+        }
+
+        reader( parts.mWeights );
+        reader( parts.mReaches );
+
+        core::u64 bytes{};
+        eastl::vector<core::ubyte> encoded{};
+        reader( bytes );
+        reader( encoded );
+
+        // A damaged count must not ask for a huge allocation.
+        if ( reader.IsFailed() || bytes % kMorphWordBytes != 0 || bytes / kMorphWordBytes / kVerticesPerByte > encoded.size() ) {
+            reader.Fail();
+            return;
+        }
+
+        parts.mData.resize( static_cast<core::usize>( bytes ) );
+        DecodeVertices( reader, encoded, parts.mData.data(), parts.mData.size() / kMorphWordBytes, kMorphWordBytes );
+        auto targets{ eastl::make_shared<const renderer::MorphTargets>( eastl::move( parts ) ) };
+
+        if ( mesh == nullptr || reader.IsFailed() || !targets->IsValidFor( mesh->GetVertexCount() ) ) {
+            reader.Fail();
+            return;
+        }
+
+        mesh->SetMorphTargets( eastl::move( targets ) );
+    }
+
+    // Calls @p visit with every clip of the model that plays something, in the order they are written.
+    template<typename Data, typename Visitor>
+    static auto VisitClips( Data& data, const Visitor& visit ) -> void {
+        for ( auto& rig: data.mRigs ) {
+            for ( auto& [name, clip]: rig.mAnimations ) {
+                visit( name, clip );
+            }
+        }
+
+        for ( auto& [name, clip]: data.mAnimations ) {
+            visit( name, clip );
+        }
+    }
+
+    static auto WriteCurves( CookWriter& writer, const ModelDataDescription& data ) -> void {
+        VisitClips( data, [&writer]( const eastl::string&, const auto& clip ) {
+            const auto curves{ clip ? clip->GetCurves() : eastl::span<const animation::ClipCurve>{} };
+            writer( core::u64{ curves.size() } );
+
+            for ( const auto& curve: curves ) {
+                writer( curve.mName );
+                writer( curve.mKeys );
+            }
+        } );
+    }
+
+    static auto ReadCurves( CookReader& reader, ModelDataDescription& data ) -> void {
+        VisitClips( data, [&reader]( const eastl::string&, const auto& clip ) {
+            eastl::vector<animation::ClipCurve> curves( reader.Count( sizeof( core::u64 ) ) );
+
+            for ( auto& curve: curves ) {
+                reader( curve.mName );
+                reader( curve.mKeys );
+            }
+
+            if ( clip ) {
+                clip->SetCurves( eastl::move( curves ) );
+            }
+        } );
+    }
+
+    // Whether a model file may bring morph targets, by a word that every file with some has in it.
+    static auto MayHaveMorphTargets( const filesystem::Path& source ) -> bool {
+        MKT_BEGIN_PROFILER();
+
+        const bool isGltf{ source.IsExtension( { "gltf", "glb" } ) };
+
+        if ( !isGltf && !source.IsExtension( "fbx" ) ) {
+            return false;
+        }
+
+        // In an FBX file the kind of an object is a word of its own, so it is never packed.
+        const eastl::string_view word{ isGltf ? "\"targets\"" : "BlendShapeChannel" };
+        const filesystem::MappedFile file{ source };
+        const auto bytes{ file.GetBytes() };
+        const eastl::vector<core::ubyte> pattern( word.begin(), word.end() );
+        const std::boyer_moore_horspool_searcher searcher{ pattern.data(), pattern.data() + pattern.size() };
+        const auto *end{ bytes.data() + bytes.size() };
+        return std::search( bytes.data(), end, searcher ) != end;
+    }
+
+    static auto WriteAdditions( CookWriter& writer, const CookedModel& model ) -> void {
+        const auto& data{ model.mData };
+
         for ( const auto flag: kAddedMaterialFlags ) {
             writer( core::u64{ data.mMaterials.size() } );
 
@@ -875,10 +998,19 @@ namespace mikoto::asset {
                 writer( material.*flag );
             }
         }
+
+        for ( const auto& mesh: model.mRenderData ) {
+            WriteMorphTargets( writer, mesh ? mesh->GetMorphTargets() : nullptr );
+        }
+
+        WriteCurves( writer, data );
     }
 
-    // @returns Whether the cook has all of them.
-    static auto ReadAdditions( CookReader& reader, ModelDataDescription& data ) -> bool {
+    // @param source The file the cook was made from.
+    // @returns Whether the cook has all that matters for it.
+    static auto ReadAdditions( CookReader& reader, CookedModel& model, const filesystem::Path& source ) -> bool {
+        auto& data{ model.mData };
+
         for ( const auto flag: kAddedMaterialFlags ) {
             if ( reader.GetRemaining() == 0 ) {
                 return false;
@@ -894,6 +1026,15 @@ namespace mikoto::asset {
             }
         }
 
+        if ( reader.GetRemaining() == 0 ) {
+            return !MayHaveMorphTargets( source );
+        }
+
+        for ( auto& mesh: model.mRenderData ) {
+            ReadMorphTargets( reader, mesh.GetPtr() );
+        }
+
+        ReadCurves( reader, data );
         return true;
     }
 
@@ -948,7 +1089,7 @@ namespace mikoto::asset {
 
         WriteSkeleton( writer, data.mSkeleton.get() );
         WriteAnimations( writer, data.mAnimations );
-        WriteAdditions( writer, data );
+        WriteAdditions( writer, model );
 
         const auto& payload{ writer.GetBytes() };
         const CookedModelHeader header{
@@ -1069,7 +1210,9 @@ namespace mikoto::asset {
         data.mSkeleton = ReadSkeleton( reader );
         data.mAnimations = ReadAnimations( reader );
 
-        if ( !ReadAdditions( reader, data ) && !HasClusters( model ) ) {
+        const auto source{ inputs.empty() ? filesystem::Path{} : filesystem::CacheDirectories::Resolve( inputs.front().first ) };
+
+        if ( !ReadAdditions( reader, model, source ) && !HasClusters( model ) ) {
             return eastl::nullopt;
         }
 

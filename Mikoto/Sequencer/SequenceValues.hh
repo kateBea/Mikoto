@@ -72,10 +72,13 @@ namespace mikoto::sequencer {
 
         auto AddClip( const scene::Actor &animated, animation::ClipLayer layer ) -> void;
         auto SetGoal( const scene::Actor &animated, const scene::AnimatorGoal &goal ) -> void;
+        /** How much of a morph target shows, of an actor with a MorphTargetsComponent. */
+        MKT_NODISCARD auto TakeMorph( const scene::Actor &morphed, eastl::string_view target, bool keeps ) -> core::f32 *;
 
         /** The transform a track set in the last frame; none for an actor it left alone. */
         MKT_NODISCARD auto FindTransform( core::u64 actor ) const -> const SequenceTransform *;
         MKT_NODISCARD auto FindProperty( core::u64 actor, const scripting::api::AnimatableProperty &property ) const -> const core::float4 *;
+        MKT_NODISCARD auto FindMorph( core::u64 actor, eastl::string_view target ) const -> const core::f32 *;
 
     private:
         // [Internal types]
@@ -108,6 +111,12 @@ namespace mikoto::sequencer {
             eastl::string mName{};
         };
 
+        struct MorphEntry : Entry<core::f32> {
+            eastl::string mName{};
+            /** Nobody had set it, so it goes back to the model and the clips. */
+            bool mWasFree{};
+        };
+
     private:
         // [Internal usage]
         MKT_NODISCARD auto Capture( const scene::Actor &actor ) -> TransformEntry;
@@ -118,6 +127,8 @@ namespace mikoto::sequencer {
         auto Write( const PropertyEntry &entry, const core::float4 &value ) const -> void;
         auto Write( const Entry<bool> &entry, bool value ) const -> void;
         auto Write( const GoalEntry &entry, const eastl::optional<scene::AnimatorGoal> &value ) const -> void;
+        auto Write( const MorphEntry &entry, core::f32 value ) const -> void;
+        auto GiveBack( const MorphEntry &entry ) const -> void;
         auto WriteClips( const ClipEntry &entry, bool give ) const -> void;
         auto GiveBack( const TransformEntry &entry ) const -> void;
         auto GiveAllBack() -> void;
@@ -131,6 +142,7 @@ namespace mikoto::sequencer {
         eastl::vector<Entry<bool>> mActives{};
         eastl::vector<ClipEntry> mClips{};
         eastl::vector<GoalEntry> mGoals{};
+        eastl::vector<MorphEntry> mMorphs{};
         core::f32 mTimeDilation{ 1.0f };
         /** The world's time goes by it; else it is left to other sequences. */
         bool mDilates{};

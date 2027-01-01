@@ -22,6 +22,8 @@
 #include <Core/Profiler.hh>
 #include <Core/Exception.hh>
 
+#include <Logging/Logger.hh>
+
 #include <Platform/Event.hh>
 #include <Platform/Utility.hh>
 #include <Platform/CoreEvents.hh>
@@ -239,15 +241,18 @@ namespace mikoto::platform {
             flags |= SDL_WINDOW_VULKAN;
         }
 
-        if ( mBackend == renderer::rhi::GraphicsAPI::eOpenGL ) {
+        const bool isEs{ mBackend == renderer::rhi::GraphicsAPI::eOpenGLES };
+        const bool isOpenGL{ renderer::rhi::IsOpenGL( mBackend ) };
+
+        if ( isOpenGL ) {
             flags |= SDL_WINDOW_OPENGL;
 
-            if ( !SDL_GL_SetAttribute( SDL_GL_CONTEXT_MAJOR_VERSION, 4 ) || 
-                 !SDL_GL_SetAttribute( SDL_GL_CONTEXT_MINOR_VERSION, 6 ) ||
+            if ( !SDL_GL_SetAttribute( SDL_GL_CONTEXT_MAJOR_VERSION, isEs ? 3 : 4 ) ||
+                 !SDL_GL_SetAttribute( SDL_GL_CONTEXT_MINOR_VERSION, isEs ? 2 : 6 ) ||
 #if MIKOTO_DEBUG
                  !SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG ) ||
 #endif
-                 !SDL_GL_SetAttribute( SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE ) ||
+                 !SDL_GL_SetAttribute( SDL_GL_CONTEXT_PROFILE_MASK, isEs ? SDL_GL_CONTEXT_PROFILE_ES : SDL_GL_CONTEXT_PROFILE_CORE ) ||
                  !SDL_GL_SetAttribute( SDL_GL_DOUBLEBUFFER, 1 ) ) {
                 MKT_THROW_RUNTIME_ERROR( SDL_GetError() );
             }
@@ -259,7 +264,7 @@ namespace mikoto::platform {
             MKT_THROW_RUNTIME_ERROR( SDL_GetError() );
         }
 
-        if ( mBackend == renderer::rhi::GraphicsAPI::eOpenGL ) {
+        if ( isOpenGL ) {
             mOpenGLContext = SDL_GL_CreateContext( mWindow );
             if ( !mOpenGLContext ) {
                 MKT_THROW_RUNTIME_ERROR( SDL_GetError() );
@@ -271,7 +276,11 @@ namespace mikoto::platform {
         }
 
         SDL_SetWindowPosition( mWindow, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED );
-        SDL_StartTextInput( mWindow );
+
+        // Where it would open a keyboard on the screen, only text fields ask for it ( ShowScreenKeyboard ).
+        if ( !SDL_HasScreenKeyboardSupport() ) {
+            SDL_StartTextInput( mWindow );
+        }
 
         core::f32 mouseX{};
         core::f32 mouseY{};
@@ -579,6 +588,22 @@ namespace mikoto::platform {
         mCursorMode = mode;
     }
 
+    auto MainWindow::SetCursorArea( const eastl::optional<WindowArea>& area ) -> void {
+        MKT_BEGIN_PROFILER();
+        const auto [position, size]{ area.value_or( WindowArea{} ) };
+
+        const SDL_Rect rectangle{
+            .x = position.x,
+            .y = position.y,
+            .w = size.x,
+            .h = size.y,
+        };
+
+        if ( !SDL_SetWindowMouseRect( mWindow, area ? &rectangle : nullptr ) ) {
+            MKT_CORE_LOGGER_WARN( "The cursor can't be kept in a part of the window: {}", SDL_GetError() );
+        }
+    }
+
     auto MainWindow::SetCursorType( CursorType type ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -714,6 +739,14 @@ namespace mikoto::platform {
         core::i32 count{};
         const auto keys{ SDL_GetKeyboardState( &count ) };
         const auto scan{ ConvertToSDLScancode( key ) };
+
+#if defined( MIKOTO_PLATFORM_ANDROID )
+        // The button or gesture that goes back.
+        if ( key == platform::Key_Escape && keys[SDL_SCANCODE_AC_BACK] ) {
+            return true;
+        }
+#endif
+
         return SDL_GetKeyboardFocus() == mWindow && scan > SDL_SCANCODE_UNKNOWN && scan < count && keys[scan];
     }
 

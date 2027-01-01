@@ -94,6 +94,9 @@ namespace mikoto::scene {
     /** Ends the record, once those of the children are written. */
     auto CloseActorRecord( yaml::Emitter &emitter ) -> void;
 
+    /** An actor's record with all those below it. Writes nothing for no actor. */
+    auto WriteActorRecords( yaml::Emitter &emitter, const Actor *root, const World &world, ActorMaterialTable &materials, ActorMaterialFiles &materialFiles ) -> void;
+
     /** What a component is read with. */
     struct ComponentReader {
         const yaml::Node &mNode;  /**< the component's own record */
@@ -188,8 +191,10 @@ namespace mikoto::scene {
     auto AddUiSerializers( ComponentSerializers &serializers ) -> void;
     auto AddCoreSerializers( ComponentSerializers &serializers ) -> void;
     auto AddMediaSerializers( ComponentSerializers &serializers ) -> void;
+    auto AddMorphSerializers( ComponentSerializers &serializers ) -> void;
     auto AddCameraSerializers( ComponentSerializers &serializers ) -> void;
     auto AddPhysicsSerializers( ComponentSerializers &serializers ) -> void;
+    auto AddNavigationSerializers( ComponentSerializers &serializers ) -> void;
     auto AddRenderingSerializers( ComponentSerializers &serializers ) -> void;
     auto AddScriptingSerializers( ComponentSerializers &serializers ) -> void;
     auto AddAnimationSerializers( ComponentSerializers &serializers ) -> void;

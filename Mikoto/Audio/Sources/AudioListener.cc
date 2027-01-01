@@ -32,55 +32,44 @@ namespace mikoto::audio {
     }
 
     auto AudioListener::SetPosition( float x, float y, float z ) -> void {
-        MKT_BEGIN_PROFILER();
         SetPosition( core::float3{ x, y, z } );
     }
 
     auto AudioListener::SetPosition( const core::float3& value ) -> void {
-        MKT_BEGIN_PROFILER();
         mPosition = value;
         mHasPosition = true;
     }
 
     auto AudioListener::SetVelocity( float x, float y, float z ) -> void {
-        MKT_BEGIN_PROFILER();
         SetVelocity( core::float3{ x, y, z } );
     }
 
     auto AudioListener::SetVelocity( const core::float3& value ) -> void {
-        MKT_BEGIN_PROFILER();
         mVelocity = value;
     }
 
     auto AudioListener::UpdatePosition( const core::float3& value, float dt ) -> void {
-        MKT_BEGIN_PROFILER();
-
         SetVelocity( AudioVelocity( value, mPosition, dt, mHasPosition ) );
         SetPosition( value );
     }
 
     auto AudioListener::Detach() -> void {
-        MKT_BEGIN_PROFILER();
         mDevice = nullptr;
     }
 
     auto AudioListener::SetForward( float x, float y, float z ) -> void {
-        MKT_BEGIN_PROFILER();
         SetForward( core::float3{ x, y, z } );
     }
 
     auto AudioListener::SetForward( const core::float3& value ) -> void {
-        MKT_BEGIN_PROFILER();
         mForward = AudioDirection( value, mForward );
     }
 
     auto AudioListener::SetUp( float x, float y, float z ) -> void {
-        MKT_BEGIN_PROFILER();
         SetUp( core::float3{ x, y, z } );
     }
 
     auto AudioListener::SetUp( const core::float3& value ) -> void {
-        MKT_BEGIN_PROFILER();
         mUp = AudioDirection( value, mUp );
     }
 
@@ -102,32 +91,26 @@ namespace mikoto::audio {
     }
 
     auto AudioListener::GetPosition() const -> const core::float3& {
-        MKT_BEGIN_PROFILER();
         return mPosition;
     }
 
     auto AudioListener::GetUp() const -> const core::float3& {
-        MKT_BEGIN_PROFILER();
         return mUp;
     }
 
     auto AudioListener::GetForward() const -> const core::float3& {
-        MKT_BEGIN_PROFILER();
         return mForward;
     }
 
     auto AudioListener::GetVelocity() const -> const core::float3& {
-        MKT_BEGIN_PROFILER();
         return mVelocity;
     }
 
     auto AudioListener::GetIndex() const -> core::i32 {
-        MKT_BEGIN_PROFILER();
         return mIndex;
     }
 
     auto AudioListener::SetEnabled( bool value ) -> void {
-        MKT_BEGIN_PROFILER();
         mEnabled = value;
         Apply();
     }

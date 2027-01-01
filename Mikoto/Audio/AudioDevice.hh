@@ -15,6 +15,7 @@
 #ifndef MIKOTO_AUDIO_AUDIO_DEVICE_HH
 #define MIKOTO_AUDIO_AUDIO_DEVICE_HH
 
+#include <EASTL/span.h>
 #include <EASTL/unique_ptr.h>
 #include <EASTL/vector.h>
 
@@ -25,6 +26,7 @@
 
 #include <Audio/Utility.hh>
 #include <Audio/AudioClip.hh>
+#include <Audio/Echo.hh>
 
 namespace mikoto::audio {
 
@@ -83,6 +85,11 @@ namespace mikoto::audio {
          * no longer ready.
          */
         auto Shutdown() -> void;
+
+        /**
+         * Stops or continues the whole playback, where it is: for a game that is out of sight.
+         */
+        auto SetSuspended( bool isSuspended ) -> void;
 
         /**
          * Applies sanitized master gain when initialized.
@@ -163,6 +170,12 @@ namespace mikoto::audio {
          * @return Seconds of output buffering ( every period the device keeps ), or zero without a device.
          */
         MKT_NODISCARD auto GetOutputLatencySeconds() const -> core::f64;
+
+        /** The places around the listener, from now on. Those that are gone ring out. Four can be heard at once. */
+        auto SetEchoes( eastl::span<const EchoPlace> places ) -> void;
+
+        /** How many frames it has played. */
+        MKT_NODISCARD auto GetFrame() const -> core::u64;
 
         /** Starts keeping what the device plays, dropping what an earlier capture left. */
         auto StartCapture() -> void;

@@ -994,6 +994,11 @@ namespace mikoto::renderer::vulkan {
         return IsFeatureSupported( GpuFeatureSupportFlagsBits::BCTextureCompression );
     }
 
+    auto Device::SupportsASTCTextureCompression() const -> bool {
+        // Graphics cards of computers don't have it.
+        return false;
+    }
+
     auto Device::CreateAccelStructure( const renderer::rhi::AccelStructureCreateDescription &description ) -> AccelStructureHandle {
         MKT_BEGIN_PROFILER();
         renderer::rhi::AccelStructureHandle accelerationStructure{ core::Ref<AccelerationStructure>::New( description ) };

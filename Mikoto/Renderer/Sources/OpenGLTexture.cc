@@ -105,9 +105,15 @@ namespace mikoto::renderer::opengl {
         }
 
         if ( mOwned ) {
+            const auto format{ opengl::GetFormat( mFormat ) };
+            const auto &info{ rhi::GetFormatInfo( mFormat ) };
+            const core::u32 blockSide{ format.mCompressed ? info.mBlockSize : 1u };
+            const core::u32 blockBytes{ format.mCompressed ? info.mBytesPerBlock : format.mBytes };
+
             for ( core::u32 mip{}; mip < mMipCount; ++mip ) {
-                mAllocationBytes += core::usize{ glm::max( 1u, mWidth >> mip ) } * glm::max( 1u, mHeight >> mip ) * glm::max( 1u, mDepth >> mip ) * mLayers * samples *
-                                    opengl::GetFormat( mFormat ).mBytes;
+                const core::usize columns{ ( glm::max( 1u, mWidth >> mip ) + blockSide - 1 ) / blockSide };
+                const core::usize rows{ ( glm::max( 1u, mHeight >> mip ) + blockSide - 1 ) / blockSide };
+                mAllocationBytes += columns * rows * glm::max( 1u, mDepth >> mip ) * mLayers * samples * blockBytes;
             }
         }
 
@@ -179,7 +185,10 @@ namespace mikoto::renderer::opengl {
         for ( const auto &r: regions ) {
             // A null data pointer denotes offset zero in a bound unpack buffer.
             const auto pointer{ reinterpret_cast<const void *>( reinterpret_cast<uintptr_t>( data ) + r.mOffset ) };
-            if ( mTarget == GL_TEXTURE_2D ) {
+            if ( format.mCompressed ) {
+                UploadBlocks( r.mMip, r.mLayer, 0, r.mHeight, r.mSize, pointer );
+            }
+            else if ( mTarget == GL_TEXTURE_2D ) {
                 glTextureSubImage2D( mName, r.mMip, 0, 0, r.mWidth, r.mHeight, format.mExternal, format.mType, pointer );
             }
             else {
@@ -188,11 +197,38 @@ namespace mikoto::renderer::opengl {
             }
         }
         glPixelStorei( GL_UNPACK_ALIGNMENT, alignment );
-        if ( regions.size() == mLayers && mMipCount > 1 && !format.mInteger && !format.mDepth ) {
+        if ( regions.size() == mLayers && mMipCount > 1 && !format.mInteger && !format.mDepth && !format.mCompressed ) {
             glGenerateTextureMipmap( mName );
         }
 
         CheckError( "texture upload" );
+    }
+
+    // Rows of a level of a compressed texture, whose blocks lie behind one another.
+    auto Texture::UploadBlocks( const core::u32 mip, const core::u32 layer, const core::u32 top, const core::u32 height, const core::usize bytes, const void *blocks ) -> void {
+        const auto internal{ opengl::GetFormat( mFormat ).mInternal };
+        const auto width{ static_cast<GLsizei>( glm::max( 1u, mWidth >> mip ) ) };
+
+        if ( mTarget == GL_TEXTURE_2D ) {
+            glCompressedTextureSubImage2D( mName, mip, 0, top, width, height, internal, static_cast<GLsizei>( bytes ), blocks );
+        }
+        else {
+            glCompressedTextureSubImage3D( mName, mip, 0, top, layer, width, height, 1, internal, static_cast<GLsizei>( bytes ), blocks );
+        }
+    }
+
+    auto Texture::CopyBlocksFromUnpackBuffer( const rhi::BufferTextureRegion &region ) -> void {
+        const auto &info{ rhi::GetFormatInfo( mFormat ) };
+        const core::u32 side{ info.mBlockSize };
+        const auto width{ glm::max( 1u, mWidth >> region.mMip ) };
+        const auto height{ glm::max( 1u, mHeight >> region.mMip ) };
+        const core::usize rowBytes{ core::usize{ ( width + side - 1 ) / side } * info.mBytesPerBlock };
+
+        // OpenGL ES knows no gaps between the rows of a compressed texture, so each goes on its own.
+        for ( core::u32 top{}, row{}; top < height; top += side, ++row ) {
+            const auto *offset{ reinterpret_cast<const void *>( static_cast<uintptr_t>( region.mBufferOffset + core::usize{ row } * region.mRowPitch ) ) };
+            UploadBlocks( region.mMip, region.mLayer, top, glm::min( side, height - top ), rowBytes, offset );
+        }
     }
 
     auto Texture::CopyFromUnpackBuffer( const eastl::span<const rhi::BufferTextureRegion> regions ) -> void {
@@ -205,6 +241,11 @@ namespace mikoto::renderer::opengl {
         glPixelStorei( GL_UNPACK_ALIGNMENT, 1 );
 
         for ( const auto &region: regions ) {
+            if ( format.mCompressed ) {
+                CopyBlocksFromUnpackBuffer( region );
+                continue;
+            }
+
             const auto width{ static_cast<GLsizei>( glm::max( 1u, mWidth >> region.mMip ) ) };
             const auto height{ static_cast<GLsizei>( glm::max( 1u, mHeight >> region.mMip ) ) };
             const auto *offset{ reinterpret_cast<const void *>( static_cast<uintptr_t>( region.mBufferOffset ) ) };

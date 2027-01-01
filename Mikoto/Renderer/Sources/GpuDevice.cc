@@ -38,6 +38,7 @@ namespace mikoto::renderer {
 
         switch ( createInfo.mApi ) {
             case renderer::rhi::GraphicsAPI::eOpenGL:
+            case renderer::rhi::GraphicsAPI::eOpenGLES:
                 return eastl::make_unique<opengl::Device>( createInfo );
             case renderer::rhi::GraphicsAPI::eVulkan:
                 return eastl::make_unique<vulkan::Device>( createInfo );

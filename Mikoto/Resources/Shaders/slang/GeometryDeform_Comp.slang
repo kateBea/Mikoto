@@ -12,9 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// One deformation job: every unique vertex of a mesh, simulated, displaced and/or skinned once
+// One deformation job: every unique vertex of a mesh, simulated or morphed, displaced and/or skinned once
 // into the deformation cache, which every later pass reads instead of repeating the work:
 //
+//   p = p_v + sum_t w_t dp_{t,v},   n = n_v + sum_t w_t dn_{t,v}          ( morph targets )
 //   p = s_v,   n = normalize( sum_{t ∋ v} ( s_b - s_a ) x ( s_c - s_a ) )     ( simulation )
 //   p' = p + n ( h( uv ) - midlevel ) scale                              ( displacement, mesh space )
 //   p'' = sum_i w_i B_i p' / sum_i w_i,   n'' = sum_i w_i B_i n / sum_i w_i   ( skinning )
@@ -24,6 +25,9 @@
 // ( Max, "Weights for Computing Vertex Normals from Facet Normals", JGT 1999 ). Each thread
 // gathers its own triangles through a vertex -> triangle adjacency of the rest topology, so the
 // pass needs neither atomics nor a second dispatch.
+//
+// Morph targets are gathered as well: each vertex has a list of those that move it ( MorphTargets ), so one that no
+// target moves reads two numbers, and one whose targets all rest only their weights.
 //
 // Positions land at cache[ offset + v ], normals at cache[ offset + vertexCount + v ], and the
 // positions they replace at cache[ offset + 2 vertexCount + v ], for motion.
@@ -48,6 +52,7 @@ struct DeformParameters {
     uint mHeightUvSet;
     uint mSampler;
     uint mHasPrevious;    // 0: the cache holds nothing of this mesh yet
+    uint64_t mMorphWeights;// one for each of the mesh's morph targets, 0 = none
 };
 MKT_DECLARE_PUSH_CONSTANT( DeformParameters, parameters );
 MKT_DECLARE_TEXTURE_SRV( Texture2D ) textures;
@@ -79,6 +84,37 @@ float3 GatherSimulatedNormal( GeometrySceneRecord scene, GeometryMeshRecord mesh
     return dot( normal, normal ) > kDegenerateNormalSquared ? normalize( normal ) : restNormal;
 }
 
+// Mirrors MorphHeader and the packed deltas behind it ( MorphTargets.cc ).
+struct MorphHeader {
+    float mReach;// what a packed position of one stands for
+    uint mRows;  // where each vertex's list begins, in bytes from the header on
+    uint mPadding0;
+    uint mPadding1;
+};
+static const float kLargestPacked = 32767.0;
+static const float kNormalReach = 2.0;
+
+float2 UnpackPair( uint bits ) {
+    return float2( int2( bits << 16, bits ) >> 16 ) / kLargestPacked;
+}
+
+void AddMorphTargets( uint64_t morphs, uint vertex, inout float3 position, inout float3 normal ) {
+    MorphHeader header = LoadBufferValue<MorphHeader>( morphs, 0 );
+    uint first = LoadBufferValue<uint>( morphs + header.mRows, vertex * sizeof( uint ) );
+    uint last = LoadBufferValue<uint>( morphs + header.mRows, ( vertex + 1 ) * sizeof( uint ) );
+    uint64_t deltas = morphs + sizeof( MorphHeader );
+
+    for ( uint entry = first; entry < last; ++entry ) {
+        uint4 delta = LoadBufferValue<uint4>( deltas, entry * sizeof( uint4 ) );
+        float weight = LoadBufferValue<float>( parameters.mMorphWeights, ( delta.x & 0xFFFF ) * sizeof( float ) );
+
+        if ( weight != 0.0 ) {
+            position += weight * header.mReach * float3( UnpackPair( delta.x ).y, UnpackPair( delta.y ) );
+            normal += weight * kNormalReach * float3( UnpackPair( delta.z ), UnpackPair( delta.w ).x );
+        }
+    }
+}
+
 [shader( "compute" )]
 [numthreads( kDeformGroupSize, 1, 1 )]
 void main( uint3 thread : SV_DispatchThreadID ) {
@@ -97,6 +133,10 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     if ( parameters.mSimulation != 0 ) {
         position = LoadSimulatedPosition( vertex );
         normal = GatherSimulatedNormal( scene, mesh, vertex, normal );
+    }
+
+    if ( parameters.mMorphWeights != 0 && mesh.mMorphOffset != 0 ) {
+        AddMorphTargets( scene.mAttributes + mesh.mMorphOffset, vertex, position, normal );
     }
 
     if ( parameters.mHeightTexture >= 0 ) {

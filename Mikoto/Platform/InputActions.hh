@@ -89,6 +89,12 @@ namespace mikoto::platform {
 
     MKT_NODISCARD auto GetInputControlKindName( InputControlKind kind ) -> const char *;
 
+    /** The names of a gamepad's buttons, in the order of GamepadButton. */
+    MKT_NODISCARD auto GetGamepadButtonNames() -> eastl::span<const core::cstr>;
+
+    /** What a binding reads, for people: "Space", "Mouse 1" or "Gamepad South". */
+    MKT_NODISCARD auto DescribeControl( const InputBinding &binding ) -> eastl::string;
+
 }// namespace mikoto::platform
 
 #endif// MIKOTO_PLATFORM_INPUT_ACTIONS_HH

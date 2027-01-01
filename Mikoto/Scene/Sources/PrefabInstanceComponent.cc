@@ -29,6 +29,39 @@ namespace mikoto::scene {
         mPrefabName = name;
     }
 
+    auto PrefabInstanceComponent::Link( const core::u32 revision, eastl::vector<LinkedActor> actors ) -> void {
+        mIsLinked = true;
+        mRevision = revision;
+        mActors = eastl::move( actors );
+        mMissing.clear();
+    }
+
+    auto PrefabInstanceComponent::SetMissing( const eastl::string_view record ) -> void {
+        mIsLinked = true;
+        mActors.clear();
+        mMissing = record;
+    }
+
+    auto PrefabInstanceComponent::IsLinked() const -> bool {
+        return mIsLinked;
+    }
+
+    auto PrefabInstanceComponent::GetRevision() const -> core::u32 {
+        return mRevision;
+    }
+
+    auto PrefabInstanceComponent::GetActors() -> eastl::vector<LinkedActor> & {
+        return mActors;
+    }
+
+    auto PrefabInstanceComponent::GetActors() const -> const eastl::vector<LinkedActor> & {
+        return mActors;
+    }
+
+    auto PrefabInstanceComponent::GetMissing() const -> const eastl::string & {
+        return mMissing;
+    }
+
     auto PrefabInstanceComponent::GetSourcePath() const -> const filesystem::Path & {
         return mSourcePath;
     }

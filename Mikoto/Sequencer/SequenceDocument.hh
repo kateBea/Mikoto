@@ -41,6 +41,7 @@ namespace mikoto::sequencer {
         eAttach,    /**< holds it at mTarget, or at the joint mName of it, by six curves of offset */
         eAnimation, /**< plays the clip mName, or the one in the file mPath, over its graph; the curve weighs it */
         eGoal,      /**< pulls the goal mName of its rig to mTarget; the curve weighs it */
+        eMorph,     /**< shows the morph target mProperty of its model: a curve of how much */
         ePlay,      /**< runs what it has to play: particles, video, sound or a camera shake, by the curve's strength */
 
         // Of an actor or of the whole sequence.

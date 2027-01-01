@@ -75,6 +75,7 @@
 
 #include <Panels/AboutPanel.hh>
 #include <Panels/HierarchyPanel.hh>
+#include <Panels/ExportPanel.hh>
 #include <Panels/PreferencesPanel.hh>
 
 #include <Physics/PhysicSystem.hh>
@@ -230,6 +231,10 @@ namespace mikoto::editor {
                 mContext.mWorkspace->SaveProject();
             }
 
+            if ( imgui::widget::MenuItem( MKT_LOC( "export_menu" ).c_str(), nullptr, false, mContext.mEditorState->mHasProject && !mContext.mEditorState->mViewerMode ) ) {
+                mContext.mPanelRegistry.Get<ExportPanel>()->Open();
+            }
+
             // The home screen shows <project>.preview.png beside the project file.
             auto *capture{ mContext.mEditorState->mEditorRenderer ? mContext.mEditorState->mEditorRenderer->GetCapture() : nullptr };
 
@@ -238,7 +243,7 @@ namespace mikoto::editor {
                 auto preview{ mContext.mProject->GetLocation().GetPathTyped<std::filesystem::path>() };
                 preview.replace_extension( ".preview.png" );
 
-                if ( !capture->RequestCapture( filesystem::Path{ preview } ) ) {
+                if ( !capture->RequestCapture( { .mFile = filesystem::Path{ preview } } ) ) {
                     MKT_CORE_LOGGER_INFO( "A viewport capture is already in progress." );
                 }
             }

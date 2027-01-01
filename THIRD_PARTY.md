@@ -61,6 +61,7 @@ Mikoto uses a number of open-source libraries for the engine, details listed bel
 | **GrassFlow** | Grass placement, density compensation, cubic blade deformation, wind and shading adapted to Mikoto Slang/RHI (MIT) | [Mithzzx/Project-GrassFlow](https://github.com/Mithzzx/Project-GrassFlow) |
 | **tevy Wildflower Patch** | Meadow sample mesh and colour atlas, decoded offline to glTF/PNG; Mikoto wind deformation ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)) | [tevy / Wildflower Patch LOD2](https://tevy.dev/models/wildflower-patch) |
 | **ISPC Texture Compressor** | BC6H and BC7 texture compression (MIT); built with the [ISPC](https://github.com/ispc/ispc) compiler | [GameTechDev/ISPCTextureCompressor](https://github.com/GameTechDev/ISPCTextureCompressor) |
+| **Arm ASTC Encoder** | ASTC texture compression for phones (Apache 2.0) | [ARM-software/astc-encoder](https://github.com/ARM-software/astc-encoder) |
 | **BC7E (Basis Universal)** | BC7 texture compression without ISPC (Apache 2.0) | [BinomialLLC/basis_universal](https://github.com/BinomialLLC/basis_universal) |
 | **rgbcx** | BC4 and BC5 texture compression (MIT) | [richgel999/bc7enc_rdo](https://github.com/richgel999/bc7enc_rdo) |
 | **clusterlod.h (meshoptimizer)** | Cuts meshes into clusters at every level of detail for virtual geometry (MIT) | [zeux/meshoptimizer](https://github.com/zeux/meshoptimizer) |

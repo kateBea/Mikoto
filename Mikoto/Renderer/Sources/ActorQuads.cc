@@ -26,6 +26,7 @@
 
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
+#include <Scene/TilePictures.hh>
 #include <Scene/World.hh>
 
 #include <Text/TextLayout.hh>
@@ -37,20 +38,17 @@ namespace mikoto::renderer {
     static constexpr core::usize kMaxTextGlyphs{ 16384 };
     static constexpr core::f32 kMinPixelsPerUnit{ 0.001f };
 
-    static auto GetSpriteTexture( const scene::SpriteSheet &sheet ) -> rhi::TextureHandle {
-        const auto &handle{ sheet.GetTexture() };
-
-        if ( !handle ) {
-            return {};
-        }
-
-        const auto resource{ handle.GetIfReady() };
-        return resource ? resource->GetResource() : rhi::TextureHandle{};
-    }
-
-    auto GatherSpriteQuads( const scene::World &world, const core::float4x4 &viewProjection, eastl::vector<SpriteQuad> &sprites ) -> void {
+    auto GatherSpriteQuads( const scene::World &world, const scene::Camera &camera, eastl::vector<SpriteQuad> &sprites ) -> void {
         MKT_BEGIN_PROFILER();
         sprites.clear();
+        const auto viewProjection{ camera.GetViewProjection() };
+
+        // A sprite's corner lands between two of the picture's pixels, where its own pixels begin.
+        const auto place{ [&]( core::float4x4 transform, const core::float2 &corner ) {
+            const core::float3 position{ transform * core::float4{ corner, 0.0f, 1.0f } };
+            transform[3] += core::float4{ camera.SnapToPixels( position ) - position, 0.0f };
+            return transform;
+        } };
 
         const auto distanceOf{ [&]( const core::float4x4 &transform, core::float2 point ) {
             const auto clip{ viewProjection * transform * core::float4{ point, 0.0f, 1.0f } };
@@ -60,8 +58,9 @@ namespace mikoto::renderer {
 
         for ( const auto [entity, sprite, slot, playback, transform, tag]: registry.view<scene::SpriteRendererComponent, scene::SpriteSheetSlot, scene::SpritePlayback, scene::TransformComponent, scene::TagComponent>().each() ) {
             const auto &sheet{ slot.GetSheet() };
-            const auto *frame{ tag.IsActive() && sheet ? playback.GetFrame( sprite, *sheet ) : nullptr };
-            const auto texture{ frame ? GetSpriteTexture( *sheet ) : rhi::TextureHandle{} };
+            const auto *frame{ tag.IsActive() && !sprite.mIsLit && sheet ? playback.GetFrame( sprite, *sheet ) : nullptr };
+            const auto look{ sheet ? sprite.mLook.value_or( sheet->GetLook() ) : scene::SpriteLook::eSmooth };
+            const auto texture{ frame ? sheet->GetTexture( look ) : rhi::TextureHandle{} };
 
             if ( !texture ) {
                 continue;
@@ -80,7 +79,9 @@ namespace mikoto::renderer {
                 eastl::swap( uv.y, uv.w );
             }
 
-            const auto &placement{ transform.GetWorldTransform() };
+            const auto placement{ place( transform.GetWorldTransform(), lowerLeft ) };
+            const auto *faded{ registry.try_get<scene::FadedComponent>( entity ) };
+            const core::f32 shown{ faded ? 1.0f - faded->mAmount : 1.0f };
             sprites.push_back( {
                 .mEntity = entity,
                 .mOrder = sprite.mSortingOrder,
@@ -88,32 +89,43 @@ namespace mikoto::renderer {
                 .mWorld = placement,
                 .mRect = { lowerLeft, lowerLeft + size },
                 .mUv = uv,
-                .mColor = sprite.mColor,
+                .mColor = { core::float3{ sprite.mColor }, sprite.mColor.a * shown },
+                .mFlash = sprite.mFlash,
                 .mTexture = texture,
+                .mIsPixelArt = look == scene::SpriteLook::ePixels,
             } );
         }
 
         for ( const auto [entity, tilemap, slot, transform, tag]: registry.view<scene::TilemapComponent, scene::TilemapSheetSlot, scene::TransformComponent, scene::TagComponent>().each() ) {
-            const auto sheet{ tag.IsActive() ? slot.GetSheet() : nullptr };
-            const auto texture{ sheet ? GetSpriteTexture( *sheet ) : rhi::TextureHandle{} };
+            const auto sheet{ tag.IsActive() && !tilemap.mIsLit ? slot.GetSheet() : nullptr };
+            const auto look{ sheet ? tilemap.mLook.value_or( sheet->GetLook() ) : scene::SpriteLook::eSmooth };
+            const auto texture{ sheet ? sheet->GetTexture( look ) : rhi::TextureHandle{} };
 
             if ( !texture ) {
                 continue;
             }
 
-            const auto &placement{ transform.GetWorldTransform() };
+            const auto placement{ place( transform.GetWorldTransform(), {} ) };
             const auto cell{ tilemap.mCellSize };
             const auto first{ tilemap.mFirstCell };
             const core::int2 end{ first + core::int2{ tilemap.GetWidth(), tilemap.GetHeight() } };
 
+            const scene::TilePictures pictures{ tilemap, *sheet };
+            const auto time{ world.GetTime().mPreviewTime };
+
             for ( auto y{ first.y }; y < end.y; ++y ) {
                 for ( auto x{ first.x }; x < end.x; ++x ) {
-                    const auto symbol{ tilemap.GetTile( x, y ) };
-                    const auto *legend{ symbol == ' ' ? nullptr : tilemap.FindLegend( symbol ) };
-                    const auto *frame{ legend ? sheet->Find( legend->mFrame ) : nullptr };
+                    const auto [frame, tile, turn]{ pictures.Find( x, y ) };
 
                     if ( frame == nullptr ) {
                         continue;
+                    }
+
+                    const auto offset{ scene::GetMotionOffset( tile->mMotion, *frame, time ) };
+                    auto uv{ frame->mUv + core::float4{ offset, offset } };
+
+                    if ( turn.IsMirrored() ) {
+                        eastl::swap( uv.x, uv.z );
                     }
 
                     const core::float2 lowerLeft{ static_cast<core::f32>( x ) * cell, static_cast<core::f32>( y ) * cell };
@@ -123,9 +135,11 @@ namespace mikoto::renderer {
                         .mDistance = distanceOf( placement, lowerLeft + cell * 0.5f ),
                         .mWorld = placement,
                         .mRect = { lowerLeft, lowerLeft + cell },
-                        .mUv = frame->mUv,
+                        .mUv = uv,
                         .mColor = tilemap.mColor,
                         .mTexture = texture,
+                        .mIsPixelArt = look == scene::SpriteLook::ePixels,
+                        .mQuarters = turn.GetQuarters(),
                     } );
                 }
             }
@@ -147,6 +161,9 @@ namespace mikoto::renderer {
 
     auto GetSpriteCorners( const SpriteQuad &sprite, const core::float4x4 &viewProjection, core::float4 ( &corners )[4] ) -> void {
         TransformCorners( viewProjection * sprite.mWorld, { sprite.mRect.x, sprite.mRect.y }, { sprite.mRect.z, sprite.mRect.w }, corners );
+
+        // The corners go clockwise, so the picture turns when it starts at a later one.
+        eastl::rotate( eastl::begin( corners ), eastl::begin( corners ) + sprite.mQuarters % 4, eastl::end( corners ) );
     }
 
     static auto PushRectangle( const core::float4x4 &transform, core::float2 minimum, core::float2 maximum, core::u32 value,
@@ -170,7 +187,7 @@ namespace mikoto::renderer {
 
         // Sprites and tiles.
         eastl::vector<SpriteQuad> sprites{};
-        GatherSpriteQuads( world, viewProjection, sprites );
+        GatherSpriteQuads( world, camera, sprites );
 
         for ( const auto &sprite: sprites ) {
             const auto value{ getValue( sprite.mEntity ) };

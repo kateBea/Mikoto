@@ -38,6 +38,7 @@
 #include <Audio/AudioDevice.hh>
 #include <Audio/AudioSource.hh>
 #include <Audio/AudioSettings.hh>
+#include <Audio/Echo.hh>
 
 namespace mikoto::audio {
 
@@ -45,6 +46,9 @@ namespace mikoto::audio {
     // https://miniaud.io/docs/examples/engine_advanced.html
 
     inline constexpr ma_uint32 kAudioBlockFrames{ 256 };
+
+    /** A voice's second way out, which goes to the echo. */
+    inline constexpr ma_uint32 kEchoBus{ 1 };
 
     /** Splits the time of a mix among its parts, which run one after the other on the audio thread. */
     class MixClock final {
@@ -74,6 +78,31 @@ namespace mikoto::audio {
 
         /** Goes between two nodes. */
         MKT_NODISCARD auto Initialize( ma_engine& engine, ma_node* input, ma_node* output ) -> bool;
+
+        auto Shutdown() -> void;
+    };
+
+    /** The echo of the places around the listener. Every voice in space goes in, what it makes goes to the output. */
+    struct EchoNode {
+        static constexpr core::usize kPlaces{ 4 };
+
+        struct Slot {
+            Echo mEcho{};
+            core::u64 mID{};
+        };
+
+        ma_node_base mNode{};
+        bool mIsReady{};
+
+        /** What the device wants. The audio thread takes it over when nobody is writing. */
+        std::mutex mPlacesMutex{};
+        eastl::array<EchoPlace, kPlaces> mPlaces{};
+        bool mHasNewPlaces{};
+
+        // The audio thread's.
+        eastl::array<Slot, kPlaces> mSlots{};
+
+        MKT_NODISCARD auto Initialize( ma_engine& engine ) -> bool;
 
         auto Shutdown() -> void;
     };
@@ -125,10 +154,9 @@ namespace mikoto::audio {
         bool mWasSpatialized{};
         bool mInitialized{};
 
-        /** Lifecycle. */
         MKT_NODISCARD auto Initialize(
             ma_engine& engine, ma_sound& sound, MixClock& clock,
-            IPLContext context, IPLHRTF hrtf ) -> bool;
+            IPLContext context, IPLHRTF hrtf, EchoNode& echo ) -> bool;
 
         auto Shutdown() -> void;
 
@@ -146,6 +174,7 @@ namespace mikoto::audio {
 
         IPLContext mContext{};
         IPLHRTF mHrtf{};
+        EchoNode mEcho{};
 
         /**
          * Loading and shutdown can recursively destroy registered resources.

@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <EASTL/algorithm.h>
+#include <EASTL/numeric_limits.h>
 #include <EASTL/utility.h>
 #include <EASTL/unique_ptr.h>
 
@@ -40,6 +41,23 @@ namespace mikoto::platform {
         return core::as<core::f32>( value ) / range;
     }
 
+    // In seconds: a forgotten rumble ends by itself.
+    static constexpr core::f32 kLongestRumble{ 60.0f };
+    static constexpr core::f32 kMillisecondsPerSecond{ 1000.0f };
+
+    // SDL counts its devices from 1 ( SDL_JoystickID ).
+    static constexpr core::u32 kTouchGamepadID{ eastl::numeric_limits<core::u32>::max() };
+
+    // Touchpads feel fingers too, but nobody sees a picture on them.
+    MKT_NODISCARD static auto FindTouchScreen() -> bool {
+        int count{};
+        const eastl::unique_ptr<SDL_TouchID, decltype( &SDL_free )> devices{ SDL_GetTouchDevices( &count ), &SDL_free };
+
+        return devices && eastl::any_of( devices.get(), devices.get() + count, []( const SDL_TouchID device ) {
+            return SDL_GetTouchDeviceType( device ) == SDL_TOUCH_DEVICE_DIRECT;
+        } );
+    }
+
     InputSystem::InputSystem( const InputServiceCreateInfo& options )
         : mEventWindow{ options.mWindow },
           mHandle{ options.mWindow } {
@@ -65,6 +83,7 @@ namespace mikoto::platform {
             MKT_CORE_LOGGER_WARN( "Could not initialize controller input: {}", SDL_GetError() );
         }
 
+        mHasTouchScreen = FindTouchScreen();
         mIsInitialized = true;
     }
 
@@ -108,6 +127,7 @@ namespace mikoto::platform {
     auto InputSystem::SampleControls() -> void {
         mPrevious = mCurrent;
         mCurrent = {};
+        mTouch.Advance();
 
         for ( core::usize key{}; key < kKeyCount; ++key ) {
             mCurrent.mKeys.set( key, IsKeyPressed( static_cast<KeyCode>( key ) ) );
@@ -124,6 +144,11 @@ namespace mikoto::platform {
         }
 
         mCurrent.mMouse = GetMousePos();
+
+        if ( mMouseJumpFrames > 0 ) {
+            --mMouseJumpFrames;
+            mPrevious.mMouse = mCurrent.mMouse;
+        }
 
         for ( const auto &action: mActionMap.GetActions() ) {
             core::f32 value{};
@@ -178,6 +203,66 @@ namespace mikoto::platform {
         }
 
         return 0.0f;
+    }
+
+    // A stick or trigger counts as pressed for capture past this much of its range.
+    static constexpr core::f32 kCaptureAxisThreshold{ 0.5f };
+
+    // Keys first, then mouse buttons, then the first gamepad's buttons and axes.
+    auto InputSystem::CaptureControl() const -> eastl::optional<InputBinding> {
+        for ( core::i32 key{}; key <= MKT_KEY_MENU; ++key ) {
+            if ( WasKeyPressedThisFrame( static_cast<KeyCode>( key ) ) ) {
+                return InputBinding{ .mKind = InputControlKind::eKey, .mControl = key };
+            }
+        }
+
+        for ( core::i32 button{}; button <= MKT_MOUSE_BUTTON_LAST; ++button ) {
+            if ( WasMouseButtonPressedThisFrame( static_cast<MouseButton>( button ) ) ) {
+                return InputBinding{ .mKind = InputControlKind::eMouseButton, .mControl = button };
+            }
+        }
+
+        const auto gamepad{ GetGamepadID( 0 ) };
+
+        for ( core::i32 button{}; gamepad && button < static_cast<core::i32>( GamepadButton::eCount ); ++button ) {
+            if ( WasGamepadButtonPressedThisFrame( *gamepad, static_cast<GamepadButton>( button ) ) ) {
+                return InputBinding{ .mKind = InputControlKind::eGamepadButton, .mControl = button };
+            }
+        }
+
+        for ( core::i32 axis{}; gamepad && axis < static_cast<core::i32>( GamepadAxis::eCount ); ++axis ) {
+            const auto value{ GetGamepadAxis( *gamepad, static_cast<GamepadAxis>( axis ) ) };
+
+            if ( glm::abs( value ) >= kCaptureAxisThreshold ) {
+                return InputBinding{ .mKind = InputControlKind::eGamepadAxis, .mControl = axis, .mScale = glm::sign( value ) };
+            }
+        }
+
+        return eastl::nullopt;
+    }
+
+    auto InputSystem::IsAnythingHeld() const -> bool {
+        if ( mCurrent.mKeys.any() || mCurrent.mMouseButtons.any() ) {
+            return true;
+        }
+
+        for ( core::usize slot{}; slot < kGamepadSlots; ++slot ) {
+            if ( !mGamepadSlots[slot] ) {
+                continue;
+            }
+
+            if ( mCurrent.mGamepadButtons[slot].any() ) {
+                return true;
+            }
+
+            for ( core::i32 axis{}; axis < static_cast<core::i32>( GamepadAxis::eCount ); ++axis ) {
+                if ( glm::abs( GetGamepadAxis( *mGamepadSlots[slot], static_cast<GamepadAxis>( axis ) ) ) >= kCaptureAxisThreshold ) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     auto InputSystem::SetActionMap( InputActionMap map ) -> void {
@@ -261,6 +346,91 @@ namespace mikoto::platform {
         }
 
         return eastl::nullopt;
+    }
+
+    auto InputSystem::TakeGamepadSlot( const core::u32 deviceID ) -> void {
+        if ( const auto onScreen{ FindGamepadSlot( kTouchGamepadID ) }; onScreen && !IsTouchGamepad( deviceID ) ) {
+            mGamepadSlots[*onScreen] = deviceID;
+            TakeGamepadSlot( kTouchGamepadID );
+            return;
+        }
+
+        // Past the last slot a gamepad works by its ID only.
+        if ( const auto slot{ eastl::find( mGamepadSlots.begin(), mGamepadSlots.end(), eastl::nullopt ) }; slot != mGamepadSlots.end() ) {
+            *slot = deviceID;
+        }
+    }
+
+    auto InputSystem::SetTouchGamepad( const eastl::optional<TouchGamepad> &gamepad ) -> void {
+        mTouchGamepad = gamepad;
+        const auto slot{ FindGamepadSlot( kTouchGamepadID ) };
+
+        if ( gamepad && !slot ) {
+            TakeGamepadSlot( kTouchGamepadID );
+        }
+        else if ( !gamepad && slot ) {
+            mGamepadSlots[*slot] = eastl::nullopt;
+        }
+    }
+
+    auto InputSystem::IsTouchGamepad( const core::u32 deviceID ) -> bool {
+        return deviceID == kTouchGamepadID;
+    }
+
+    auto InputSystem::GetTouches() const -> eastl::span<const Touch> {
+        return mHandle ? mTouch.GetTouches() : eastl::span<const Touch>{};
+    }
+
+    auto InputSystem::HasTouchScreen() const -> bool {
+        return mHasTouchScreen;
+    }
+
+    auto InputSystem::ProcessTouchEvent( const SDL_Event& event ) -> void {
+        if ( !mEventWindow ) {
+            return;
+        }
+
+        FingerEvent finger{
+            .mFinger = event.tfinger.fingerID,
+            .mPosition = core::float2{ event.tfinger.x, event.tfinger.y } *
+                         core::float2{ core::as<core::f32>( mEventWindow->GetWidth() ), core::as<core::f32>( mEventWindow->GetHeight() ) },
+        };
+
+        switch ( event.type ) {
+            case SDL_EVENT_FINGER_DOWN: finger.mKind = FingerEvent::Kind::eDown; break;
+            case SDL_EVENT_FINGER_MOTION: finger.mKind = FingerEvent::Kind::eMove; break;
+            case SDL_EVENT_FINGER_UP: finger.mKind = FingerEvent::Kind::eUp; break;
+            case SDL_EVENT_FINGER_CANCELED: finger.mKind = FingerEvent::Kind::eCancel; break;
+            default: return;
+        }
+
+        mHasTouchScreen = true;
+        mTouch.Add( finger );
+    }
+
+    auto InputSystem::SkipMouseJump() -> void {
+        mMouseJumpFrames = kMouseJumpFrames;
+    }
+
+    auto InputSystem::Rumble( const core::u32 deviceID, const core::f32 low, const core::f32 high, const core::f32 seconds ) const -> bool {
+        const auto gamepad{ mGamepads.find( deviceID ) };
+
+        if ( gamepad == mGamepads.end() ) {
+            return false;
+        }
+
+        const auto toMotor{ []( const core::f32 strength ) {
+            return core::as<core::u16>( glm::clamp( strength, 0.0f, 1.0f ) * core::f32{ eastl::numeric_limits<core::u16>::max() } );
+        } };
+
+        const auto milliseconds{ core::as<core::u32>( glm::clamp( seconds, 0.0f, kLongestRumble ) * kMillisecondsPerSecond ) };
+        return SDL_RumbleGamepad( gamepad->second, toMotor( low ), toMotor( high ), milliseconds );
+    }
+
+    auto InputSystem::StopRumble() const -> void {
+        for ( const auto &[id, gamepad]: mGamepads ) {
+            SDL_RumbleGamepad( gamepad, 0, 0, 0 );
+        }
     }
 
     auto InputSystem::SetFocus( platform::IWindow* window ) -> void {
@@ -362,16 +532,24 @@ namespace mikoto::platform {
     }
 
     auto InputSystem::IsGamepadConnected( core::u32 deviceID ) const -> bool {
-        return mGamepads.contains( deviceID );
+        return mGamepads.contains( deviceID ) || ( IsTouchGamepad( deviceID ) && mTouchGamepad );
     }
 
     auto InputSystem::IsGamepadButtonPressed( core::u32 deviceID, GamepadButton button ) const -> bool {
+        if ( IsTouchGamepad( deviceID ) ) {
+            return mTouchGamepad && button >= GamepadButton::eSouth && button < GamepadButton::eCount && mTouchGamepad->mButtons[static_cast<core::usize>( button )];
+        }
+
         const auto gamepad{ mGamepads.find( deviceID ) };
         return gamepad != mGamepads.end() && button >= GamepadButton::eSouth && button < GamepadButton::eCount &&
             SDL_GetGamepadButton( gamepad->second, static_cast<SDL_GamepadButton>( button ) );
     }
 
     auto InputSystem::GetGamepadAxis( core::u32 deviceID, GamepadAxis axis ) const -> core::f32 {
+        if ( IsTouchGamepad( deviceID ) ) {
+            return mTouchGamepad && axis >= GamepadAxis::eLeftX && axis < GamepadAxis::eCount ? mTouchGamepad->mAxes[static_cast<core::usize>( axis )] : 0.0f;
+        }
+
         const auto gamepad{ mGamepads.find( deviceID ) };
         if ( gamepad == mGamepads.end() || axis < GamepadAxis::eLeftX || axis >= GamepadAxis::eCount ) {
             return 0.0f;
@@ -418,11 +596,7 @@ namespace mikoto::platform {
                         mGamepads.emplace( id, gamepad.get() );
                         gamepad.release();
 
-                        // The first free player slot; past the last slot the pad works by ID only.
-                        if ( const auto slot{ eastl::find( mGamepadSlots.begin(), mGamepadSlots.end(), eastl::nullopt ) }; slot != mGamepadSlots.end() ) {
-                            *slot = id;
-                        }
-
+                        TakeGamepadSlot( id );
                         events->Queue<InputDeviceConnectionEvent>( id, InputDeviceType::eGamepad, true );
                     }
                 }

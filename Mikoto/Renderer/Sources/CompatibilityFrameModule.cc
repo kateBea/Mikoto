@@ -23,6 +23,9 @@
 #include <Renderer/CompatibilityRenderer/Passes/CompatibilityFrameModule.hh>
 
 namespace mikoto::renderer {
+    // Flat boxes hold no fog.
+    static constexpr core::f32 kSmallestVolume{ 1e-12f };
+
     auto CompatibilityFrameModule::Prepare( const scene::World *scene, const scene::Camera *camera, const core::float4 &environment,
         const CompatibilityAtmosphereModule &atmosphere, const CompatibilityShadowMatrices &shadowMatrices, core::u32 shadowLight, const ProbeVolumeShape &probes ) -> void {
         MKT_BEGIN_PROFILER();
@@ -49,9 +52,55 @@ namespace mikoto::renderer {
 
         if ( scene ) {
             GatherLights( *scene, atmosphere );
+            GatherFogs( *scene );
         }
 
         mConstants.mLighting.y = shadowLight;
+    }
+
+    MKT_NODISCARD static auto GetFogShape( const scene::FogShape shape ) -> CompatibilityFogShape {
+        switch ( shape ) {
+            case scene::FogShape::eBox:
+                return CompatibilityFogShape::eBox;
+            case scene::FogShape::eSphere:
+                return CompatibilityFogShape::eSphere;
+            default:
+                return CompatibilityFogShape::eEverywhere;
+        }
+    }
+
+    // The same coefficients as the forward renderer's ( VolumeModule ). Noise and grids are left out: their fog is even.
+    auto CompatibilityFrameModule::GatherFogs( const scene::World &scene ) -> void {
+        auto &count{ mConstants.mLighting.z };
+
+        for ( const auto &[entity, tag, transform, fog]:
+            scene.GetRegistry().view<scene::TagComponent, scene::TransformComponent, scene::FogComponent>().each() ) {
+            if ( !tag.IsActive() || !fog.GetMaterial() ) {
+                continue;
+            }
+
+            const auto &settings{ fog.GetMaterial()->GetSettings() };
+            const auto &world{ transform.GetWorldTransform() };
+            const auto shape{ GetFogShape( fog.GetShape() ) };
+            const auto density{ settings.mDensity * fog.GetDensityMultiplier() };
+            const bool isLimited{ shape != CompatibilityFogShape::eEverywhere };
+            const bool thinsOut{ settings.mDensityModel == material::VolumeDensityModel::eExponentialHeight };
+
+            if ( density <= 0.0f || ( isLimited && glm::abs( glm::determinant( world ) ) < kSmallestVolume ) ) {
+                continue;
+            }
+
+            mConstants.mFogs[count++] = CompatibilityFog{
+                .mWorldToLocal = isLimited ? glm::inverse( world * glm::scale( core::float4x4{ 1.0f }, fog.GetDimensions() ) ) : core::float4x4{ 1.0f },
+                .mExtinction = { ( settings.mAbsorption + settings.mScattering ) * density, core::as<core::f32>( shape ) },
+                .mScattering = { settings.mScattering * density, settings.mAnisotropy },
+                .mHeight = { thinsOut ? settings.mHeightFalloff : 0.0f, world[3].y, fog.GetHorizonRadius(), 0.0f },
+            };
+
+            if ( count == kCompatibilityMaxFogs ) {
+                break;
+            }
+        }
     }
 
     auto CompatibilityFrameModule::GatherLights( const scene::World &scene, const CompatibilityAtmosphereModule &atmosphere ) -> void {

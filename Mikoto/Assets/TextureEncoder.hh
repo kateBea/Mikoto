@@ -57,7 +57,7 @@ namespace mikoto::asset {
     /** Every encoder of this build, the preferred ones first. */
     MKT_NODISCARD auto GetTextureEncoders() -> eastl::span<const ITextureEncoder *const>;
 
-    /** The preferred encoder for a format, or null: without ISPC nothing writes BC6H. */
+    /** The preferred encoder for a format, or null: without ISPC nothing writes BC6H, and on a phone nothing ASTC. */
     MKT_NODISCARD auto FindTextureEncoder( ImageFormat format ) -> const ITextureEncoder *;
 
     /** Reads one block back as RGBA8, or as RGBA32F for BC6H. */

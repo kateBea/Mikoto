@@ -12,17 +12,24 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <EASTL/optional.h>
+
+#include <glm/common.hpp>
+
 #include <imgui.h>
 
 #include <Core/String.hh>
 #include <ImGui/ImGuiWidget.hh>
 #include <Scene/Actor.hh>
 #include <Scene/Components/CoreComponents.hh>
+#include <Scene/TagsAndLayers.hh>
 #include <Scene/World.hh>
 #include <Text/LocalizationService.hh>
 
 #include <Application/PropertyWidgets.hh>
+#include <Application/SettingsForm.hh>
 #include <Application/SpringArmInspector.hh>
+#include <Application/TagsAndLayersEditor.hh>
 #include <Panels/HierarchyPanel.hh>
 
 namespace mikoto::editor {
@@ -124,5 +131,48 @@ namespace mikoto::editor {
 
         ImGui::PopID();
         return changed;
+    }
+
+    // A layer, or all of them.
+    static auto DrawFadingLayer( eastl::optional<core::u32> &layer ) -> bool {
+        const auto &table{ scene::ProjectTagsAndLayers::Get() };
+        const auto &all{ MKT_LOC( "keep_in_view_all_layers" ) };
+        bool isEdited{};
+
+        if ( !imgui::widget::BeginDropdown( "##Value", layer ? table.mLayers[*layer].c_str() : all.c_str() ) ) {
+            return false;
+        }
+
+        if ( ImGui::Selectable( all.c_str(), !layer ) ) {
+            isEdited = layer.has_value();
+            layer.reset();
+        }
+
+        if ( const auto picked{ DrawLayerChoices( layer.value_or( scene::kLayerCount ) ) } ) {
+            layer = picked;
+            isEdited = true;
+        }
+
+        ImGui::EndCombo();
+        return isEdited;
+    }
+
+    auto SpringArmInspector::DrawKeepInView( scene::KeepInViewComponent &keep ) -> void {
+        static constexpr SettingRange kHeightRange{ .mMinimum = 0.0f, .mMaximum = 3.0f, .mFormat = "%.2f m", .mFlags = ImGuiSliderFlags_None };
+        static constexpr SettingRange kRadiusRange{ .mMinimum = 0.0f, .mMaximum = 3.0f, .mFormat = "%.2f m", .mFlags = ImGuiSliderFlags_None };
+        static constexpr SettingRange kPartRange{};
+        static constexpr SettingRange kSecondsRange{ .mMinimum = 0.0f, .mMaximum = 2.0f, .mFormat = "%.2f s", .mFlags = ImGuiSliderFlags_None };
+        const scene::KeepInViewComponent standard{};
+
+        SettingsForm form{};
+        form.BeginPage( "inspector_keep_in_view" );
+        ( void )form.Slider( "keep_in_view_height", keep.mHeight, standard.mHeight, kHeightRange, "keep_in_view_height_help" );
+        ( void )form.Slider( "keep_in_view_radius", keep.mRadius, standard.mRadius, kRadiusRange, "keep_in_view_radius_help" );
+        ( void )form.Slider( "keep_in_view_remaining", keep.mRemaining, standard.mRemaining, kPartRange, "keep_in_view_remaining_help" );
+        ( void )form.Slider( "keep_in_view_seconds", keep.mFadeSeconds, standard.mFadeSeconds, kSecondsRange );
+        ( void )form.Row( "keep_in_view_layer", !keep.mLayer, "keep_in_view_layer_help", [&] { return DrawFadingLayer( keep.mLayer ); }, [&] { keep.mLayer.reset(); } );
+        keep.mRadius = glm::max( keep.mRadius, 0.0f );
+        keep.mFadeSeconds = glm::max( keep.mFadeSeconds, 0.0f );
+        form.Note( MKT_LOC( "keep_in_view_help" ) );
     }
 }// namespace mikoto::editor

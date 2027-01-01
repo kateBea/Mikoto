@@ -18,6 +18,7 @@
 #include <cstring>
 
 #include <EASTL/utility.h>
+#include <EASTL/algorithm.h>
 
 #include <glm/glm.hpp>
 
@@ -43,6 +44,68 @@ namespace mikoto::renderer::opengl {
 
     auto Shader::GetCombinedSamplers() const -> const eastl::vector<CombinedSamplerBinding> & {
         return mCombinedSamplers;
+    }
+
+    // The line that declares a uniform; nothing is written in its type if there is none.
+    struct UniformDeclaration {
+        core::usize mBegin{};
+        core::usize mLength{};
+        std::string mType{};
+    };
+
+    static auto FindDeclaration( const std::string &source, const eastl::string &name ) -> UniformDeclaration {
+        const auto found{ source.find( std::string{ " " } + name.c_str() + ";" ) };
+
+        if ( found == std::string::npos ) {
+            return {};
+        }
+
+        const auto begin{ source.rfind( '\n', found ) + 1 };
+        return { begin, source.find( '\n', found ) + 1 - begin, source.substr( begin, found - begin ) };
+    }
+
+    // A texture that a shader both reads and samples counts twice, and phones have 16 in a stage. Reading ignores the
+    // sampler, so it can share the sampled one.
+    static auto ShareSampledTextures( std::string &source, eastl::vector<CombinedSamplerBinding> &bindings ) -> void {
+        const auto isShared{ [&source, &bindings]( const CombinedSamplerBinding &binding ) -> bool {
+            if ( !binding.mDummySampler ) {
+                return false;
+            }
+
+            const auto sampled{ eastl::find_if( bindings.begin(), bindings.end(), [&binding]( const CombinedSamplerBinding &other ) -> bool {
+                return !other.mDummySampler && other.mTextureSet == binding.mTextureSet && other.mTextureSlot == binding.mTextureSlot;
+            } ) };
+
+            if ( sampled == bindings.end() ) {
+                return false;
+            }
+
+            const auto own{ FindDeclaration( source, binding.mName ) };
+
+            // Comparing samplers are of another type.
+            if ( own.mType.empty() || own.mType != FindDeclaration( source, sampled->mName ).mType ) {
+                return false;
+            }
+
+            source.erase( own.mBegin, own.mLength );
+
+            for ( auto place{ source.find( binding.mName.c_str() ) }; place != std::string::npos; place = source.find( binding.mName.c_str(), place ) ) {
+                source.replace( place, binding.mName.size(), sampled->mName.c_str() );
+            }
+
+            return true;
+        } };
+
+        // Every binding is looked at while all of them are still there.
+        eastl::vector<CombinedSamplerBinding> left{};
+
+        for ( const auto &binding: bindings ) {
+            if ( !isShared( binding ) ) {
+                left.push_back( binding );
+            }
+        }
+
+        bindings = eastl::move( left );
     }
 
     Shader::Shader( const renderer::rhi::ShaderModuleCreateDescription &desc, eastl::shared_ptr<DeviceState> state )
@@ -121,10 +184,19 @@ namespace mikoto::renderer::opengl {
 
         spirv_cross::CompilerGLSL compiler{ mCode.data(), mCode.size() };
         auto options{ compiler.get_common_options() };
-        options.version = 460;
-        options.es = false;
+        options.version = mState->mIsEs ? 320 : 460;
+        options.es = mState->mIsEs;
         options.vulkan_semantics = false;
         options.emit_push_constant_as_uniform_buffer = true;
+        options.vertex.support_nonzero_base_instance = false;
+
+        // What glClipControl does on a desktop: the first row at the top, and depth from 0 to 1.
+        options.vertex.flip_vert_y = mState->mIsEs;
+        options.vertex.fixup_clipspace = mState->mIsEs;
+
+        // Blocks are shared by both stages, so their numbers need the same precision.
+        options.fragment.default_float_precision = spirv_cross::CompilerGLSL::Options::Highp;
+        options.fragment.default_int_precision = spirv_cross::CompilerGLSL::Options::Highp;
         compiler.set_common_options( options );
         const auto resources{ compiler.get_shader_resources() };
 
@@ -172,7 +244,8 @@ namespace mikoto::renderer::opengl {
             mCombinedSamplers.push_back( eastl::move( binding ) );
         }
 
-        const auto glsl{ compiler.compile() };
+        auto glsl{ compiler.compile() };
+        ShareSampledTextures( glsl, mCombinedSamplers );
         mByteSize = glsl.size();
         mCode.resize( ( mByteSize + 3 ) / 4 );
         std::memcpy( mCode.data(), glsl.data(), mByteSize );

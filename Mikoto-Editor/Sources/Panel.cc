@@ -116,6 +116,8 @@ namespace mikoto::editor {
             { "Settings", "settings_title" },
             { "Renderer", "renderer_title" },
             { "Lighting", "lighting_title" },
+            { "Export", "export_window" },
+            { "Debugger", "debugger_title" },
             { "Stats", "stats_title" },
             { "GPU Profiler", "gpu_profiler_title" },
             { "Network", "network_panel_title" },

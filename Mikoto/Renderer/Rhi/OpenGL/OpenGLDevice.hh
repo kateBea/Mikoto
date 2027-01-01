@@ -54,6 +54,7 @@ namespace mikoto::renderer::opengl {
     struct DeviceState {
         std::thread::id mOwner{ std::this_thread::get_id() };
         platform::IOpenGLWindowContext *mContext{}; /**< the main window's */
+        bool mIsEs{}; /**< OpenGL ES, whose calls are made by OpenGLEsFunctions */
         eastl::atomic<bool> mAlive{ true };
         eastl::atomic<core::usize> mAllocatedBytes{};
 
@@ -566,6 +567,7 @@ namespace mikoto::renderer::opengl {
         MKT_NODISCARD auto GetMemoryAvailable() const -> core::usize override;
 
         MKT_NODISCARD auto SupportsBCTextureCompression() const -> bool override;
+        MKT_NODISCARD auto SupportsASTCTextureCompression() const -> bool override;
 
         MKT_NODISCARD auto IsFeatureSupported( rhi::GpuFeatureSupportFlags supportFlags ) const -> bool override;
         MKT_NODISCARD auto IsFeatureRequested( rhi::GpuFeatureSupportFlags requestFlags ) const -> bool override;

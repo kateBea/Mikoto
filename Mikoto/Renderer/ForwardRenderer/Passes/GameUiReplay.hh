@@ -25,6 +25,7 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/ForwardRenderer/Passes/GameUiBinder.hh>
 
 #include <Ui/UiTypes.hh>
 
@@ -38,28 +39,6 @@ namespace mikoto::renderer {
 
     /** Images the filters work in: a blurred shadow under its element needs three. */
     inline constexpr core::u32 kGameUiScratchImages{ 3 };
-
-    /** What one step of the filter shader reads; mirrored by base/GameUiFilter_Helpers.slang. */
-    struct GameUiFilterParameters {
-        core::float4 mRectangle{}; /**< of the target: min x, min y, max x, max y in pixels */
-        core::float4 mBounds{};    /**< of the source, which may be read */
-        core::float2 mScale{ 1.0f }; /**< a source pixel is a target pixel by the scale, plus the offset */
-        core::float2 mOffset{};
-        core::float2 mTargetSize{};
-        core::float2 mDirection{};
-        SPointer mFilters{};
-        core::u32 mFilter{ ui::kUiInvalidIndex };
-        core::u32 mMode{}; /**< 0 copies */
-        core::u32 mSource{};
-        core::u32 mSecond{};
-        core::u32 mSampler{};
-        core::u32 mClipLevel{};
-        core::f32 mSigma{};
-        core::u32 mPadding{};
-    };
-
-    /** Corners of the rectangle that such a step draws. */
-    inline constexpr core::u32 kGameUiFilterVertices{ 6 };
 
     /** A list to draw this frame, where its pixels go and where its data was uploaded. */
     struct GameUiSource {
@@ -75,9 +54,8 @@ namespace mikoto::renderer {
         eastl::shared_ptr<ui::UiSavedLayer> mSavedLayer{}; /**< set when the list fills a texture */
     };
 
-    /** What the replay draws with. The image and all the targets have the view's size. */
-    struct GameUiResources {
-        // Targets.
+    /** What the replay draws into. The image and all the targets have the view's size. */
+    struct GameUiTargets {
         FGTextureHandle mImage{};
         FGTextureHandle mDepth{};
         FGTextureHandle mClipMask{}; /**< how many clip shapes cover each pixel */
@@ -85,23 +63,6 @@ namespace mikoto::renderer {
         eastl::array<FGTextureHandle, kGameUiLayers> mLayers{};
         eastl::array<FGTextureHandle, kGameUiScratchImages> mScratch{};
         bool mHasLayers{}; /**< false: no layers, mask image or scratch images */
-
-        // Pipelines.
-        FGPipelineHandle mPanelPipeline{};
-        FGPipelineHandle mLayerPipeline{};
-        FGPipelineHandle mClipAddPipeline{};
-        FGPipelineHandle mClipErasePipeline{};
-        FGPipelineHandle mFilterPipeline{};
-        FGPipelineHandle mCompositePipeline{};
-
-        // Uploaded lists.
-        FGBufferHandle mVertices{};
-        FGBufferHandle mIndices{};
-        FGBufferHandle mDraws{};
-        FGBufferHandle mGradients{};
-        FGBufferHandle mFilters{};
-
-        FGSamplerHandle mSampler{};
     };
 
     /** Runs recorded UI lists inside one raster task: draws, clip masks, and the layers RmlUi stacks
@@ -110,7 +71,7 @@ namespace mikoto::renderer {
      */
     class GameUiReplay final {
     public:
-        explicit GameUiReplay( RasterContext &context, const GameUiResources &resources, core::uint2 size );
+        explicit GameUiReplay( RasterContext &context, GameUiBinder &binder, const GameUiTargets &targets, core::uint2 size );
 
         GameUiReplay( const GameUiReplay & ) = delete;
 
@@ -154,9 +115,8 @@ namespace mikoto::renderer {
 
     private:
         // [Internal usage]
-        auto Draw( const GameUiSource &source, const ui::UiDrawCommand &command, core::u32 draw ) -> void;
+        auto Draw( const GameUiSource &source, core::u32 draw ) -> void;
         auto DrawClipShape( const ui::UiDrawCommand &command, core::u32 draw ) -> void;
-        auto DrawTriangles( core::u32 draw, core::u32 indexCount ) -> void;
 
         auto Composite( const GameUiSource &source, const ui::UiDrawCommand &command ) -> void;
         auto SaveTexture( const GameUiSource &source, const ui::UiDrawCommand &command ) -> void;
@@ -183,7 +143,8 @@ namespace mikoto::renderer {
 
     private:
         RasterContext &mContext;
-        const GameUiResources &mResources;
+        GameUiBinder &mBinder;
+        const GameUiTargets &mTargets;
         core::uint2 mSize{};
 
         // The open render scope.
@@ -191,8 +152,8 @@ namespace mikoto::renderer {
         bool mOpen{};
         bool mOpenDepth{};
 
-        core::u32 mLayer{};      // the top one; 0 is the image
-        core::u32 mClipMaskId{}; // its descriptor index while it can be sampled
+        core::u32 mLayer{};         // the top one; 0 is the image
+        FGTextureHandle mClipMask{};// once it holds a shape
     };
 
 }// namespace mikoto::renderer

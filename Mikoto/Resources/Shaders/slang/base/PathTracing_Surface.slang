@@ -66,7 +66,11 @@ struct RayMaterialTextures : IMaterialTextures {
         }
         TextureTransformRows transform = LoadMaterialTextureTransform( mMaterial, map );
         uint set = GetMaterialUvSet( mMaterial, map );
-        return SampleMaterialTexture( texture, GetTextureTransformUV( transform, GetMaterialTexCoord( mUv, set ) ),
+        float2 uv = GetTextureTransformUV( transform, GetMaterialTexCoord( mUv, set ) );
+        if ( ( mMaterial.mFlags.y & MaterialHardPixelsBit ) != 0 ) {
+            uv = SnapToTexel( GetMaterialTexture( uint( texture ) ), uv );
+        }
+        return SampleMaterialTexture( texture, uv,
             GetTextureTransformGradient( transform, GetMaterialTexCoord( mUvDx, set ) ),
             GetTextureTransformGradient( transform, GetMaterialTexCoord( mUvDy, set ) ) );
     }

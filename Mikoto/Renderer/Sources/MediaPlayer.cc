@@ -266,6 +266,10 @@ namespace mikoto::renderer {
             if ( name == "RayTracing_Lighting" ) {
                 stages.push_back( pass.mType == FGPassType::eCompute ? FGPipelineStage::eComputeShader : FGPipelineStage::eRayTracingShader );
             }
+            // An image of a canvas can show a screen's picture.
+            if ( name == "Canvas_Render" || name == "Canvas_RenderOverlay" ) {
+                stages.push_back( FGPipelineStage::ePixelShader );
+            }
             if ( stages.empty() ) {
                 continue;
             }

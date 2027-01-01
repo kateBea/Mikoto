@@ -25,12 +25,5 @@ GameUiVaryings main( uint vertexID : SV_VertexID ) {
     uint index = ( ( BufferReference<uint> )parameters.mIndices )[draw.mFirstIndex + vertexID];
     GameUiVertex vertex = ( ( BufferReference<GameUiVertex> )parameters.mVertices )[draw.mFirstVertex + index];
 
-    float4 pixel = mul( draw.mTransform, float4( vertex.mPositionUv.xy + draw.mTranslation.xy, 0, 1 ) );
-
-    GameUiVaryings output;
-    output.mPosition = mul( draw.mProjection, pixel );
-    output.mColor = UnpackGameUiColor( vertex.mColor );
-    output.mUv = vertex.mPositionUv.zw;
-    output.mPixel = pixel.xy / pixel.w;
-    return output;
+    return MakeGameUiCorner( draw, vertex.mPositionUv, UnpackGameUiColor( vertex.mColor ) );
 }

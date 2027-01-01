@@ -17,6 +17,7 @@
 #include <iostream>
 #include <filesystem>
 
+#include <EASTL/array.h>
 #include <EASTL/optional.h>
 #include <EASTL/string.h>
 #include <EASTL/unique_ptr.h>
@@ -32,7 +33,11 @@
 
 #include <Renderer/Rhi/Utility.hh>
 
+#include <Assets/ImageProcessing.hh>
+
+#include <Application/AndroidStart.hh>
 #include <Application/RuntimeApp.hh>
+#include <Application/ExportGame.hh>
 #include <Application/PackageGame.hh>
 
 
@@ -53,11 +58,21 @@ struct StartupOptions {
     runtime::NetworkStart mNetwork{};
     runtime::DebugStart mDebug{};
 
+    bool mExports{};
+    bool mTellsProgress{}; /**< in lines for a program that reads them */
+    runtime::ExportRequest mExport{};
+
+    fs::path mIcon{}; /**< of the window */
+    project::ExportOrientation mOrientation{}; /**< of a phone */
+
     bool mShowHelp{};
 };
 
-MKT_NODISCARD static auto ExecutablePath( mikoto::core::cstr argument ) -> fs::path {
-#if defined( MIKOTO_PLATFORM_WINDOWS )
+MKT_NODISCARD static auto ExecutablePath( [[maybe_unused]] mikoto::core::cstr argument ) -> fs::path {
+#if defined( MIKOTO_PLATFORM_ANDROID )
+    // The program is a library in the app; its files are where the game was unpacked.
+    return runtime::PrepareAndroid() / "MikotoRuntime";
+#elif defined( MIKOTO_PLATFORM_WINDOWS )
     eastl::wstring path( 32768, L'\0' );
     const auto length{ GetModuleFileNameW( nullptr, path.data(), static_cast<DWORD>( path.size() ) ) };
 
@@ -99,6 +114,28 @@ MKT_NODISCARD static auto ReadPort( eastl::string_view text ) -> mikoto::core::u
     return port;
 }
 
+MKT_NODISCARD static auto ReadSystem( eastl::string_view text ) -> project::ExportSystem {
+    for ( u32 index{}; index < project::kExportSystemCount; ++index ) {
+        if ( const auto system{ static_cast<project::ExportSystem>( index ) }; text == project::GetExportSystemName( system ) ) {
+            return system;
+        }
+    }
+
+    MKT_THROW_RUNTIME_ERROR( "Games can be exported for windows, linux and android." );
+}
+
+// "linux=/home/kate/Mikoto/Player"
+static auto ReadPlayer( eastl::string_view text, runtime::ExportRequest& request ) -> void {
+    const auto sign{ text.find( '=' ) };
+
+    if ( sign == eastl::string_view::npos ) {
+        MKT_THROW_RUNTIME_ERROR( "A player is given as SYSTEM=FOLDER." );
+    }
+
+    const auto folder{ text.substr( sign + 1 ) };
+    request.mPlayerFolders[static_cast<usize>( ReadSystem( text.substr( 0, sign ) ) )] = fs::absolute( fs::u8path( folder.begin(), folder.end() ) );
+}
+
 // TODO: Update to use Argument Parser
 MKT_NODISCARD static auto ParseOptions( mikoto::core::i32 argc, char** argv, const fs::path& executable, StartupOptions options ) -> StartupOptions {
     options.mResources = executable.parent_path() / "Resources";
@@ -132,11 +169,27 @@ MKT_NODISCARD static auto ParseOptions( mikoto::core::i32 argc, char** argv, con
                 options.mResources = path;
             }
         }
+        else if ( option == "--export" ) {
+            options.mExports = true;
+        }
+        else if ( option == "--system" ) {
+            options.mExport.mSystems.push_back( ReadSystem( value() ) );
+        }
+        else if ( option == "--to" ) {
+            const auto text{ value() };
+            options.mExport.mFolder = fs::absolute( fs::u8path( text.begin(), text.end() ) );
+        }
+        else if ( option == "--player" ) {
+            ReadPlayer( value(), options.mExport );
+        }
+        else if ( option == "--progress" ) {
+            options.mTellsProgress = true;
+        }
         else if ( option == "--api" ) {
             const auto api{ renderer::rhi::InferAPI( value() ) };
 
             if ( api == renderer::rhi::GraphicsAPI::eInvalid ) {
-                MKT_THROW_RUNTIME_ERROR( "Supported renderer APIs: vulkan, d3d12, d3d11, opengl." );
+                MKT_THROW_RUNTIME_ERROR( "Supported renderer APIs: vulkan, d3d12, d3d11, opengl, opengles." );
             }
 
             if ( !renderer::rhi::IsGraphicsApiAvailable( api ) ) {
@@ -209,25 +262,37 @@ MKT_NODISCARD static auto ReadManifest( const fs::path& executable ) -> StartupO
         MKT_THROW_RUNTIME_ERROR( "game.yaml must contain a non-empty Project path." );
     }
 
+    const auto icon{ document["Icon"].as<std::string>( "" ) };
+
     return {
         .mProject = executable.parent_path() / fs::u8path( project.Scalar() ),
         .mNetwork = runtime::ReadNetworkStart( document["Network"] ),
+        .mIcon = icon.empty() ? fs::path{} : executable.parent_path() / fs::u8path( icon ),
+        .mOrientation = project::ReadOrientation( document["Orientation"].as<std::string>( "" ).c_str() ),
     };
 }
 
 // In the console, or in a box where a game has none.
-static auto ShowFailure( const char* reason ) -> void {
+static auto ShowFailure( const char* reason, [[maybe_unused]] const bool isGame ) -> void {
     std::cerr << "MikotoRuntime: " << reason << '\n';
 
 #if defined( MIKOTO_PLATFORM_WINDOWS )
-    if ( !GetConsoleWindow() ) {
+    if ( isGame && !GetConsoleWindow() ) {
         MessageBoxA( nullptr, reason, "The game can't go on", MB_OK | MB_ICONERROR );
     }
+#elif defined( MIKOTO_PLATFORM_ANDROID )
+    SDL_Log( "%s", reason );
+    SDL_ShowSimpleMessageBox( SDL_MESSAGEBOX_ERROR, "The game can't go on", reason, nullptr );
 #endif
 }
 
 // The command line goes over the project, and Vulkan is for projects that leave it open.
 MKT_NODISCARD static auto GetGraphicsApi( const project::Project& project, const StartupOptions& options ) -> renderer::rhi::GraphicsAPI {
+#if defined( MIKOTO_PLATFORM_ANDROID )
+    // The project names an API of computers, and the app brings the shaders of this one only.
+    return renderer::rhi::GraphicsAPI::eOpenGLES;
+#endif
+
     const auto api{ options.mApi ? options.mApi : project.GetGraphicsApi() };
 
     if ( !api ) {
@@ -257,6 +322,19 @@ static auto CheckDebugView( const project::Project& project, const StartupOption
     }
 }
 
+static auto SetWindowIcon( platform::IWindow& window, const fs::path& file ) -> void {
+    if ( file.empty() ) {
+        return;
+    }
+
+    try {
+        const auto icon{ asset::ProcessImage2D( filesystem::Path{ file } ) };
+        window.SetIcon( static_cast<const ubyte*>( icon->mBufferSpan->GetData() ), icon->mWidth, icon->mHeight );
+    } catch ( const std::exception& error ) {
+        std::cerr << "MikotoRuntime: the icon can't be shown: " << error.what() << '\n';
+    }
+}
+
 MKT_NODISCARD static auto CreateGameWindow( platform::WindowsService& windows, const project::Project& project,
     const StartupOptions& options ) -> platform::IWindow* {
     auto* window{ windows.Create( platform::WindowProperties{
@@ -271,11 +349,43 @@ MKT_NODISCARD static auto CreateGameWindow( platform::WindowsService& windows, c
         MKT_THROW_RUNTIME_ERROR( "Could not create the game window." );
     }
 
+#if defined( MIKOTO_PLATFORM_ANDROID )
+    // Without the bars of the system.
+    window->SetScreenMode( platform::ScreenMode::eFullScreen );
+#endif
+
     if ( options.mFullscreen ) {
         window->SetScreenMode( platform::ScreenMode::eFullScreen );
     }
 
+    SetWindowIcon( *window, options.mIcon );
     return window;
+}
+
+// What is done now, for people or for a program.
+MKT_NODISCARD static auto MakeListener( const bool isForProgram ) -> project::ExportListener {
+    if ( isForProgram ) {
+        return []( const project::ExportProgress& progress ) {
+            std::cout << project::WriteExportProgress( progress ).c_str() << std::endl;
+        };
+    }
+
+    return [last = project::ExportStep::eCount]( const project::ExportProgress& progress ) mutable {
+        static constexpr eastl::array<cstr, project::kExportStepCount> kNames{ "Checking", "Scenes", "Textures", "Shaders", "Windows", "Linux", "Android" };
+
+        if ( last != progress.mStep && last != project::ExportStep::eCount ) {
+            std::cout << '\n';
+        }
+
+        last = progress.mStep;
+        std::cout << '\r' << kNames[static_cast<usize>( progress.mStep )];
+
+        if ( progress.mTotal > 0 ) {
+            std::cout << ": " << progress.mDone << " of " << progress.mTotal << "    ";
+        }
+
+        std::cout << std::flush;
+    };
 }
 
 
@@ -308,17 +418,24 @@ auto main( int argc, char** argv ) -> int {
         auto options{ ParseOptions( argc, argv, executable, hasProject ? StartupOptions{} : ReadManifest( executable ) ) };
 
         if ( options.mShowHelp ) {
-            std::cout << "MikotoRuntime [--project FILE] [--api vulkan|d3d12|d3d11|opengl] [--width N] [--height N] [--fullscreen]\n"
+            std::cout << "MikotoRuntime [--project FILE] [--api vulkan|d3d12|d3d11|opengl|opengles] [--width N] [--height N] [--fullscreen]\n"
                          "              [--resources DIRECTORY] [--package NEW_DIRECTORY] [--scene FILE]\n"
                          "              [--server | --host | --connect ADDRESS[:PORT]] [--port N]\n"
                          "              [--perf] [--debug-view NAME]\n"
+                         "MikotoRuntime --project FILE --export [--system windows|linux|android]... [--to FOLDER]\n"
+                         "              [--player SYSTEM=FOLDER]... [--port N] [--progress]\n"
                          "Without --api, the project's graphics API counts, or Vulkan if it names none.\n"
-                         "d3d11 and opengl draw a simpler picture.\n"
+                         "d3d11 and opengl draw a simpler picture, opengles the same one as on a phone.\n"
                          "--perf shows what a frame costs. --debug-view shows what the renderer sees, with vulkan and d3d12:\n"
                          "wireframe, overdraw, normals, color, depth, motion, lods or lights. Not in games with other players.\n"
                          "--server runs the game for others without a window or a graphics card, --host also plays.\n"
                          "Without --project, loads game.yaml beside the executable. --package creates a distributable game folder,\n"
-                         "whose game does what the network options beside it say.\n";
+                         "whose game does what the network options beside it say.\n"
+                         "--export makes the game as File > Export in the editor does, with what the project says there. A game for\n"
+                         "another system needs the finished player from Mikoto's release for it: --player says where it is.\n"
+                         "Games for Android are signed: with the key that the project names, whose password is in the variable\n"
+                         "MIKOTO_ANDROID_KEY_PASSWORD, or with one that is only for trying them out.\n"
+                         "--progress prints lines that a program can read.\n";
             return 0;
         }
 
@@ -345,9 +462,19 @@ auto main( int argc, char** argv ) -> int {
             project.SetScenePath( filesystem::Path{ options.mScene.is_absolute() ? options.mScene : directory / options.mScene } );
         }
 
+        const project::ExportPlayer player{ .mProgram = executable, .mResources = options.mResources };
+
         if ( !options.mPackageDirectory.empty() ) {
-            runtime::PackageGame( project, executable, options.mResources, options.mPackageDirectory, options.mNetwork );
-            std::cout << "Game packaged at " << options.mPackageDirectory << '\n';
+            runtime::PackageGame( project, player, options.mPackageDirectory, options.mNetwork, MakeListener( options.mTellsProgress ) );
+            std::cout << "\nGame packaged at " << options.mPackageDirectory << '\n';
+            return 0;
+        }
+
+        if ( options.mExports ) {
+            options.mExport.mPlayer = player;
+            options.mExport.mPort = options.mNetwork.mPort;
+            runtime::ExportGame( project, options.mExport, MakeListener( options.mTellsProgress ) );
+            std::cout << "\nThe game is ready.\n";
             return 0;
         }
 
@@ -356,6 +483,10 @@ auto main( int argc, char** argv ) -> int {
         platform::IWindow *window{};
 
         if ( options.mNetwork.mRole != multiplayer::NetworkRole::eServer ) {
+#if defined( MIKOTO_PLATFORM_ANDROID )
+            runtime::SetOrientation( options.mOrientation );
+#endif
+
             windows = eastl::make_unique<platform::WindowsService>( platform::WindowsServiceCreateInfo{} );
             windows->Initialize();
             window = CreateGameWindow( *windows, project, options );
@@ -365,9 +496,17 @@ auto main( int argc, char** argv ) -> int {
         app->Init();
         app->Run();
         cleanup();
+
+#if defined( MIKOTO_PLATFORM_ANDROID )
+        // Otherwise the process stays, and the next start of the game finds the values of this one.
+        std::_Exit( EXIT_SUCCESS );
+#endif
+
         return 0;
     } catch ( const std::exception& error ) {
-        ShowFailure( error.what() );
+        // Who started an export hears what it prints.
+        const bool isExport{ std::any_of( argv + 1, argv + argc, []( const char* option ) { return eastl::string_view{ option } == "--export"; } ) };
+        ShowFailure( error.what(), !isExport );
 
         try {
             cleanup();

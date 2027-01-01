@@ -19,6 +19,7 @@
 
 #include <Core/Exception.hh>
 #include <Material/PostProcessMaterial.hh>
+#include <Scene/BoxPresence.hh>
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
@@ -85,20 +86,8 @@ namespace mikoto::scene {
         if ( settings.mUnbound ) {
             return settings.mBlendWeight;
         }
-        if ( glm::abs( glm::determinant( core::float3x3{ world } ) ) < 1e-8f ) {
-            return 0.0f;// An entity can temporarily have zero scale in the editor.
-        }
-        const core::float3 local{ glm::inverse( world ) * core::float4{ position, 1.0f } };
-        const auto closest{ glm::clamp( local, -settings.mHalfExtent, settings.mHalfExtent ) };
-        const bool inside{ glm::all( glm::lessThanEqual( glm::abs( local ), settings.mHalfExtent ) ) };
-        if ( inside ) {
-            return settings.mBlendWeight;
-        }
-        if ( requireContainment || settings.mBlendDistance == 0.0f ) {
-            return 0.0f;
-        }
-        const core::float3 nearest{ world * core::float4{ closest, 1.0f } };
-        return settings.mBlendWeight * std::clamp( 1.0f - glm::length( position - nearest ) / settings.mBlendDistance, 0.0f, 1.0f );
+
+        return settings.mBlendWeight * GetBoxPresence( settings.mHalfExtent, requireContainment ? 0.0f : settings.mBlendDistance, world, position );
     }
 
     auto CollectPostProcessVolumes( const World *scene, const Camera *camera,

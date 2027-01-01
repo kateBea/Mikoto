@@ -163,7 +163,8 @@ namespace mikoto::renderer {
             const auto placement{ glm::scale( glm::translate( float4x4{ 1.0f }, float3{ mPicture.mOrigin, 0.0f } ), float3{ mPicture.mScale, mPicture.mScale, 1.0f } ) };
             const auto projection{ text::ScreenTextProjection( static_cast<f32>( view.mSize.x ), static_cast<f32>( view.mSize.y ) ) * placement };
             view.mStream.AddRectangle( projection, { {}, mPicture.mRootSize }, mPicture.mBackdrop );
-            mPainter.Paint( context, view.mStream, *mCanvas, projection, mPicture.mRootSize );
+            CanvasStreamSink sink{ context, view.mStream };
+            mPainter.Paint( sink, *mCanvas, projection, mPicture.mRootSize );
         }
 
         view.mStream.Upload( context );

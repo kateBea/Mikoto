@@ -56,6 +56,12 @@ namespace mikoto::animation {
         auto operator==( const ClipCurve & ) const -> bool = default;
     };
 
+    /**
+     * Adds a curve that a model file brings, without the keys a straight line makes up for. One that stays at zero is left
+     * out, unless @p keepsZero, and so is a second one of a name.
+     */
+    auto AddCurve( eastl::vector<ClipCurve> &curves, ClipCurve curve, bool keepsZero ) -> void;
+
     /** What becomes of the way a clip carries its character. */
     enum class RootMotion : core::u8 {
         eKeep,   /**< the pose walks away from the actor, as the clip has it */

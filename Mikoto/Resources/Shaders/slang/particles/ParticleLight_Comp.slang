@@ -36,32 +36,16 @@ struct Parameters {
 
 MKT_DECLARE_PUSH_CONSTANT( Parameters, parameters );
 
-static const float kNearlyVertical = 0.99;
-static const float kSlowest = 0.0001;
-
-// Right, up and away from the camera, as the billboard is turned ( Particle_Vert ).
+// Right, up and away from the camera, as the billboard is turned.
 float3x3 GetBillboardAxes( CameraInfo camera, ParticleRenderData particle, ParticleSpriteRecord sprite ) {
-    float3 position = particle.mPositionSize.xyz;
-    float3 right = float3( camera.mViewMatrix[0][0], camera.mViewMatrix[0][1], camera.mViewMatrix[0][2] );
-    float3 up = float3( camera.mViewMatrix[1][0], camera.mViewMatrix[1][1], camera.mViewMatrix[1][2] );
-    float rotation = particle.mVelocityRotation.w;
-
-    if ( sprite.mOptions.x == kParticleFacingVelocity ) {
-        float speed = length( particle.mVelocityRotation.xyz );
-        up = speed > kSlowest ? particle.mVelocityRotation.xyz / speed : float3( 0.0, 1.0, 0.0 );
-        right = cross( up, normalize( camera.mViewPosition.xyz - position ) );
-        right = length( right ) > kSlowest ? normalize( right ) : float3( 1.0, 0.0, 0.0 );
-        rotation = 0.0;
-    }
-    else if ( sprite.mOptions.x == kParticleFacingFixedAxis ) {
-        float3 axis = sprite.mAxisAspect.xyz;
-        right = normalize( cross( abs( axis.y ) < kNearlyVertical ? float3( 0.0, 1.0, 0.0 ) : float3( 1.0, 0.0, 0.0 ), axis ) );
-        up = cross( axis, right );
-    }
+    ParticleQuad quad = GetParticleQuad( particle, sprite );
+    float3 right;
+    float3 up;
+    GetParticleAxes( quad, GetParticleView( camera ), right, up );
 
     float s;
     float c;
-    sincos( rotation, s, c );
+    sincos( GetParticleRotation( quad ), s, c );
     float3 turnedRight = c * right + s * up;
     float3 turnedUp = c * up - s * right;
     return float3x3( turnedRight, turnedUp, cross( turnedUp, turnedRight ) );

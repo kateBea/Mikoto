@@ -84,6 +84,8 @@ namespace mikoto::asset {
                 return "BC6H";
             case ImageFormat::eCompressed_BC7:
                 return "BC7";
+            case ImageFormat::eCompressed_ASTC:
+                return "ASTC";
             case ImageFormat::eRGBA32_FLOAT:
                 return "RGBA32F";
             default:
@@ -92,7 +94,7 @@ namespace mikoto::asset {
     }
 
     auto IsBlockCompressed( ImageFormat format ) -> bool {
-        return format >= ImageFormat::eCompressed_BC1 && format <= ImageFormat::eCompressed_BC7;
+        return format >= ImageFormat::eCompressed_BC1 && format <= ImageFormat::eCompressed_ASTC;
     }
 
     auto GetImageLevelBytes( ImageFormat format, core::u32 width, core::u32 height ) -> core::usize {
@@ -305,6 +307,8 @@ namespace mikoto::asset {
                 return Format::eBC6H_UFLOAT;
             case ImageFormat::eCompressed_BC7:
                 return isColor ? Format::eBC7_UNORM_SRGB : Format::eBC7_UNORM;
+            case ImageFormat::eCompressed_ASTC:
+                return isColor ? Format::eASTC4X4_UNORM_SRGB : Format::eASTC4X4_UNORM;
             default:
                 MKT_THROW_RUNTIME_ERROR( "Unsupported texture image format." );
         }
@@ -338,6 +342,9 @@ namespace mikoto::asset {
             case ImageFormat::eCompressed_BC7:
                 info.vkFormat = VK_FORMAT_BC7_UNORM_BLOCK;
                 break;
+            case ImageFormat::eCompressed_ASTC:
+                info.vkFormat = VK_FORMAT_ASTC_4x4_UNORM_BLOCK;
+                break;
             case ImageFormat::eRGBA8_UINT:
                 info.vkFormat = VK_FORMAT_R8G8B8A8_UNORM;
                 break;
@@ -345,7 +352,7 @@ namespace mikoto::asset {
                 info.vkFormat = VK_FORMAT_R32G32B32A32_SFLOAT;
                 break;
             default:
-                MKT_THROW_RUNTIME_ERROR( "KTX2 files hold BC4 to BC7 or plain RGBA here." );
+                MKT_THROW_RUNTIME_ERROR( "KTX2 files hold BC4 to BC7, ASTC or plain RGBA here." );
         }
 
         info.baseWidth = image->mWidth;
@@ -415,6 +422,9 @@ namespace mikoto::asset {
             case VK_FORMAT_BC7_UNORM_BLOCK:
             case VK_FORMAT_BC7_SRGB_BLOCK:
                 return ImageFormat::eCompressed_BC7;
+            case VK_FORMAT_ASTC_4x4_UNORM_BLOCK:
+            case VK_FORMAT_ASTC_4x4_SRGB_BLOCK:
+                return ImageFormat::eCompressed_ASTC;
             case VK_FORMAT_R8G8B8A8_UNORM:
             case VK_FORMAT_R8G8B8A8_SRGB:
                 return ImageFormat::eRGBA8_UINT;

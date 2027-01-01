@@ -56,8 +56,8 @@ namespace mikoto::animation {
             return 0.0f;
         }
 
-        const auto next{ eastl::find_if( mKeys.begin(), mKeys.end(), [time]( const ClipCurveKey &key ) {
-            return key.mTime > time;
+        const auto next{ eastl::upper_bound( mKeys.begin(), mKeys.end(), time, []( const f32 wanted, const ClipCurveKey &key ) {
+            return wanted < key.mTime;
         } ) };
 
         if ( next == mKeys.begin() ) {
@@ -71,6 +71,47 @@ namespace mikoto::animation {
         }
 
         return glm::mix( last.mValue, next->mValue, ( time - last.mTime ) / ( next->mTime - last.mTime ) );
+    }
+
+    auto AddCurve( eastl::vector<ClipCurve> &curves, ClipCurve curve, const bool keepsZero ) -> void {
+        static constexpr f32 kSameValue{ 1e-4f };
+        auto &keys{ curve.mKeys };
+
+        const bool isZero{ eastl::all_of( keys.begin(), keys.end(), []( const ClipCurveKey &key ) { return glm::abs( key.mValue ) < kSameValue; } ) };
+        const bool isKnown{ eastl::any_of( curves.begin(), curves.end(), [&curve]( const ClipCurve &other ) { return other.mName == curve.mName; } ) };
+
+        if ( keys.empty() || isKnown || ( isZero && !keepsZero ) ) {
+            return;
+        }
+
+        // A key goes while the line from the last one that stays still meets all those between.
+        eastl::vector<ClipCurveKey> kept{ keys.front() };
+        usize first{};
+
+        for ( usize index{ 1 }; index < keys.size(); ++index ) {
+            const bool isLast{ index + 1 == keys.size() };
+            bool isNeeded{ isLast };
+
+            for ( usize between{ first + 1 }; !isNeeded && between <= index; ++between ) {
+                const auto &from{ keys[first] };
+                const auto &to{ keys[index + 1] };
+                const auto length{ to.mTime - from.mTime };
+                const auto share{ length > 0.0f ? ( keys[between].mTime - from.mTime ) / length : 0.0f };
+                isNeeded = glm::abs( glm::mix( from.mValue, to.mValue, share ) - keys[between].mValue ) > kSameValue;
+            }
+
+            if ( isNeeded ) {
+                kept.push_back( keys[index] );
+                first = index;
+            }
+        }
+
+        if ( kept.size() == 2 && kept.front().mValue == kept.back().mValue ) {
+            kept.pop_back();
+        }
+
+        keys = eastl::move( kept );
+        curves.push_back( eastl::move( curve ) );
     }
 
     auto ClipSettings::IsPlain() const -> bool {

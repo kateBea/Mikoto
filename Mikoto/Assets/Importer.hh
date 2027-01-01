@@ -26,6 +26,7 @@
 #include <Animation/SkinnedAnimation.hh>
 
 #include <Renderer/Core/Light.hh>
+#include <Renderer/Core/MorphTargets.hh>
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 
@@ -127,6 +128,8 @@ namespace mikoto::asset {
 
         eastl::vector<core::u32> mIndices{};
         eastl::vector<VertexDescription_Std430Alignment> mVertices{};
+        /** Other shapes of the mesh, such as closed eyes. */
+        eastl::vector<renderer::MorphTarget> mMorphTargets{};
 
         /** Unsigned because it needs at least one material */
         core::u32 MaterialIndex{};

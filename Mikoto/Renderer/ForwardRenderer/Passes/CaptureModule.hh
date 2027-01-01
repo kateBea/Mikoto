@@ -21,6 +21,7 @@
 #include <Filesystem/Path.hh>
 
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/SceneRenderer.hh>
 #include <Renderer/Rhi/Types.hh>
 
 namespace mikoto::renderer {
@@ -42,8 +43,8 @@ namespace mikoto::renderer {
 
         auto RegisterCapture( FrameGraph &graph ) -> void;
 
-        /** Arms the copy of the next executed frame to write @p file. False while a capture is in flight. */
-        MKT_NODISCARD auto Arm( FrameGraph &graph, const filesystem::Path &file ) -> bool;
+        /** Arms the copy of the next executed frame. False while a capture is in flight. */
+        MKT_NODISCARD auto Arm( FrameGraph &graph, const CaptureRequest &request ) -> bool;
 
     private:
         // [Internal constants]
@@ -56,7 +57,7 @@ namespace mikoto::renderer {
         auto WriteFile( const FGResourceManager &resources ) -> void;
 
     private:
-        filesystem::Path mFile{};
+        CaptureRequest mRequest{};
 
         FGTextureHandle mSource{};
         FGBufferHandle mReadback{};

@@ -254,8 +254,8 @@ cd Mikoto
 cmake --preset windows-release
 cmake --build --preset windows-release --parallel 4
 
-cd build/windows-release/Mikoto-Editor
-.\MikotoEditor.exe
+# Open on VS project and hit F5 to run the editor, or run it from the build folder.
+# Remember to select the Mikoto-Editor project as startup project.
 ```
 
 ### Linux
@@ -279,22 +279,25 @@ For a Debug build, use `windows-debug` or `linux-debug` instead. Visual Studio a
 
 The libraries come from [vcpkg](https://github.com/microsoft/vcpkg) when `VCPKG_ROOT` points to it, and CMake downloads them itself otherwise. To always let CMake do it, use the `windows-source-release` or `linux-source-release` preset. When you switch from one to the other, or change the compiler, start with a new build folder.
 
-[BUILDING.md](BUILDING.md) has the rest: installing vcpkg, all build options, packaging a game, and where the editor saves its files.
+[BUILDING.md](BUILDING.md) covers the rest of the building process: installing vcpkg, all build options, packaging a game, and where the editor saves its files.
 
 ## Configuration
 
-The editor reads its settings from [app-config.toml](Mikoto-Editor/Resources/app-config.toml) when it starts. Edit the one in the repository, because the build copies it next to the editor. That is also where you choose the graphics API:
+The editor reads its settings from [app-config.toml](Mikoto-Editor/Resources/app-config.toml) when it starts. The toml file is copied besides the editor so either edit the one in the build directory or the one in the repo and let the build process to copy it over.
+The graphics is specified on a per project basis or editor wide. The project selection takes priority over the editor's settings, so a project can be opened with a different API than the one the editor uses. The graphics API is specified in the `renderer` section of the toml file:
 
 ```toml
 [renderer]
 api = "vulkan" # or "d3d12", "d3d11", "opengl"
 ```
 
-The same file says where the editor finds its demos, prefabs, templates and themes, so those can live on another drive. Everything about the picture itself, such as resolution, anti-aliasing and ray tracing, is in the editor's Renderer panel. Start the editor from its own folder, otherwise it won't find its resources.
+Alternatively inside preferences panel you can change the API in Rendering section. At all times there's ONLY one graphics API active, if you switch one at runtime you need to restart.
+
+The ``app-config.toml`` also says where the editor finds its demos, prefabs, templates and themes, so those can live on another drive.
 
 ## Dependencies
 
-Mikoto stands on a lot of other people's work. [THIRD_PARTY.md](THIRD_PARTY.md) lists every library and what it does here.
+Mikoto depends on a lot of other people's work. [THIRD_PARTY.md](THIRD_PARTY.md) lists every library and what it does here.
 
 Each engine module declares its own libraries in a `Dependencies.cmake` file, once for vcpkg and once for the CMake download. Versions are pinned in [vcpkg.json](vcpkg.json), and libraries that need changes to build have them in [CMake/Ports](CMake/Ports). If you add a library, add it to both ways of building.
 
@@ -316,13 +319,13 @@ Resources/           screenshots and a few sample models
 
 The development of Mikoto has been inspired by the work of the following:
 
-- **Joey De Vries** for the incredible [LearnOpenGL](https://learnopengl.com/) tutorials.
-- **Yan Chernikov** for his insightful [YouTube videos](https://www.youtube.com/@TheCherno).
-- **Cem Yuksel** for his educational [graphics programming videos](https://www.youtube.com/@cem_yuksel/videos).
-- **Jason Gregory** for the book *[Game Engine Architecture](https://www.gameenginebook.com/)*.
-- **Matt Pharr, Wenzel Jakob, Greg Humphreys** for *[Physically Based Rendering: From Theory to Implementation](https://www.pbr-book.org/)*.
-- **Sascha Willems** for the [Vulkan examples repository](https://github.com/SaschaWillems/Vulkan).
-- **Marco Castorina and Gabriel Sassone** for the Mastering Graphics Programming with Vulkan Book.
+* **Joey De Vries** for the incredible [LearnOpenGL](https://learnopengl.com/) tutorials.
+* **Yan Chernikov** for his insightful [YouTube videos](https://www.youtube.com/@TheCherno).
+* **Cem Yuksel** for his educational [graphics programming videos](https://www.youtube.com/@cem_yuksel/videos).
+* **Jason Gregory** for the book *[Game Engine Architecture](https://www.gameenginebook.com/)*.
+* **Matt Pharr, Wenzel Jakob, Greg Humphreys** for *[Physically Based Rendering: From Theory to Implementation](https://www.pbr-book.org/)*.
+* **Sascha Willems** for the [Vulkan examples repository](https://github.com/SaschaWillems/Vulkan).
+* **Marco Castorina and Gabriel Sassone** for the Mastering Graphics Programming with Vulkan Book.
 
 
 ## License

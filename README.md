@@ -12,7 +12,7 @@
 
 Mikoto is open-source engine I have been working on since 2022. The project was started after I finished my first renderer following the [LearnOpenGL](https://learnopengl.com/) set of articles.
 
-It written in C++26 and serves as foundation for me to keep exploring graphics programming techniques and software architecture and development. It supports Vulkan and Direct3D 12 as part of the rendering backend
+It is written in C++26 and serves as foundation for me to keep exploring graphics programming techniques and software architecture and development. It supports Vulkan and Direct3D 12 as part of the rendering backend
 through an RHI layer (Render Hardware Interface). Support for OpenGL and D3D11 is experimental and not any close to what Vulkan and D3D12 have to offer.
 
 The renderer is mostly GPU driven. Compute passes decide what is visible, opaque surfaces are shaded once per pixel from a visibility buffer. The same scene can also be path traced
@@ -179,40 +179,6 @@ The third method is ray traced. By default, one pixel of four sends a ray and th
 Ambient occlusion comes from the depth buffer, with CORTAO by default, or GTAO or SSAO. Reflections come from probes and are refined in screen space or with rays.
 
 References: [CORTAO, Carbon Engine](https://github.com/carbonengine/CORTAO), [Spatial Hash Radiance Cache, NVIDIA](https://github.com/NVIDIAGameWorks/Spatial-Hash-Radiance-Cache), [Global illumination overview, kajiya](https://github.com/EmbarkStudios/kajiya/blob/main/docs/gi-overview.md)
-
-### Shading
-
-The screen is sorted into tiles of 8 x 8 pixels by the kinds of surfaces they show: everyday, layered, stylized or anime. Each kind has its own compute shader that runs only on its own tiles, so a wall doesn't pay for the car paint beside it. Surfaces follow [OpenPBR](https://academysoftwarefoundation.github.io/OpenPBR/), in the raster renderer as well as in the path tracer.
-
-Skin gets one more step. The light it received is kept without the color of the skin, spread over a small distance, and multiplied by the color afterwards, so that pores stay sharp.
-
-Where a tile shows an even surface and its light hardly changes, one pixel of four can be lit for all of them. Each pixel keeps its own color, so textures stay sharp. That is experimental and off by default.
-
-There is a forward path as well, which shades meshes while they are drawn. MSAA needs it, because only the rasterizer knows each sample of an edge.
-
-References: [Adaptive shading, NVIDIA](https://www.nvidia.com/en-us/geforce/news/nvidia-adaptive-shading-a-deep-dive)
-
-#### Stylized Surfaces
-
-Not everything has to look real. Toon and cel materials light a surface in steps, and characters can have an anime look. There, one crisp edge divides light from tinted shade. A face is lit as a whole, by the direction of the head or by a painted map, so that nose and brows don't draw shadows across it. Outlines and the light along the edges are added to the finished picture. The path tracer shows the same look to the camera and in mirrors, while all other light that hits the character sees an ordinary surface.
-
-References: [URP Simple Genshin Shaders, NoiRC256](https://github.com/NoiRC256/URPSimpleGenshinShaders)
-
-### Hair
-
-Hair and fur are made of strands. Every frame, a compute pass moves a few guide strands with gravity, wind and the character, and the other strands follow them. Light is worked out once for each point of a strand and not for each pixel, because strands lie on top of each other many times but change slowly along their length. They are never sorted. Each strand is blended with a weight that depends on how much of a pixel it covers and how far away it is, or through the voxel grid described below, together with glass and particles. Far away, fewer and wider strands are drawn, and in the end cards.
-
-References: [Physically Based Hair Shading in Unreal, B. Karis](https://blog.selfshadow.com/publications/s2016-shading-course/karis/s2016_pbs_epic_hair.pdf), [Strand-based Hair Rendering in Frostbite, S. Tafuri](https://www.advances.realtimerendering.com/s2019/hair_presentation_final.pdf), [Weighted Blended Order-Independent Transparency, M. McGuire and L. Bavoil](https://jcgt.org/published/0002/02/09/), [Fast Simulation of Inextensible Hair and Fur, M. Mueller et al.](https://matthias-research.github.io/pages/publications/FTLHairFur.pdf)
-
-### Sky, Air and Transparency
-
-After the opaque surfaces, the rest of the scene is added in a fixed order. Terrain and grass come first. In the default path, terrain takes part in the packed surface and is lit with the meshes. The sky and the atmosphere follow, read from precomputed scattering tables.
-
-Fog and smoke fill a grid of cells in front of the camera. All fog in a cell is added up first and lit after that, so overlapping volumes cost little. Clouds are drawn next, and then water, which reads the picture so far for its refraction. Glass, rain, snow and particles come last, and each of them asks the fog grid how much air lies in front of it.
-
-Transparent surfaces are sorted back to front by default. They can also be composited in any order with a voxel grid that stores how much light gets through (AVBOIT).
-
-References: [Volumetric fog, B. Wronski](https://bartwronski.com/wp-content/uploads/2014/08/bwronski_volumetric_fog_siggraph2014.pdf)
 
 ### Path Tracing
 

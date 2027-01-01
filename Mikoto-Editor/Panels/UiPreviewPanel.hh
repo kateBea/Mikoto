@@ -32,7 +32,7 @@
 
 #include <Panels/Panel.hh>
 
-#include <Renderer/Core/InterfacePicture.hh>
+#include <Graphics/Modules/InterfacePicture.hh>
 
 #include <Ui/UiInspection.hh>
 #include <Ui/UiTypes.hh>
@@ -135,7 +135,7 @@ namespace mikoto::editor {
 
     private:
         EditorState *mState{};
-        renderer::InterfacePicture mPicture{};
+        graphics::InterfacePicture mPicture{};
 
         // The file, and for a style sheet what it shows on: one of its pages, or all controls.
         filesystem::Path mFile{};

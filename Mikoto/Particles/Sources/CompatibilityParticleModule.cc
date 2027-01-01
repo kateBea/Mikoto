@@ -21,11 +21,11 @@
 
 #include <Core/Profiler.hh>
 
-#include <Renderer/Core/CommandContext.hh>
-#include <Renderer/Core/FrameGraph.hh>
-#include <Renderer/CompatibilityRenderer/CompatibilityPassResources.hh>
-#include <Renderer/CompatibilityRenderer/Passes/CompatibilityEnvironmentModule.hh>
-#include <Renderer/CompatibilityRenderer/Passes/CompatibilityFrameModule.hh>
+#include <FrameGraph/CommandContext.hh>
+#include <FrameGraph/FrameGraph.hh>
+
+#include <Graphics/Compatibility/CompatibilityFrameModule.hh>
+#include <Graphics/Compatibility/CompatibilityModules.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
@@ -37,7 +37,7 @@
 namespace mikoto::particles {
 
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     // Match CompatibilityParticle.slang and CompatibilityParticle_Frag.slang.
     static constexpr u32 kViewSlot{ 1 };

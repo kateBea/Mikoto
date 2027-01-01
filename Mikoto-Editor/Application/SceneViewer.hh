@@ -20,8 +20,8 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Filesystem/Path.hh>
-#include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Graphics/Core/SceneRenderer.hh>
+#include <Rhi/GpuDevice.hh>
 
 namespace mikoto::editor {
 
@@ -61,9 +61,9 @@ namespace mikoto::editor {
     /** What the viewer's dialog sets before a file opens; the last choices are remembered. */
     struct SceneViewerSettings {
         ViewerRenderer mRenderer{ ViewerRenderer::eRaster };
-        renderer::rhi::RenderResolution mResolution{ renderer::rhi::RenderResolution::e1080P };
-        renderer::AntiAliasing mAntiAliasing{ renderer::AntiAliasing::eTemporal };
-        renderer::rhi::Multisampling mMultisampling{ renderer::rhi::Multisampling::eMsaaX4 };
+        rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
+        graphics::AntiAliasing mAntiAliasing{ graphics::AntiAliasing::eTemporal };
+        rhi::Multisampling mMultisampling{ rhi::Multisampling::eMsaaX4 };
 
         /** Compressed textures take longer to load the first time and less memory after. */
         bool mCompressTextures{ true };
@@ -80,7 +80,7 @@ namespace mikoto::editor {
         auto Save() const -> void;
 
         /** Writes the renderer choices over a project's renderer settings. */
-        auto ApplyTo( renderer::SceneRenderSettings &settings ) const -> void;
+        auto ApplyTo( graphics::SceneRenderSettings &settings ) const -> void;
     };
 
     /** Whether the viewer opens @p path: a model the importer reads, or a Mikoto scene. */
@@ -114,7 +114,7 @@ namespace mikoto::editor {
         MKT_NODISCARD auto GetSettings() const -> const SceneViewerSettings &;
 
         /** Draws the modal. On Open the choices are saved for the next time. */
-        MKT_NODISCARD auto Draw( renderer::rhi::IGpuDevice *device ) -> SceneViewerAction;
+        MKT_NODISCARD auto Draw( rhi::IGpuDevice *device ) -> SceneViewerAction;
 
     private:
         // [Internal usage]

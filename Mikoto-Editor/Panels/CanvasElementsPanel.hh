@@ -31,7 +31,7 @@
 
 #include <Panels/Panel.hh>
 
-#include <Renderer/Gui/Canvas.hh>
+#include <Graphics/Modules/Canvas.hh>
 
 namespace mikoto::editor {
 
@@ -53,7 +53,7 @@ namespace mikoto::editor {
     private:
         // [Internal types]
         struct Row {
-            renderer::CanvasElementId mId{};
+            graphics::CanvasElementId mId{};
             core::u32 mDepth{};
             bool mHasChildren{};
         };
@@ -68,33 +68,33 @@ namespace mikoto::editor {
             };
 
             Type mType{};
-            renderer::CanvasElementId mId{};
-            renderer::CanvasElementId mParent{};
-            renderer::CanvasElementId mNext{};
+            graphics::CanvasElementId mId{};
+            graphics::CanvasElementId mParent{};
+            graphics::CanvasElementId mNext{};
         };
 
     private:
         // [Internal usage]
         auto DrawContents() -> void;
-        auto DrawElements( renderer::Canvas &canvas ) -> void;
-        auto DrawRow( renderer::Canvas &canvas, const Row &row ) -> void;
-        auto DrawRowMenu( renderer::Canvas &canvas, const Row &row ) -> void;
-        auto DrawNameField( renderer::CanvasCommand &element ) -> void;
-        auto AcceptElement( const renderer::Canvas &canvas, const Row &row ) -> void;
+        auto DrawElements( graphics::Canvas &canvas ) -> void;
+        auto DrawRow( graphics::Canvas &canvas, const Row &row ) -> void;
+        auto DrawRowMenu( graphics::Canvas &canvas, const Row &row ) -> void;
+        auto DrawNameField( graphics::CanvasCommand &element ) -> void;
+        auto AcceptElement( const graphics::Canvas &canvas, const Row &row ) -> void;
 
         auto UpdateKeys() -> void;
-        auto StartRename( renderer::CanvasElementId id ) -> void;
-        auto CarryOut( renderer::Canvas &canvas ) -> void;
+        auto StartRename( graphics::CanvasElementId id ) -> void;
+        auto CarryOut( graphics::Canvas &canvas ) -> void;
 
     private:
         EditorState *mState{};
 
         eastl::vector<Row> mRows{};
-        ankerl::unordered_dense::set<renderer::CanvasElementId> mClosed{};
-        renderer::CanvasElementId mShownElement{};
+        ankerl::unordered_dense::set<graphics::CanvasElementId> mClosed{};
+        graphics::CanvasElementId mShownElement{};
         Request mRequest{};
 
-        renderer::CanvasElementId mRenamed{};
+        graphics::CanvasElementId mRenamed{};
         bool mTakesFocus{};
         eastl::string mName{};
 

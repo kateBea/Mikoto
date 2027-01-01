@@ -19,19 +19,19 @@
 #include <EASTL/string_view.h>
 #include <EASTL/vector.h>
 
-#include <Renderer/Core/SceneRenderer.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 
 namespace mikoto::editor {
 
-    MKT_NODISCARD auto GetRenderOutputName( const renderer::ISceneRenderer &renderer ) -> eastl::string;
+    MKT_NODISCARD auto GetRenderOutputName( const graphics::ISceneRenderer &renderer ) -> eastl::string;
     /** Shared popup contents keep menu/combobox availability, IDs and actions identical. */
-    auto DrawRenderOutputChoices( renderer::ISceneRenderer &renderer, renderer::rhi::TextureHandle &composition ) -> void;
+    auto DrawRenderOutputChoices( graphics::ISceneRenderer &renderer, rhi::TextureHandle &composition ) -> void;
 
     /** Every output view by the name agents use: the menu's English label, with its group for repeated ones. */
     MKT_NODISCARD auto GetRenderOutputNames() -> eastl::vector<eastl::string>;
 
     /** Shows the named output view, as the menu does; false for an unknown name. */
-    MKT_NODISCARD auto SetRenderOutput( renderer::ISceneRenderer &renderer, renderer::rhi::TextureHandle &composition, eastl::string_view name ) -> bool;
+    MKT_NODISCARD auto SetRenderOutput( graphics::ISceneRenderer &renderer, rhi::TextureHandle &composition, eastl::string_view name ) -> bool;
 
 }// namespace mikoto::editor
 

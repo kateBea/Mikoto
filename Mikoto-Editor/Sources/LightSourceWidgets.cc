@@ -35,7 +35,7 @@
 
 #include <Math/ColorTemperature.hh>
 
-#include <Renderer/Core/LightUnits.hh>
+#include <Graphics/Core/Light.hh>
 
 #include <Text/LocalizationService.hh>
 
@@ -128,13 +128,13 @@ namespace mikoto::editor {
         return picked;
     }
 
-    auto DrawLightIntensity( const cstr id, const renderer::LightType type, renderer::LightObject &light ) -> void {
-        const auto maximum{ type == renderer::LightType::eDirectional ? renderer::kMaxIlluminance :
-                            type == renderer::LightType::eAreaLight   ? renderer::kMaxLuminance :
-                                                                        renderer::kMaxLuminousPower };
-        const auto unit{ renderer::GetIntensityUnit( type ) };
+    auto DrawLightIntensity( const cstr id, const graphics::LightType type, graphics::LightObject &light ) -> void {
+        const auto maximum{ type == graphics::LightType::eDirectional ? graphics::kMaxIlluminance :
+                            type == graphics::LightType::eAreaLight   ? graphics::kMaxLuminance :
+                                                                        graphics::kMaxLuminousPower };
+        const auto unit{ graphics::GetIntensityUnit( type ) };
         const auto format{ string::Format( "%.1f {}", unit ) };
-        const bool hasPresets{ type != renderer::LightType::eDirectional };
+        const bool hasPresets{ type != graphics::LightType::eDirectional };
         auto intensity{ light.GetIntensity() };
 
         if ( hasPresets ) {
@@ -151,7 +151,7 @@ namespace mikoto::editor {
         }
 
         ImGui::SameLine( 0.0f, ImGui::GetStyle().ItemInnerSpacing.x );
-        const auto presets{ type == renderer::LightType::eAreaLight ? eastl::span<const BrightnessPreset>{ kSurfaces } : eastl::span<const BrightnessPreset>{ kLamps } };
+        const auto presets{ type == graphics::LightType::eAreaLight ? eastl::span<const BrightnessPreset>{ kSurfaces } : eastl::span<const BrightnessPreset>{ kLamps } };
 
         if ( const auto *preset{ DrawPresets( id, presets, eastl::string{ unit }.c_str() ) } ) {
             light.SetIntensity( preset->mValue );
@@ -229,7 +229,7 @@ namespace mikoto::editor {
 
         return SkyLight{
             // A value of 1 in the picture is 1 / kPhotometricScale nits.
-            .mIlluminance = light && *light > 0.0f ? eastl::make_optional( *light / renderer::kPhotometricScale ) : eastl::nullopt,
+            .mIlluminance = light && *light > 0.0f ? eastl::make_optional( *light / graphics::kPhotometricScale ) : eastl::nullopt,
             .mToSun = isPanorama ? asset::FindSkySun( *images.front() ) : asset::FindSkySun( *images.front(), sides ),
         };
     }
@@ -323,7 +323,7 @@ namespace mikoto::editor {
         auto lux{ scale * *unit };
         const auto label{ PropertyLabel( string::Format( "{}##SkyIlluminance", MKT_LOC( "sky_light_illuminance" ).c_str() ), GetPresetButtonWidth() ) };
 
-        if ( imgui::widget::CircleSlider( label, &lux, 0.0f, renderer::kMaxIlluminance, "%.1f lx", false, true ) ) {
+        if ( imgui::widget::CircleSlider( label, &lux, 0.0f, graphics::kMaxIlluminance, "%.1f lx", false, true ) ) {
             lux = glm::max( lux, 0.0f );
             changed = true;
         }

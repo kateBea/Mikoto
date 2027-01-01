@@ -21,19 +21,19 @@
 
 #include <Core/Core.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 
 namespace mikoto::editor {
     /** A dropdown for what the denoiser is compared with. @return True if it changed. */
-    MKT_NODISCARD auto DrawDenoiserComparisonChoice( renderer::DenoiserSettings &denoiser ) -> bool;
+    MKT_NODISCARD auto DrawDenoiserComparisonChoice( graphics::DenoiserSettings &denoiser ) -> bool;
 
     /**
      * The line between two compared pictures over a view's image, to drag from side to side.
      * @return Whether the mouse is on it, so the view leaves the click alone.
      */
-    MKT_NODISCARD auto DrawDenoiserComparisonLine( renderer::ISceneRenderer &renderer, const ImVec2 &minimum, const ImVec2 &maximum ) -> bool;
+    MKT_NODISCARD auto DrawDenoiserComparisonLine( graphics::ISceneRenderer &renderer, const ImVec2 &minimum, const ImVec2 &maximum ) -> bool;
 
-    MKT_NODISCARD auto GetDenoiserName( renderer::DenoiserBackend backend ) -> eastl::string;
+    MKT_NODISCARD auto GetDenoiserName( graphics::DenoiserBackend backend ) -> eastl::string;
 }// namespace mikoto::editor
 
 #endif// MIKOTO_EDITOR_APPLICATION_DENOISER_WIDGETS_HH

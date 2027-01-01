@@ -1,0 +1,161 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <EASTL/utility.h>
+#include <EASTL/numeric_limits.h>
+
+#include <Core/Exception.hh>
+
+#include <Rhi/OpenGL/OpenGLBuffer.hh>
+#include <Rhi/OpenGL/OpenGLHelpers.hh>
+
+namespace mikoto::rhi::opengl {
+
+    Buffer::Buffer( const rhi::BufferCreateDescription &desc, eastl::shared_ptr<DeviceState> state )
+        : mElementCount{ desc.mElementCount },
+          mElementSize{ desc.mElementSize },
+          mDataType{ desc.mDataType },
+          mUsage{ desc.mUsageFlags },
+          mIsVolatile{ desc.mIsVolatile },
+          mMaxVersions{ desc.mMaxVersions },
+          mFormat{ desc.mFormat },
+          mState{ eastl::move( state ) } {
+        mHeapType = desc.mHeapType;
+        mResourceType = desc.mResourceType;
+        mCpuAccess = desc.mCpuAccess;
+    }
+
+    Buffer::~Buffer() {
+        Destroy();
+    }
+
+    auto Buffer::Initialize() -> void {
+        const auto size{ GetSizeBytes() };
+
+        if ( !size || size > static_cast<core::usize>( eastl::numeric_limits<GLsizeiptr>::max() ) ) {
+            MKT_THROW_INVALID_ARGUMENT( "Invalid OpenGL buffer size." );
+        }
+
+        mState->Perform( [buffer = core::Ref<Buffer>{ this }]() mutable {
+            buffer->Allocate();
+        } );
+        mIsAllocated = true;
+    }
+
+    auto Buffer::Allocate() -> void {
+        const auto size{ GetSizeBytes() };
+        glCreateBuffers( 1, &mName );
+        GLbitfield flags{ GL_DYNAMIC_STORAGE_BIT };
+
+        if ( mHeapType == rhi::HeapType::eUpload || mCpuAccess == rhi::AccessType::eWrite ) {
+            flags |= GL_MAP_WRITE_BIT;
+        }
+
+        if ( mHeapType == rhi::HeapType::eReadback || mCpuAccess == rhi::AccessType::eRead ) {
+            flags |= GL_MAP_READ_BIT;
+        }
+
+        glNamedBufferStorage( mName, size, nullptr, flags );
+        CheckError( "buffer allocation" );
+        mState->mAllocatedBytes += size;
+    }
+
+    auto Buffer::Destroy() -> void {
+        if ( mName ) {
+            const auto name{ eastl::exchange( mName, 0 ) };
+            const auto size{ GetSizeBytes() };
+            const auto state{ mState.get() };
+            mState->Retire( [name, size, state] {
+                glDeleteBuffers( 1, &name );
+                state->mAllocatedBytes -= size;
+            } );
+        }
+
+        mIsAllocated = false;
+    }
+
+    auto Buffer::GetShaderDeviceAddress() -> rhi::DeviceAddress {
+        return GetGpuDeviceAddress();
+    }
+
+    auto Buffer::GetGpuDeviceAddress() -> rhi::DeviceAddress {
+        return kNullDeviceAddress;
+    }
+
+    auto Buffer::GetNativeHandle( rhi::ObjectType type ) -> rhi::Object {
+        return type == rhi::ObjectType::GL_Buffer ? rhi::Object{ core::u64{ mName } } : rhi::Object{};
+    }
+
+    auto Buffer::Map() -> void * {
+        mState->Enter();
+
+        if ( mMapped ) {
+            MKT_THROW_LOGIC_ERROR( "Buffer is already mapped." );
+        }
+
+        const bool read{ mHeapType == rhi::HeapType::eReadback || mCpuAccess == rhi::AccessType::eRead };
+
+        if ( !read && mHeapType != rhi::HeapType::eUpload && mCpuAccess != rhi::AccessType::eWrite ) {
+            MKT_THROW_LOGIC_ERROR( "Cannot map a device-only buffer." );
+        }
+
+        void *result{ glMapNamedBufferRange( mName, 0, GetSizeBytes(), read ? GL_MAP_READ_BIT : GL_MAP_WRITE_BIT ) };
+        CheckError( "buffer mapping" );
+
+        if ( !result ) {
+            MKT_THROW_RUNTIME_ERROR( "OpenGL buffer mapping failed." );
+        }
+
+        mMapped = true;
+        return result;
+    }
+
+    auto Buffer::UnMap() -> void {
+        mState->Enter();
+
+        if ( !mMapped ) {
+            MKT_THROW_LOGIC_ERROR( "Buffer is not mapped." );
+        }
+
+        mMapped = false;
+
+        if ( !glUnmapNamedBuffer( mName ) ) {
+            MKT_THROW_RUNTIME_ERROR( "OpenGL mapped buffer contents became invalid." );
+        }
+    }
+
+    auto Buffer::GetUsage() const -> rhi::BufferUsageFlags {
+        return mUsage;
+    }
+
+    auto Buffer::GetDataType() const -> rhi::BufferDataType {
+        return mDataType;
+    }
+
+    auto Buffer::GetSizeBytes() const -> core::usize {
+        return mElementCount == 0 ? mElementSize : mElementCount * mElementSize;
+    }
+
+    auto Buffer::GetFormat() const -> rhi::Format {
+        return mFormat;
+    }
+
+    auto Buffer::GetCount() const -> core::usize {
+        return mElementCount == 0 ? rhi::InferElementCount( mFormat, mElementSize ) : mElementCount;
+    }
+
+    auto Buffer::Name() const -> GLuint {
+        return mName;
+    }
+}// namespace mikoto::rhi::opengl

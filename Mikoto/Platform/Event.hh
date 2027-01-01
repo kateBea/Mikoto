@@ -211,7 +211,7 @@ namespace mikoto::platform {
         }
     }
 
-#if MIKOTO_MODULE_RENDERER
+#if MIKOTO_MODULE_GRAPHICS
     /**
      * Pumps native events and routes them to their owning windows.
      */

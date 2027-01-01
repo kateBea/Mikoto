@@ -33,8 +33,9 @@
 
 #include <Panels/ViewportPanel.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Graphics/Core/SceneRenderer.hh>
+
+#include <Rhi/GpuDevice.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/GameView.hh>
@@ -134,7 +135,7 @@ namespace mikoto::editor {
 
     auto EditorPrefabStage::AddLight( scene::World &world ) -> void {
         auto *sun{ world.CreateActor( "Sun" ) };
-        auto &light{ sun->AddComponent<scene::LightComponent>( renderer::LightType::eDirectional ).Get<renderer::DirectionalLight>() };
+        auto &light{ sun->AddComponent<scene::LightComponent>( graphics::LightType::eDirectional ).Get<graphics::DirectionalLight>() };
         light.SetDirection( kSunDirection );
         light.SetIntensity( kSunIlluminance );
         light.SetIsShadowCaster( true );

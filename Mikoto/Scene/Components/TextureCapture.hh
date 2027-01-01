@@ -22,7 +22,7 @@
 
 #include <MediaPlayer/Video/ScreenPicture.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 
 #include <Scene/Components/RenderingComponents.hh>
 #include <Scene/Components/ScreenContent.hh>
@@ -56,7 +56,7 @@ namespace mikoto::scene {
 
     private:
         SceneCamera mCamera{};
-        eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
+        eastl::unique_ptr<graphics::ISceneRenderer> mRenderer{};
 
         ScreenMaterial mMaterial{};
         mediaplayer::ScreenPictureHandle mPicture{};

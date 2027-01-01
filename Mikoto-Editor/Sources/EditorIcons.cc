@@ -29,7 +29,7 @@
 #include <Assets/TextureCook.hh>
 #include <Assets/Utility.hh>
 
-#include <Renderer/Core/Light.hh>
+#include <Graphics/Core/Light.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
@@ -329,19 +329,19 @@ namespace mikoto::editor {
 
     MKT_NODISCARD static auto GetLightIcon( const scene::LightComponent &light ) -> eastl::string_view {
         switch ( light.GetActiveType() ) {
-            case renderer::LightType::eDirectional:
+            case graphics::LightType::eDirectional:
                 return "directional_light";
-            case renderer::LightType::eSpot:
+            case graphics::LightType::eSpot:
                 return "spot_light";
-            case renderer::LightType::eSkyLight:
+            case graphics::LightType::eSkyLight:
                 return "sky_light";
-            case renderer::LightType::eAreaLight:
-                switch ( light.Get<renderer::AreaLight>().GetShape() ) {
-                    case renderer::AreaLightShape::eMesh:
+            case graphics::LightType::eAreaLight:
+                switch ( light.Get<graphics::AreaLight>().GetShape() ) {
+                    case graphics::AreaLightShape::eMesh:
                         return "mesh_light";
-                    case renderer::AreaLightShape::eSphere:
+                    case graphics::AreaLightShape::eSphere:
                         return "sphere_light";
-                    case renderer::AreaLightShape::eTube:
+                    case graphics::AreaLightShape::eTube:
                         return "tube_light";
                     default:
                         return "rect_light";
@@ -416,13 +416,13 @@ namespace mikoto::editor {
         image.mBufferSpan = memory::BufferSpanHandle::New( pixels.data(), pixels.size() );
     }
 
-    IconSet::IconSet( renderer::rhi::IGpuDevice &device, const std::filesystem::path &folder )
+    IconSet::IconSet( rhi::IGpuDevice &device, const std::filesystem::path &folder )
         : mDevice{ &device },
           mUploads{ device },
           mFolder{ folder } {
     }
 
-    auto IconSet::GetTexture( eastl::string_view name ) -> renderer::rhi::TextureHandle {
+    auto IconSet::GetTexture( eastl::string_view name ) -> rhi::TextureHandle {
         const auto [entry, added]{ mTextures.try_emplace( eastl::string{ name } ) };
 
         if ( added ) {
@@ -442,7 +442,7 @@ namespace mikoto::editor {
         mUploads.Submit();
     }
 
-    auto IconSet::LoadIcon( const filesystem::Path &path ) -> renderer::rhi::TextureHandle {
+    auto IconSet::LoadIcon( const filesystem::Path &path ) -> rhi::TextureHandle {
         MKT_BEGIN_PROFILER();
 
         // Icons are drawn far smaller than their files, so they need the smaller mips.
@@ -457,7 +457,7 @@ namespace mikoto::editor {
 
         auto icon{ mDevice->CreateTexture( asset::DescribeTexture( *image )
             .SetName( path.GetFilename().data() )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) ) };
+            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource ) ) };
         mUploads.Write( icon, *image );
 
         return icon;

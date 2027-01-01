@@ -26,8 +26,8 @@
 
 #include <Assets/SmokeClip.hh>
 
-#include <Renderer/Core/WorldRenderState.hh>
-#include <Renderer/Smoke/SmokeWorld.hh>
+#include <Graphics/Core/WorldRenderState.hh>
+#include <Graphics/Modules/Smoke.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/Components/CoreComponents.hh>
@@ -197,7 +197,7 @@ namespace mikoto::editor {
     }
 
     auto SmokeInspector::DrawClip( scene::SmokeComponent &smoke, const core::u64 actor ) -> bool {
-        using enum renderer::SmokeClipImport::State;
+        using enum graphics::SmokeClipImport::State;
         bool isChanged{};
 
         const auto choose{ [&]( const filesystem::Path &path ) {
@@ -247,7 +247,7 @@ namespace mikoto::editor {
             imgui::widget::ItemTooltip( "%s", MKT_LOC( "smoke_import_z_up_help" ).c_str() );
 
             if ( ImGui::Button( MKT_LOC( "smoke_import_start" ).c_str() ) ) {
-                mImport = eastl::make_unique<renderer::SmokeClipImport>( mSettings );
+                mImport = eastl::make_unique<graphics::SmokeClipImport>( mSettings );
             }
         }
 
@@ -276,7 +276,7 @@ namespace mikoto::editor {
 
     // What it takes: voxels and memory, or why there is nothing to see.
     static auto DrawState( const scene::World &world, const scene::SmokeComponent &smoke, const core::u64 actor ) -> void {
-        const auto *smokes{ world.GetRenderState()->FindExtension<renderer::SmokeWorld>() };
+        const auto *smokes{ world.GetRenderState()->FindExtension<graphics::SmokeWorld>() };
         const auto *volume{ smokes ? smokes->Find( actor ) : nullptr };
 
         if ( volume && volume->GetClip() && volume->GetClip()->HasFailed() && !smoke.mClip.IsEmpty() ) {

@@ -30,8 +30,8 @@
 #include <Material/Material.hh>
 #include <Material/Graph/MaterialGraphState.hh>
 
-#include <Renderer/Rhi/Types.hh>
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/Texture.hh>
+#include <Rhi/Types.hh>
 
 namespace mikoto::material {
 
@@ -114,8 +114,8 @@ namespace mikoto::material {
 
         MKT_NODISCARD auto GetAmbientScale() const -> core::f32;
 
-        MKT_NODISCARD auto GetEquirectangular() const -> renderer::rhi::TextureHandle;
-        MKT_NODISCARD auto GetFace( SkyboxFace face ) const -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto GetEquirectangular() const -> rhi::TextureHandle;
+        MKT_NODISCARD auto GetFace( SkyboxFace face ) const -> rhi::TextureHandle;
         MKT_NODISCARD auto GetFaceAsset( SkyboxFace face ) const -> asset::AssetHandle<asset::Texture>;
         MKT_NODISCARD auto GetEquirectangularAsset() const -> const asset::AssetHandle<asset::Texture>&;
         MKT_NODISCARD auto GetFaceTextures() const -> const ankerl::unordered_dense::map<SkyboxFace, asset::AssetHandle<asset::Texture>>&;

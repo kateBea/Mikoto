@@ -237,12 +237,12 @@ namespace mikoto::platform {
             flags |= SDL_WINDOW_RESIZABLE;
         }
 
-        if ( mBackend == renderer::rhi::GraphicsAPI::eVulkan ) {
+        if ( mBackend == rhi::GraphicsAPI::eVulkan ) {
             flags |= SDL_WINDOW_VULKAN;
         }
 
-        const bool isEs{ mBackend == renderer::rhi::GraphicsAPI::eOpenGLES };
-        const bool isOpenGL{ renderer::rhi::IsOpenGL( mBackend ) };
+        const bool isEs{ mBackend == rhi::GraphicsAPI::eOpenGLES };
+        const bool isOpenGL{ rhi::IsOpenGL( mBackend ) };
 
         if ( isOpenGL ) {
             flags |= SDL_WINDOW_OPENGL;
@@ -796,12 +796,12 @@ namespace mikoto::platform {
         return mIsResizable;
     }
 
-    auto MainWindow::IsApi( renderer::rhi::GraphicsAPI api ) const -> bool {
+    auto MainWindow::IsApi( rhi::GraphicsAPI api ) const -> bool {
         MKT_BEGIN_PROFILER();
         return mBackend == api;
     }
 
-    auto MainWindow::GetApi() const -> renderer::rhi::GraphicsAPI {
+    auto MainWindow::GetApi() const -> rhi::GraphicsAPI {
         MKT_BEGIN_PROFILER();
         return mBackend;
     }

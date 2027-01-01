@@ -26,8 +26,8 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Texture.hh>
 
 #include <Text/FontFace.hh>
 
@@ -51,8 +51,8 @@ namespace mikoto::imgui {
 
     /** The textures of glyphs that were made together. */
     struct CurveGlyphPage {
-        renderer::rhi::TextureHandle mCurves{};
-        renderer::rhi::TextureHandle mBands{};
+        rhi::TextureHandle mCurves{};
+        rhi::TextureHandle mBands{};
     };
 
     /**
@@ -62,7 +62,7 @@ namespace mikoto::imgui {
      */
     class CurveFontLoader final : public core::INonCopyable, public core::INonMoveable {
     public:
-        explicit CurveFontLoader( renderer::rhi::IGpuDevice &device );
+        explicit CurveFontLoader( rhi::IGpuDevice &device );
 
         /** Fonts added to the atlas from now on are read here. The atlas goes before the loader does. */
         auto Attach( ImFontAtlas &atlas ) -> void;
@@ -111,7 +111,7 @@ namespace mikoto::imgui {
             ImFontGlyph *glyph, core::f32 *advance ) -> bool;
 
     private:
-        renderer::rhi::IGpuDevice &mDevice;
+        rhi::IGpuDevice &mDevice;
         asset::TextureUploader mUploads;
         eastl::unique_ptr<Callbacks> mCallbacks;
         eastl::vector<eastl::unique_ptr<Source>> mSources{};

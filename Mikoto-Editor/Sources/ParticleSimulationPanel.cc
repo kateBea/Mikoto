@@ -44,21 +44,21 @@
 
 #include <Panels/ParticleSimulationPanel.hh>
 
-#include <Renderer/Core/RenderContext.hh>
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Core/WorldRenderState.hh>
+#include <Graphics/Core/RenderContext.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Core/WorldRenderState.hh>
 #include <Particles/ParticleEmitter.hh>
 #include <Particles/ParticleGpu.hh>
-#include <Renderer/Passes/ThumbnailPasses.hh>
+#include <Graphics/Core/ThumbnailRenderer.hh>
 
 namespace mikoto::editor {
 
     static constexpr core::f32 kPlaybackSpeedWidth{ 120.0f };
     using namespace core;
     using namespace scene;
-    using namespace renderer;
+    using namespace graphics;
     using namespace particles;
-    using namespace renderer::rhi;
+    using namespace rhi;
     using namespace filesystem;
 
     ParticleSimulationPanel::ParticleSimulationPanel( const ParticleSimulationPanelCreateInfo &info )
@@ -82,7 +82,7 @@ namespace mikoto::editor {
         auto *entity{ mScene->CreateActor( "Preview simulator" ) };
         mSimulator = entity->Get();
         entity->AddComponent<particles::ParticleSimulatorComponent>();
-        entity->GetComponent<scene::TransformComponent>().SetTranslation( { 0, renderer::kPreviewStageElevation, 0 } );
+        entity->GetComponent<scene::TransformComponent>().SetTranslation( { 0, graphics::kPreviewStageElevation, 0 } );
         RefreshPreview();
 
         const auto cube{ mEditorState->GetPrefab( PrefabModelType::eCube ) };
@@ -110,7 +110,7 @@ namespace mikoto::editor {
         mGround = ground->Get();
         // Raise the stage with its emitter; the infinite grid remains at Y=0.
         ground->GetComponent<scene::TransformComponent>().SetTransform(
-            glm::translate( core::float4x4{ 1 }, core::float3{ 0, renderer::kPreviewStageElevation - 0.06f, 0 } ) *
+            glm::translate( core::float4x4{ 1 }, core::float3{ 0, graphics::kPreviewStageElevation - 0.06f, 0 } ) *
             glm::scale( core::float4x4{ 1 }, core::float3{ 12, 0.1f, 12 } / size ) *
             glm::translate( core::float4x4{ 1 }, -( minimum + maximum ) * 0.5f ) );
         auto surface{ core::Ref<material::SurfaceMaterial>::New( "Particle preview ground" ) };
@@ -123,9 +123,9 @@ namespace mikoto::editor {
         mCamera.SetViewportSize( 1280, 720 );
         auto renderer{ ISceneRenderer::Create()
                 .SetName( "Particle Preview" )
-                .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
+                .SetDevice( graphics::RenderSystem::Get()->GetGpuDevice() )
                 .SetQuality( GetPreviewQuality() )
-                .SetFlags( renderer::SceneRendererFlagsBits::EnableEditorOverlays )
+                .SetFlags( graphics::SceneRendererFlagsBits::EnableEditorOverlays )
                 .Build() };
         entity->GetComponent<particles::ParticleSimulatorComponent>().SetSimulationMode( mMode );
         renderer->Initialize();
@@ -444,7 +444,7 @@ namespace mikoto::editor {
 
         const core::f32 yaw{ glm::radians( mYaw ) };
         const core::f32 pitch{ glm::radians( mPitch ) };
-        const core::float3 target{ 0, renderer::kPreviewStageElevation + mTargetHeight, 0 };
+        const core::float3 target{ 0, graphics::kPreviewStageElevation + mTargetHeight, 0 };
         mCamera.LookAt( target + mDistance * core::float3{ glm::sin( yaw ) * glm::cos( pitch ), glm::sin( pitch ), glm::cos( yaw ) * glm::cos( pitch ) }, target );
         simulator.SetSimulationMode( mMode );
         if ( mStep ) {
@@ -454,7 +454,7 @@ namespace mikoto::editor {
         }
 
         const auto step{ mStep ? 1.0f / 60.0f : glm::clamp( timeStep, 0.0f, 0.1f ) * mSpeed };
-        const auto emitterWorld{ glm::translate( core::float4x4{ 1.0f }, core::float3{ 0, renderer::kPreviewStageElevation, 0 } ) };
+        const auto emitterWorld{ glm::translate( core::float4x4{ 1.0f }, core::float3{ 0, graphics::kPreviewStageElevation, 0 } ) };
 
         if ( simulator.UsesMesh() && !simulator.GetMeshPose().IsValid() ) {
             simulator.SetMeshPose( MakePreviewMesh( emitterWorld ) );
@@ -482,7 +482,7 @@ namespace mikoto::editor {
         mCamera.SetLook( look );
         mCamera.SetExposureSettings( scene::MakePreviewExposure( mExposure ) );
 
-        EditRendererSettings( *mRenderer, [this]( renderer::SceneRenderSettings &settings ) {
+        EditRendererSettings( *mRenderer, [this]( graphics::SceneRenderSettings &settings ) {
             settings.mView.mInfiniteGrid = mShowGrid;
         } );
 
@@ -654,15 +654,15 @@ namespace mikoto::editor {
         }
 
         // GPU time covers the whole preview: GPU emitters share their kernels, so it is not per emitter.
-        auto &profiler{ renderer::RenderSystem::Get()->GetContext()->GetGpuProfiler() };
+        auto &profiler{ graphics::RenderSystem::Get()->GetContext()->GetGpuProfiler() };
         const auto &capture{ profiler.GetCapture() };
-        profiler.Request( renderer::GpuDetail::ePasses );
+        profiler.Request( graphics::GpuDetail::ePasses );
 
         const auto sum{ [&capture]( const core::u32 view, const eastl::string_view prefix ) {
             core::f64 milliseconds{};
 
             for ( const auto &scope: capture.mScopes ) {
-                if ( scope.mView == view && scope.mParent == renderer::GpuScope::kNoParent && scope.mName.starts_with( prefix ) ) {
+                if ( scope.mView == view && scope.mParent == graphics::GpuScope::kNoParent && scope.mName.starts_with( prefix ) ) {
                     milliseconds += scope.mMilliseconds;
                 }
             }

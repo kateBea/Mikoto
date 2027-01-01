@@ -45,7 +45,7 @@
 
 #include <Material/SkyboxMaterial.hh>
 
-#include <Renderer/Core/Light.hh>
+#include <Graphics/Core/Light.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
@@ -65,7 +65,7 @@ namespace mikoto::editor {
         eastl::string problem{};
 
         try {
-            if ( auto picture{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) }; picture.IsReady() ) {
+            if ( auto picture{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, rhi::TextureDimension::eTexture2D ) }; picture.IsReady() ) {
                 return picture;
             }
         } catch ( const std::exception &error ) {
@@ -81,7 +81,7 @@ namespace mikoto::editor {
         const auto resource{ current.GetIfReady() };
         const auto edit{ DrawTextureSlot( {
             .mName = name,
-            .mTexture = resource ? resource->GetResource() : renderer::rhi::TextureHandle{},
+            .mTexture = resource ? resource->GetResource() : rhi::TextureHandle{},
             .mPath = current.GetRef().GetPath(),
             .mSize = size,
             .mPatterns = "hdr,exr,png,jpg,jpeg,tga,ktx2",
@@ -139,7 +139,7 @@ namespace mikoto::editor {
         }
 
         for ( const auto [entity, tag, light]: world.GetRegistry().view<const scene::TagComponent, const scene::LightComponent>().each() ) {
-            if ( tag.IsActive() && light.GetActiveType() == renderer::LightType::eDirectional ) {
+            if ( tag.IsActive() && light.GetActiveType() == graphics::LightType::eDirectional ) {
                 return tag.GetGuid();
             }
         }
@@ -149,7 +149,7 @@ namespace mikoto::editor {
 
     auto PointSun( scene::Actor &actor, const float3 &toSun ) -> void {
         const float3x3 world{ actor.GetComponent<scene::TransformComponent>().GetWorldTransform() };
-        actor.GetComponent<scene::LightComponent>().Get<renderer::DirectionalLight>().SetDirection( glm::normalize( glm::inverse( world ) * -toSun ) );
+        actor.GetComponent<scene::LightComponent>().Get<graphics::DirectionalLight>().SetDirection( glm::normalize( glm::inverse( world ) * -toSun ) );
     }
 
     // Turns the sun so that shadows fall as in the picture, or makes one.
@@ -164,7 +164,7 @@ namespace mikoto::editor {
         }
 
         auto *sun{ world.CreateActor( scene::ActorCreateInfo{ .mName = "Sun" } ) };
-        sun->AddComponent<scene::LightComponent>( renderer::LightType::eDirectional ).Get<renderer::DirectionalLight>().SetIsShadowCaster( true );
+        sun->AddComponent<scene::LightComponent>( graphics::LightType::eDirectional ).Get<graphics::DirectionalLight>().SetIsShadowCaster( true );
         PointSun( *sun, toSun );
 
         const u64 id{ sun->GetComponent<scene::TagComponent>().GetGuid() };

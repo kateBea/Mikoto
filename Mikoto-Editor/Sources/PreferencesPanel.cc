@@ -28,7 +28,7 @@
 
 #include <Math/Math.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 #include <Text/LocalizationService.hh>
 
@@ -233,7 +233,7 @@ namespace mikoto::editor {
         }
 
         service->SetConsoleFontScale( mConsoleTextScale );
-        renderer::RenderSystem::Get()->GetContext()->SetPresentMode( mVsync ? renderer::rhi::PresentMode::eVSync : renderer::rhi::PresentMode::eLowLatency );
+        graphics::RenderSystem::Get()->GetContext()->SetPresentMode( mVsync ? rhi::PresentMode::eVSync : rhi::PresentMode::eLowLatency );
         mViewportPanel->SetEnablePerformanceOverlay( mPerformanceOverlay );
         mViewportPanel->SetEnableUtilityOverlay( mUtilityOverlay );
         mIsPending = false;

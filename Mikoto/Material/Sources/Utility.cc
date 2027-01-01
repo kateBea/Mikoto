@@ -33,7 +33,7 @@
 namespace mikoto::material {
     using namespace core;
     using namespace filesystem;
-    using namespace renderer::rhi;
+    using namespace rhi;
 
     auto LoadMaterial( filesystem::FileHandle file ) -> MaterialHandle {
         MKT_BEGIN_PROFILER();

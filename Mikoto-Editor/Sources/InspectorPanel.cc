@@ -116,12 +116,12 @@
 #include <Physics/PhysicsComponentCapabilities.hh>
 #include <Physics/PhysicsSceneBridge.hh>
 
-#include <Renderer/Core/AtmosphereParameters.hh>
-#include <Renderer/Core/MeshRenderData.hh>
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Modules/AtmosphereParameters.hh>
+#include <Graphics/Core/MeshRenderData.hh>
+#include <Graphics/Core/RenderSystem.hh>
 #include <Particles/ParticleEmitter.hh>
 #include <Particles/ParticleWorldSystem.hh>
-#include <Renderer/RayTracing/RayTracing.hh>
+#include <Graphics/Modules/RayTracing.hh>
 
 #include <Scene/Components/TextureCapture.hh>
 #include <Scene/Components/VideoScreen.hh>
@@ -146,8 +146,8 @@ namespace mikoto::editor {
     using namespace mikoto::imgui;
     using namespace mikoto::core;
     using namespace mikoto::scene;
-    using namespace mikoto::renderer;
-    using namespace mikoto::renderer::rhi;
+    using namespace mikoto::graphics;
+    using namespace mikoto::rhi;
     using namespace filesystem;
 
 
@@ -688,7 +688,7 @@ namespace mikoto::editor {
     }
 
     // A point or spot light's IES profile: the file's name to pick another, and a button to clear it.
-    static auto DrawIesProfileRow( core::cstr id, renderer::LightObject &light ) -> void {
+    static auto DrawIesProfileRow( core::cstr id, graphics::LightObject &light ) -> void {
         LightPropertyRow( "inspector_ies_profile", "inspector_ies_profile_help" );
         ImGui::PushID( id );
 
@@ -718,7 +718,7 @@ namespace mikoto::editor {
         MKT_BEGIN_PROFILER();
 
         if ( BeginLightPropertiesTable( "PointLightMainTable" ) ) {
-            auto &pointLightData{ lightComponent.Get<renderer::PointLight>() };
+            auto &pointLightData{ lightComponent.Get<graphics::PointLight>() };
 
             LightPropertyRow( "inspector_color" );
             glm::vec3 diffuseComponent{ pointLightData.GetColor() };
@@ -734,7 +734,7 @@ namespace mikoto::editor {
             }
 
             LightPropertyRow( "inspector_luminous_power", "inspector_point_luminous_power_help" );
-            DrawLightIntensity( "##PointLightIntensity", renderer::LightType::ePoint, pointLightData );
+            DrawLightIntensity( "##PointLightIntensity", graphics::LightType::ePoint, pointLightData );
 
             LightPropertyRow( "inspector_source_radius", "inspector_source_radius_help" );
             float sourceRadius{ pointLightData.GetSourceRadius() };
@@ -771,7 +771,7 @@ namespace mikoto::editor {
         MKT_BEGIN_PROFILER();
 
         if ( BeginLightPropertiesTable( "SpotLightEditTable" ) ) {
-            auto &spotLightData{ lightComponent.Get<renderer::SpotLight>() };
+            auto &spotLightData{ lightComponent.Get<graphics::SpotLight>() };
 
             LightPropertyRow( "inspector_direction", "inspector_the_spot_position_is_determined_by_the_objects_position" );
             glm::vec3 direction{ spotLightData.GetDirection() };
@@ -796,7 +796,7 @@ namespace mikoto::editor {
             }
 
             LightPropertyRow( "inspector_luminous_power", "inspector_spot_luminous_power_help" );
-            DrawLightIntensity( "##SpotLightIntensity", renderer::LightType::eSpot, spotLightData );
+            DrawLightIntensity( "##SpotLightIntensity", graphics::LightType::eSpot, spotLightData );
 
             imgui::SetCursorHandOnLastItemHovered();
 
@@ -823,7 +823,7 @@ namespace mikoto::editor {
             float outerAngle{ spotLightData.GetOuterConeAngle() };
 
             if ( DrawFloatProperty( "##SpotLightOuterConeAngle", &outerAngle,
-                     { 0.0f, renderer::SpotLight::GetMaxConeAngle() }, "%.3f", false ) ) {
+                     { 0.0f, graphics::SpotLight::GetMaxConeAngle() }, "%.3f", false ) ) {
                 spotLightData.SetOuterConeAngle( outerAngle );
             }
 
@@ -841,7 +841,7 @@ namespace mikoto::editor {
     }
 
     // Puts a sun at a height over the horizon and keeps where it stands around it.
-    static auto RaiseSun( renderer::DirectionalLight &light, const core::float4x4 &world, const core::f32 elevation ) -> void {
+    static auto RaiseSun( graphics::DirectionalLight &light, const core::float4x4 &world, const core::f32 elevation ) -> void {
         static constexpr core::f32 kSteep{ 1.0e-4f };
         const core::float3x3 rotation{ world };
         const auto direction{ rotation * light.GetDirection() };
@@ -863,9 +863,9 @@ namespace mikoto::editor {
 
         auto settings{ world.GetAtmosphereSettings() };
         settings.Sanitize();
-        const auto sun{ renderer::FindAtmosphereSun( world, settings ) };
-        const auto transmittance{ renderer::GetGroundSunTransmittance( renderer::MakeAtmosphereData( settings, sun ) ) };
-        return glm::dot( sun.mIlluminance * transmittance, kLuminanceWeights ) / renderer::kPhotometricScale;
+        const auto sun{ graphics::FindAtmosphereSun( world, settings ) };
+        const auto transmittance{ graphics::GetGroundSunTransmittance( graphics::MakeAtmosphereData( settings, sun ) ) };
+        return glm::dot( sun.mIlluminance * transmittance, kLuminanceWeights ) / graphics::kPhotometricScale;
     }
 
     // How a directional light stands as the scene's sun ( World::FindSunLight ).
@@ -883,10 +883,10 @@ namespace mikoto::editor {
         eastl::optional<bool> useAsSun{};
 
         if ( BeginLightPropertiesTable( "DirectionalLightEditTable" ) ) {
-            auto &direLightData{ lightComponent.Get<renderer::DirectionalLight>() };
+            auto &direLightData{ lightComponent.Get<graphics::DirectionalLight>() };
 
             LightPropertyRow( "inspector_illuminance", "inspector_illuminance_help" );
-            DrawLightIntensity( "##Intensity", renderer::LightType::eDirectional, direLightData );
+            DrawLightIntensity( "##Intensity", graphics::LightType::eDirectional, direLightData );
 
             if ( groundIlluminance ) {
                 LightPropertyRow( "inspector_ground_illuminance", "inspector_ground_illuminance_help" );
@@ -1841,12 +1841,12 @@ namespace mikoto::editor {
                 ImGui::TableSetupColumn( MKT_LOC( "inspector_mesh_stream" ).c_str() );
                 ImGui::TableSetupColumn( MKT_LOC( "inspector_mesh_offset_bytes" ).c_str() );
                 ImGui::TableHeadersRow();
-                constexpr std::array<core::cstr, renderer::kMeshStreamCount> names{
+                constexpr std::array<core::cstr, graphics::kMeshStreamCount> names{
                     "inspector_mesh_stream_position", "inspector_mesh_stream_normal", "inspector_mesh_stream_color",
                     "inspector_mesh_stream_uv0", "inspector_mesh_stream_uv1", "inspector_mesh_stream_joints0",
                     "inspector_mesh_stream_weights0", "inspector_mesh_stream_joints1", "inspector_mesh_stream_weights1"
                 };
-                const core::usize count{ render->IsSkinned() ? renderer::kMeshStreamCount : static_cast<core::usize>( renderer::MeshStream::Joints0 ) };
+                const core::usize count{ render->IsSkinned() ? graphics::kMeshStreamCount : static_cast<core::usize>( graphics::MeshStream::Joints0 ) };
 
                 for ( core::usize stream{}; stream < count; ++stream ) {
                     ImGui::TableNextRow();
@@ -2835,7 +2835,7 @@ namespace mikoto::editor {
         auto &interaction{ entity.GetComponent<scene::CloudInteractionComponent>() };
         auto shape{ core::as<core::i32>( interaction.GetShape() ) };
         if ( ImGui::Combo( PropertyLabel( "Shape" ).c_str(), &shape, "Sphere / ellipsoid\0Box\0Capsule\0Convex hull of the mesh\0" ) ) {
-            interaction.SetShape( core::as<renderer::CloudInteractionShape>( shape ) );
+            interaction.SetShape( core::as<graphics::CloudInteractionShape>( shape ) );
         }
         auto dimensions{ interaction.GetDimensions() };
         if ( DrawFloatVectorProperty( "Dimensions", &dimensions.x, 3, { .001f, 100000 }, "%.2f m", true ) ) {
@@ -3201,14 +3201,14 @@ namespace mikoto::editor {
         scene::LightComponent &lightComponent{ entity.GetComponent<scene::LightComponent>() };
 
         struct LightOption {
-            renderer::LightType mType{};
+            graphics::LightType mType{};
             core::cstr mLabelKey{};
         };
 
-        constexpr std::array<LightOption, 4> lightTypes{ { { renderer::LightType::eDirectional, "inspector_directional_light" },
-            { renderer::LightType::ePoint, "inspector_point_light" },
-            { renderer::LightType::eSpot, "inspector_spot_light" },
-            { renderer::LightType::eAreaLight, "inspector_area_light" } } };
+        constexpr std::array<LightOption, 4> lightTypes{ { { graphics::LightType::eDirectional, "inspector_directional_light" },
+            { graphics::LightType::ePoint, "inspector_point_light" },
+            { graphics::LightType::eSpot, "inspector_spot_light" },
+            { graphics::LightType::eAreaLight, "inspector_area_light" } } };
 
         const auto lightType{ lightComponent.GetActiveType() };
         eastl::string preview{ MKT_LOC( "inspector_light_type" ) };
@@ -3246,7 +3246,7 @@ namespace mikoto::editor {
         }
 
         switch ( lightComponent.GetActiveType() ) {
-            case renderer::LightType::eDirectional: {
+            case graphics::LightType::eDirectional: {
                 const auto guid{ entity.GetComponent<scene::TagComponent>().GetGuid() };
                 const auto *world{ mState ? mState->mActiveScene : nullptr };
                 const auto sun{ world ? world->FindSunLight() : eastl::nullopt };
@@ -3266,15 +3266,15 @@ namespace mikoto::editor {
                 break;
             }
 
-            case renderer::LightType::ePoint:
+            case graphics::LightType::ePoint:
                 DrawPointLightOptions( lightComponent );
                 break;
 
-            case renderer::LightType::eSpot:
+            case graphics::LightType::eSpot:
                 DrawSpotLightLightOptions( lightComponent );
                 break;
 
-            case renderer::LightType::eAreaLight:
+            case graphics::LightType::eAreaLight:
                 DrawAreaLightOptions( lightComponent );
                 break;
             default:;
@@ -3282,14 +3282,14 @@ namespace mikoto::editor {
     }
 
     auto InspectorPanel::DrawAreaLightOptions( scene::LightComponent &component ) -> void {
-        auto &light{ component.Get<renderer::AreaLight>() };
+        auto &light{ component.Get<graphics::AreaLight>() };
 
         if ( BeginLightPropertiesTable( "AreaLightProperties" ) ) {
             LightPropertyRow( "inspector_area_light_shape" );
             int shape{ core::as<int>( light.GetShape() ) };
 
             if ( ImGui::Combo( "##AreaShape", &shape, MKT_LOC( "inspector_area_light_shapes" ).c_str() ) ) {
-                light.SetShape( static_cast<renderer::AreaLightShape>( shape ) );
+                light.SetShape( static_cast<graphics::AreaLightShape>( shape ) );
             }
 
             LightPropertyRow( "inspector_color" );
@@ -3306,9 +3306,9 @@ namespace mikoto::editor {
             }
 
             LightPropertyRow( "inspector_luminance", "inspector_area_luminance_help" );
-            DrawLightIntensity( "##AreaIntensity", renderer::LightType::eAreaLight, light );
+            DrawLightIntensity( "##AreaIntensity", graphics::LightType::eAreaLight, light );
 
-            if ( light.GetShape() == renderer::AreaLightShape::eRectangle ) {
+            if ( light.GetShape() == graphics::AreaLightShape::eRectangle ) {
                 LightPropertyRow( "inspector_area_light_size" );
                 auto size{ light.GetSize() };
 
@@ -3357,7 +3357,7 @@ namespace mikoto::editor {
                 ImGui::EndDisabled();
             }
 
-            if ( light.GetShape() == renderer::AreaLightShape::eTube ) {
+            if ( light.GetShape() == graphics::AreaLightShape::eTube ) {
                 LightPropertyRow( "inspector_area_light_length" );
                 auto size{ light.GetSize() };
 
@@ -3366,7 +3366,7 @@ namespace mikoto::editor {
                 }
             }
 
-            if ( light.GetShape() == renderer::AreaLightShape::eSphere || light.GetShape() == renderer::AreaLightShape::eTube ) {
+            if ( light.GetShape() == graphics::AreaLightShape::eSphere || light.GetShape() == graphics::AreaLightShape::eTube ) {
                 LightPropertyRow( "inspector_source_radius" );
                 float radius{ light.GetRadius() };
 
@@ -3375,7 +3375,7 @@ namespace mikoto::editor {
                 }
             }
 
-            if ( light.GetShape() != renderer::AreaLightShape::eMesh ) {
+            if ( light.GetShape() != graphics::AreaLightShape::eMesh ) {
                 LightPropertyRow( "inspector_area_light_range" );
                 float range{ light.GetRange() };
 
@@ -3384,7 +3384,7 @@ namespace mikoto::editor {
                 }
             }
 
-            if ( light.GetShape() != renderer::AreaLightShape::eMesh ) {
+            if ( light.GetShape() != graphics::AreaLightShape::eMesh ) {
                 LightPropertyRow( "inspector_cast_shadows" );
                 bool castShadows{ light.IsShadowCaster() };
 
@@ -3393,7 +3393,7 @@ namespace mikoto::editor {
                 }
             }
 
-            if ( light.GetShape() == renderer::AreaLightShape::eRectangle || light.GetShape() == renderer::AreaLightShape::eMesh ) {
+            if ( light.GetShape() == graphics::AreaLightShape::eRectangle || light.GetShape() == graphics::AreaLightShape::eMesh ) {
                 LightPropertyRow( "inspector_two_sided" );
                 bool twoSided{ light.IsTwoSided() };
 
@@ -3406,7 +3406,7 @@ namespace mikoto::editor {
         }
 
         ImGui::TextWrapped( "%s", MKT_LOC( "inspector_area_light_path_tracing" ).c_str() );
-        if ( light.GetShape() == renderer::AreaLightShape::eRectangle ) {
+        if ( light.GetShape() == graphics::AreaLightShape::eRectangle ) {
             ImGui::TextWrapped( "%s", MKT_LOC( "inspector_area_light_material_emission_help" ).c_str() );
         }
     }
@@ -3959,7 +3959,7 @@ namespace mikoto::editor {
             auto &settings{ options->mSettings };
 
             if ( component.GetRenderPath() == TextureRenderPath::eRasterization ) {
-                ( void )DrawAntiAliasingCombo( PropertyLabel( MKT_LOC( "renderer_anti_aliasing" ) ).c_str(), renderer::RenderSystem::Get()->GetGpuDevice(), settings.mQuality );
+                ( void )DrawAntiAliasingCombo( PropertyLabel( MKT_LOC( "renderer_anti_aliasing" ) ).c_str(), graphics::RenderSystem::Get()->GetGpuDevice(), settings.mQuality );
 
                 i32 quality{ as<i32>( settings.mQuality.mShadowQuality ) };
 
@@ -4230,7 +4230,7 @@ namespace mikoto::editor {
         DrawCameraDepthOfFieldOptions( *mState, entity.GetComponent<scene::TagComponent>().GetGuid(), sceneCamera );
         DrawCameraVignetteOptions( sceneCamera );
         DrawCameraExposure( cameraComponent.GetCamera(), mState->mActiveScene,
-            mState->mEditorRenderer ? GetDiagnostics( *mState->mEditorRenderer ).GetMeteredEv() : eastl::nullopt );
+            mState->mEditorRenderer ? ReadStatistics( *mState->mEditorRenderer ).mMeteredEv : eastl::nullopt );
     }
 
     auto InspectorPanel::DrawSkyLightComponentTab( scene::Actor &entity ) -> void {
@@ -4351,7 +4351,7 @@ namespace mikoto::editor {
                 }
 
                 // A new point continues the path one width further, or starts at the entity.
-                if ( points.size() < renderer::kMaxCloudPathPoints && ImGui::Button( MKT_LOC( "cloud_path_add" ).c_str() ) ) {
+                if ( points.size() < graphics::kMaxCloudPathPoints && ImGui::Button( MKT_LOC( "cloud_path_add" ).c_str() ) ) {
                     points.push_back( points.empty() ? float3{ 0 } : points.back() + float3{ width, 0, 0 } );
                     pathChanged = true;
                 }
@@ -5400,7 +5400,7 @@ namespace mikoto::editor {
         auto &pickedElement{ mState->mCanvasElement };
 
         if ( !canvas.FindElement( pickedElement ) ) {
-            pickedElement = renderer::kInvalidCanvasElement;
+            pickedElement = graphics::kInvalidCanvasElement;
         }
 
         ImGui::TextDisabled( MKT_LOC( "inspector_widgets_belong_to_this_canvas_they_are_not_scene_entities" ).c_str() );
@@ -5417,7 +5417,7 @@ namespace mikoto::editor {
         }
 
         ImGui::EndDisabled();
-        const auto addMenu = [&]( const char *popup, renderer::CanvasElementId parent ) {
+        const auto addMenu = [&]( const char *popup, graphics::CanvasElementId parent ) {
             if ( ImGui::BeginPopup( popup ) ) {
                 if ( const auto added{ DrawAddCanvasElementMenu( canvas, parent, parent ? core::float2{ 12, 12 } : core::float2{ 40, 40 } ) } ) {
                     pickedElement = added;
@@ -5486,7 +5486,7 @@ namespace mikoto::editor {
 
             for ( const auto &candidate: canvas.GetCommands() ) {
                 // Exclude the selected subtree; reparenting may never form a cycle.
-                const renderer::CanvasCommand *ancestor{ &candidate };
+                const graphics::CanvasCommand *ancestor{ &candidate };
                 bool descendant{};
 
                 while ( ancestor ) {
@@ -5521,10 +5521,10 @@ namespace mikoto::editor {
         int mode = static_cast<int>( t.mLayoutMode );
 
         if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "inspector_layout", "Layout" ) ).c_str(), &mode, MKT_LOC( "inspector_absolute_anchored_stretched" ).c_str() ) ) {
-            t.mLayoutMode = static_cast<renderer::CanvasLayoutMode>( mode );
+            t.mLayoutMode = static_cast<graphics::CanvasLayoutMode>( mode );
         }
 
-        const bool image{ c.mType == renderer::CanvasCommandType::eSprite };
+        const bool image{ c.mType == graphics::CanvasCommandType::eSprite };
 
         if ( image ) {
             DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_enable_uniform_resize", "Enable uniform resize" ), t.mUniformResize );
@@ -5612,16 +5612,16 @@ namespace mikoto::editor {
 
         DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_rounding", "Rounding" ).c_str(), &c.mRounding, { 0, 1024 }, "%.1f", true );
 
-        if ( c.mType == renderer::CanvasCommandType::eLine || c.mType == renderer::CanvasCommandType::eRect ) {
+        if ( c.mType == graphics::CanvasCommandType::eLine || c.mType == graphics::CanvasCommandType::eRect ) {
             DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_thickness", "Thickness" ).c_str(), &c.mThickness, { 0, 1024 }, "%.1f", true );
         }
 
-        if ( c.mType == renderer::CanvasCommandType::eLine ) {
+        if ( c.mType == graphics::CanvasCommandType::eLine ) {
             DrawFloatVectorProperty( imgui::widget::LocalizedLabel( "inspector_start", "Start" ).c_str(), glm::value_ptr( c.mStart ), 2, { 0, 0 }, "%.3f", false );
             DrawFloatVectorProperty( imgui::widget::LocalizedLabel( "inspector_end", "End" ).c_str(), glm::value_ptr( c.mEnd ), 2, { 0, 0 }, "%.3f", false );
         }
 
-        if ( c.mType == renderer::CanvasCommandType::eSprite ) {
+        if ( c.mType == graphics::CanvasCommandType::eSprite ) {
             eastl::string imagePath{ c.GetTextureAsset().GetRef().GetPath().GetC_Str() };
             ImGui::SetNextItemWidth( -FLT_MIN );
             ImGui::InputText( "##CanvasImagePath", imagePath.data(), imagePath.size() + 1,
@@ -5662,7 +5662,7 @@ namespace mikoto::editor {
             imgui::widget::ItemTooltip( "%s", MKT_LOC( "sprite_hard_pixels_help" ).c_str() );
         }
 
-        if ( c.mType == renderer::CanvasCommandType::eText || renderer::IsCanvasControl( c.mType ) ) {
+        if ( c.mType == graphics::CanvasCommandType::eText || graphics::IsCanvasControl( c.mType ) ) {
             prepareBuffer( mCanvasTextBuffer, c.mText, 4096 );
 
             if ( ImGui::InputTextMultiline( PropertyLabel( imgui::widget::LocalizedLabel( "inspector_text", "Text" ) ).c_str(), mCanvasTextBuffer.data(), mCanvasTextBuffer.size(), { 0, 90 } ) ) {
@@ -5687,7 +5687,7 @@ namespace mikoto::editor {
             imgui::widget::ReadOnlyField( "##FontFile", c.mFont.IsEmpty() ? "" : c.mFont->GetPath().GetC_Str(), MKT_LOC( "inspector_default_open_sans" ).c_str() );
         }
 
-        if ( c.mType == renderer::CanvasCommandType::eSlider ) {
+        if ( c.mType == graphics::CanvasCommandType::eSlider ) {
             auto value{ c.mValue };
 
             if ( DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_value", "Value" ).c_str(), &value, { 0, 1 }, "%.3f", false ) ) {
@@ -5695,7 +5695,7 @@ namespace mikoto::editor {
             }
         }
 
-        if ( c.mType == renderer::CanvasCommandType::eDropdown || c.mType == renderer::CanvasCommandType::eList ) {
+        if ( c.mType == graphics::CanvasCommandType::eDropdown || c.mType == graphics::CanvasCommandType::eList ) {
             ImGui::TextDisabled( "%s", MKT_LOC( "inspector_options_help" ).c_str() );
             const auto current{ c.GetOption( c.mSelected ) };
             const std::string currentLabel{ current.data(), current.size() };
@@ -5714,7 +5714,7 @@ namespace mikoto::editor {
             }
         }
 
-        if ( c.mType == renderer::CanvasCommandType::eToggle ) {
+        if ( c.mType == graphics::CanvasCommandType::eToggle ) {
             bool checked = c.mValue > 0.5f;
 
             if ( DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_checked", "Checked" ), checked ) ) {

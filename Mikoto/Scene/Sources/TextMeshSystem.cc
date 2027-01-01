@@ -42,7 +42,7 @@ namespace mikoto::scene {
     static constexpr core::f32 kPlainDepth{ 1.0f };
 
     auto TextMeshSystem::LetterKeyHash::operator()( const LetterKey &key ) const -> core::u64 {
-        core::u64 hash{ ankerl::unordered_dense::hash<const renderer::Font *>{}( key.mFont ) };
+        core::u64 hash{ ankerl::unordered_dense::hash<const graphics::Font *>{}( key.mFont ) };
 
         for ( const auto value: { key.mGlyph, std::bit_cast<core::u32>( key.mDepth ), std::bit_cast<core::u32>( key.mBevel ) } ) {
             hash = ankerl::unordered_dense::hash<core::u64>{}( hash ^ value );
@@ -200,7 +200,7 @@ namespace mikoto::scene {
             const auto *glyph{ font.FindGlyph( quad.mKey ) };
 
             // Emoji are pictures; they stay flat.
-            if ( !glyph || glyph->mImageType != renderer::GlyphImageType::eOutline ) {
+            if ( !glyph || glyph->mImageType != graphics::GlyphImageType::eOutline ) {
                 continue;
             }
 

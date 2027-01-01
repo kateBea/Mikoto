@@ -162,7 +162,7 @@ namespace mikoto::editor {
 
         /** Leaves the open project for another one, once its changes are saved or thrown away.
          * @param restartApi Has the editor start again with it for that. */
-        auto LeaveForProject( const filesystem::Path &path, eastl::optional<renderer::rhi::GraphicsAPI> restartApi = {} ) -> void;
+        auto LeaveForProject( const filesystem::Path &path, eastl::optional<rhi::GraphicsAPI> restartApi = {} ) -> void;
 
         /** Reads the project and its scene, over the next frames. */
         auto LoadProject( const filesystem::Path &path ) -> void;
@@ -214,7 +214,7 @@ namespace mikoto::editor {
 
         // The question about a project's graphics API, and the one that the editor starts again with after a workspace change.
         ProjectApiDialog mProjectApiDialog{};
-        eastl::optional<renderer::rhi::GraphicsAPI> mRestartApi{};
+        eastl::optional<rhi::GraphicsAPI> mRestartApi{};
         filesystem::Path mNewProject{};// made a moment ago; its graphics API is still to be looked at
 
         project::ProjectSerializer mProjectSerializer{};

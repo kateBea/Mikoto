@@ -25,10 +25,11 @@
 #include <Animation/SkinningPalette.hh>
 #include <Animation/SkinnedAnimation.hh>
 
-#include <Renderer/Core/Light.hh>
-#include <Renderer/Core/MorphTargets.hh>
-#include <Renderer/Rhi/Types.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Graphics/Core/Light.hh>
+#include <Graphics/Modules/MorphTargets.hh>
+
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Types.hh>
 
 namespace mikoto::asset {
 
@@ -129,7 +130,7 @@ namespace mikoto::asset {
         eastl::vector<core::u32> mIndices{};
         eastl::vector<VertexDescription_Std430Alignment> mVertices{};
         /** Other shapes of the mesh, such as closed eyes. */
-        eastl::vector<renderer::MorphTarget> mMorphTargets{};
+        eastl::vector<graphics::MorphTarget> mMorphTargets{};
 
         /** Unsigned because it needs at least one material */
         core::u32 MaterialIndex{};
@@ -147,7 +148,7 @@ namespace mikoto::asset {
 
         core::f32 mLightIntensity{ 1.0f };
         core::float3 mLightColor{ 1.0f, 1.0f, 1.0f };
-        renderer::LightType mLightType{ renderer::LightType::eDirectional };
+        graphics::LightType mLightType{ graphics::LightType::eDirectional };
 
         /** Zero preserves an omitted (unbounded) glTF range; authored ranges are metres. */
         core::f32 mLightRange{};
@@ -160,14 +161,14 @@ namespace mikoto::asset {
     /** Reads one kind of model file. */
     class ModelImporter {
     public:
-        explicit ModelImporter( renderer::rhi::IGpuDevice* device );
+        explicit ModelImporter( rhi::IGpuDevice* device );
 
         virtual auto Import( const ModelLoadDescription& description, ImportedModel& out ) -> void = 0;
 
         virtual ~ModelImporter() = default;
 
     protected:
-        renderer::rhi::IGpuDevice* mDevice{ nullptr };
+        rhi::IGpuDevice* mDevice{ nullptr };
     };
 
 }// namespace mikoto::asset

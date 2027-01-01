@@ -63,7 +63,7 @@
 
 #include <Material/OpenPbr.hh>
 
-#include <Renderer/Core/LightUnits.hh>
+#include <Graphics/Core/Light.hh>
 
 namespace mikoto::asset {
 
@@ -293,7 +293,7 @@ namespace mikoto::asset {
     }
 
     // An emissive colour of one at intensity one is radiance one in the shaders: 10,000 nits.
-    static constexpr core::f32 kAssimpEmissionNitsPerUnit{ renderer::ShaderToLuminance( 1.0f ) };
+    static constexpr core::f32 kAssimpEmissionNitsPerUnit{ graphics::ShaderToLuminance( 1.0f ) };
 
     // Assimp's materials are glTF-like ( or legacy Phong ), so they map onto OpenPBR through the
     // same Khronos table as glTF's ( MapGltfToOpenPbr ).
@@ -869,9 +869,9 @@ namespace mikoto::asset {
         return after.find( before ) == 0 ? before : after;
     }
 
-    static auto ReadMorphTargets( const aiMesh& mesh ) -> eastl::vector<renderer::MorphTarget> {
+    static auto ReadMorphTargets( const aiMesh& mesh ) -> eastl::vector<graphics::MorphTarget> {
         static constexpr core::f32 kStill{ 1e-7f };
-        eastl::vector<renderer::MorphTarget> targets( mesh.mNumAnimMeshes );
+        eastl::vector<graphics::MorphTarget> targets( mesh.mNumAnimMeshes );
 
         for ( core::u32 index{}; index < mesh.mNumAnimMeshes; ++index ) {
             const auto& source{ *mesh.mAnimMeshes[index] };
@@ -879,7 +879,7 @@ namespace mikoto::asset {
 
             for ( core::u32 vertex{}; vertex < eastl::min( source.mNumVertices, mesh.mNumVertices ); ++vertex ) {
                 const auto subtract{ []( const aiVector3D& to, const aiVector3D& from ) { return core::float3{ to.x - from.x, to.y - from.y, to.z - from.z }; } };
-                const renderer::MorphDelta delta{
+                const graphics::MorphDelta delta{
                     .mVertex = vertex,
                     .mPosition = source.HasPositions() ? subtract( source.mVertices[vertex], mesh.mVertices[vertex] ) : core::float3{},
                     .mNormal = source.HasNormals() && mesh.HasNormals() ? subtract( source.mNormals[vertex], mesh.mNormals[vertex] ) : core::float3{},
@@ -1032,7 +1032,7 @@ namespace mikoto::asset {
             ReadMorphCurves( *scene, take, description.mStartTime, description.mEndTime ) );
     }
 
-    AssimpImporter::AssimpImporter( renderer::rhi::IGpuDevice* device )
+    AssimpImporter::AssimpImporter( rhi::IGpuDevice* device )
         : ModelImporter{ device } {
     }
 

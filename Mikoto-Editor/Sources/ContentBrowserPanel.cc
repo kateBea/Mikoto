@@ -78,8 +78,8 @@ namespace mikoto::editor {
     using namespace mikoto::imgui;
     using namespace mikoto::core;
     using namespace mikoto::filesystem;
-    using namespace mikoto::renderer;
-    using namespace mikoto::renderer::rhi;
+    using namespace mikoto::graphics;
+    using namespace mikoto::rhi;
 
     static constexpr core::f32 kFileNameWidth{ 320.0f };
     static constexpr core::f32 kCardRounding{ 5.0f };
@@ -1027,7 +1027,7 @@ namespace mikoto::editor {
         ImGui::End();
     }
 
-    auto ContentBrowserPanel::GetEntryIcon( const DirectoryEntry& entry ) -> renderer::rhi::TextureHandle {
+    auto ContentBrowserPanel::GetEntryIcon( const DirectoryEntry& entry ) -> rhi::TextureHandle {
         if ( entry.mIsDirectory ) {
             return mIcons.GetTexture( kFolderIcon );
         }
@@ -1117,8 +1117,8 @@ namespace mikoto::editor {
         const bool model{ asset::IsFileModel( entry.mType ) };
         const bool material{ entry.mType == filesystem::FileType::eMikoto_Material };
 
-        renderer::rhi::TextureHandle iconTexture{ GetEntryIcon( entry ) };
-        renderer::rhi::TextureHandle thumbnail{};
+        rhi::TextureHandle iconTexture{ GetEntryIcon( entry ) };
+        rhi::TextureHandle thumbnail{};
         bool animationSource{};
 
         // Previews are made for cards on screen only: a folder of hundreds of assets would

@@ -21,8 +21,8 @@
 
 #include <Assets/AssetVideo.hh>
 
-#include <Renderer/Rhi/Buffer.hh>
-#include <Renderer/Rhi/VideoDecoder.hh>
+#include <Rhi/Buffer.hh>
+#include <Rhi/VideoDecoder.hh>
 
 namespace mikoto::mediaplayer {
 
@@ -32,11 +32,11 @@ namespace mikoto::mediaplayer {
      */
     struct VideoBitstream final : public core::ReferenceCounted<VideoBitstream> {
         core::Ref<asset::VideoClip> mClip{};
-        renderer::rhi::BufferHandle mBuffer{};
-        eastl::vector<renderer::rhi::BufferRange> mPictures{};
+        rhi::BufferHandle mBuffer{};
+        eastl::vector<rhi::BufferRange> mPictures{};
 
         /** @throws core::RuntimeException If a picture cannot be parsed or exceeds the decode range. */
-        MKT_NODISCARD static auto Create( const core::Ref<asset::VideoClip> &clip, renderer::rhi::IVideoDecoder *decoder ) -> core::Ref<VideoBitstream>;
+        MKT_NODISCARD static auto Create( const core::Ref<asset::VideoClip> &clip, rhi::IVideoDecoder *decoder ) -> core::Ref<VideoBitstream>;
     };
 
     /** Shares one bitstream per clip between players. Its owner keeps it ( the renderer keeps one )
@@ -47,7 +47,7 @@ namespace mikoto::mediaplayer {
         auto Purge() -> void;
         auto Clear() -> void;
 
-        MKT_NODISCARD auto Acquire( const core::Ref<asset::VideoClip> &clip, renderer::rhi::IVideoDecoder *decoder ) -> core::Ref<VideoBitstream>;
+        MKT_NODISCARD auto Acquire( const core::Ref<asset::VideoClip> &clip, rhi::IVideoDecoder *decoder ) -> core::Ref<VideoBitstream>;
 
     private:
         ankerl::unordered_dense::map<const asset::VideoClip *, core::Ref<VideoBitstream>> mBitstreams{};

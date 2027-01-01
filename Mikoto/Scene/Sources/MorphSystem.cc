@@ -29,7 +29,7 @@
 
 #include <Logging/Logger.hh>
 
-#include <Renderer/Core/MeshRenderData.hh>
+#include <Graphics/Core/MeshRenderData.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/Components/AudioRuntime.hh>
@@ -55,7 +55,7 @@ namespace mikoto::scene {
     static constexpr f32 kShortestWait{ 0.4f };
     static constexpr f32 kWaitRange{ 1.2f };
 
-    static auto GetTargets( const entt::registry &registry, const entt::entity entity ) -> const renderer::MorphTargets * {
+    static auto GetTargets( const entt::registry &registry, const entt::entity entity ) -> const graphics::MorphTargets * {
         const auto *mesh{ registry.try_get<MeshComponent>( entity ) };
         const auto *node{ mesh != nullptr && mesh->HasMesh() ? mesh->GetMesh() : nullptr };
         return node != nullptr && node->GetRenderData() ? node->GetRenderData()->GetMorphTargets() : nullptr;
@@ -115,7 +115,7 @@ namespace mikoto::scene {
         eastl::vector<eastl::string> names{};
         ankerl::unordered_dense::set<eastl::string> known{};
 
-        VisitMeshes( world, actor, [&]( entt::entity, const renderer::MorphTargets &targets ) {
+        VisitMeshes( world, actor, [&]( entt::entity, const graphics::MorphTargets &targets ) {
             for ( const auto &name: targets.GetNames() ) {
                 if ( known.insert( name ).second ) {
                     names.push_back( name );
@@ -129,7 +129,7 @@ namespace mikoto::scene {
     auto MorphSystem::GetModelWeight( const World &world, const Actor &actor, const eastl::string_view name ) -> f32 {
         f32 weight{};
 
-        VisitMeshes( world, actor, [&]( entt::entity, const renderer::MorphTargets &targets ) {
+        VisitMeshes( world, actor, [&]( entt::entity, const graphics::MorphTargets &targets ) {
             if ( const auto target{ targets.Find( name ) }; target >= 0 ) {
                 weight = GetLarger( weight, targets.GetWeights()[static_cast<usize>( target )] );
             }
@@ -161,7 +161,7 @@ namespace mikoto::scene {
 
         face.mHierarchy = world.GetHierarchyRevision();
         face.mMeshes.clear();
-        VisitMeshes( world, actor, [&face]( const entt::entity mesh, const renderer::MorphTargets & ) { face.mMeshes.push_back( mesh ); } );
+        VisitMeshes( world, actor, [&face]( const entt::entity mesh, const graphics::MorphTargets & ) { face.mMeshes.push_back( mesh ); } );
 
         const bool isBlinking{ actor.HasComponent<BlinkComponent>() };
         const bool isSpeaking{ actor.HasComponent<LipSyncComponent>() };

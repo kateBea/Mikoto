@@ -17,7 +17,7 @@
 
 #include <EASTL/unordered_map.h>
 
-#include <Renderer/Terrain/TerrainLayers.hh>
+#include <Graphics/Modules/TerrainMaps.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/Component.hh>
@@ -26,7 +26,7 @@
 namespace mikoto::editor {
 
     /** The spline of a road or river layer, in the terrain's own space. Empty when it's gone. */
-    MKT_NODISCARD auto GetTerrainPath( scene::World &scene, scene::Actor &terrain, core::u64 spline ) -> renderer::TerrainPath;
+    MKT_NODISCARD auto GetTerrainPath( scene::World &scene, scene::Actor &terrain, core::u64 spline ) -> graphics::TerrainPath;
 
     /** The ground without the roads and rivers themselves, in metres of the terrain's own space: what a
      * spline is laid on. @param uv A position from 0 to 1 across the terrain. */
@@ -44,7 +44,7 @@ namespace mikoto::editor {
     private:
         struct Watched {
             // The points of every path layer, as they were applied.
-            renderer::TerrainPath mPoints{};
+            graphics::TerrainPath mPoints{};
             core::f32 mAge{};
         };
 

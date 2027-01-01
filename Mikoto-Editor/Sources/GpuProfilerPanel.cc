@@ -34,9 +34,10 @@
 
 #include <Text/LocalizationService.hh>
 
-#include <Renderer/Core/RenderContext.hh>
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Rhi/Utility.hh>
+#include <Graphics/Core/RenderContext.hh>
+#include <Graphics/Core/RenderSystem.hh>
+
+#include <Rhi/Utility.hh>
 
 #include <ImGui/IconsMaterialDesign.h>
 #include <ImGui/IconsMaterialDesignIcons.h>
@@ -51,8 +52,8 @@
 
 namespace mikoto::editor {
     using namespace core;
-    using namespace renderer;
-    using namespace renderer::rhi;
+    using namespace graphics;
+    using namespace rhi;
 
     // Numbers that change every frame are unreadable.
     static constexpr f64 kRefreshSeconds{ .25 };

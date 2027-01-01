@@ -20,7 +20,7 @@
 
 #include <Engine/Layer.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 
 #include <Scene/World.hh>
 #include <Scene/SceneCamera.hh>
@@ -49,9 +49,9 @@ namespace mikoto::editor {
 
         // A scene of its own with one text.
         eastl::unique_ptr<scene::World> mScene{};
-        eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
+        eastl::unique_ptr<graphics::ISceneRenderer> mRenderer{};
         scene::SceneCamera mCamera{};
-        eastl::array<renderer::FontHandle, 2> mFonts{};
+        eastl::array<graphics::FontHandle, 2> mFonts{};
         entt::entity mEntity{ entt::null };
 
         eastl::string mError{};

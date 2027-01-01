@@ -41,7 +41,7 @@ namespace mikoto::editor {
     class FrameGraphSaver final {
     public:
         /** @p graph is the one that @p report describes. */
-        auto Start( FrameGraphReport report, const renderer::FrameGraph *graph, const filesystem::Path &path ) -> void;
+        auto Start( FrameGraphReport report, const graphics::FrameGraph *graph, const filesystem::Path &path ) -> void;
 
         /** In every frame. True while it takes pictures: only one can look at a graph at a time. */
         auto Update() -> bool;
@@ -70,7 +70,7 @@ namespace mikoto::editor {
 
     private:
         FrameGraphReport mReport{};
-        const renderer::FrameGraph *mGraph{}; /**< Only to compare with: it may be gone already. */
+        const graphics::FrameGraph *mGraph{}; /**< Only to compare with: it may be gone already. */
         filesystem::Path mPath{};
         eastl::string mTemplate{};
 

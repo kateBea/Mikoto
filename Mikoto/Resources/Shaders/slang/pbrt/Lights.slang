@@ -240,7 +240,7 @@ struct LightSample {
     bool mIsDelta;// reached only by light sampling, so it takes no MIS weight against the BSDF
 };
 
-// IES profile ( renderer::IesProfile, packed after the BSSRDF profiles ): intensity relative to the
+// IES profile ( graphics::IesProfile, packed after the BSSRDF profiles ): intensity relative to the
 // light's mean over the sphere, on a kIesHorizontalSamples × kIesVerticalSamples grid of texel centres
 // ( u = φ / 2π, v = θ / π ), read bilinearly as raster's texture lookup is, wrapping in φ.
 static const uint kIesHorizontalSamples = 64;

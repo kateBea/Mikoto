@@ -64,7 +64,7 @@ namespace mikoto::platform {
         MKT_NODISCARD auto GetScreenMode() const -> ScreenMode override;
         MKT_NODISCARD auto GetTitle() const -> const eastl::string& override;
 
-        MKT_NODISCARD auto GetApi() const -> renderer::rhi::GraphicsAPI override;
+        MKT_NODISCARD auto GetApi() const -> rhi::GraphicsAPI override;
 
         MKT_NODISCARD auto IsMinimized() const -> bool override;
         MKT_NODISCARD auto IsMaximized() const -> bool override;
@@ -72,7 +72,7 @@ namespace mikoto::platform {
         MKT_NODISCARD auto HasCustomTitleBar() const -> bool override;
         MKT_NODISCARD auto IsScreenMode( ScreenMode mode ) const -> bool override;
 
-        MKT_NODISCARD auto IsApi( renderer::rhi::GraphicsAPI api ) const -> bool override;
+        MKT_NODISCARD auto IsApi( rhi::GraphicsAPI api ) const -> bool override;
 
         MKT_NODISCARD auto IsCursorMode( CursorMode mode ) const -> bool override;
         MKT_NODISCARD auto IsCursorType( CursorType type ) const -> bool override;
@@ -119,7 +119,7 @@ namespace mikoto::platform {
 
         core::i32 mWidth{};
         core::i32 mHeight{};
-        renderer::rhi::GraphicsAPI mBackend{};
+        rhi::GraphicsAPI mBackend{};
 
         CursorMode mCursorMode{ CursorMode::eNormal };
         CursorType mCursorType{ CursorType::eArrow };

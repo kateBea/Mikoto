@@ -31,17 +31,19 @@
 
 #include <Math/Math.hh>
 
-#include <Renderer/Core/FrameGraph.hh>
-#include <Renderer/Core/GpuProfiler.hh>
-#include <Renderer/Core/RenderContext.hh>
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Rhi/Utility.hh>
+#include <FrameGraph/FrameGraph.hh>
+#include <FrameGraph/GpuProfiler.hh>
+
+#include <Graphics/Core/RenderContext.hh>
+#include <Graphics/Core/RenderSystem.hh>
+
+#include <Rhi/Utility.hh>
 
 #include <Text/LocalizationService.hh>
 
 namespace mikoto::editor {
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     static constexpr u32 kNone{ FGSnapshotResource::kNone };
     static constexpr usize kLargestImages{ 20 }; /**< in a summary */
@@ -168,12 +170,14 @@ namespace mikoto::editor {
     }
 
     auto ReadPassStatistics( const FrameGraph &graph, const eastl::string_view name, FrameGraphPassNumbers &numbers ) -> void {
-        if ( const auto *node{ graph.GetStatisticsManager().GetNode( name ) } ) {
-            numbers.mCpu = node->mLastExecutionTime;
-            numbers.mCpuLeast = node->mMinExecutionTime;
-            numbers.mCpuMost = node->mMaxExecutionTime;
-            numbers.mRunCount = node->mExecutionCount;
-            numbers.mCommands = node->mCommands;
+        if ( const auto *pass{ graph.FindPass( name ) } ) {
+            const auto &statistics{ pass->mStatistics };
+
+            numbers.mCpu = statistics.mLastExecutionTime;
+            numbers.mCpuLeast = statistics.mMinExecutionTime;
+            numbers.mCpuMost = statistics.mMaxExecutionTime;
+            numbers.mRunCount = statistics.mExecutionCount;
+            numbers.mCommands = statistics.mCommands;
         }
     }
 

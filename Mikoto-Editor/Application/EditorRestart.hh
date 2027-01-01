@@ -22,16 +22,17 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Renderer/Core/FrameDebugger.hh>
-#include <Renderer/Rhi/Types.hh>
+#include <Graphics/Core/FrameDebugger.hh>
+
+#include <Rhi/Types.hh>
 
 namespace mikoto::editor {
 
     /** How the editor starts again. */
     struct RestartRequest {
-        renderer::FrameDebuggerType mDebugger{ renderer::FrameDebuggerType::eNone }; /**< watches it from the start */
+        graphics::FrameDebuggerType mDebugger{ graphics::FrameDebuggerType::eNone }; /**< watches it from the start */
         filesystem::Path mProject{}; /**< to open then */
-        eastl::optional<renderer::rhi::GraphicsAPI> mApi{}; /**< empty for the one in the preferences */
+        eastl::optional<rhi::GraphicsAPI> mApi{}; /**< empty for the one in the preferences */
     };
 
     /** Has the editor start again once it is closed. Closing is up to the caller. */
@@ -50,7 +51,7 @@ namespace mikoto::editor {
     MKT_NODISCARD auto HasStartupProject() -> bool;
 
     /** The graphics API a restart asked for, which goes over the preferences; empty when it left that open. */
-    MKT_NODISCARD auto GetStartupGraphicsApi() -> eastl::optional<renderer::rhi::GraphicsAPI>;
+    MKT_NODISCARD auto GetStartupGraphicsApi() -> eastl::optional<rhi::GraphicsAPI>;
 }// namespace mikoto::editor
 
 #endif// MIKOTO_EDITOR_APPLICATION_EDITOR_RESTART_HH

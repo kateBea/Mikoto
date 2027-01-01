@@ -36,7 +36,7 @@
 
 #include <Memory/BufferSpan.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/GameView.hh>
@@ -109,7 +109,7 @@ namespace mikoto::editor {
         surface->SetOpenPbr( parameters );
         surface->SetDoubleSided( true );
         surface->SetTexture( material::MapType::eBaseColor,
-            asset::CreateImageTexture( *renderer::RenderSystem::Get()->GetGpuDevice(), *image, "Checkers" ) );
+            asset::CreateImageTexture( *graphics::RenderSystem::Get()->GetGpuDevice(), *image, "Checkers" ) );
         return surface;
     }
 
@@ -125,8 +125,8 @@ namespace mikoto::editor {
         mWorld = eastl::make_unique<scene::World>( "Character preview" );
 
         auto &light{ mWorld->CreateActor( "Sun" )->AddComponent<scene::LightComponent>() };
-        light.SetActiveType( renderer::LightType::eDirectional );
-        auto &sun{ light.Get<renderer::DirectionalLight>() };
+        light.SetActiveType( graphics::LightType::eDirectional );
+        auto &sun{ light.Get<graphics::DirectionalLight>() };
         sun.SetDirection( kSunDirection.x, kSunDirection.y, kSunDirection.z );
         sun.SetIntensity( kSunIntensity );
         sun.SetIsShadowCaster( true );
@@ -134,11 +134,11 @@ namespace mikoto::editor {
         CreateFillLight( kFillDirection, kFillIntensity );
         CreateFillLight( kBackDirection, kBackIntensity );
 
-        mRenderer = renderer::ISceneRenderer::Create()
+        mRenderer = graphics::ISceneRenderer::Create()
                         .SetName( "Character preview" )
-                        .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
+                        .SetDevice( graphics::RenderSystem::Get()->GetGpuDevice() )
                         .SetQuality( GetPreviewQuality() )
-                        .SetFlags( renderer::SceneRendererFlagsBits::EnableDebugInfo | renderer::SceneRendererFlagsBits::EnablePicking | renderer::SceneRendererFlagsBits::EnableEditorOverlays )
+                        .SetFlags( graphics::SceneRendererFlagsBits::EnableDebugInfo | graphics::SceneRendererFlagsBits::EnablePicking | graphics::SceneRendererFlagsBits::EnableEditorOverlays )
                         .Build();
         mRenderer->Initialize();
     }
@@ -146,8 +146,8 @@ namespace mikoto::editor {
     auto CharacterPreview::CreateFillLight( const core::float3 &direction, const core::f32 intensity ) -> void {
         auto *actor{ mWorld->CreateActor( "Fill light" ) };
         auto &component{ actor->AddComponent<scene::LightComponent>() };
-        component.SetActiveType( renderer::LightType::eDirectional );
-        auto &light{ component.Get<renderer::DirectionalLight>() };
+        component.SetActiveType( graphics::LightType::eDirectional );
+        auto &light{ component.Get<graphics::DirectionalLight>() };
         light.SetDirection( direction.x, direction.y, direction.z );
         light.SetIntensity( intensity );
         light.SetIsShadowCaster( false );
@@ -160,7 +160,7 @@ namespace mikoto::editor {
     }
 
     auto CharacterPreview::ApplyLook() -> void {
-        EditRendererSettings( *mRenderer, [this]( renderer::SceneRenderSettings &settings ) {
+        EditRendererSettings( *mRenderer, [this]( graphics::SceneRenderSettings &settings ) {
             settings.mView.mFinalImage = mLook.mImage;
             settings.mView.mInfiniteGrid = mLook.mHasGrid;
             settings.mView.mWireframeOverlay = mLook.mHasWireframe;

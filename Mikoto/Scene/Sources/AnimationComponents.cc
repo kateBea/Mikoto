@@ -20,8 +20,8 @@
 #include <Core/Profiler.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Core/SceneRenderer.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 
 #include <Scene/Components/AnimationComponents.hh>
 #include <Scene/Actor.hh>

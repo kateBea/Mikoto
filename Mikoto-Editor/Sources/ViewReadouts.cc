@@ -110,7 +110,7 @@ namespace mikoto::editor {
 
     // ---------------------------------------------------------------- depth of field
 
-    static auto DrawFocusPoint( ImDrawList &draw, const renderer::FocusReading &focus, const FocusPoint &point ) -> void {
+    static auto DrawFocusPoint( ImDrawList &draw, const graphics::FocusReading &focus, const FocusPoint &point ) -> void {
         const auto unit{ ImGui::GetFontSize() };
         const auto text{ string::Format( "{}  ·  {:.1f} px", FormatDistance( point.mDistance ), glm::abs( focus.GetBlur( point.mDistance ) ) ) };
         const auto size{ ImGui::CalcTextSize( text.c_str() ) };
@@ -122,7 +122,7 @@ namespace mikoto::editor {
         draw.AddText( corner, GetInk(), text.c_str() );
     }
 
-    auto DrawFocusReadout( const eastl::optional<renderer::FocusReading> &focus, const scene::DepthOfFieldSettings &lens, const eastl::optional<FocusPoint> &point,
+    auto DrawFocusReadout( const eastl::optional<graphics::FocusReading> &focus, const scene::DepthOfFieldSettings &lens, const eastl::optional<FocusPoint> &point,
         const ImVec2 &minimum, const ImVec2 &maximum ) -> f32 {
         auto &draw{ *ImGui::GetWindowDrawList() };
         const auto unit{ ImGui::GetFontSize() };

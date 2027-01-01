@@ -13,7 +13,7 @@
 # limitations under the License.
 
 # Shader compiler implementation files. The Slang package itself is still found
-# and linked by Renderer/Dependencies.cmake, next to the shaderc build it shares.
+# and linked by Rhi/Dependencies.cmake, next to the shaderc build it shares.
 file(GLOB SOURCE_FILES CONFIGURE_DEPENDS Sources/*.cc)
 
 target_sources(Mikoto PRIVATE ${SOURCE_FILES})

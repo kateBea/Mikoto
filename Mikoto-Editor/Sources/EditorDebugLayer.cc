@@ -38,11 +38,12 @@
 #include <Assets/AssetRegistryService.hh>
 #include <Assets/TextureUploader.hh>
 
-#include <Renderer/Rhi/Types.hh>
-#include <Renderer/Rhi/Buffer.hh>
-#include <Renderer/Rhi/Texture.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
+
+#include <Rhi/Buffer.hh>
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Texture.hh>
+#include <Rhi/Types.hh>
 
 #include <Scene/SceneCamera.hh>
 
@@ -55,20 +56,20 @@ namespace mikoto::editor {
     using namespace mikoto::core;
     using namespace mikoto::asset;
     using namespace mikoto::scene;
-    using namespace mikoto::renderer;
-    using namespace mikoto::renderer::rhi;
+    using namespace mikoto::graphics;
+    using namespace mikoto::rhi;
     using namespace mikoto::filesystem;
 
     EditorDebugLayer::EditorDebugLayer( platform::IWindow* window )
         : mName{ "GameLayer" }, mWindow{ window } {
         MKT_BEGIN_PROFILER();
-        mDevice = renderer::RenderSystem::Get()->GetGpuDevice();
+        mDevice = graphics::RenderSystem::Get()->GetGpuDevice();
     }
 
     auto EditorDebugLayer::OnUpdate( float deltaTime ) -> void {
         MKT_BEGIN_PROFILER();
         // D3D11 does not implement bindless yet
-        if ( mDevice->IsGraphicsApi( renderer::rhi::GraphicsAPI::eD3D11 ) ) {
+        if ( mDevice->IsGraphicsApi( rhi::GraphicsAPI::eD3D11 ) ) {
             return;
         }
 
@@ -98,10 +99,10 @@ namespace mikoto::editor {
         mCommandList->Write( mConstantBuffer.GetPtr(), MKT_ADDRESSOF( mCameraProps ), MKT_SIZEOF( mCameraProps ) );
 
         // Set graphics state
-        auto graphicsState{ renderer::rhi::RenderPassDescription{}
-            .SetRenderArea( renderer::rhi::Rect{ 1920, 1080 } )
+        auto graphicsState{ rhi::RenderPassDescription{}
+            .SetRenderArea( rhi::Rect{ 1920, 1080 } )
             .AddDepthTarget( mDepthImage )
-            .AddRenderTarget( mColorImage, renderer::rhi::Color{ 1.0f, 0.2f, 0.4f, 1.0f } ) };
+            .AddRenderTarget( mColorImage, rhi::Color{ 1.0f, 0.2f, 0.4f, 1.0f } ) };
 
         // Resource barriers must be recorded before dynamic rendering begins.
         if ( mMeshes.empty() ) {
@@ -110,29 +111,29 @@ namespace mikoto::editor {
 
         // Both targets are cleared, so discard their previous contents while
         // waiting for any earlier recording that used the same storage.
-        mCommandList->SetBarrier( renderer::rhi::BarrierDescription{}
-            .AddTexture( renderer::rhi::TextureBarrierDescription{}
+        mCommandList->SetBarrier( rhi::BarrierDescription{}
+            .AddTexture( rhi::TextureBarrierDescription{}
                 .SetTexture( mColorImage.GetPtr() )
-                .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
-                .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::None )
-                .SetBeforeLayout( renderer::rhi::TextureLayoutBits::Unknown )
-                .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::RenderTarget )
-                .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::ColorAttachmentWrite )
-                .SetAfterLayout( renderer::rhi::TextureLayoutBits::RenderTarget ) )
-            .AddTexture( renderer::rhi::TextureBarrierDescription{}
+                .SetBeforeStage( rhi::PipelineStageFlagsBits::AllCommands )
+                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::None )
+                .SetBeforeLayout( rhi::TextureLayoutBits::Unknown )
+                .SetAfterStage( rhi::PipelineStageFlagsBits::RenderTarget )
+                .SetAfterAccess( rhi::BarrierAccessFlagsBits::ColorAttachmentWrite )
+                .SetAfterLayout( rhi::TextureLayoutBits::RenderTarget ) )
+            .AddTexture( rhi::TextureBarrierDescription{}
                 .SetTexture( mDepthImage.GetPtr() )
-                .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
-                .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::None )
-                .SetBeforeLayout( renderer::rhi::TextureLayoutBits::Unknown )
-                .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::EarlyFragmentTests | renderer::rhi::PipelineStageFlagsBits::LateFragmentTests )
-                .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::DepthStencilWrite )
-                .SetAfterLayout( renderer::rhi::TextureLayoutBits::DepthStencil ) ) );
+                .SetBeforeStage( rhi::PipelineStageFlagsBits::AllCommands )
+                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::None )
+                .SetBeforeLayout( rhi::TextureLayoutBits::Unknown )
+                .SetAfterStage( rhi::PipelineStageFlagsBits::EarlyFragmentTests | rhi::PipelineStageFlagsBits::LateFragmentTests )
+                .SetAfterAccess( rhi::BarrierAccessFlagsBits::DepthStencilWrite )
+                .SetAfterLayout( rhi::TextureLayoutBits::DepthStencil ) ) );
         mCommandList->BeginRenderPass( graphicsState );
 
         mCommandList->BindPipeline( mPipeline.GetPtr() );
 
-        auto bindingDescription{ renderer::rhi::BindResourcesDescription{}
-            .SetBindPoint( renderer::rhi::PipelineType::eGraphics )
+        auto bindingDescription{ rhi::BindResourcesDescription{}
+            .SetBindPoint( rhi::PipelineType::eGraphics )
             .SetPipelineLayout( mPipelineLayoutHandle.GetPtr() )
             .AddResourceSet( 0, mBindingSetHandle.GetPtr() )
             .AddResourceSet( 1, mDescriptorTable.GetPtr() ) };
@@ -140,16 +141,16 @@ namespace mikoto::editor {
 
         for ( auto& mesh: mMeshes ) {
             mCommandList->BindIndexBuffer( mesh.mIndices.GetPtr() );
-            mCommandList->BindVertexBuffer( renderer::rhi::VertexBufferBinding{}
+            mCommandList->BindVertexBuffer( rhi::VertexBufferBinding{}
                 .SetBufferBinding( 0 )
                 .SetBuffer( mesh.mVertices.GetPtr() )
                 .SetElementStride( MKT_SIZEOF( asset::VertexDescription_Std430Alignment ) ) );
 
-            mCommandList->SetViewportState( renderer::rhi::ViewportState{}
+            mCommandList->SetViewportState( rhi::ViewportState{}
                 .AddViewportAndScissorRect( Viewport( 1920, 1080 ) ) );
 
             // Issue draw call
-            const auto drawArguments{ renderer::rhi::DrawArguments{}
+            const auto drawArguments{ rhi::DrawArguments{}
                 .SetInstanceCount( 1000 )
                 .SetIndexCount( mesh.mIndexCount )
                 .SetVertexCount( mesh.mVertexCount ) };
@@ -157,59 +158,59 @@ namespace mikoto::editor {
         }
 
         mCommandList->EndRenderPass();
-        mCommandList->SetBarrier( renderer::rhi::BarrierDescription{}.AddTexture(
-            renderer::rhi::TextureBarrierDescription{}
+        mCommandList->SetBarrier( rhi::BarrierDescription{}.AddTexture(
+            rhi::TextureBarrierDescription{}
                 .SetTexture( mColorImage.GetPtr() )
-                .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::RenderTarget )
-                .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::ColorAttachmentWrite )
-                .SetBeforeLayout( renderer::rhi::TextureLayoutBits::RenderTarget )
-                .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
-                .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::ShaderSampledRead )
-                .SetAfterLayout( renderer::rhi::TextureLayoutBits::ShaderResource ) ) );
+                .SetBeforeStage( rhi::PipelineStageFlagsBits::RenderTarget )
+                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::ColorAttachmentWrite )
+                .SetBeforeLayout( rhi::TextureLayoutBits::RenderTarget )
+                .SetAfterStage( rhi::PipelineStageFlagsBits::AllCommands )
+                .SetAfterAccess( rhi::BarrierAccessFlagsBits::ShaderSampledRead )
+                .SetAfterLayout( rhi::TextureLayoutBits::ShaderResource ) ) );
 
         mCommandList->Close();
 
-        auto submitInfo{ renderer::rhi::SubmitInfo{}
+        auto submitInfo{ rhi::SubmitInfo{}
             .AddCommandList( mCommandList ) };
-        renderer::RenderSystem::Get()->BatchSubmission( eastl::move( submitInfo ), renderer::rhi::QueueType::eGraphics );
+        graphics::RenderSystem::Get()->BatchSubmission( eastl::move( submitInfo ), rhi::QueueType::eGraphics );
     }
 
     auto EditorDebugLayer::OnCreate() -> void {
         MKT_BEGIN_PROFILER();
         // D3D11 does not implement bindless yet
-        if ( mDevice->IsGraphicsApi( renderer::rhi::GraphicsAPI::eD3D11 ) ) {
+        if ( mDevice->IsGraphicsApi( rhi::GraphicsAPI::eD3D11 ) ) {
             return;
         }
 
         // Create color attachment
-        auto colorDesc{ renderer::rhi::TextureCreateDescription{}
+        auto colorDesc{ rhi::TextureCreateDescription{}
             .SetWidth( core::as<core::i32>( 1920 ) )
             .SetHeight( core::as<core::i32>( 1080 ) )
-            .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-            .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-            .SetFormat( renderer::rhi::Format::eBGRA8_UNORM ) };
+            .SetDimensions( rhi::TextureDimension::eTexture2D )
+            .SetMultisampling( rhi::Multisampling::eMsaaX1 )
+            .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource )
+            .SetFormat( rhi::Format::eBGRA8_UNORM ) };
 
         mColorImage = mDevice->CreateTexture( colorDesc );
         mColorImage->SetDebugName( "GameLayer Color image" );
 
         // Create depth attachment
-        auto depthDesc{ renderer::rhi::TextureCreateDescription{}
+        auto depthDesc{ rhi::TextureCreateDescription{}
             .SetWidth( core::as<core::i32>( 1920 ) )
             .SetHeight( core::as<core::i32>( 1080 ) )
-            .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-            .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::DepthTarget )
-            .SetFormat( renderer::rhi::Format::eD32 ) };
+            .SetDimensions( rhi::TextureDimension::eTexture2D )
+            .SetMultisampling( rhi::Multisampling::eMsaaX1 )
+            .SetUsage( rhi::TextureUsageFlagsBits::DepthTarget )
+            .SetFormat( rhi::Format::eD32 ) };
 
         mDepthImage = mDevice->CreateTexture( depthDesc );
         mDepthImage->SetDebugName( "GameLayer Depth image" );
 
         // Create shaders
-        mVertexShader = renderer::RenderSystem::Get().GetShaderLibrary()->LoadShader( "HelloTriangle_Vert.slang", renderer::rhi::ShaderType::eVertex );
+        mVertexShader = graphics::RenderSystem::Get().GetShaderLibrary()->LoadShader( "HelloTriangle_Vert.slang", rhi::ShaderType::eVertex );
         mVertexShader->DumpShaderCode();
 
-        mPixelShader = renderer::RenderSystem::Get().GetShaderLibrary()->LoadShader( "HelloTriangle_Frag.slang", renderer::rhi::ShaderType::ePixel );
+        mPixelShader = graphics::RenderSystem::Get().GetShaderLibrary()->LoadShader( "HelloTriangle_Frag.slang", rhi::ShaderType::ePixel );
         mPixelShader->DumpShaderCode();
 
         // Create pipeline
@@ -217,7 +218,7 @@ namespace mikoto::editor {
             rhi::VertexBindingDescription{}
                 .SetBinding( 0 )
                 .SetStride( sizeof( asset::VertexDescription_Std430Alignment ) )
-                .SetInputRate( renderer::rhi::InputRate::ePerVertex )
+                .SetInputRate( rhi::InputRate::ePerVertex )
         };
 
         eastl::array attributes{
@@ -236,7 +237,7 @@ namespace mikoto::editor {
                 .SetOffset( offsetof( asset::VertexDescription_Std430Alignment, mUv0 ) )
         };
 
-        mVertexInputLayout = mDevice->CreateInputLayout( renderer::rhi::InputLayoutCreateDescription{}
+        mVertexInputLayout = mDevice->CreateInputLayout( rhi::InputLayoutCreateDescription{}
             .SetBindings( bindings )
             .SetAttributes( attributes )
             .SetShader( mVertexShader ) );
@@ -245,75 +246,75 @@ namespace mikoto::editor {
         asset::ImageHandle image{ asset::ProcessImage2D( "Resources/Textures/texture.png" ) };
         mSimpleTexture = asset::CreateImageTexture( *mDevice, *image, "Simple texture" );
 
-        auto constantBufferDesc{ renderer::rhi::BufferCreateDescription{}
-            .SetCpuAccessType( renderer::rhi::AccessType::eWrite )
-            .SetBufferUsage( renderer::rhi::BufferUsageFlagsBits::Constant | renderer::rhi::BufferUsageFlagsBits::CopyDest )
-            .SetResourceType( renderer::rhi::ResourceType::eConstantBuffer )
+        auto constantBufferDesc{ rhi::BufferCreateDescription{}
+            .SetCpuAccessType( rhi::AccessType::eWrite )
+            .SetBufferUsage( rhi::BufferUsageFlagsBits::Constant | rhi::BufferUsageFlagsBits::CopyDest )
+            .SetResourceType( rhi::ResourceType::eConstantBuffer )
             .SetByteSize( MKT_SIZEOF( ConstantBuffer ) ) };
         mConstantBuffer = mDevice->CreateBuffer( constantBufferDesc );
 
-        auto samplerDes{ renderer::rhi::SamplerCreateDescription{}
-            .SetFilter( renderer::rhi::SamplerFilter::eNearest )
-            .SetWrap( renderer::rhi::SamplerWrapMode::eRepeat )
-            .SetBorderColor( renderer::rhi::kColorWhite ) };
+        auto samplerDes{ rhi::SamplerCreateDescription{}
+            .SetFilter( rhi::SamplerFilter::eNearest )
+            .SetWrap( rhi::SamplerWrapMode::eRepeat )
+            .SetBorderColor( rhi::kColorWhite ) };
         mSamplerState = mDevice->CreateSampler( samplerDes );
 
         // Create the command list
-        mCommandList = mDevice->CreateCommandList( renderer::rhi::QueueType::eGraphics );
+        mCommandList = mDevice->CreateCommandList( rhi::QueueType::eGraphics );
         mCommandList->SetDebugName( "GameLayer CommandList" );
 
         // We will upload a texture and a buffer to do some effects, see Triangle_Frag
         // Ideally we want to automate this process by allowing each backend to be able to use shader reflection
-        auto layoutDesc{ renderer::rhi::BindingLayoutDescription{}
+        auto layoutDesc{ rhi::BindingLayoutDescription{}
             .SetRegisterSpace( 0 )
-            .SetShaderVisibility( renderer::rhi::ShaderFlagsBits::All )
-            .AddItem( renderer::rhi::BindingLayoutItem::Sampler( 0 ) )
-            .AddItem( renderer::rhi::BindingLayoutItem::TextureSRV( 1 ) )
-            .AddItem( renderer::rhi::BindingLayoutItem::ConstantBuffer( 2 ) ) };
+            .SetShaderVisibility( rhi::ShaderFlagsBits::All )
+            .AddItem( rhi::BindingLayoutItem::Sampler( 0 ) )
+            .AddItem( rhi::BindingLayoutItem::TextureSRV( 1 ) )
+            .AddItem( rhi::BindingLayoutItem::ConstantBuffer( 2 ) ) };
         mBindingLayoutHandle = mDevice->CreateBindingLayout( layoutDesc );
 
         // Bindless setup
-        auto bindlessLayout{ renderer::rhi::DescriptorTableLayoutDescription{}
-            .SetVisibility( renderer::rhi::ShaderFlagsBits::All )
+        auto bindlessLayout{ rhi::DescriptorTableLayoutDescription{}
+            .SetVisibility( rhi::ShaderFlagsBits::All )
             .SetRegisterSpace( 1 )
-            .AddBindlessItem( renderer::rhi::BindlessLayoutItem::TextureSRV( 0, 1024 ) )
-            .AddBindlessItem( renderer::rhi::BindlessLayoutItem::Samplers( 1, 1024 ) ) };
+            .AddBindlessItem( rhi::BindlessLayoutItem::TextureSRV( 0, 1024 ) )
+            .AddBindlessItem( rhi::BindlessLayoutItem::Samplers( 1, 1024 ) ) };
         mBindlessLayout = mDevice->CreateDescriptorTableLayout( bindlessLayout );
 
         // A pipeline layout describes what kind of group of resources we can bind
         // To a specific bind point. We can bind resources for Compute pipelines or Graphics pipelines, etc
         // This is handy if we have too many pipelines that share same layout for group of resources
         // we can just bind the resources once for all subsequent draws as long as the pipelines use same layout.
-        mPipelineLayoutHandle = mDevice->CreatePipelineLayout( renderer::rhi::PipelineLayoutCreateDescription{}
+        mPipelineLayoutHandle = mDevice->CreatePipelineLayout( rhi::PipelineLayoutCreateDescription{}
             .AddBindingLayout( mBindingLayoutHandle )
             .AddBindingLayout( mBindlessLayout ) );
 
-        auto graphicsPipelineDescription{ renderer::rhi::GraphicsPipelineDescription{}
+        auto graphicsPipelineDescription{ rhi::GraphicsPipelineDescription{}
             .AddShader( mPixelShader )
             .AddShader( mVertexShader )
             .SetInputLayout( mVertexInputLayout )
 
-            .SetDepthFormat( renderer::rhi::Format::eD32 )
-            .AddColorFormat( renderer::rhi::Format::eBGRA8_UNORM )
+            .SetDepthFormat( rhi::Format::eD32 )
+            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
 
 
-            .SetPolygonMode( renderer::rhi::PolygonMode::eFill )
-            .SetCullMode( renderer::rhi::CullMode::eCullBack )
-            .SetWindingOrder( renderer::rhi::WindingOrder::eCounterClockwise )
-            .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
+            .SetPolygonMode( rhi::PolygonMode::eFill )
+            .SetCullMode( rhi::CullMode::eCullBack )
+            .SetWindingOrder( rhi::WindingOrder::eCounterClockwise )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
             .SetPipelineLayout( mPipelineLayoutHandle ) };
         mPipeline = mDevice->CreatePipeline( graphicsPipelineDescription );
 
         mDescriptorTable = mDevice->CreateDescriptorTable( mBindlessLayout );
 
-        auto bindingSetDesc{ renderer::rhi::BindingTableDescription{}
-            .AddItem( renderer::rhi::BindingTableItem::Sampler( 0, mSamplerState.GetPtr() ) )
-            .AddItem( renderer::rhi::BindingTableItem::TextureSRV( 1, mSimpleTexture.GetPtr() ) )
-            .AddItem( renderer::rhi::BindingTableItem::ConstantBuffer( 2, mConstantBuffer.GetPtr() ) ) };
+        auto bindingSetDesc{ rhi::BindingTableDescription{}
+            .AddItem( rhi::BindingTableItem::Sampler( 0, mSamplerState.GetPtr() ) )
+            .AddItem( rhi::BindingTableItem::TextureSRV( 1, mSimpleTexture.GetPtr() ) )
+            .AddItem( rhi::BindingTableItem::ConstantBuffer( 2, mConstantBuffer.GetPtr() ) ) };
         mBindingSetHandle = mDevice->CreateBindingTable( bindingSetDesc, mBindingLayoutHandle );
 
-        ( void )mDevice->WriteDescriptorTable( mDescriptorTable, renderer::rhi::BindingTableItem::Sampler( 0, mSamplerState.GetPtr() ) );
-        ( void )mDevice->WriteDescriptorTable( mDescriptorTable, renderer::rhi::BindingTableItem::TextureSRV( 1, mSimpleTexture.GetPtr() ) );
+        ( void )mDevice->WriteDescriptorTable( mDescriptorTable, rhi::BindingTableItem::Sampler( 0, mSamplerState.GetPtr() ) );
+        ( void )mDevice->WriteDescriptorTable( mDescriptorTable, rhi::BindingTableItem::TextureSRV( 1, mSimpleTexture.GetPtr() ) );
 
         scene::SceneCameraDescription cameraDescription{
             .mFov = 45.0,

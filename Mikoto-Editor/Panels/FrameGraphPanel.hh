@@ -40,7 +40,7 @@
 
 #include <Panels/Panel.hh>
 
-#include <Renderer/Core/FrameGraphSnapshot.hh>
+#include <FrameGraph/FrameGraph.hh>
 
 namespace mikoto::editor {
     struct EditorState;
@@ -87,7 +87,7 @@ namespace mikoto::editor {
 
         /** A graph that a renderer has. */
         struct Entry {
-            const renderer::FrameGraph *mGraph{}; /**< Only to tell them apart: it may be gone already. */
+            const graphics::FrameGraph *mGraph{}; /**< Only to tell them apart: it may be gone already. */
             eastl::string mName{};
             core::u32 mGpuView{};
             core::f64 mMilliseconds{};
@@ -96,7 +96,7 @@ namespace mikoto::editor {
 
         /** A pass in the list beside the graph, whichever graph it is in. */
         struct ListedPass {
-            const renderer::FrameGraph *mGraph{};
+            const graphics::FrameGraph *mGraph{};
             eastl::string mName{};
             eastl::string mStep{};     /**< Of the pipeline: the graph has a box for each. */
             core::f64 mMilliseconds{}; /**< smoothed */
@@ -126,8 +126,8 @@ namespace mikoto::editor {
 
         // The data.
         auto Update() -> void;
-        auto TakeSnapshot( const renderer::FrameGraph &graph ) -> void;
-        auto UpdateNumbers( const renderer::FrameGraph &graph ) -> void;
+        auto TakeSnapshot( const graphics::FrameGraph &graph ) -> void;
+        auto UpdateNumbers( const graphics::FrameGraph &graph ) -> void;
         auto UpdateList() -> void;
         auto Arrange() -> void;
 
@@ -158,11 +158,11 @@ namespace mikoto::editor {
         auto DrawSplitter() -> void;
         auto DrawSelection() -> void;
         auto DrawPassDetails( core::u32 index ) -> void;
-        auto ListCode( const renderer::FGSnapshotPass &pass ) -> void;
+        auto ListCode( const graphics::FGSnapshotPass &pass ) -> void;
         auto DrawCode() -> void;
         auto DrawResourceDetails( core::u32 index ) -> void;
         auto DrawLargePicture( core::u32 index ) -> void;
-        auto DrawPictureOptions( const renderer::FGSnapshotResource &resource ) -> void;
+        auto DrawPictureOptions( const graphics::FGSnapshotResource &resource ) -> void;
 
         /** @p stages may be empty; else it has the stages of each resource, which show while the mouse is over its button. */
         auto DrawResourceButtons( core::cstr titleKey, eastl::span<const core::u32> resources, eastl::span<const core::u32> stages = {} ) -> void;
@@ -200,13 +200,13 @@ namespace mikoto::editor {
         // The graphs, and the one that is shown.
         eastl::vector<Entry> mEntries{};
         eastl::vector<ListedPass> mList{}; /**< In the order they ran. */
-        const renderer::FrameGraph *mShown{};
+        const graphics::FrameGraph *mShown{};
         eastl::string mShownName{}; /**< A graph that was made again is found by its name. */
         core::u64 mRevision{};
         core::f64 mSnapshotTime{};
         ankerl::unordered_dense::map<eastl::string, core::f64> mLastRuns{}; /**< When each pass ran last, in ImGui's seconds. */
 
-        renderer::FrameGraphSnapshot mGraph{};
+        graphics::FrameGraphSnapshot mGraph{};
         eastl::vector<FrameGraphPassNumbers> mNumbers{};
         core::f64 mMilliseconds{};
 

@@ -21,20 +21,20 @@
 #include <Core/Profiler.hh>
 #include <Core/String.hh>
 
-#include <Renderer/Core/CommandContext.hh>
-#include <Renderer/Core/LightUnits.hh>
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Core/WorldRenderState.hh>
-#include <Renderer/ForwardRenderer/Passes/AirModule.hh>
-#include <Renderer/ForwardRenderer/Passes/AmbientLightModule.hh>
-#include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
-#include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
+#include <FrameGraph/CommandContext.hh>
+#include <Graphics/Core/Light.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Core/WorldRenderState.hh>
+#include <Graphics/Forward/ViewFrame.hh>
+#include <Graphics/Modules/AirModule.hh>
+#include <Graphics/Modules/IndirectLightingModule.hh>
+#include <Graphics/Modules/CameraModule.hh>
+#include <Graphics/Modules/GeometryShadingModule.hh>
 #include <Particles/ParticleSimulationModule.hh>
-#include <Renderer/ForwardRenderer/Passes/DepthOfFieldModule.hh>
-#include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
-#include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
-#include <Renderer/ForwardRenderer/Passes/TransparencyModule.hh>
+#include <Graphics/Modules/DepthOfFieldModule.hh>
+#include <Graphics/Modules/PrepassModule.hh>
+#include <Graphics/Modules/ShadowMappingModule.hh>
+#include <Graphics/Modules/TransparencyModule.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
@@ -45,7 +45,7 @@
 namespace mikoto::particles {
 
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     // Two triangles per billboard, expanded in Particle_Vert.
     static constexpr u32 kBillboardVertices{ 6 };
@@ -123,23 +123,12 @@ namespace mikoto::particles {
         u64 mLights{};
     };
 
-    static auto GetGroupCount( u32 count, u32 groupSize ) -> u32 {
-        return ( count + groupSize - 1 ) / groupSize;
-    }
-
     static auto CreateBuffer( FrameGraph &graph, core::cstr name, u32 count, usize stride, rhi::BufferUsageFlags extra = rhi::BufferUsageFlagsBits::None ) -> FGBufferHandle {
         return graph.Create( FGBufferDescription{}
             .SetName( name )
             .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest | extra )
             .SetElementsSize( count, stride )
             .SetHeapType( rhi::HeapType::eDeviceLocal ) );
-    }
-
-    static auto CreateComputePipeline( FrameGraph &graph, eastl::string_view name, eastl::string_view shader ) -> FGPipelineHandle {
-        return graph.Create( FGPipelineDescription{}
-            .SetName( name )
-            .SetPipelineType( rhi::PipelineType::eCompute )
-            .PushShader( shader, FGStageType::eCompute ) );
     }
 
     ParticleSimulationModule::ParticleSimulationModule( rhi::RenderResolution resolution )
@@ -156,14 +145,14 @@ namespace mikoto::particles {
         }
     }
 
-    auto ParticleSimulationModule::SetScene( const scene::World *scene ) -> void {
-        mScene = scene;
-        mWorldState = scene ? scene->GetRenderState().GetPtr() : nullptr;
-        mGpuWorld = mWorldState ? mWorldState->FindExtension<ParticleGpuWorld>() : nullptr;
-    }
+    auto ParticleSimulationModule::Prepare( const ViewFrame &frame ) -> void {
+        mScene = frame.mWorld;
+        mCamera = frame.mCamera;
+        mFrameIndex = frame.mIndex;
+        mEnvironmentScale = frame.mEnvironment.mIntensity;
 
-    auto ParticleSimulationModule::SetCamera( const scene::Camera *camera ) -> void {
-        mCamera = camera;
+        mWorldState = mScene ? mScene->GetRenderState().GetPtr() : nullptr;
+        mGpuWorld = mWorldState ? mWorldState->FindExtension<ParticleGpuWorld>() : nullptr;
     }
 
     // The passes drawing billboards: the sorted draw, the transparency grid's two stages, and the
@@ -193,10 +182,6 @@ namespace mikoto::particles {
 
     auto ParticleSimulationModule::GetSurfacePasses() const -> eastl::span<const cstr> {
         return { kSurfacePasses.data(), kSurfacePasses.size() };
-    }
-
-    auto ParticleSimulationModule::SetEnvironmentScale( const f32 scale ) -> void {
-        mEnvironmentScale = scale;
     }
 
     auto ParticleSimulationModule::GetVisibleCount() const -> u32 {
@@ -242,7 +227,7 @@ namespace mikoto::particles {
         // A power of two of at least one block, so every pass of the network divides evenly.
         const auto total{ eastl::min( cpuParticles + mGpuThreads, kMaxRenderedParticles ) };
         mSortSize = total == 0 ? 0u : eastl::max( std::bit_ceil( total ), kSortBlock );
-        mPublishCollision = mGpuWorld && mCamera && mGpuWorld->ClaimCollision( this, RenderSystem::Get().GetFrameIndex() );
+        mPublishCollision = mGpuWorld && mCamera && mGpuWorld->ClaimCollision( this, mFrameIndex );
     }
 
     auto ParticleSimulationModule::GetDescriptor( TransferContext &context, const rhi::TextureHandle &texture ) -> u32 {
@@ -455,7 +440,7 @@ namespace mikoto::particles {
 
     auto ParticleSimulationModule::RegisterGatherPasses( FrameGraph &graph ) -> void {
         auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
-        info.mGatherPipeline = CreateComputePipeline( graph, "ParticleSimulation_GatherPipeline", "particles/ParticleGather_Comp.slang" );
+        info.mGatherPipeline = graph.CreateCompute( "ParticleSimulation_GatherPipeline", "particles/ParticleGather_Comp.slang" );
 
         graph.AddTask( FGTask::Compute( "ParticleSimulation_Gather", kPassGroup )
             .Reads( info.mSprites )
@@ -496,13 +481,13 @@ namespace mikoto::particles {
                     .mPoolCapacity = kGpuParticlePoolCapacity,
                     .mRecordCapacity = kMaxRenderedParticles,
                 } );
-                context.Dispatch( GetGroupCount( threads, kGpuParticleGroupSize ), 1, 1 );
+                context.DispatchThreads( threads, kGpuParticleGroupSize );
             } ) );
     }
 
     auto ParticleSimulationModule::RegisterSortPasses( FrameGraph &graph ) -> void {
         auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
-        info.mSortPipeline = CreateComputePipeline( graph, "ParticleSimulation_SortPipeline", "particles/ParticleSort_Comp.slang" );
+        info.mSortPipeline = graph.CreateCompute( "ParticleSimulation_SortPipeline", "particles/ParticleSort_Comp.slang" );
 
         // Every pass is registered for the largest list; those above this frame's size do not run.
         const auto add{ [this, &graph, &info]( eastl::string name, SortMode mode, u32 stage, u32 stride ) {
@@ -541,7 +526,7 @@ namespace mikoto::particles {
 
     auto ParticleSimulationModule::RegisterCollisionPasses( FrameGraph &graph ) -> void {
         auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
-        info.mCollisionPipeline = CreateComputePipeline( graph, "ParticleSimulation_CollisionPipeline", "particles/ParticleCollisionDepth_Comp.slang" );
+        info.mCollisionPipeline = graph.CreateCompute( "ParticleSimulation_CollisionPipeline", "particles/ParticleCollisionDepth_Comp.slang" );
 
         const auto depth{ graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget };
 
@@ -575,14 +560,14 @@ namespace mikoto::particles {
                     .mOutputSize = size,
                     .mSource = context.GetSRV( depth ),
                 } );
-                context.Dispatch( GetGroupCount( size.x, kCollisionDepthGroupSize ), GetGroupCount( size.y, kCollisionDepthGroupSize ), 1 );
+                context.DispatchThreads( size, kCollisionDepthGroupSize );
             } ) );
     }
 
     // After the shadows, the sky and the fog, right before the first billboard is drawn in color.
     auto ParticleSimulationModule::RegisterLightPass( FrameGraph &graph ) -> void {
         auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
-        info.mLightPipeline = CreateComputePipeline( graph, "ParticleSimulation_LightPipeline", "particles/ParticleLight_Comp.slang" );
+        info.mLightPipeline = graph.CreateCompute( "ParticleSimulation_LightPipeline", "particles/ParticleLight_Comp.slang" );
         const auto &shadows{ graph.GetData<ShadowMapInfo>() };
 
         auto task{ FGTask::Compute( "ParticleSimulation_Light", kPassGroup ) };
@@ -639,7 +624,7 @@ namespace mikoto::particles {
                     .mSampler = context.GetSampler( data.mSampler ),
                     .mAmbientScale = mEnvironmentScale,
                 } );
-                context.Dispatch( GetGroupCount( mSortSize, kLightGroupSize ), 1, 1 );
+                context.DispatchThreads( mSortSize, kLightGroupSize );
             } ) );
     }
 

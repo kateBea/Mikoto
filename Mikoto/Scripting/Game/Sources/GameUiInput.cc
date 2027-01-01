@@ -17,8 +17,8 @@
 #include <Platform/InputSystem.hh>
 #include <Platform/KeyCodes.hh>
 
-#include <Renderer/Gui/Canvas.hh>
-#include <Renderer/Gui/CanvasInput.hh>
+#include <Graphics/Modules/Canvas.hh>
+#include <Graphics/Modules/CanvasStream.hh>
 
 #include <Scripting/ScriptingService.hh>
 #include <Scripting/Game/GameControls.hh>
@@ -26,7 +26,7 @@
 
 namespace mikoto::scripting {
 
-    using renderer::CanvasNavigation;
+    using graphics::CanvasNavigation;
 
     // A held direction repeats after this long, then this often ( seconds ), like key repeat.
     static constexpr core::f32 kRepeatDelay{ 0.4f };
@@ -121,7 +121,7 @@ namespace mikoto::scripting {
             held.mDown = down;
 
             if ( fire ) {
-                renderer::NavigateCanvasInput( world, action );
+                graphics::NavigateCanvasInput( world, action );
             }
         }
     }

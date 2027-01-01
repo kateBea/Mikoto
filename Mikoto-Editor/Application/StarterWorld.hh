@@ -18,7 +18,7 @@
 #include <EASTL/unique_ptr.h>
 
 #include <Assets/AssetModel.hh>
-#include <Renderer/Core/SceneRenderer.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 #include <Scene/SceneCamera.hh>
 #include <Scene/World.hh>
 
@@ -71,14 +71,14 @@ namespace mikoto::editor {
          * @param cube Resident built-in cube prefab.
          * @return Retained GPU image owned by this preview's renderer.
          */
-        MKT_NODISCARD auto GetImage( renderer::rhi::IGpuDevice *device, asset::ModelHandle cube, StarterTemplate type ) -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto GetImage( rhi::IGpuDevice *device, asset::ModelHandle cube, StarterTemplate type ) -> rhi::TextureHandle;
 
         ~StarterWorldPreview();
 
     private:
         scene::WorldHandle mWorld{};
         scene::SceneCamera mCamera{};
-        eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
+        eastl::unique_ptr<graphics::ISceneRenderer> mRenderer{};
     };
 }
 

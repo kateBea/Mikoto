@@ -27,6 +27,18 @@ namespace mikoto::scene {
         mChanges.push_back( { .mRevision = GetRevision(), .mEntity = entity, .mMembership = membership } );
     }
 
+    auto GeometryChanges::NotifyMoved( const entt::entity entity ) -> void {
+        mMoved.push_back( entity );
+    }
+
+    auto GeometryChanges::ClearMoved() -> void {
+        mMoved.clear();
+    }
+
+    auto GeometryChanges::GetMoved() const -> eastl::span<const entt::entity> {
+        return mMoved;
+    }
+
     auto GeometryChanges::GetChangesSince( Revision cursor, bool &reset ) const -> eastl::span<const GeometryChange> {
         reset = cursor == 0 || cursor > GetRevision() ||
                 ( cursor != GetRevision() && ( mChanges.empty() || cursor < mChanges.front().mRevision - 1 ) );
@@ -76,6 +88,12 @@ namespace mikoto::scene {
     auto GeometryChangeSource::NotifyGeometryChanged( bool membership ) const -> void {
         if ( const auto changes{ mGeometryChanges.lock() } ) {
             changes->Notify( mGeometryEntity, membership );
+        }
+    }
+
+    auto GeometryChangeSource::NotifyMoved() const -> void {
+        if ( const auto changes{ mGeometryChanges.lock() } ) {
+            changes->NotifyMoved( mGeometryEntity );
         }
     }
 }// namespace mikoto::scene

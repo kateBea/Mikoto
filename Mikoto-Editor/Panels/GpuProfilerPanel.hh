@@ -24,8 +24,9 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/Core/FrameDebugger.hh>
-#include <Renderer/Core/GpuProfileSummary.hh>
+#include <FrameGraph/GpuProfileSummary.hh>
+
+#include <Graphics/Core/FrameDebugger.hh>
 
 #include <Panels/Panel.hh>
 
@@ -37,7 +38,7 @@ namespace mikoto::editor {
     /** What the GPU profiler is made with. */
     struct GpuProfilerPanelCreateInfo {
         EditorState *mState{};
-        renderer::rhi::IGpuDevice *mGpuDevice{};
+        rhi::IGpuDevice *mGpuDevice{};
 
         eastl::string mGroup{ "Other" };
         bool mIsToggleable{ true };
@@ -68,7 +69,7 @@ namespace mikoto::editor {
         struct Selection {
             eastl::string_view mName{};
             eastl::string_view mGroup{};
-            renderer::GpuQueue mQueue{};
+            graphics::GpuQueue mQueue{};
 
             auto operator==( const Selection & ) const -> bool = default;
         };
@@ -93,21 +94,21 @@ namespace mikoto::editor {
         auto DrawDetails() -> void;
         auto DrawCapabilities() const -> void;
 
-        auto DrawGroupRow( const renderer::GpuGroupSummary &group ) -> void;
-        auto DrawTimes( const renderer::GpuTiming &timing, const renderer::GpuTiming *pinned ) const -> void;
+        auto DrawGroupRow( const graphics::GpuGroupSummary &group ) -> void;
+        auto DrawTimes( const graphics::GpuTiming &timing, const graphics::GpuTiming *pinned ) const -> void;
 
         /** Where the frames shown were taken. */
         MKT_NODISCARD auto DescribeSource() const -> GpuProfileDocument;
 
         /** How long the chosen view, or the whole frame, took. */
-        MKT_NODISCARD auto GetMilliseconds( const renderer::GpuFrameCapture &frame ) const -> core::f64;
+        MKT_NODISCARD auto GetMilliseconds( const graphics::GpuFrameCapture &frame ) const -> core::f64;
 
         /** The frames shown, newest first. */
-        MKT_NODISCARD auto GetFrames() const -> eastl::vector<const renderer::GpuFrameCapture *>;
+        MKT_NODISCARD auto GetFrames() const -> eastl::vector<const graphics::GpuFrameCapture *>;
 
     private:
         EditorState *mEditorState{};
-        renderer::rhi::IGpuDevice *mGpuDevice{};
+        rhi::IGpuDevice *mGpuDevice{};
 
         // What is shown. Frames are only kept here while paused or read from a file.
         GpuProfileDocument mDocument{};
@@ -116,16 +117,16 @@ namespace mikoto::editor {
         bool mMeasuresAlone{};
         bool mPausesOnSpike{};
         core::u64 mCheckedFrame{}; /**< The newest one that PauseOnSpike has seen. */
-        core::u32 mView{ renderer::GpuView::kNone };
+        core::u32 mView{ graphics::GpuView::kNone };
         core::u32 mFrameCount{ 64 };
 
-        renderer::GpuFrameCapture mFrame{};
+        graphics::GpuFrameCapture mFrame{};
         core::u32 mFrameAge{};
-        renderer::GpuProfileSummary mSummary{};
+        graphics::GpuProfileSummary mSummary{};
         core::f64 mRefreshTime{};
         bool mIsOutdated{ true };
 
-        eastl::optional<renderer::GpuProfileSummary> mPinned{};
+        eastl::optional<graphics::GpuProfileSummary> mPinned{};
         eastl::optional<Selection> mSelection{};
         Order mOrder{ Order::eFrame };
         bool mIsAscending{};
@@ -135,8 +136,8 @@ namespace mikoto::editor {
         core::f64 mTimelineEnd{};
 
         // Which debuggers are installed, looked up when their menu opens.
-        eastl::array<bool, static_cast<core::usize>( renderer::FrameDebuggerType::eCount )> mInstalledDebuggers{};
-        renderer::FrameDebuggerType mWantedDebugger{ renderer::FrameDebuggerType::eNone };
+        eastl::array<bool, static_cast<core::usize>( graphics::FrameDebuggerType::eCount )> mInstalledDebuggers{};
+        graphics::FrameDebuggerType mWantedDebugger{ graphics::FrameDebuggerType::eNone };
     };
 }// namespace mikoto::editor
 

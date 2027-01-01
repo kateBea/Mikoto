@@ -74,7 +74,7 @@ namespace mikoto::asset {
         return vertices;
     }
 
-    auto SplitMorphTargets( eastl::vector<renderer::MorphTarget> &targets, const eastl::span<const u32> places ) -> void {
+    auto SplitMorphTargets( eastl::vector<graphics::MorphTarget> &targets, const eastl::span<const u32> places ) -> void {
         if ( targets.empty() ) {
             return;
         }
@@ -92,7 +92,7 @@ namespace mikoto::asset {
                 }
             }
 
-            eastl::vector<renderer::MorphDelta> split{};
+            eastl::vector<graphics::MorphDelta> split{};
 
             for ( u32 vertex{}; vertex < places.size(); ++vertex ) {
                 if ( const auto index{ deltas[places[vertex]] }; index != kStill ) {
@@ -106,14 +106,14 @@ namespace mikoto::asset {
         }
     }
 
-    auto RemapMorphTargets( eastl::vector<renderer::MorphTarget> &targets, const eastl::span<const u32> remap ) -> void {
+    auto RemapMorphTargets( eastl::vector<graphics::MorphTarget> &targets, const eastl::span<const u32> remap ) -> void {
         static constexpr u32 kGone{ ~u32{} };
         eastl::vector<ubyte> isTaken( remap.size() );
 
         for ( auto &target: targets ) {
             // Several vertices that became one are moved once.
             eastl::fill( isTaken.begin(), isTaken.end(), ubyte{} );
-            eastl::erase_if( target.mDeltas, [&]( renderer::MorphDelta &delta ) {
+            eastl::erase_if( target.mDeltas, [&]( graphics::MorphDelta &delta ) {
                 const auto place{ remap[delta.mVertex] };
 
                 if ( place == kGone || isTaken[place] != 0 ) {
@@ -127,7 +127,7 @@ namespace mikoto::asset {
         }
     }
 
-    auto HashMorphTargets( const eastl::vector<renderer::MorphTarget> &targets, const usize vertexCount ) -> eastl::vector<u64> {
+    auto HashMorphTargets( const eastl::vector<graphics::MorphTarget> &targets, const usize vertexCount ) -> eastl::vector<u64> {
         // 64-bit FNV-1a, a word at a time.
         static constexpr u64 kOffset{ 14695981039346656037ull };
         static constexpr u64 kPrime{ 1099511628211ull };

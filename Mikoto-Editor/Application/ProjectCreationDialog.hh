@@ -34,8 +34,8 @@ namespace mikoto::editor {
     struct ProjectCreationSettings {
         eastl::string mName{ "New Project" };
         eastl::string mLocation{};
-        eastl::optional<renderer::rhi::GraphicsAPI> mGraphicsApi{};// empty leaves it to the editor's preferences
-        renderer::SceneRenderSettings mRenderer{};
+        eastl::optional<rhi::GraphicsAPI> mGraphicsApi{};// empty leaves it to the editor's preferences
+        graphics::SceneRenderSettings mRenderer{};
         bool mCompressTextures{ true };
         bool mCompressScene{};
         ProjectTemplate mTemplate{};
@@ -60,10 +60,10 @@ namespace mikoto::editor {
 
     /** A list of the ways to smooth edges, MSAA once for each number of samples the device has.
      * Give it the row's width. @return Whether another was chosen. */
-    auto DrawAntiAliasingCombo( core::cstr id, renderer::rhi::IGpuDevice *device, renderer::QualityDescription &quality ) -> bool;
+    auto DrawAntiAliasingCombo( core::cstr id, rhi::IGpuDevice *device, graphics::QualityDescription &quality ) -> bool;
 
     /** The render resolution and anti-aliasing rows, shared by New Project and the scene viewer. */
-    auto DrawRendererSetupRows( renderer::rhi::IGpuDevice *device, renderer::QualityDescription &quality ) -> void;
+    auto DrawRendererSetupRows( rhi::IGpuDevice *device, graphics::QualityDescription &quality ) -> void;
 
     /** What the user chose this frame. */
     enum class ProjectCreationAction {
@@ -87,7 +87,7 @@ namespace mikoto::editor {
          * @param git Knows whether git is installed.
          * @return The user's action for this frame; failures can keep the form open.
          */
-        MKT_NODISCARD auto Draw( renderer::rhi::IGpuDevice *device, asset::ModelHandle cube, GitRepository &git ) -> ProjectCreationAction;
+        MKT_NODISCARD auto Draw( rhi::IGpuDevice *device, asset::ModelHandle cube, GitRepository &git ) -> ProjectCreationAction;
 
     private:
         // [Internal usage]
@@ -96,26 +96,26 @@ namespace mikoto::editor {
         auto Select( const ProjectTemplate &chosen ) -> void;
         auto SelectKind( const eastl::string &kind ) -> void;
 
-        auto DrawKinds( renderer::rhi::IGpuDevice *device ) -> void;
+        auto DrawKinds( rhi::IGpuDevice *device ) -> void;
         auto DrawKindList() -> void;
         /** @return Whether a template was double-clicked. */
-        MKT_NODISCARD auto DrawTemplates( renderer::rhi::IGpuDevice *device ) -> bool;
-        auto DrawDetails( renderer::rhi::IGpuDevice *device, const asset::ModelHandle &cube ) -> void;
+        MKT_NODISCARD auto DrawTemplates( rhi::IGpuDevice *device ) -> bool;
+        auto DrawDetails( rhi::IGpuDevice *device, const asset::ModelHandle &cube ) -> void;
         auto DrawDestination() -> void;
         auto DrawRepository( GitRepository &git ) -> void;
         MKT_NODISCARD auto DrawLowerPart( GitRepository &git ) -> ProjectCreationAction;
         MKT_NODISCARD auto DrawFooter() -> ProjectCreationAction;
 
         /** A template's picture. Few are read in one frame, so the window opens at once. */
-        MKT_NODISCARD auto GetPicture( renderer::rhi::IGpuDevice *device, const filesystem::Path &file ) -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto GetPicture( rhi::IGpuDevice *device, const filesystem::Path &file ) -> rhi::TextureHandle;
         /** The scene itself for one that is built in code, or its picture. */
-        MKT_NODISCARD auto GetLargePicture( renderer::rhi::IGpuDevice *device, const asset::ModelHandle &cube ) -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto GetLargePicture( rhi::IGpuDevice *device, const asset::ModelHandle &cube ) -> rhi::TextureHandle;
 
     private:
         ProjectCreationSettings mSettings{};
 
         eastl::vector<ProjectTemplate> mTemplates{};// sorted by kind
-        eastl::hash_map<eastl::string, renderer::rhi::TextureHandle> mPictures{};
+        eastl::hash_map<eastl::string, rhi::TextureHandle> mPictures{};
         core::u32 mPicturesToRead{};// how many more in this frame
         core::f32 mLowerHeight{};   // of what is below the templates, as it was drawn last
 

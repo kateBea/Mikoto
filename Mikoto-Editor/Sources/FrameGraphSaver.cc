@@ -41,7 +41,7 @@
 
 namespace mikoto::editor {
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     static constexpr cstr kTemplate{ "FrameGraph/Page.html" };
     static constexpr std::string_view kReportMark{ "{{report}}" }; /**< Where the page has its data. */

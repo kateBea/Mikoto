@@ -47,8 +47,8 @@
 #include <ImGui/Theme.hh>
 #include <ImGui/Utility.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/UserShaders/UserShader.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Modules/UserShaderWorld.hh>
 
 #include <Scripting/Behaviour/ProjectScripts.hh>
 #include <Scripting/Behaviour/ScriptBuilder.hh>
@@ -735,7 +735,7 @@ namespace mikoto::editor {
 
     // What the compiler says about a shader, which compiles whenever it is saved.
     auto ScriptEditor::RefreshShaderProblems( Document &document ) -> void {
-        auto *shaders{ renderer::RenderSystem::Get().GetUserShaders() };
+        auto *shaders{ graphics::RenderSystem::Get().GetUserShaders() };
 
         if ( !shaders ) {
             return;

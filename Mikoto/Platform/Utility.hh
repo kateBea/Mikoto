@@ -34,7 +34,7 @@
 
 #endif
 
-#if MIKOTO_MODULE_RENDERER
+#if MIKOTO_MODULE_GRAPHICS
 
 #include <SDL3/SDL.h>
 
@@ -95,7 +95,7 @@ namespace mikoto::platform {
 
     }// namespace windows
 
-#if MIKOTO_MODULE_RENDERER
+#if MIKOTO_MODULE_GRAPHICS
     inline constexpr char kOwnerProperty[]{ "mikoto.window.owner" };
 
     // Internal platform bridge. Client input and window code only need IWindow/InputSystem.
@@ -139,7 +139,7 @@ namespace mikoto::platform {
 #endif
 
 
-#if MIKOTO_MODULE_RENDERER
+#if MIKOTO_MODULE_GRAPHICS
     /**
      * Converts a Mikoto physical key to an SDL scancode for keyboard polling.
      * Uses the US-layout key positions; text input is handled separately.

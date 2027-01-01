@@ -28,7 +28,7 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/Texture.hh>
 
 #include <Scene/Components/SpriteComponents.hh>
 
@@ -119,7 +119,7 @@ namespace mikoto::editor {
     MKT_NODISCARD auto GetTurnedUvs( const scene::SpriteFrame &frame, scene::TileTurn turn ) -> eastl::array<ImVec2, 4>;
 
     /** The picture of a sheet once it is loaded, else none. */
-    MKT_NODISCARD auto GetSheetTexture( const scene::SpriteSheet &sheet ) -> renderer::rhi::TextureHandle;
+    MKT_NODISCARD auto GetSheetTexture( const scene::SpriteSheet &sheet ) -> rhi::TextureHandle;
 
     /** What the mouse does to a tile map from the button's press to its release; each is one undo step. */
     class TileGesture final {

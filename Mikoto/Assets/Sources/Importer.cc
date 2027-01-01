@@ -60,7 +60,7 @@ namespace mikoto::asset {
 
         if ( const auto lods{ node["LevelsOfDetail"] } ) {
             const auto mode{ lods["Mode"].as<core::u32>( 0 ) };
-            settings.mLods.mMode = mode < static_cast<core::u32>( renderer::MeshLodMode::eCount ) ? static_cast<renderer::MeshLodMode>( mode ) : renderer::MeshLodMode::eAutomatic;
+            settings.mLods.mMode = mode < static_cast<core::u32>( graphics::MeshLodMode::eCount ) ? static_cast<graphics::MeshLodMode>( mode ) : graphics::MeshLodMode::eAutomatic;
             settings.mLods.mQuality = lods["Quality"].as<core::f32>( settings.mLods.mQuality );
 
             for ( core::usize level{}; level < glm::min( lods["ScreenHeights"].size(), settings.mLods.mScreenHeights.size() ); ++level ) {
@@ -96,7 +96,7 @@ namespace mikoto::asset {
             node["AnimeMaterials"] = true;
         }
 
-        if ( mLods != renderer::MeshLodSettings{} ) {
+        if ( mLods != graphics::MeshLodSettings{} ) {
             auto lods{ node["LevelsOfDetail"] };
             lods["Mode"] = static_cast<core::u32>( mLods.mMode );
             lods["Quality"] = mLods.mQuality;
@@ -136,7 +136,7 @@ namespace mikoto::asset {
         file->Write( output.c_str() );
     }
 
-    ModelImporter::ModelImporter( renderer::rhi::IGpuDevice* device )
+    ModelImporter::ModelImporter( rhi::IGpuDevice* device )
         : mDevice{ device } {
     }
 }

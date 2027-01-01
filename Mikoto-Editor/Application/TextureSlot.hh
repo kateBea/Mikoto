@@ -21,14 +21,14 @@
 
 #include <Core/Types.hh>
 #include <Filesystem/Path.hh>
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/Texture.hh>
 
 namespace mikoto::editor {
 
     /** A texture that something uses, as DrawTextureSlot shows it. */
     struct TextureSlot {
         eastl::string_view mName{}; /**< on the left; empty where it already stands there */
-        renderer::rhi::TextureHandle mTexture{};
+        rhi::TextureHandle mTexture{};
         filesystem::Path mPath{};
         ImVec2 mSize{ 56.0f, 56.0f };
         core::cstr mPatterns{ "png,jpg,jpeg,tga,bmp,hdr,exr,ktx2" }; /**< what the file dialog shows */

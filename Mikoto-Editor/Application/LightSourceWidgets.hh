@@ -22,12 +22,12 @@
 
 #include <Material/SkyboxMaterial.hh>
 
-#include <Renderer/Core/Light.hh>
+#include <Graphics/Core/Light.hh>
 
 namespace mikoto::editor {
 
     /** A light's intensity in its own unit, with a button for the brightness of things everybody knows. */
-    auto DrawLightIntensity( core::cstr id, renderer::LightType type, renderer::LightObject &light ) -> void;
+    auto DrawLightIntensity( core::cstr id, graphics::LightType type, graphics::LightObject &light ) -> void;
 
     /** The same button for a surface that glows. @param nits Changed when one is picked. */
     auto DrawLuminancePresets( core::cstr id, core::f32 &nits ) -> bool;

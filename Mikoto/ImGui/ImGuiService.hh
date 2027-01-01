@@ -35,8 +35,8 @@
 
 #include <Platform/Window.hh>
 
-#include <Renderer/Rhi/Types.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Types.hh>
 
 #include <ImGui/ImGuiRenderer.hh>
 #include <ImGui/Utility.hh>
@@ -61,13 +61,13 @@ namespace mikoto::imgui {
      * frame inside the render system's:
      *
      * @code
-     * renderer::RenderSystem::Get()->PrepareFrame();
+     * graphics::RenderSystem::Get()->PrepareFrame();
      * imgui::ImGuiService::Get()->PrepareFrame();
      *
      * // Update, and draw the panels.
      *
      * imgui::ImGuiService::Get()->EndFrame();
-     * renderer::RenderSystem::Get()->SubmitFrame();
+     * graphics::RenderSystem::Get()->SubmitFrame();
      * @endcode
      */
     class ImGuiService final : public core::ServiceBase, public core::Singleton<ImGuiService> {
@@ -104,7 +104,7 @@ namespace mikoto::imgui {
         auto AddDrawTask( ImDrawList& list, DrawTask task ) -> void;
 
         MKT_NODISCARD auto PushFont( eastl::string_view str ) -> ImGuiScopedTextFont;
-        MKT_NODISCARD auto GetFinalComposition() const -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto GetFinalComposition() const -> rhi::TextureHandle;
 
         MKT_NODISCARD auto PushCodeFont( core::f32 scale = 1.0f ) -> ImGuiScopedTextFont;
         MKT_NODISCARD auto GetGpuMilliseconds() const -> core::f64;
@@ -112,7 +112,7 @@ namespace mikoto::imgui {
 
         /** The interface font in a heavier weight; null when its family has none that is known. */
         MKT_NODISCARD auto GetStrongFont() const -> ImFont*;
-        MKT_NODISCARD auto GetTextureID( const renderer::rhi::TextureHandle& texture, const ImageOptions& options = {} ) -> ImTextureID;
+        MKT_NODISCARD auto GetTextureID( const rhi::TextureHandle& texture, const ImageOptions& options = {} ) -> ImTextureID;
 
         ~ImGuiService() override = default;
 

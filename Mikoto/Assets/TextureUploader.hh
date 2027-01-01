@@ -24,22 +24,22 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/Rhi/CommandList.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Rhi/CommandList.hh>
+#include <Rhi/GpuDevice.hh>
 
 namespace mikoto::asset {
     struct Image;
 
     /** How a texture is left after its upload: any stage on the graphics queue may sample it. */
-    inline constexpr renderer::rhi::ResourceUsage kUploadedUsage{
-        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
-        .mAccess = renderer::rhi::BarrierAccessFlagsBits::ShaderSampledRead,
-        .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
+    inline constexpr rhi::ResourceUsage kUploadedUsage{
+        .mStages = rhi::PipelineStageFlagsBits::AllCommands,
+        .mAccess = rhi::BarrierAccessFlagsBits::ShaderSampledRead,
+        .mLayout = rhi::TextureLayoutBits::ShaderResource,
     };
 
     /** A moment on the graphics queue, for somebody who outlives the uploader. */
     struct UploadPoint {
-        renderer::rhi::FenceHandle mFence{};
+        rhi::FenceHandle mFence{};
         core::u64 mValue{};
 
         /** Whether the GPU Device got there. */
@@ -65,7 +65,7 @@ namespace mikoto::asset {
         static constexpr core::usize kBytesInFlight{ 2 * kBatchBytes };
 
     public:
-        explicit TextureUploader( renderer::rhi::IGpuDevice &device );
+        explicit TextureUploader( rhi::IGpuDevice &device );
 
         /**
          * Copies the texels now and uploads them with the next submission. Afterward the texture is in kUploadedUsage.
@@ -73,8 +73,8 @@ namespace mikoto::asset {
          * @param data For each layer all its mips, the largest first, in rows without gaps.
          * @throws std::invalid_argument When the bytes don't fill whole mips.
          */
-        auto Write( renderer::rhi::TextureHandle texture, const void *data, core::usize size ) -> void;
-        auto Write( renderer::rhi::TextureHandle texture, const Image &image ) -> void;
+        auto Write( rhi::TextureHandle texture, const void *data, core::usize size ) -> void;
+        auto Write( rhi::TextureHandle texture, const Image &image ) -> void;
 
         /** Hands what was written to the queue, without waiting for it. Does nothing when there is nothing. */
         auto Submit() -> void;
@@ -95,14 +95,14 @@ namespace mikoto::asset {
 
         /** Mapped memory that textures are copied from, filled front to back. */
         struct StagingBuffer {
-            renderer::rhi::BufferHandle mBuffer{};
+            rhi::BufferHandle mBuffer{};
             core::ubyte *mMemory{};
             core::usize mUsed{};
         };
 
         /** One submission. */
         struct Batch {
-            renderer::rhi::CommandListHandle mCommands{};
+            rhi::CommandListHandle mCommands{};
             eastl::vector<StagingBuffer> mStaging{};
             core::usize mBytes{};
             core::u64 mSubmission{}; /**< what the fence reaches with it */
@@ -118,7 +118,7 @@ namespace mikoto::asset {
         auto Wait( core::u64 submission ) -> void;
 
         /** Lays the mips out the way the device wants them and records their copy. */
-        auto CopyThroughStaging( Batch &batch, renderer::rhi::ITexture &texture, const void *data, eastl::span<const renderer::rhi::TextureUploadRegion> regions ) -> void;
+        auto CopyThroughStaging( Batch &batch, rhi::ITexture &texture, const void *data, eastl::span<const rhi::TextureUploadRegion> regions ) -> void;
 
         /** @param size In bytes. @return The buffer with that much room behind mUsed. */
         auto FindStaging( Batch &batch, core::usize size ) -> StagingBuffer &;
@@ -129,10 +129,10 @@ namespace mikoto::asset {
         MKT_NODISCARD auto HasOwnStaging() const -> bool;
 
     private:
-        renderer::rhi::IGpuDevice *mDevice{};
-        renderer::rhi::CopyAlignment mAlignment{};
+        rhi::IGpuDevice *mDevice{};
+        rhi::CopyAlignment mAlignment{};
 
-        renderer::rhi::FenceHandle mFence{}; /**< only with staging of its own */
+        rhi::FenceHandle mFence{}; /**< only with staging of its own */
         core::u64 mSubmitted{}; /**< What the fence reaches with the newest batch. */
 
         eastl::optional<Batch> mRecording{};
@@ -145,7 +145,7 @@ namespace mikoto::asset {
      * whoever has several pictures keeps a TextureUploader.
      * @return Empty when the device can't make one.
      */
-    MKT_NODISCARD auto CreateImageTexture( renderer::rhi::IGpuDevice &device, const Image &image, eastl::string_view name ) -> renderer::rhi::TextureHandle;
+    MKT_NODISCARD auto CreateImageTexture( rhi::IGpuDevice &device, const Image &image, eastl::string_view name ) -> rhi::TextureHandle;
 }
 
 #endif// MIKOTO_ASSETS_TEXTURE_UPLOADER_HH

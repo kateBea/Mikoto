@@ -30,7 +30,7 @@
 #include <Assets/AssetFont.hh>
 #include <Assets/TextureUploader.hh>
 
-#include <Renderer/Text/Font.hh>
+#include <Graphics/Modules/Font.hh>
 
 #include <Text/GlyphOutline.hh>
 #include <Text/GlyphPages.hh>
@@ -39,7 +39,7 @@ namespace mikoto::asset {
 
     /** Settings of the font factory. */
     struct FontFactoryCreateInfo {
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
     };
 
     /**
@@ -60,42 +60,42 @@ namespace mikoto::asset {
         auto Initialize() -> void override;
 
         /** The font with the glyphs of ASCII, or null, with a log entry, when it can't be read. */
-        MKT_NODISCARD auto LoadFont( const FontLoadDescription &description ) -> renderer::FontHandle;
+        MKT_NODISCARD auto LoadFont( const FontLoadDescription &description ) -> graphics::FontHandle;
 
         /** Makes what a text needs and the font does not have yet: glyphs, and the kerning of its neighbours. */
-        auto EnsureGlyphs( renderer::Font &font, eastl::span<const core::u32> codepoints ) -> void;
+        auto EnsureGlyphs( graphics::Font &font, eastl::span<const core::u32> codepoints ) -> void;
 
         /** The shape of a character, from the font or the fallback that has it. Empty for spaces and emoji. */
-        MKT_NODISCARD auto GetOutline( renderer::Font &font, core::u32 codepoint ) -> text::GlyphOutline;
+        MKT_NODISCARD auto GetOutline( graphics::Font &font, core::u32 codepoint ) -> text::GlyphOutline;
 
         /** The letters Aa, for a thumbnail. */
-        MKT_NODISCARD auto DrawSample( renderer::Font &font, core::u32 pixelSize ) -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto DrawSample( graphics::Font &font, core::u32 pixelSize ) -> rhi::TextureHandle;
 
         /**
          * Texels of a glyph page as a texture; null when there are none.
          * @param uploads Takes the texels; submitting them is the caller's.
          */
-        MKT_NODISCARD static auto UploadTexels( renderer::rhi::IGpuDevice &device, TextureUploader &uploads, const text::TexelData &texels, renderer::rhi::Format format ) -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD static auto UploadTexels( rhi::IGpuDevice &device, TextureUploader &uploads, const text::TexelData &texels, rhi::Format format ) -> rhi::TextureHandle;
 
     private:
         // [Internal usage]
-        MKT_NODISCARD auto OpenFont( const filesystem::Path &path, core::f32 pixelSize ) -> renderer::FontHandle;
-        MKT_NODISCARD auto GetFallbackFont( const filesystem::Path &path ) -> renderer::FontHandle;
+        MKT_NODISCARD auto OpenFont( const filesystem::Path &path, core::f32 pixelSize ) -> graphics::FontHandle;
+        MKT_NODISCARD auto GetFallbackFont( const filesystem::Path &path ) -> graphics::FontHandle;
 
-        auto AddOutlines( renderer::Font &font, eastl::span<const core::u32> codepoints ) -> void;
-        auto AddFallbacks( renderer::Font &font, eastl::span<const core::u32> codepoints ) -> void;
-        auto AddColorGlyphs( renderer::Font &font, eastl::span<const core::u32> codepoints ) -> void;
-        auto AddPage( renderer::Font &font, const text::GlyphPageData &page ) -> void;
+        auto AddOutlines( graphics::Font &font, eastl::span<const core::u32> codepoints ) -> void;
+        auto AddFallbacks( graphics::Font &font, eastl::span<const core::u32> codepoints ) -> void;
+        auto AddColorGlyphs( graphics::Font &font, eastl::span<const core::u32> codepoints ) -> void;
+        auto AddPage( graphics::Font &font, const text::GlyphPageData &page ) -> void;
 
         /** What the last glyphs were uploaded with; made for the first ones. */
         MKT_NODISCARD auto GetUploads() -> TextureUploader &;
 
     private:
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
         eastl::unique_ptr<TextureUploader> mUploads{};
 
         // Fallback fonts by path; many fonts share them.
-        ankerl::unordered_dense::map<eastl::string, renderer::FontHandle> mFallbackFonts{};
+        ankerl::unordered_dense::map<eastl::string, graphics::FontHandle> mFallbackFonts{};
 
         // Loads run on workers while the renderer asks for glyphs.
         std::recursive_mutex mMutex{};

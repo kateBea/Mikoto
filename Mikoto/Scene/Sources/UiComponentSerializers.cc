@@ -22,7 +22,7 @@
 
 #include <Material/TextMaterial.hh>
 
-#include <Renderer/Gui/Canvas.hh>
+#include <Graphics/Modules/Canvas.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/ComponentSerializer.hh>
@@ -57,7 +57,7 @@ namespace mikoto::scene {
         return { CanvasScalar( n[0] ), CanvasScalar( n[1] ) };
     }
 
-    static auto SerializeCanvas( const renderer::Canvas &canvas ) -> yaml::Node {
+    static auto SerializeCanvas( const graphics::Canvas &canvas ) -> yaml::Node {
         yaml::Node n;
         n["Version"] = 2;
         n["Overlay"] = canvas.IsOverlay();
@@ -115,7 +115,7 @@ namespace mikoto::scene {
                 c["PictureActor"] = command.mPictureActor;
             }
 
-            if ( command.mGamepadControl != renderer::kNoGamepadControl ) {
+            if ( command.mGamepadControl != graphics::kNoGamepadControl ) {
                 c["GamepadControl"] = command.mGamepadControl;
             }
 
@@ -123,7 +123,7 @@ namespace mikoto::scene {
                 c["ForTouch"] = true;
             }
 
-            if ( command.mType == renderer::CanvasCommandType::eDropdown || command.mType == renderer::CanvasCommandType::eList ) {
+            if ( command.mType == graphics::CanvasCommandType::eDropdown || command.mType == graphics::CanvasCommandType::eList ) {
                 c["Selected"] = command.mSelected;
             }
 
@@ -141,8 +141,8 @@ namespace mikoto::scene {
         return n;
     }
 
-    static auto DeserializeCanvas( const yaml::Node &n ) -> renderer::Canvas {
-        renderer::Canvas result;
+    static auto DeserializeCanvas( const yaml::Node &n ) -> graphics::Canvas {
+        graphics::Canvas result;
         const auto version{ n["Version"].as<core::u32>( 1 ) };
 
         if ( version < 1 || version > 2 ) {
@@ -164,11 +164,11 @@ namespace mikoto::scene {
         }
 
         for ( const auto &c: elements ) {
-            renderer::CanvasCommand command;
+            graphics::CanvasCommand command;
 
             if ( version >= 2 ) {
-                command.mId = c["Id"].as<renderer::CanvasElementId>();
-                command.mParentId = c["Parent"].as<renderer::CanvasElementId>( 0 );
+                command.mId = c["Id"].as<graphics::CanvasElementId>();
+                command.mParentId = c["Parent"].as<graphics::CanvasElementId>( 0 );
 
                 if ( !command.mId ) {
                     MKT_THROW_RUNTIME_ERROR( "Canvas widget requires a nonzero ID." );
@@ -179,16 +179,16 @@ namespace mikoto::scene {
             const int type = c["Type"].as<int>();
             const int layout = c["Layout"].as<int>( 0 );
 
-            if ( type < 0 || type > static_cast<int>( renderer::CanvasCommandType::eStick ) || layout < 0 || layout > 2 ) {
+            if ( type < 0 || type > static_cast<int>( graphics::CanvasCommandType::eStick ) || layout < 0 || layout > 2 ) {
                 MKT_THROW_RUNTIME_ERROR( "Invalid Canvas element type or layout." );
             }
 
-            command.mType = static_cast<renderer::CanvasCommandType>( type );
-            command.mInteractable = c["Interactable"].as<bool>( version >= 2 || command.mType >= renderer::CanvasCommandType::eButton );
+            command.mType = static_cast<graphics::CanvasCommandType>( type );
+            command.mInteractable = c["Interactable"].as<bool>( version >= 2 || command.mType >= graphics::CanvasCommandType::eButton );
             command.mVisible = c["Visible"].as<bool>( true );
             command.mEnabled = c["Enabled"].as<bool>( true );
             auto &t = command.mTransform;
-            t.mLayoutMode = static_cast<renderer::CanvasLayoutMode>( layout );
+            t.mLayoutMode = static_cast<graphics::CanvasLayoutMode>( layout );
             t.mUniformResize = c["UniformResize"].as<bool>( false );
             t.mAnchorMin = CanvasVector( c["AnchorMin"] );
             t.mAnchorMax = CanvasVector( c["AnchorMax"] );
@@ -218,7 +218,7 @@ namespace mikoto::scene {
             command.mEnd = CanvasVector( c["End"] );
             // Legacy lines stored endpoints in canvas coordinates. New widgets
             // store them locally so parenting does not apply translation twice.
-            if ( version == 1 && command.mType == renderer::CanvasCommandType::eLine ) {
+            if ( version == 1 && command.mType == graphics::CanvasCommandType::eLine ) {
                 const auto origin{ t.Resolve( result.GetReferenceSize() ).mPosition };
                 command.mStart -= origin;
                 command.mEnd -= origin;
@@ -246,14 +246,14 @@ namespace mikoto::scene {
             command.mIsPixelArt = c["PixelArt"].as<bool>( false );
             command.mPictureActor = c["PictureActor"].as<core::u64>( 0 );
             command.mIsForTouch = c["ForTouch"].as<bool>( false );
-            command.mGamepadControl = glm::clamp( c["GamepadControl"].as<int>( renderer::kNoGamepadControl ), renderer::kNoGamepadControl,
+            command.mGamepadControl = glm::clamp( c["GamepadControl"].as<int>( graphics::kNoGamepadControl ), graphics::kNoGamepadControl,
                 static_cast<int>( platform::GamepadButton::eCount ) - 1 );
             command.mSelected = glm::max( 0, c["Selected"].as<int>( 0 ) );
             const auto texture = c["TexturePath"].as<std::string>( "" );
             const auto font = c["FontPath"].as<std::string>( "" );
 
             if ( !texture.empty() ) {
-                command.SetTexture( asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( filesystem::Path{ texture.c_str() }, renderer::rhi::TextureDimension::eTexture2D ) );
+                command.SetTexture( asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( filesystem::Path{ texture.c_str() }, rhi::TextureDimension::eTexture2D ) );
             }
 
             if ( !font.empty() ) {

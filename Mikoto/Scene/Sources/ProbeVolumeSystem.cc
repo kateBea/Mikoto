@@ -23,11 +23,12 @@
 #include <Core/Profiler.hh>
 #include <Core/String.hh>
 
-#include <Renderer/Core/MeshRenderData.hh>
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Core/WorldRenderState.hh>
-#include <Renderer/ProbeVolumes/ProbeVolumeScene.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Graphics/Core/MeshRenderData.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Core/WorldRenderState.hh>
+#include <Graphics/Modules/ProbeVolumes.hh>
+
+#include <Rhi/GpuDevice.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/Components/ProbeVolumeComponent.hh>
@@ -47,7 +48,7 @@ namespace mikoto::scene {
 
     // The file is the actor's; its stamp says which place and settings it was baked with, in millimetres and
     // counted from the world's origin wherever that is now.
-    static auto GetBakeFile( const World &world, const core::u64 volume, const renderer::ProbeVolumeDescription &description ) -> renderer::ProbeVolumeFile {
+    static auto GetBakeFile( const World &world, const core::u64 volume, const graphics::ProbeVolumeDescription &description ) -> graphics::ProbeVolumeFile {
         const auto &scene{ world.GetSourcePath() };
 
         if ( scene.IsEmpty() ) {
@@ -80,14 +81,14 @@ namespace mikoto::scene {
     }
 
     auto ProbeVolumeSystem::CanBake() -> bool {
-        const auto *rendering{ renderer::RenderSystem::GetPtr() };
+        const auto *rendering{ graphics::RenderSystem::GetPtr() };
         const auto *device{ rendering ? rendering->GetGpuDevice() : nullptr };
 
         if ( !device ) {
             return false;
         }
 
-        for ( const auto feature: { renderer::rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines, renderer::rhi::GpuFeatureSupportFlagsBits::RayQueries } ) {
+        for ( const auto feature: { rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines, rhi::GpuFeatureSupportFlagsBits::RayQueries } ) {
             if ( !device->IsFeatureSupported( feature ) || !device->IsFeatureRequested( feature ) ) {
                 return false;
             }
@@ -96,11 +97,11 @@ namespace mikoto::scene {
         return true;
     }
 
-    auto ProbeVolumeSystem::Bake( World &world, const core::u64 volume, const renderer::ProbeVolumeDescription &description, renderer::ProbeVolumeFile file ) -> void {
+    auto ProbeVolumeSystem::Bake( World &world, const core::u64 volume, const graphics::ProbeVolumeDescription &description, graphics::ProbeVolumeFile file ) -> void {
         MKT_BEGIN_PROFILER();
 
         struct Placed {
-            renderer::MeshRenderDataHandle mMesh{};
+            graphics::MeshRenderDataHandle mMesh{};
             core::float4x4 mToVolume{};
         };
 
@@ -114,13 +115,13 @@ namespace mikoto::scene {
             }
         }
 
-        auto &probes{ world.GetRenderState()->GetExtension<renderer::ProbeVolumeWorld>() };
-        probes.SetState( volume, renderer::ProbeVolumeState::eBaking );
+        auto &probes{ world.GetRenderState()->GetExtension<graphics::ProbeVolumeWorld>() };
+        probes.SetState( volume, graphics::ProbeVolumeState::eBaking );
 
         // A large scene has many triangles: a worker looks where they are.
         threading::TaskService::Get()->ExecuteWorkerTask(
             [state = world.GetRenderState(), volume, description, file = eastl::move( file ), meshes = eastl::move( meshes )]() {
-                renderer::ProbeLayoutBuilder builder{ description };
+                graphics::ProbeLayoutBuilder builder{ description };
 
                 for ( const auto &[mesh, toVolume]: meshes ) {
                     const auto positions{ mesh->GetPositions() };
@@ -137,7 +138,7 @@ namespace mikoto::scene {
                     }
                 }
 
-                auto request{ eastl::make_shared<renderer::ProbeVolumeBakeRequest>( renderer::ProbeVolumeBakeRequest{
+                auto request{ eastl::make_shared<graphics::ProbeVolumeBakeRequest>( graphics::ProbeVolumeBakeRequest{
                     .mVolume = volume,
                     .mDescription = description,
                     .mFile = file,
@@ -146,8 +147,8 @@ namespace mikoto::scene {
 
                 threading::TaskService::Get()->PushMainThreadTask( [state, request]() mutable {
                     // Another one may have begun, or the volume may be gone.
-                    if ( auto &probes{ state->GetExtension<renderer::ProbeVolumeWorld>() };
-                         probes.GetState( request->mVolume ) == renderer::ProbeVolumeState::eBaking ) {
+                    if ( auto &probes{ state->GetExtension<graphics::ProbeVolumeWorld>() };
+                         probes.GetState( request->mVolume ) == graphics::ProbeVolumeState::eBaking ) {
                         probes.Bake( eastl::move( *request ) );
                     }
                 } );
@@ -169,9 +170,9 @@ namespace mikoto::scene {
             const auto id{ static_cast<core::u64>( tag.GetGuid() ) };
             live.push_back( id );
 
-            const auto description{ renderer::GetProbeVolumeDescription( volume, transform.GetWorldTransform() ) };
+            const auto description{ graphics::GetProbeVolumeDescription( volume, transform.GetWorldTransform() ) };
             auto file{ GetBakeFile( world, id, description ) };
-            auto &probes{ world.GetRenderState()->GetExtension<renderer::ProbeVolumeWorld>() };
+            auto &probes{ world.GetRenderState()->GetExtension<graphics::ProbeVolumeWorld>() };
             auto &state{ mVolumes[id] };
 
             if ( volume.mBakeRequests != state.mBakeRequests ) {
@@ -193,11 +194,11 @@ namespace mikoto::scene {
 
             if ( !probes.Load( id, file ) ) {
                 const bool exists{ !file.mPath.IsEmpty() && file.mPath.Exists() };
-                probes.SetState( id, exists ? renderer::ProbeVolumeState::eOutOfDate : renderer::ProbeVolumeState::eMissing );
+                probes.SetState( id, exists ? graphics::ProbeVolumeState::eOutOfDate : graphics::ProbeVolumeState::eMissing );
             }
         }
 
-        if ( auto *probes{ world.GetRenderState()->FindExtension<renderer::ProbeVolumeWorld>() } ) {
+        if ( auto *probes{ world.GetRenderState()->FindExtension<graphics::ProbeVolumeWorld>() } ) {
             probes->Retain( live );
         }
 

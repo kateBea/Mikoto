@@ -31,10 +31,11 @@
 
 #include <Assets/AssetModel.hh>
 
-#include <Renderer/Rhi/Types.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/Core/ThumbnailRenderer.hh>
+#include <Graphics/Core/SceneRenderer.hh>
+#include <Graphics/Core/ThumbnailRenderer.hh>
+
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Types.hh>
 
 #include <Scene/World.hh>
 #include <Scene/Actor.hh>
@@ -68,17 +69,17 @@ namespace mikoto::editor {
     private:
         eastl::string mName{};
 
-        renderer::rhi::IGpuDevice* mDevice{};
+        rhi::IGpuDevice* mDevice{};
 
-        renderer::rhi::TextureHandle mColorImage{};
-        renderer::rhi::TextureHandle mDepthImage{};
+        rhi::TextureHandle mColorImage{};
+        rhi::TextureHandle mDepthImage{};
 
-        renderer::rhi::ShaderModuleHandle mVertexShader{};
-        renderer::rhi::ShaderModuleHandle mPixelShader{};
+        rhi::ShaderModuleHandle mVertexShader{};
+        rhi::ShaderModuleHandle mPixelShader{};
 
-        renderer::rhi::CommandListHandle mCommandList{};
+        rhi::CommandListHandle mCommandList{};
 
-        renderer::rhi::PipelineHandle mPipeline{};
+        rhi::PipelineHandle mPipeline{};
 
         bool mIsImguiWindowActive{ false };
 

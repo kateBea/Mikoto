@@ -73,9 +73,9 @@ namespace mikoto::editor {
             }
 
             settings.mRenderer = ReadEnum( document["Renderer"], ViewerRenderer::ePathTracer, settings.mRenderer );
-            settings.mResolution = ReadEnum( document["Resolution"], renderer::rhi::RenderResolution::e3120P, settings.mResolution );
-            settings.mAntiAliasing = ReadEnum( document["AntiAliasing"], renderer::AntiAliasing::eTemporal, settings.mAntiAliasing );
-            settings.mMultisampling = ReadEnum( document["Multisampling"], renderer::rhi::Multisampling::eMsaaX16, settings.mMultisampling );
+            settings.mResolution = ReadEnum( document["Resolution"], rhi::RenderResolution::e3120P, settings.mResolution );
+            settings.mAntiAliasing = ReadEnum( document["AntiAliasing"], graphics::AntiAliasing::eTemporal, settings.mAntiAliasing );
+            settings.mMultisampling = ReadEnum( document["Multisampling"], rhi::Multisampling::eMsaaX16, settings.mMultisampling );
             settings.mCompressTextures = document["CompressTextures"].as<bool>( settings.mCompressTextures );
             settings.mEnvironment = ReadEnum( document["Environment"], ViewerEnvironment::eColor, settings.mEnvironment );
             settings.mEnvironmentImage = filesystem::Path{ document["EnvironmentImage"].as<std::string>( "" ).c_str() };
@@ -120,7 +120,7 @@ namespace mikoto::editor {
         stream << out.c_str();
     }
 
-    auto SceneViewerSettings::ApplyTo( renderer::SceneRenderSettings &settings ) const -> void {
+    auto SceneViewerSettings::ApplyTo( graphics::SceneRenderSettings &settings ) const -> void {
         settings.mQuality.SetResolution( mResolution ).SetAntiAliasing( mAntiAliasing ).SetMultisampling( mMultisampling );
         settings.mRayTracing.mPathTracingEnabled = mRenderer == ViewerRenderer::ePathTracer && scripting::GameSettings::IsRayTracingSupported();
     }
@@ -256,7 +256,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto SceneViewerDialog::Draw( renderer::rhi::IGpuDevice *device ) -> SceneViewerAction {
+    auto SceneViewerDialog::Draw( rhi::IGpuDevice *device ) -> SceneViewerAction {
         static constexpr core::cstr kRenderers[]{ "scene_viewer_raster", "scene_viewer_path_tracer" };
         static constexpr core::cstr kLighting[]{ "scene_viewer_file_lights", "scene_viewer_sun", "scene_viewer_file_lights_and_sun" };
         static constexpr core::cstr kCameras[]{ "scene_viewer_file_camera", "scene_viewer_framed_camera" };
@@ -300,7 +300,7 @@ namespace mikoto::editor {
             ( void )OptionCombo<ViewerRenderer>( "##ViewerRenderer", mSettings.mRenderer, kRenderers, ViewerRenderer::eRaster,
                 [rayTracing]( ViewerRenderer option ) { return option == ViewerRenderer::ePathTracer && !rayTracing; } );
 
-            auto quality{ renderer::QualityDescription{}.SetResolution( mSettings.mResolution ).SetAntiAliasing( mSettings.mAntiAliasing ).SetMultisampling( mSettings.mMultisampling ) };
+            auto quality{ graphics::QualityDescription{}.SetResolution( mSettings.mResolution ).SetAntiAliasing( mSettings.mAntiAliasing ).SetMultisampling( mSettings.mMultisampling ) };
             DrawRendererSetupRows( device, quality );
             mSettings.mResolution = quality.mResolution;
             mSettings.mAntiAliasing = quality.mAntiAliasing;

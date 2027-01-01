@@ -30,8 +30,8 @@
 
 #include <Project/Project.hh>
 
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Texture.hh>
 
 #include <Application/ExportJob.hh>
 
@@ -44,7 +44,7 @@ namespace mikoto::editor {
     struct ExportPanelCreateInfo {
         EditorState *mState{};
         BackgroundTasks *mTasks{};
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
 
         eastl::function<project::Project *()> mGetProject{};
         eastl::function<bool()> mIsBusy{};      /**< while the editor loads, saves or asks something */
@@ -140,7 +140,7 @@ namespace mikoto::editor {
     private:
         EditorState *mState{};
         BackgroundTasks *mTasks{};
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
         eastl::function<project::Project *()> mGetProject{};
         eastl::function<bool()> mIsBusy{};
         eastl::function<void()> mSaveProject{};
@@ -156,7 +156,7 @@ namespace mikoto::editor {
         std::filesystem::path mPhoneTool{};
 
         filesystem::Path mIconFile{};
-        renderer::rhi::TextureHandle mIcon{};
+        rhi::TextureHandle mIcon{};
 
         eastl::shared_ptr<Search> mSearch{};
         bool mIsSearchWanted{};

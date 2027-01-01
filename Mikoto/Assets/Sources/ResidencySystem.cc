@@ -55,7 +55,7 @@ namespace mikoto::asset {
     // Sizes grow again only when they would leave a tenth of the budget, or they would go back and forth.
     static constexpr f64 kGrowthShare{ 0.9 };
 
-    ResidencySystem::ResidencySystem( renderer::rhi::IGpuDevice &device, renderer::MemoryShares &shares )
+    ResidencySystem::ResidencySystem( rhi::IGpuDevice &device, graphics::MemoryShares &shares )
         : mDevice{ MKT_ADDRESSOF( device ) },
           mShares{ MKT_ADDRESSOF( shares ) } {
         mStatistics.mLargestSize = Texture::kWholeSize;
@@ -94,7 +94,7 @@ namespace mikoto::asset {
         const auto now{ Clock::now() };
 
         ApplyArrivals();
-        mShares->Report( renderer::MemoryUser::eTextures, GetHeldBytes(),
+        mShares->Report( graphics::MemoryUser::eTextures, GetHeldBytes(),
             mSettings.mTextureLimitBytes > 0 ? eastl::min( mSettings.mTextureLimitBytes, mStatistics.mWantedBytes ) : mStatistics.mWantedBytes );
 
         if ( !hasArrivals && now - mLastPlan < kPlanInterval ) {
@@ -243,7 +243,7 @@ namespace mikoto::asset {
             mStatistics.mTextureBytes += texture->GetStreamLevels()[texture->GetFirstLevel()].mBytes;
         }
 
-        const auto automatic{ mShares->GetLimit( renderer::MemoryUser::eTextures ) };
+        const auto automatic{ mShares->GetLimit( graphics::MemoryUser::eTextures ) };
         mStatistics.mTextureBudgetBytes = mSettings.mTextureLimitBytes > 0 ? eastl::min( mSettings.mTextureLimitBytes, automatic ) : automatic;
         mStatistics.mWantedBytes = GetWantedBytes( textures, Texture::kWholeSize );
 
@@ -371,7 +371,7 @@ namespace mikoto::asset {
                     image->mKind = kind;
 
                     auto resource{ mDevice->CreateTexture( DescribeTexture( *image )
-                        .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) ) };
+                        .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource ) ) };
 
                     if ( resource ) {
                         resource->SetDebugName( string::Format( "Texture: {}", path.GetC_Str() ) );

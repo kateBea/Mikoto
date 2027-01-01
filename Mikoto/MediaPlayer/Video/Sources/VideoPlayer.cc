@@ -27,7 +27,7 @@
 namespace mikoto::mediaplayer {
 
     using namespace mikoto::core;
-    using namespace mikoto::renderer::rhi;
+    using namespace mikoto::rhi;
 
     // Decodes in flight per player, and output surfaces when the DPB is not also the output.
     static constexpr usize kMaxDecodesInFlight{ 4 };

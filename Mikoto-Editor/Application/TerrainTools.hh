@@ -25,9 +25,8 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Renderer/Terrain/TerrainBrush.hh>
-#include <Renderer/Terrain/TerrainLayers.hh>
-#include <Renderer/Terrain/TerrainStroke.hh>
+#include <Graphics/Modules/TerrainEditing.hh>
+#include <Graphics/Modules/TerrainMaps.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
@@ -48,9 +47,9 @@ namespace mikoto::editor {
         TerrainEditMode mMode{ TerrainEditMode::eManage };
 
         /** The tool of the sculpt mode; the paint mode has one of its own. */
-        renderer::TerrainTool mSculptTool{ renderer::TerrainTool::eSculpt };
-        renderer::TerrainBrush mBrush{};
-        renderer::TerrainToolSettings mSettings{};
+        graphics::TerrainTool mSculptTool{ graphics::TerrainTool::eSculpt };
+        graphics::TerrainBrush mBrush{};
+        graphics::TerrainToolSettings mSettings{};
 
         /** The file of the brush's mask. */
         filesystem::Path mMaskFile{};
@@ -59,7 +58,7 @@ namespace mikoto::editor {
         bool mIsStamping{};
 
         /** What the copy tool picked up. */
-        renderer::TerrainClip mClip{};
+        graphics::TerrainClip mClip{};
 
         /** The edit layer strokes go to. */
         core::u32 mEditLayer{};
@@ -67,21 +66,21 @@ namespace mikoto::editor {
         /** The brush follows the mouse in the viewport. */
         bool mEnabled{};
 
-        MKT_NODISCARD auto GetTool() const -> renderer::TerrainTool;
+        MKT_NODISCARD auto GetTool() const -> graphics::TerrainTool;
 
         /** Whether a click places a mask once: a stamp, or ground from the copy tool. */
         MKT_NODISCARD auto PlacesMask() const -> bool;
 
         /** The brush as the current tool uses it. */
-        MKT_NODISCARD auto GetBrush() const -> renderer::TerrainBrush;
+        MKT_NODISCARD auto GetBrush() const -> graphics::TerrainBrush;
     };
 
     /** Everything about a terrain that its tools change. The maps are shared, not copied. */
     struct TerrainSnapshot {
-        renderer::TerrainMaps mMaps{};
-        renderer::TerrainMaps mMapsBelowLayers{};
-        eastl::vector<renderer::TerrainEditLayer> mLayers{};
-        renderer::TerrainSurfaceSettings mSurface{};
+        graphics::TerrainMaps mMaps{};
+        graphics::TerrainMaps mMapsBelowLayers{};
+        eastl::vector<graphics::TerrainEditLayer> mLayers{};
+        graphics::TerrainSurfaceSettings mSurface{};
 
         MKT_NODISCARD auto operator==( const TerrainSnapshot & ) const -> bool = default;
     };
@@ -129,7 +128,7 @@ namespace mikoto::editor {
         auto Mirror( EditorState &state, core::u32 axis, bool fromHigher ) -> void;
 
         /** Replaces the material weights, as one step of the paint mode. */
-        auto SetPaint( EditorState &state, const renderer::TerrainPaintMapHandle &paint ) -> void;
+        auto SetPaint( EditorState &state, const graphics::TerrainPaintMapHandle &paint ) -> void;
 
         MKT_NODISCARD auto IsActive() const -> bool;
 
@@ -137,7 +136,7 @@ namespace mikoto::editor {
         MKT_NODISCARD auto GetStart() const -> core::float2;
 
         /** How the mask is turned while it's placed. */
-        MKT_NODISCARD auto GetPlacement() const -> const renderer::TerrainDab &;
+        MKT_NODISCARD auto GetPlacement() const -> const graphics::TerrainDab &;
 
         /** Why the tool does nothing here; empty when it works. */
         MKT_NODISCARD auto GetProblem() const -> const eastl::string &;
@@ -148,7 +147,7 @@ namespace mikoto::editor {
         auto Place( const EditorState &state ) -> void;
         auto PlaceDabs( const EditorState &state, core::float2 position, bool reverse ) -> void;
         auto Work( const EditorState &state, core::f32 seconds, bool reverse ) -> void;
-        auto Commit( EditorState &state, const renderer::TerrainMaps &maps ) -> void;
+        auto Commit( EditorState &state, const graphics::TerrainMaps &maps ) -> void;
 
         MKT_NODISCARD auto GetLandscape() -> scene::LandscapeComponent *;
 
@@ -160,9 +159,9 @@ namespace mikoto::editor {
         core::u64 mActor{};
 
         // The gesture in progress.
-        eastl::optional<renderer::TerrainStroke> mStroke{};
+        eastl::optional<graphics::TerrainStroke> mStroke{};
         TerrainSnapshot mBefore{};
-        renderer::TerrainMaps mFitted{};// the terrain before the stroke, on its own grid
+        graphics::TerrainMaps mFitted{};// the terrain before the stroke, on its own grid
         bool mHasChanged{};
         core::f32 mPending{};// seconds since the brush last worked
 
@@ -171,9 +170,9 @@ namespace mikoto::editor {
         core::f32 mStartHeight{};
 
         // A mask that is being placed: how it lies, how high it is, and what of it is on the ground.
-        renderer::TerrainDab mPlacement{};
+        graphics::TerrainDab mPlacement{};
         core::f32 mPlacementHeight{};
-        eastl::optional<renderer::TerrainDab> mPlaced{};
+        eastl::optional<graphics::TerrainDab> mPlaced{};
         core::f32 mPlacedHeight{};
 
         // The masks of an alpha stroke: the last one, and how the next ones vary.

@@ -37,7 +37,7 @@
 
 #include <Math/Bounds.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 
 #include <Scene/SceneCamera.hh>
 #include <Scene/World.hh>
@@ -46,7 +46,7 @@ namespace mikoto::editor {
 
     /** How a CharacterPreview shows its model. */
     struct PreviewLook {
-        renderer::FinalImageType mImage{ renderer::FinalImageType::eTonemap_Output };
+        graphics::FinalImageType mImage{ graphics::FinalImageType::eTonemap_Output };
         eastl::optional<core::u32> mLod{}; /**< the level of detail of all of it; empty has each mesh choose, as in a scene */
         core::u32 mHighlighted{};          /**< an entity of the preview's world, zero for none */
 
@@ -128,7 +128,7 @@ namespace mikoto::editor {
 
     private:
         eastl::unique_ptr<scene::World> mWorld{};
-        eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
+        eastl::unique_ptr<graphics::ISceneRenderer> mRenderer{};
         scene::SceneCamera mCamera{};
 
         PreviewLook mLook{};

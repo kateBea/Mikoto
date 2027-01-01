@@ -25,7 +25,7 @@
 
 #include <Material/SurfaceMaterial.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 #include <ImGui/Utility.hh>
 #include <ImGui/ImGuiWidget.hh>
@@ -39,8 +39,8 @@ namespace mikoto::editor {
 
     // Display gamma of the showcase view.
     using namespace core;
-    using namespace renderer;
-    using namespace renderer::rhi;
+    using namespace graphics;
+    using namespace rhi;
     using namespace scene;
 
     EditorPathTraceDebugModule::EditorPathTraceDebugModule()
@@ -51,10 +51,10 @@ namespace mikoto::editor {
         core::cstr stage{ "loading showcase assets" };
 
         try {
-            auto* device{ renderer::RenderSystem::Get()->GetGpuDevice() };
+            auto* device{ graphics::RenderSystem::Get()->GetGpuDevice() };
 
-            if ( !device->IsFeatureSupported( renderer::rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) ||
-                 !device->IsFeatureRequested( renderer::rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) ) {
+            if ( !device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) ||
+                 !device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) ) {
                 MKT_THROW_RUNTIME_ERROR( "This showcase requires Vulkan ray tracing or D3D12 DXR." );
             }
 
@@ -168,13 +168,12 @@ namespace mikoto::editor {
             }
 
             ImGui::SameLine();
-            const auto &diagnostics{ GetDiagnostics( *mRenderer ) };
-            ImGui::Text( MKT_LOC( "editor_path_trace_debug_module_samples" ).c_str(), diagnostics.GetPathSampleCount() );
+            ImGui::Text( MKT_LOC( "editor_path_trace_debug_module_samples" ).c_str(), ReadStatistics( *mRenderer ).mPathSamples );
 
             try {
                 mRenderer->PrepareView( { .mWorld = mScene.get(), .mCamera = &mCamera } );
                 mRenderer->Render();
-                const auto& error{ diagnostics.GetRayTracingError() };
+                const auto error{ ReadStatistics( *mRenderer ).mRayTracingError };
 
                 if ( !error.empty() ) {
                     ImGui::TextWrapped( "%s", error.c_str() );
@@ -198,7 +197,7 @@ namespace mikoto::editor {
     }
 
     auto EditorPathTraceDebugModule::OnDestroy() -> void {
-        renderer::RenderSystem::Get()->GetGpuDevice()->WaitIdle();
+        graphics::RenderSystem::Get()->GetGpuDevice()->WaitIdle();
 
         if ( mRenderer ) {
             mRenderer->Shutdown();

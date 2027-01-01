@@ -27,7 +27,7 @@
 
 #include <Assets/Image.hh>
 
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Rhi/GpuDevice.hh>
 
 namespace mikoto::asset {
 
@@ -92,14 +92,14 @@ namespace mikoto::asset {
      * @param kind Color is read through an sRGB format, so the hardware blends linear light.
      * @returns Corresponding texture format.
      */
-    MKT_NODISCARD auto GetTextureFormat( ImageFormat format, TextureKind kind = TextureKind::eImage ) -> renderer::rhi::Format;
+    MKT_NODISCARD auto GetTextureFormat( ImageFormat format, TextureKind kind = TextureKind::eImage ) -> rhi::Format;
 
     /**
      * A 2D texture with an image's size, mips and format, to copy its pixels into ( TextureUploader ).
      * Callers add its name and usage.
      * @returns Description to create the texture from.
      */
-    MKT_NODISCARD auto DescribeTexture( const Image& image ) -> renderer::rhi::TextureCreateDescription;
+    MKT_NODISCARD auto DescribeTexture( const Image& image ) -> rhi::TextureCreateDescription;
 
     /**
      * HDR retains floating-point samples. preserve16Bit promotes 16-bit LDR data

@@ -22,12 +22,12 @@
 #include <Application/RendererTools.hh>
 #include <Application/RendererTopics.hh>
 
-#include <Renderer/Core/LightUnits.hh>
-#include <Renderer/RayTracing/RayTracing.hh>
+#include <Graphics/Core/Light.hh>
+#include <Graphics/Modules/RayTracing.hh>
 
 namespace mikoto::editor {
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     static constexpr f32 kLuminanceDragSpeed{ 100.0f };
     static constexpr f32 kHeightDragSpeed{ 0.01f };
@@ -75,7 +75,7 @@ namespace mikoto::editor {
                 [&] { tracing.mPathMaxSamples = standard.mPathMaxSamples; } );
         }
 
-        form.Metric( "renderer_accumulated_samples_label", string::Format( "{}", GetDiagnostics( context.mRenderer ).GetPathSampleCount() ) );
+        form.Metric( "renderer_accumulated_samples_label", string::Format( "{}", ReadStatistics( context.mRenderer ).mPathSamples ) );
 
         if ( form.Action( "renderer_accumulation", "renderer_restart_accumulation" ) ) {
             context.mRenderer.ResetPathAccumulation();
@@ -138,7 +138,7 @@ namespace mikoto::editor {
 
         form.Switch( "renderer_openpbr_oracle", tracing.mOpenPbrOracleEnabled, standard.mOpenPbrOracleEnabled, "renderer_openpbr_oracle_tooltip" );
         form.Switch( "renderer_optimize_shader", tracing.mShaderSpecializationEnabled, standard.mShaderSpecializationEnabled );
-        form.Metric( "renderer_path_shader", MKT_LOC( GetShaderStateKey( GetDiagnostics( context.mRenderer ).GetPathShaderState() ) ) );
+        form.Metric( "renderer_path_shader", MKT_LOC( GetShaderStateKey( ReadStatistics( context.mRenderer ).mPathShaders ) ) );
         form.Switch( "renderer_ray_query_compute", tracing.mRayQueryComputeEnabled, standard.mRayQueryComputeEnabled, "renderer_ray_query_compute_tooltip" );
     }
 

@@ -24,12 +24,12 @@
 #include <Application/RendererTools.hh>
 
 namespace mikoto::editor {
-    MaterialWorldPreview::MaterialWorldPreview( renderer::rhi::IGpuDevice* device ) {
+    MaterialWorldPreview::MaterialWorldPreview( rhi::IGpuDevice* device ) {
         mWorld = eastl::make_unique<scene::World>( "Material preview" );
         auto* light{ mWorld->CreateActor( "Preview sun" ) };
         mLight = light->Get();
         light->AddComponent<scene::LightComponent>();
-        mRenderer = renderer::ISceneRenderer::Create()
+        mRenderer = graphics::ISceneRenderer::Create()
             .SetName( "Material domain preview" )
             .SetDevice( device )
             .SetQuality( GetPreviewQuality() )
@@ -44,8 +44,8 @@ namespace mikoto::editor {
     }
 
     auto MaterialWorldPreview::Render( material::MaterialHandle material,
-        const renderer::ThumbnailPreviewSettings& settings, core::f32 timeStep,
-        core::u32 width, core::u32 height ) -> renderer::rhi::TextureHandle {
+        const graphics::ThumbnailPreviewSettings& settings, core::f32 timeStep,
+        core::u32 width, core::u32 height ) -> rhi::TextureHandle {
         const bool text{ dynamic_cast<material::TextMaterial*>( material.GetPtr() ) != nullptr };
         if ( mMaterial != material ) {
             if ( mSubject != entt::null ) {
@@ -89,13 +89,13 @@ namespace mikoto::editor {
             mWorld->GetRegistry().get<scene::TextComponent>( mSubject ).SetFont( font->GetResource() );
         }
         auto& light{ mWorld->GetRegistry().get<scene::LightComponent>( mLight ) };
-        light.SetActiveType( renderer::LightType::eDirectional );
-        auto& sun{ light.Get<renderer::DirectionalLight>() };
+        light.SetActiveType( graphics::LightType::eDirectional );
+        auto& sun{ light.Get<graphics::DirectionalLight>() };
         const auto yaw{ glm::radians( settings.mLightYaw ) };
         const auto elevation{ glm::radians( settings.mLightElevation ) };
         sun.SetDirection( glm::sin( yaw ) * glm::cos( elevation ), -glm::sin( elevation ), glm::cos( yaw ) * glm::cos( elevation ) );
         // The preview's light is in shader units ( ThumbnailPasses.hh ); lights take lux.
-        sun.SetIntensity( settings.mLightIntensity / renderer::kPhotometricScale );
+        sun.SetIntensity( settings.mLightIntensity / graphics::kPhotometricScale );
         sun.SetIsShadowCaster( settings.mShadows );
         mCamera.SetViewportSize( width, height );
         const auto angle{ glm::radians( settings.mYaw ) };

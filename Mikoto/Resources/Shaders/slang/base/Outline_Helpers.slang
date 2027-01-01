@@ -17,7 +17,7 @@
 
 #pragma once
 
-// Matches renderer::OutlineStyle.
+// Matches graphics::OutlineStyle.
 struct OutlineStyle {
     float4 mColor;
     float mWidth; // pixels

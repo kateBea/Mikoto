@@ -26,7 +26,7 @@
 
 #include <Project/Project.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 
 #include <Scene/GameView.hh>
 #include <Scene/Actor.hh>

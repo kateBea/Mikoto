@@ -20,7 +20,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 
 namespace mikoto::editor {
 
@@ -57,14 +57,14 @@ namespace mikoto::editor {
      * Reconstruction using Greedy Error Minimization" ).
      * @pre Both images have the same size.
      */
-    MKT_NODISCARD auto ComputeRelativeMse( const renderer::ReferenceImage &reference, const renderer::ReferenceImage &test ) -> core::f32;
+    MKT_NODISCARD auto ComputeRelativeMse( const graphics::ReferenceImage &reference, const graphics::ReferenceImage &test ) -> core::f32;
 
     /**
      * Compares a render with its reference: HDR-FLIP, relative MSE and FLIP's error map.
      * Runs on the CPU and takes a few seconds at 1080p: call it off the UI thread.
      * @throws RuntimeException When the images differ in size or are empty.
      */
-    MKT_NODISCARD auto CompareImages( const renderer::ReferenceImage &reference, const renderer::ReferenceImage &test ) -> ImageComparison;
+    MKT_NODISCARD auto CompareImages( const graphics::ReferenceImage &reference, const graphics::ReferenceImage &test ) -> ImageComparison;
 }// namespace mikoto::editor
 
 #endif// MIKOTO_EDITOR_APPLICATION_IMAGE_COMPARISON_HH

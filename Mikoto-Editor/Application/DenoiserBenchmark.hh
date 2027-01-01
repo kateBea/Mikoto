@@ -22,7 +22,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 
 namespace mikoto::editor {
     /**
@@ -35,11 +35,11 @@ namespace mikoto::editor {
     class DenoiserBenchmark final {
     public:
         /** @param settings The view's own; the path tracer and the denoiser are set here. */
-        auto Start( renderer::ISceneRenderer &renderer, const renderer::SceneRenderSettings &settings, renderer::ReferenceImage reference ) -> void;
+        auto Start( graphics::ISceneRenderer &renderer, const graphics::SceneRenderSettings &settings, graphics::ReferenceImage reference ) -> void;
         auto Stop() -> void;
 
         /** Renders one frame and takes what it measured. */
-        auto Update( renderer::ISceneRenderer &renderer, const renderer::ViewInputs &view ) -> void;
+        auto Update( graphics::ISceneRenderer &renderer, const graphics::ViewInputs &view ) -> void;
 
         auto Draw() const -> void;
 
@@ -51,7 +51,7 @@ namespace mikoto::editor {
     private:
         // [Internal types]
         struct Trial {
-            renderer::DenoiserComparison mDenoiser{}; /**< eNoisy: none */
+            graphics::DenoiserComparison mDenoiser{}; /**< eNoisy: none */
             core::u32 mSamples{};
 
             core::f32 mError{};   /**< relative MSE against the reference */
@@ -62,19 +62,19 @@ namespace mikoto::editor {
 
     private:
         // [Internal usage]
-        auto BeginTrial( renderer::ISceneRenderer &renderer ) -> void;
-        auto EndTrial( renderer::ISceneRenderer &renderer, bool isMeasured ) -> void;
+        auto BeginTrial( graphics::ISceneRenderer &renderer ) -> void;
+        auto EndTrial( graphics::ISceneRenderer &renderer, bool isMeasured ) -> void;
 
     private:
-        renderer::SceneRenderSettings mSettings{};
-        renderer::ReferenceImage mReference{};
+        graphics::SceneRenderSettings mSettings{};
+        graphics::ReferenceImage mReference{};
         eastl::vector<Trial> mTrials{};
         core::usize mCurrent{};
         core::u32 mFrames{};
         core::u32 mWaitedFrames{};
         bool mIsRunning{};
         bool mIsCapturing{};
-        eastl::optional<renderer::ReferenceImage> mFirst{};
+        eastl::optional<graphics::ReferenceImage> mFirst{};
     };
 }// namespace mikoto::editor
 

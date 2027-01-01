@@ -140,7 +140,7 @@ namespace mikoto::scene {
     // A directional light has no place: it lights every cell, and the sky follows it as the sun.
     static auto LightsEveryCell( const entt::registry &registry, const entt::entity entity ) -> bool {
         const auto *light{ registry.try_get<LightComponent>( entity ) };
-        return light && light->GetActiveType() == renderer::LightType::eDirectional;
+        return light && light->GetActiveType() == graphics::LightType::eDirectional;
     }
 
     static auto IsGlobal( const entt::registry &registry, const entt::entity entity ) -> bool {

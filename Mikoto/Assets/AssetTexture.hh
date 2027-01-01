@@ -26,7 +26,7 @@
 #include <Assets/Asset.hh>
 #include <Assets/Image.hh>
 
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/Texture.hh>
 
 namespace mikoto::asset {
 
@@ -34,7 +34,7 @@ namespace mikoto::asset {
     struct TextureLoadDescription {
         filesystem::Path mPath{};
         LoadPriority mPriority{ LoadPriority::eNormal };
-        renderer::rhi::TextureDimension mDimension{ renderer::rhi::TextureDimension::eTexture2D };
+        rhi::TextureDimension mDimension{ rhi::TextureDimension::eTexture2D };
         TextureKind mKind{ TextureKind::eImage };
 
         /**
@@ -45,7 +45,7 @@ namespace mikoto::asset {
         bool mIsStreamed{};
 
         auto SetPath( const filesystem::Path& path ) -> TextureLoadDescription&;
-        auto SetDimensions( renderer::rhi::TextureDimension dim ) -> TextureLoadDescription&;
+        auto SetDimensions( rhi::TextureDimension dim ) -> TextureLoadDescription&;
 
         /** One file can be loaded as several kinds at once, each a texture of its own. */
         MKT_NODISCARD auto GetVariant() const -> core::u32;
@@ -69,7 +69,7 @@ namespace mikoto::asset {
         static constexpr core::u32 kWholeSize{ 1u << 14 };
 
     public:
-        explicit Texture( core::Ref<renderer::rhi::ITexture> resource, AssetRef<Texture> reference = {}, TextureKind kind = TextureKind::eImage );
+        explicit Texture( core::Ref<rhi::ITexture> resource, AssetRef<Texture> reference = {}, TextureKind kind = TextureKind::eImage );
 
         // ===============================
         // Streaming
@@ -79,7 +79,7 @@ namespace mikoto::asset {
         auto SetStream( core::uint2 size, eastl::vector<TextureStreamLevel> levels, core::u32 firstLevel ) -> void;
 
         /** Replaces the resource by one that starts at another level. Engine thread, between frames. */
-        auto SetResident( core::Ref<renderer::rhi::ITexture> resource, core::u32 firstLevel ) -> void;
+        auto SetResident( core::Ref<rhi::ITexture> resource, core::u32 firstLevel ) -> void;
 
         /**
          * Says how large the picture needs the texture, in texels along its longer side. The largest
@@ -112,12 +112,12 @@ namespace mikoto::asset {
         MKT_NODISCARD auto GetWidth() const -> core::u32;
         MKT_NODISCARD auto GetHeight() const -> core::u32;
 
-        MKT_NODISCARD auto GetFormat() const -> renderer::rhi::Format;
-        MKT_NODISCARD auto GetSampleCount() const -> renderer::rhi::Multisampling;
-        MKT_NODISCARD auto GetDimension() const -> renderer::rhi::TextureDimension;
-        MKT_NODISCARD auto GetTextureUsage() const -> renderer::rhi::TextureUsageFlags;
+        MKT_NODISCARD auto GetFormat() const -> rhi::Format;
+        MKT_NODISCARD auto GetSampleCount() const -> rhi::Multisampling;
+        MKT_NODISCARD auto GetDimension() const -> rhi::TextureDimension;
+        MKT_NODISCARD auto GetTextureUsage() const -> rhi::TextureUsageFlags;
 
-        MKT_NODISCARD auto GetResource() const -> core::Ref<renderer::rhi::ITexture>;
+        MKT_NODISCARD auto GetResource() const -> core::Ref<rhi::ITexture>;
 
         MKT_NODISCARD auto GetMipLevelCount() const -> core::u32;
         MKT_NODISCARD auto GetStorageSizeBytes() const -> core::usize;
@@ -129,7 +129,7 @@ namespace mikoto::asset {
 
     private:
         AssetRef<Texture> mReference{};
-        core::Ref<renderer::rhi::ITexture> mResource{};
+        core::Ref<rhi::ITexture> mResource{};
         TextureKind mKind{ TextureKind::eImage };
 
         // Streaming; no levels when the resource is all there is.

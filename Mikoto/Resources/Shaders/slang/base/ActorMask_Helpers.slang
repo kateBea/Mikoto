@@ -25,7 +25,7 @@ struct ActorInstance {
     uint mValue;
 };
 
-// Matches renderer::ActorQuad.
+// Matches graphics::ActorQuad.
 struct ActorQuad {
     float4 mPositions[4]; // clip space: top left, top right, bottom right, bottom left
     float4 mUv;           // left, top, right, bottom

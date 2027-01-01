@@ -46,9 +46,8 @@
 
 #include <Panels/LandscapePanel.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Terrain/TerrainFiles.hh>
-#include <Renderer/Terrain/TerrainStroke.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Modules/TerrainEditing.hh>
 
 namespace mikoto::editor {
 
@@ -76,7 +75,7 @@ namespace mikoto::editor {
             world.mComponentsX = ( heightmap->GetWidth() - 1 ) / quads;
             world.mComponentsY = ( heightmap->GetHeight() - 1 ) / quads;
 
-            if ( !renderer::IsTerrainDescriptionValid( world ) ) {
+            if ( !graphics::IsTerrainDescriptionValid( world ) ) {
                 continue;
             }
 
@@ -135,15 +134,15 @@ namespace mikoto::editor {
                 }
             }
 
-            auto &device{ *renderer::RenderSystem::Get()->GetGpuDevice() };
+            auto &device{ *graphics::RenderSystem::Get()->GetGpuDevice() };
             mHeightmapPreview = device.CreateTexture(
-                renderer::rhi::TextureCreateDescription{}
+                rhi::TextureCreateDescription{}
                     .SetName( "Landscape_HeightmapPreview" )
                     .SetWidth( width )
                     .SetHeight( height )
-                    .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-                    .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource | renderer::rhi::TextureUsageFlagsBits::CopyDest )
-                    .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) );
+                    .SetDimensions( rhi::TextureDimension::eTexture2D )
+                    .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::CopyDest )
+                    .SetFormat( rhi::Format::eRGBA8_UNORM ) );
 
             asset::TextureUploader uploads{ device };
             uploads.Write( mHeightmapPreview, pixels.data(), pixels.size() );
@@ -289,13 +288,13 @@ namespace mikoto::editor {
             if ( !file.IsEmpty() ) {
                 try {
                     // Unpainted ground has the weights its height and slope give.
-                    renderer::TerrainStroke stroke{ landscape.GetWorldDescription(), landscape.GetSurfaceSettings(), landscape.GetMaps() };
+                    graphics::TerrainStroke stroke{ landscape.GetWorldDescription(), landscape.GetSurfaceSettings(), landscape.GetMaps() };
 
                     if ( imports ) {
-                        mEditorState->mTerrainGesture.SetPaint( *mEditorState, renderer::LoadTerrainLayer( file, stroke.GetPaint(), layer ) );
+                        mEditorState->mTerrainGesture.SetPaint( *mEditorState, graphics::LoadTerrainLayer( file, stroke.GetPaint(), layer ) );
                     }
                     else {
-                        renderer::SaveTerrainLayer( file, stroke.GetPaint(), layer );
+                        graphics::SaveTerrainLayer( file, stroke.GetPaint(), layer );
                         mLayerFileMessage = string::Format( "{} {}", MKT_LOC( "terrain_saved" ), file.GetAbsolute() );
                     }
                 } catch ( const std::exception &error ) {
@@ -349,7 +348,7 @@ namespace mikoto::editor {
                 mPreviewError.clear();
 
                 try {
-                    renderer::SaveTerrainHeights( file, *heightmap );
+                    graphics::SaveTerrainHeights( file, *heightmap );
 
                     // What another program needs to read the heights back in metres.
                     const auto world{ landscape.GetWorldDescription() };

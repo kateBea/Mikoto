@@ -200,7 +200,7 @@ namespace mikoto::scene {
                 mFlash = 0;
             }
             else {
-                flash->GetComponent<LightComponent>().Get<renderer::PointLight>().SetIntensity( kStrikeLumens * GetStrikeBrightness( since ) );
+                flash->GetComponent<LightComponent>().Get<graphics::PointLight>().SetIntensity( kStrikeLumens * GetStrikeBrightness( since ) );
             }
         }
 
@@ -236,8 +236,8 @@ namespace mikoto::scene {
         auto *actor{ world.CreateActor( "Lightning" ) };
         actor->GetComponent<TransformComponent>().SetTranslation( strike.mPosition );
         auto &light{ actor->AddComponent<LightComponent>() };
-        light.SetActiveType( renderer::LightType::ePoint );
-        auto &point{ light.Get<renderer::PointLight>() };
+        light.SetActiveType( graphics::LightType::ePoint );
+        auto &point{ light.Get<graphics::PointLight>() };
         point.SetColor( kStrikeColor );
         point.SetRadius( kStrikeRange );
         point.SetIntensity( kStrikeLumens * GetStrikeBrightness( 0.0 ) );

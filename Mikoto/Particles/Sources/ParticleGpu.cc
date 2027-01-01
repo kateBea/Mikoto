@@ -21,11 +21,11 @@
 
 #include <Logging/Logger.hh>
 
-#include <Renderer/Core/CommandContext.hh>
-#include <Renderer/Core/FrameGraph.hh>
-#include <Renderer/Core/FrameGraphResourceManager.hh>
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Core/WorldRenderState.hh>
+#include <FrameGraph/CommandContext.hh>
+#include <FrameGraph/FGResources.hh>
+#include <FrameGraph/FrameGraph.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Core/WorldRenderState.hh>
 #include <Particles/ParticleEmitter.hh>
 #include <Particles/ParticleGpu.hh>
 
@@ -35,7 +35,7 @@
 namespace mikoto::particles {
 
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     // A view that stopped publishing its depth for this many frames no longer drives collisions.
     static constexpr u64 kCollisionStaleFrames{ 2 };
@@ -104,10 +104,6 @@ namespace mikoto::particles {
         return kStorageNames[static_cast<u32>( storage )];
     }
 
-    static auto GetGroupCount( u32 count, u32 groupSize ) -> u32 {
-        return ( count + groupSize - 1 ) / groupSize;
-    }
-
     static auto CreateStorage( core::cstr name, usize bytes ) -> eastl::shared_ptr<FGSharedBufferStorage> {
         auto storage{ eastl::make_shared<FGSharedBufferStorage>() };
         storage->mDescription = rhi::BufferCreateDescription{}
@@ -116,13 +112,6 @@ namespace mikoto::particles {
             .SetBufferUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopySource | rhi::BufferUsageFlagsBits::CopyDest )
             .SetHeapType( rhi::HeapType::eDeviceLocal );
         return storage;
-    }
-
-    static auto CreatePipeline( FrameGraph &graph, eastl::string_view name, eastl::string_view shader ) -> FGPipelineHandle {
-        return graph.Create( FGPipelineDescription{}
-            .SetName( name )
-            .SetPipelineType( rhi::PipelineType::eCompute )
-            .PushShader( shader, FGStageType::eCompute ) );
     }
 
     static auto AsRow( u32 x, u32 y = 0, u32 z = 0, u32 w = 0 ) -> float4 {
@@ -517,9 +506,9 @@ namespace mikoto::particles {
             } );
         }
 
-        info.mFramePipeline = CreatePipeline( graph, "ParticleGpu_FramePipeline", "particles/ParticleFrame_Comp.slang" );
-        info.mSimulatePipeline = CreatePipeline( graph, "ParticleGpu_SimulatePipeline", "particles/ParticleSimulate_Comp.slang" );
-        info.mSpawnPipeline = CreatePipeline( graph, "ParticleGpu_SpawnPipeline", "particles/ParticleSpawn_Comp.slang" );
+        info.mFramePipeline = graph.CreateCompute( "ParticleGpu_FramePipeline", "particles/ParticleFrame_Comp.slang" );
+        info.mSimulatePipeline = graph.CreateCompute( "ParticleGpu_SimulatePipeline", "particles/ParticleSimulate_Comp.slang" );
+        info.mSpawnPipeline = graph.CreateCompute( "ParticleGpu_SpawnPipeline", "particles/ParticleSpawn_Comp.slang" );
 
         using enum ParticleGpuStorage;
 
@@ -566,7 +555,7 @@ namespace mikoto::particles {
 
                 // Initialisation writes every index; beginning a frame is one thread.
                 const auto threads{ mInitialized ? 1u : eastl::max( kGpuParticlePoolCapacity, kGpuParticleCountWords ) };
-                context.Dispatch( GetGroupCount( threads, kGpuParticleGroupSize ), 1, 1 );
+                context.DispatchThreads( threads, kGpuParticleGroupSize );
                 mInitialized = true;
             } ) );
 
@@ -606,7 +595,7 @@ namespace mikoto::particles {
                 } );
 
                 // Threads past the current alive count return at once: the count stays on the GPU.
-                context.Dispatch( GetGroupCount( kGpuParticlePoolCapacity, kGpuParticleGroupSize ), 1, 1 );
+                context.DispatchThreads( kGpuParticlePoolCapacity, kGpuParticleGroupSize );
             } ) );
 
         // Statistics: the counts are copied every frame and read once that copy completed.
@@ -616,7 +605,7 @@ namespace mikoto::particles {
             .SetSizeBytes( usize{ kGpuParticleCountWords } * sizeof( u32 ) )
             .SetHeapType( rhi::HeapType::eReadback ) );
 
-        graph.RegisterReadback( [this]( Blackboard &blackboard, const FGResourceManager &manager ) {
+        graph.RegisterReadback( [this]( Blackboard &blackboard, const FGResources &manager ) {
             const auto *address{ manager.GetBufferMappedAddress( blackboard.Get<ParticleGpuWorldInfo>().mStatisticsReadback ) };
 
             if ( address && mInitialized ) {
@@ -661,7 +650,7 @@ namespace mikoto::particles {
                     .mSpawnTotal = mSpawnTotal,
                 } );
 
-                context.Dispatch( GetGroupCount( mSpawnTotal, kGpuParticleGroupSize ), 1, 1 );
+                context.DispatchThreads( mSpawnTotal, kGpuParticleGroupSize );
             } ) );
 
         graph.AddTask( FGTask::Transfer( "ParticleGpu_Statistics", kPassGroup )

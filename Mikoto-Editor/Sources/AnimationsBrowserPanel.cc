@@ -29,7 +29,7 @@
 #include <ImGui/IconsFontAwesome6.h>
 #include <ImGui/IconsMaterialDesign.h>
 #include <ImGui/Utility.hh>
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
 #include <Threading/TaskService.hh>
 
 #include <Application/AssetImportDialog.hh>
@@ -529,7 +529,7 @@ namespace mikoto::editor {
         }
         if ( !mThumbnailCache && mEditorState->mThumbnailRenderer ) {
             mThumbnailCache = eastl::make_unique<ThumbnailCache>( mEditorState->mThumbnailRenderer,
-                renderer::RenderSystem::Get()->GetGpuDevice() );
+                graphics::RenderSystem::Get()->GetGpuDevice() );
         }
         if ( mThumbnailCache ) {
             mThumbnailCache->UploadReady();
@@ -566,7 +566,7 @@ namespace mikoto::editor {
                     entry.mRequest = asset::AssetRegistryService::Get()->Load<asset::Animation>( asset::AssetRef<asset::Animation>{ entry.mPath } );
                 }
                 auto animation{ entry.mRequest.GetIfReady() };
-                renderer::rhi::TextureHandle texture{};
+                rhi::TextureHandle texture{};
                 if ( mThumbnailCache && animation ) {
                     if ( !mThumbnailCache->Contains( entry.mPath ) ) {
                         mThumbnailCache->CreateThumbnailAsync( entry.mPath );

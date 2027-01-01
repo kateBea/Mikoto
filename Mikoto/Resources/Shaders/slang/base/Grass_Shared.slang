@@ -19,7 +19,7 @@
 
 #include "GrassFlow_Helpers.slang"
 
-// Mirrors kGrassLodCount in Renderer/Grass/Grass.hh.
+// Mirrors kGrassLodCount in Graphics/Modules/Grass.hh.
 static const uint kGrassLodCount = 2;
 static const uint kGrassHighBladeVertexCount = 15;
 static const uint kGrassLowBladeVertexCount = 7;

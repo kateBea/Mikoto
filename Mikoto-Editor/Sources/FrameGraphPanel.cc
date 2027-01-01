@@ -50,11 +50,13 @@
 
 #include <Panels/FrameGraphPanel.hh>
 
-#include <Renderer/Core/FrameGraph.hh>
-#include <Renderer/Core/GpuProfiler.hh>
-#include <Renderer/Core/RenderContext.hh>
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Rhi/Utility.hh>
+#include <FrameGraph/FrameGraph.hh>
+#include <FrameGraph/GpuProfiler.hh>
+
+#include <Graphics/Core/RenderContext.hh>
+#include <Graphics/Core/RenderSystem.hh>
+
+#include <Rhi/Utility.hh>
 
 #include <Scene/World.hh>
 
@@ -64,7 +66,7 @@
 
 namespace mikoto::editor {
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     static constexpr u32 kNone{ FGSnapshotResource::kNone };
 

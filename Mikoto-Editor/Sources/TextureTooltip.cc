@@ -27,13 +27,13 @@
 
 #include <ImGui/ImGuiWidget.hh>
 
-#include <Renderer/Rhi/Utility.hh>
+#include <Rhi/Utility.hh>
 
 #include <Text/LocalizationService.hh>
 
 namespace mikoto::editor {
 
-    auto DrawTextureProperties( const renderer::rhi::ITexture &texture ) -> void {
+    auto DrawTextureProperties( const rhi::ITexture &texture ) -> void {
         // Auto-sized tooltip windows need content-sized columns, rather than
         // stretch columns whose width depends on the window being measured.
         if ( !ImGui::BeginTable( "TextureProperties", 2, ImGuiTableFlags_SizingFixedFit ) ) {
@@ -49,7 +49,7 @@ namespace mikoto::editor {
         } };
         const auto samples{ 1u << core::as<core::u32>( texture.GetSampleCount() ) };
         row( MKT_LOC( "inspector_dimensions" ).c_str(), string::Format( "{} x {}", texture.GetWidth(), texture.GetHeight() ) );
-        row( MKT_LOC( "inspector_format" ).c_str(), renderer::rhi::GetFormatInfo( texture.GetFormat() ).mName );
+        row( MKT_LOC( "inspector_format" ).c_str(), rhi::GetFormatInfo( texture.GetFormat() ).mName );
         row( MKT_LOC( "inspector_mip_levels" ).c_str(), string::Format( "{}", texture.GetMipLevelCount() ) );
         // Storage counts compressed blocks, all mips and cube faces. Driver
         // allocation alignment is backend-dependent, so label this an estimate.
@@ -58,7 +58,7 @@ namespace mikoto::editor {
         ImGui::EndTable();
     }
 
-    auto ShowTextureHoverTooltip( const renderer::rhi::TextureHandle &texture ) -> void {
+    auto ShowTextureHoverTooltip( const rhi::TextureHandle &texture ) -> void {
         MKT_BEGIN_PROFILER();
         // A tooltip can own an auto-sized platform viewport. Measure its parent
         // before BeginTooltip so the preview cannot resize its own size limit.

@@ -20,8 +20,9 @@
 
 #include <ImGui/ImGuiWidget.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Rhi/Utility.hh>
+#include <Graphics/Core/RenderSystem.hh>
+
+#include <Rhi/Utility.hh>
 
 #include <Text/LocalizationService.hh>
 
@@ -35,16 +36,16 @@ namespace mikoto::editor {
 
     // On every platform, as the project is the same on all of them.
     static constexpr eastl::array kProjectApis{
-        renderer::rhi::GraphicsAPI::eVulkan,
-        renderer::rhi::GraphicsAPI::eD3D12,
-        renderer::rhi::GraphicsAPI::eD3D11,
-        renderer::rhi::GraphicsAPI::eOpenGL,
+        rhi::GraphicsAPI::eVulkan,
+        rhi::GraphicsAPI::eD3D12,
+        rhi::GraphicsAPI::eD3D11,
+        rhi::GraphicsAPI::eOpenGL,
     };
 
-    auto DrawProjectApiList( const cstr id, eastl::optional<renderer::rhi::GraphicsAPI> &api ) -> bool {
+    auto DrawProjectApiList( const cstr id, eastl::optional<rhi::GraphicsAPI> &api ) -> bool {
         const auto &automatic{ MKT_LOC( "project_api_automatic" ) };
 
-        if ( !imgui::widget::BeginDropdown( id, api ? renderer::rhi::GetGraphicsApiName( *api ) : automatic.c_str() ) ) {
+        if ( !imgui::widget::BeginDropdown( id, api ? rhi::GetGraphicsApiName( *api ) : automatic.c_str() ) ) {
             return false;
         }
 
@@ -56,7 +57,7 @@ namespace mikoto::editor {
         }
 
         for ( const auto choice: kProjectApis ) {
-            if ( ImGui::Selectable( renderer::rhi::GetGraphicsApiName( choice ), api == choice ) ) {
+            if ( ImGui::Selectable( rhi::GetGraphicsApiName( choice ), api == choice ) ) {
                 api = choice;
                 hasChanged = true;
             }
@@ -66,11 +67,11 @@ namespace mikoto::editor {
         return hasChanged;
     }
 
-    auto HasSimplerPicture( const eastl::optional<renderer::rhi::GraphicsAPI> &api ) -> bool {
-        return api && ( *api == renderer::rhi::GraphicsAPI::eD3D11 || renderer::rhi::IsOpenGL( *api ) );
+    auto HasSimplerPicture( const eastl::optional<rhi::GraphicsAPI> &api ) -> bool {
+        return api && ( *api == rhi::GraphicsAPI::eD3D11 || rhi::IsOpenGL( *api ) );
     }
 
-    auto ProjectApiDialog::Ask( const filesystem::Path &project, const renderer::rhi::GraphicsAPI api, const bool isProjectOpen ) -> void {
+    auto ProjectApiDialog::Ask( const filesystem::Path &project, const rhi::GraphicsAPI api, const bool isProjectOpen ) -> void {
         mProject = project;
         mApi = api;
         mIsOpen = true;
@@ -79,8 +80,8 @@ namespace mikoto::editor {
     }
 
     auto ProjectApiDialog::DrawContents() -> ProjectApiAnswer {
-        const auto *wanted{ renderer::rhi::GetGraphicsApiName( mApi ) };
-        const auto *running{ renderer::rhi::GetGraphicsApiName( renderer::RenderSystem::Get()->GetActiveGraphicsApi() ) };
+        const auto *wanted{ rhi::GetGraphicsApiName( mApi ) };
+        const auto *running{ rhi::GetGraphicsApiName( graphics::RenderSystem::Get()->GetActiveGraphicsApi() ) };
         ImGui::TextWrapped( "%s", string::Format( fmt::runtime( MKT_LOC( "project_api_text" ).c_str() ), mProject.GetStem(), wanted, running ).c_str() );
         ImGui::Spacing();
         DrawRememberedAnswer( mIsRemembered, "project_api_remember_help" );
@@ -111,7 +112,7 @@ namespace mikoto::editor {
             return ProjectApiAnswer::eAsk;
         }
 
-        const auto title{ string::Format( fmt::runtime( MKT_LOC( "project_api_title" ).c_str() ), renderer::rhi::GetGraphicsApiName( mApi ) ) + "###ProjectApi" };
+        const auto title{ string::Format( fmt::runtime( MKT_LOC( "project_api_title" ).c_str() ), rhi::GetGraphicsApiName( mApi ) ) + "###ProjectApi" };
 
         if ( !ImGui::IsPopupOpen( title.c_str() ) ) {
             ImGui::OpenPopup( title.c_str() );
@@ -155,7 +156,7 @@ namespace mikoto::editor {
         return mProject;
     }
 
-    auto ProjectApiDialog::GetGraphicsApi() const -> renderer::rhi::GraphicsAPI {
+    auto ProjectApiDialog::GetGraphicsApi() const -> rhi::GraphicsAPI {
         return mApi;
     }
 }// namespace mikoto::editor

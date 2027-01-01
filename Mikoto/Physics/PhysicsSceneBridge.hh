@@ -356,7 +356,7 @@ namespace mikoto::physics {
 
             core::u64 mHeightRevision{}, mLandscapeRevision{}, mHeightAssetID{};
             eastl::shared_ptr<const asset::Heightmap> mHeightmap{};
-            renderer::TerrainHoleMapHandle mHoleMap{};
+            graphics::TerrainHoleMapHandle mHoleMap{};
             eastl::shared_ptr<const eastl::vector<core::f32>> mHeightSamples{};
 
             // What the last change of the samples changed, and in which ones.
@@ -457,7 +457,7 @@ namespace mikoto::physics {
 
             // The simulated mesh.
             asset::ModelHandle mModel{};
-            renderer::MeshRenderDataHandle mSource{};
+            graphics::MeshRenderDataHandle mSource{};
             eastl::vector<core::u32> mVertexMap{};// render vertex -> simulated particle
 
             // Where the scene last placed it.
@@ -564,7 +564,7 @@ namespace mikoto::physics {
 
         /** The samples of a height field: a square of @p count, with none that collide past the source
          * and in its holes. */
-        MKT_NODISCARD static auto ReadHeightSamples( const asset::Heightmap *heights, const renderer::TerrainHoleMap *holes, core::uint2 size, core::u32 count )
+        MKT_NODISCARD static auto ReadHeightSamples( const asset::Heightmap *heights, const graphics::TerrainHoleMap *holes, core::uint2 size, core::u32 count )
             -> eastl::vector<core::f32>;
 
         /** What differs between two sets of samples of the same count. */

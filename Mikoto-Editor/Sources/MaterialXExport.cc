@@ -36,7 +36,7 @@
 #include <Material/Graph/MaterialNodeLibrary.hh>
 #include <Material/SurfaceMaterial.hh>
 
-#include <Renderer/Core/LightUnits.hh>
+#include <Graphics/Core/Light.hh>
 
 #include <Application/MaterialXExport.hh>
 #include <Application/MaterialXImport.hh>
@@ -1027,7 +1027,7 @@ namespace mikoto::editor {
 
     // OpenPBR's emission is a luminance in nits, its film thickness in micrometres ( MaterialXImport's inverse ).
     // Standard Surface's emission of one is radiance one in the shaders: 10,000 nits ( LightUnits.hh ).
-    static constexpr core::f32 kStandardSurfaceEmissionPerNit{ renderer::LuminanceToShader( 1.0f ) };
+    static constexpr core::f32 kStandardSurfaceEmissionPerNit{ graphics::LuminanceToShader( 1.0f ) };
     static constexpr core::f32 kMicrometresPerNanometre{ 0.001f };
     static constexpr core::f32 kNanometresPerMicrometre{ 1000.0f };
 

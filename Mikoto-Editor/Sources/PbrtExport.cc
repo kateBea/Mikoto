@@ -30,9 +30,8 @@
 #include <Material/SkyboxMaterial.hh>
 #include <Material/SurfaceMaterial.hh>
 
-#include <Renderer/Core/Light.hh>
-#include <Renderer/Core/LightUnits.hh>
-#include <Renderer/Core/MeshRenderData.hh>
+#include <Graphics/Core/Light.hh>
+#include <Graphics/Core/MeshRenderData.hh>
 
 #include <Scene/Components/CoreComponents.hh>
 #include <Scene/Components/RenderingComponents.hh>
@@ -90,7 +89,7 @@ namespace mikoto::editor {
     }
 
     /** Writes a mesh as binary little-endian PLY: positions, normals and UVs per vertex, triangles. */
-    static auto WritePly( const std::filesystem::path &file, const renderer::MeshRenderData &mesh ) -> void {
+    static auto WritePly( const std::filesystem::path &file, const graphics::MeshRenderData &mesh ) -> void {
         const auto bytes{ mesh.GetAttributes() };
         const auto &offsets{ mesh.GetOffsets() };
         const auto indices{ mesh.GetIndices() };
@@ -110,7 +109,7 @@ namespace mikoto::editor {
             vertices, triangles ) };
         out.write( header.data(), static_cast<std::streamsize>( header.size() ) );
 
-        const auto read{ [&]( renderer::MeshStream stream, u32 vertex, void *destination, usize size ) {
+        const auto read{ [&]( graphics::MeshStream stream, u32 vertex, void *destination, usize size ) {
             std::memcpy( destination, bytes.data() + offsets[static_cast<usize>( stream )] + vertex * size, size );
         } };
 
@@ -118,9 +117,9 @@ namespace mikoto::editor {
             float3 position{};
             float3 normal{};
             float2 uv{};
-            read( renderer::MeshStream::Position, vertex, &position, sizeof( position ) );
-            read( renderer::MeshStream::Normal, vertex, &normal, sizeof( normal ) );
-            read( renderer::MeshStream::UV0, vertex, &uv, sizeof( uv ) );
+            read( graphics::MeshStream::Position, vertex, &position, sizeof( position ) );
+            read( graphics::MeshStream::Normal, vertex, &normal, sizeof( normal ) );
+            read( graphics::MeshStream::UV0, vertex, &uv, sizeof( uv ) );
 
             // Mikoto's UVs start at the image's top row, as glTF's; pbrt's at its bottom.
             const f32 values[]{ position.x, position.y, position.z, normal.x, normal.y, normal.z, uv.x, 1.0f - uv.y };
@@ -150,7 +149,7 @@ namespace mikoto::editor {
         }
 
         // One PLY per distinct mesh, shared by its instances.
-        auto GetMeshFile( const renderer::MeshRenderData &mesh ) -> eastl::string {
+        auto GetMeshFile( const graphics::MeshRenderData &mesh ) -> eastl::string {
             if ( const auto found{ mMeshFiles.find( &mesh ) }; found != mMeshFiles.end() ) {
                 return found->second;
             }
@@ -245,14 +244,14 @@ namespace mikoto::editor {
     private:
         std::filesystem::path mFolder{};
         PbrtExportResult &mResult;
-        eastl::hash_map<const renderer::MeshRenderData *, eastl::string> mMeshFiles{};
+        eastl::hash_map<const graphics::MeshRenderData *, eastl::string> mMeshFiles{};
         eastl::hash_map<const material::SurfaceMaterial *, eastl::string> mMaterialNames{};
         eastl::hash_set<eastl::string> mNotes{};
     };
     // Lights in their photometric units, which pbrt-v4 reads as such ( its "scale" makes an RGB
     // spectrum's luminance one nit, or one candela, before scaling ).
     static auto WriteLight( PbrtWriter &writer, const scene::LightComponent &component, const float4x4 &world ) -> bool {
-        using namespace renderer;
+        using namespace graphics;
         const auto type{ component.GetActiveType() };
         const float3 position{ world[3] };
 

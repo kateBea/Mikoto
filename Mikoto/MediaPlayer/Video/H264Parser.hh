@@ -26,7 +26,7 @@
 
 #include <MediaPlayer/Types.hh>
 
-#include <Renderer/Rhi/VideoTypes.hh>
+#include <Rhi/VideoTypes.hh>
 
 namespace mikoto::mediaplayer {
 
@@ -46,7 +46,7 @@ namespace mikoto::mediaplayer {
     class H264Picture final : public core::ReferenceCounted<H264Picture> {
     public:
         /** The parameters alone, for the decoder. */
-        MKT_NODISCARD auto GetCoded() const -> renderer::rhi::H264PictureHandle;
+        MKT_NODISCARD auto GetCoded() const -> rhi::H264PictureHandle;
 
         MKT_NODISCARD auto GetSps() const -> const h264::SPS&;
         MKT_NODISCARD auto GetPps() const -> const h264::PPS&;
@@ -64,7 +64,7 @@ namespace mikoto::mediaplayer {
         friend class H264Parser;
 
     private:
-        renderer::rhi::H264PictureHandle mCoded{ renderer::rhi::H264PictureHandle::New() };
+        rhi::H264PictureHandle mCoded{ rhi::H264PictureHandle::New() };
 
         core::u64 mSampleIndex{};
 

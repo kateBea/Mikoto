@@ -40,8 +40,8 @@
 namespace mikoto::editor {
 
     using namespace mikoto::core;
-    using renderer::TerrainEditLayer;
-    using renderer::TerrainEditLayerKind;
+    using graphics::TerrainEditLayer;
+    using graphics::TerrainEditLayerKind;
 
     // The strength field of a row, in font sizes.
     static constexpr f32 kOpacityWidth{ 4.0f };

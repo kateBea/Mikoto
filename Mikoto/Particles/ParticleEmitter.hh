@@ -132,7 +132,7 @@ namespace mikoto::particles {
         explicit ParticleEmitter( ParticleEmitterDescription description = ParticleEmitterDescription::MakeDefault() );
 
         MKT_NODISCARD auto GetTint() const -> core::float4;
-        MKT_NODISCARD auto GetTexture() const -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto GetTexture() const -> rhi::TextureHandle;
         MKT_NODISCARD auto GetDescription() const -> const ParticleEmitterDescription &;
         MKT_NODISCARD auto GetMaterial() const -> const particles::ParticleMaterialHandle &;
 
@@ -222,7 +222,7 @@ namespace mikoto::particles {
 
         MKT_NODISCARD auto GetEmitter() const -> const ParticleEmitterHandle &;
         MKT_NODISCARD auto GetParticles() const -> const eastl::vector<Particle> &;
-        MKT_NODISCARD auto GetParticleTexture( core::u32 index ) const -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto GetParticleTexture( core::u32 index ) const -> rhi::TextureHandle;
 
         /** Hands the queued GPU work over and clears it; called once a frame by the world's GPU simulation. */
         MKT_NODISCARD auto TakeGpuWork() const -> ParticleGpuWork;
@@ -233,7 +233,7 @@ namespace mikoto::particles {
     private:
         // [Internal types]
         struct TextureSlot {
-            renderer::rhi::TextureHandle mTexture{};
+            rhi::TextureHandle mTexture{};
             core::u32 mLiveCount{};// CPU target.
 
             // GPU target: particle counts stay on the GPU, so a slot frees once the last

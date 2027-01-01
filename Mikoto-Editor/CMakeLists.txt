@@ -84,13 +84,13 @@ mikoto_use_modules(${PROJECT_NAME} PRIVATE
     Animation
     Assets
     Audio
+    Graphics
     ImGui
     Material
     Multiplayer
     Networking
     Physics
     Project
-    Renderer
     Scene
     Scripting
     Text

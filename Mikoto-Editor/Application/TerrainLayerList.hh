@@ -20,7 +20,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/Terrain/TerrainLayers.hh>
+#include <Graphics/Modules/TerrainMaps.hh>
 
 #include <Scene/Actor.hh>
 
@@ -34,12 +34,12 @@ namespace mikoto::editor {
 
     private:
         // [Internal usage]
-        using Layers = eastl::vector<renderer::TerrainEditLayer>;
+        using Layers = eastl::vector<graphics::TerrainEditLayer>;
 
         auto DrawButtons( EditorState &state, scene::Actor &terrain, Layers &layers ) -> bool;
-        MKT_NODISCARD static auto DrawRow( renderer::TerrainEditLayer &layer, bool isChosen, bool &wasClicked ) -> bool;
-        MKT_NODISCARD static auto DrawPath( EditorState &state, const scene::Actor &terrain, renderer::TerrainEditLayer &layer ) -> bool;
-        MKT_NODISCARD static auto DrawErosion( renderer::TerrainEditLayer &layer ) -> bool;
+        MKT_NODISCARD static auto DrawRow( graphics::TerrainEditLayer &layer, bool isChosen, bool &wasClicked ) -> bool;
+        MKT_NODISCARD static auto DrawPath( EditorState &state, const scene::Actor &terrain, graphics::TerrainEditLayer &layer ) -> bool;
+        MKT_NODISCARD static auto DrawErosion( graphics::TerrainEditLayer &layer ) -> bool;
 
         /** Changes the terrain's layers and applies them; the last layer's removal leaves the ground below. */
         static auto SetLayers( EditorState &state, scene::Actor &terrain, Layers layers ) -> void;

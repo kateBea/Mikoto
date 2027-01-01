@@ -32,8 +32,8 @@
 
 #include <Panels/Panel.hh>
 
-#include <Renderer/Core/CanvasRenderer.hh>
-#include <Renderer/Gui/Canvas.hh>
+#include <Graphics/Modules/Canvas.hh>
+#include <Graphics/Modules/CanvasStream.hh>
 
 namespace mikoto::editor {
 
@@ -75,7 +75,7 @@ namespace mikoto::editor {
             core::i32 mHandle{};           /**< of the corners and sides, the line's ends or the anchors */
             core::float2 mStart{};         /**< the mouse on the canvas */
             core::float2 mPan{};           /**< where the view was */
-            renderer::CanvasCommand mElement{}; /**< as it was */
+            graphics::CanvasCommand mElement{}; /**< as it was */
             core::float2 mParentSize{};
             core::float4x4 mParentToCanvas{ 1.0f };
             core::float4x4 mLocalToCanvas{ 1.0f };
@@ -97,54 +97,54 @@ namespace mikoto::editor {
     private:
         // [Internal usage]
         auto DrawContents() -> void;
-        auto DrawToolbar( scene::Actor &actor, renderer::Canvas &canvas ) -> void;
+        auto DrawToolbar( scene::Actor &actor, graphics::Canvas &canvas ) -> void;
         auto DrawCanvases( const scene::Actor &current ) -> void;
-        auto DrawAnchorMenu( renderer::Canvas &canvas ) -> void;
-        auto DrawScreens( const renderer::Canvas &canvas ) -> void;
-        auto DrawView( renderer::Canvas &canvas ) -> void;
+        auto DrawAnchorMenu( graphics::Canvas &canvas ) -> void;
+        auto DrawScreens( const graphics::Canvas &canvas ) -> void;
+        auto DrawView( graphics::Canvas &canvas ) -> void;
 
-        auto UpdateLayout( const renderer::Canvas &canvas ) -> void;
+        auto UpdateLayout( const graphics::Canvas &canvas ) -> void;
         auto UpdateNavigation() -> void;
-        auto UpdateMouse( renderer::Canvas &canvas ) -> void;
-        auto UpdateKeys( renderer::Canvas &canvas ) -> void;
-        auto AcceptImage( renderer::Canvas &canvas ) -> void;
+        auto UpdateMouse( graphics::Canvas &canvas ) -> void;
+        auto UpdateKeys( graphics::Canvas &canvas ) -> void;
+        auto AcceptImage( graphics::Canvas &canvas ) -> void;
 
-        auto Begin( GestureType type, core::i32 handle, const renderer::Canvas &canvas ) -> void;
-        auto Apply( renderer::Canvas &canvas ) -> void;
-        auto ApplyMove( renderer::Canvas &canvas, renderer::CanvasCommand &element ) -> void;
-        auto ApplyResize( renderer::Canvas &canvas, renderer::CanvasCommand &element ) -> void;
-        auto ApplyRotation( renderer::CanvasCommand &element ) const -> void;
-        auto ApplyLinePoint( renderer::CanvasCommand &element ) const -> void;
-        auto ApplyAnchors( renderer::CanvasCommand &element ) const -> void;
-        auto Cancel( renderer::Canvas &canvas ) -> void;
+        auto Begin( GestureType type, core::i32 handle, const graphics::Canvas &canvas ) -> void;
+        auto Apply( graphics::Canvas &canvas ) -> void;
+        auto ApplyMove( graphics::Canvas &canvas, graphics::CanvasCommand &element ) -> void;
+        auto ApplyResize( graphics::Canvas &canvas, graphics::CanvasCommand &element ) -> void;
+        auto ApplyRotation( graphics::CanvasCommand &element ) const -> void;
+        auto ApplyLinePoint( graphics::CanvasCommand &element ) const -> void;
+        auto ApplyAnchors( graphics::CanvasCommand &element ) const -> void;
+        auto Cancel( graphics::Canvas &canvas ) -> void;
 
         /** The offset that brings one of @p places to an edge or middle of the parent or of what lies beside the element. */
-        MKT_NODISCARD auto FindSnap( const renderer::Canvas &canvas, core::i32 axis, eastl::span<const core::f32> places ) const -> Snap;
+        MKT_NODISCARD auto FindSnap( const graphics::Canvas &canvas, core::i32 axis, eastl::span<const core::f32> places ) const -> Snap;
         auto AddGuide( core::i32 axis, core::f32 line ) -> void;
 
-        auto DrawPicture( const renderer::Canvas &canvas ) -> void;
+        auto DrawPicture( const graphics::Canvas &canvas ) -> void;
         /** The widgets in plain shapes, where the graphics API draws no canvases and until its shaders are ready. */
-        auto DrawStandIn( const renderer::Canvas &canvas ) const -> void;
-        auto DrawOutlines( const renderer::Canvas &canvas ) const -> void;
-        auto DrawHandles( const renderer::Canvas &canvas ) const -> void;
-        auto DrawAnchors( const renderer::Canvas &canvas, const renderer::CanvasCommand &element ) const -> void;
-        auto DrawElementBox( const renderer::CanvasResolvedElement &element, ImU32 color, core::f32 width ) const -> void;
+        auto DrawStandIn( const graphics::Canvas &canvas ) const -> void;
+        auto DrawOutlines( const graphics::Canvas &canvas ) const -> void;
+        auto DrawHandles( const graphics::Canvas &canvas ) const -> void;
+        auto DrawAnchors( const graphics::Canvas &canvas, const graphics::CanvasCommand &element ) const -> void;
+        auto DrawElementBox( const graphics::CanvasResolvedElement &element, ImU32 color, core::f32 width ) const -> void;
 
         MKT_NODISCARD auto ToScreen( const core::float2 &place ) const -> ImVec2;
         MKT_NODISCARD auto ToCanvas( const ImVec2 &place ) const -> core::float2;
-        MKT_NODISCARD auto FindLayout( const renderer::Canvas &canvas, renderer::CanvasElementId id ) const -> const renderer::CanvasResolvedElement *;
-        MKT_NODISCARD auto FindElementAt( const renderer::Canvas &canvas, const core::float2 &place ) const -> renderer::CanvasElementId;
-        MKT_NODISCARD auto IsAt( const renderer::Canvas &canvas, const renderer::CanvasResolvedElement &element, const core::float2 &place ) const -> bool;
+        MKT_NODISCARD auto FindLayout( const graphics::Canvas &canvas, graphics::CanvasElementId id ) const -> const graphics::CanvasResolvedElement *;
+        MKT_NODISCARD auto FindElementAt( const graphics::Canvas &canvas, const core::float2 &place ) const -> graphics::CanvasElementId;
+        MKT_NODISCARD auto IsAt( const graphics::Canvas &canvas, const graphics::CanvasResolvedElement &element, const core::float2 &place ) const -> bool;
 
         /** The handle of the picked element under the mouse. */
-        MKT_NODISCARD auto FindHandle( const renderer::Canvas &canvas ) const -> eastl::optional<eastl::pair<GestureType, core::i32>>;
-        MKT_NODISCARD auto GetRotationHandle( const renderer::CanvasResolvedElement &element ) const -> ImVec2;
-        MKT_NODISCARD auto GetParentSize( const renderer::Canvas &canvas, const renderer::CanvasCommand &element ) const -> core::float2;
-        MKT_NODISCARD auto GetParentTransform( const renderer::Canvas &canvas, const renderer::CanvasCommand &element ) const -> core::float4x4;
+        MKT_NODISCARD auto FindHandle( const graphics::Canvas &canvas ) const -> eastl::optional<eastl::pair<GestureType, core::i32>>;
+        MKT_NODISCARD auto GetRotationHandle( const graphics::CanvasResolvedElement &element ) const -> ImVec2;
+        MKT_NODISCARD auto GetParentSize( const graphics::Canvas &canvas, const graphics::CanvasCommand &element ) const -> core::float2;
+        MKT_NODISCARD auto GetParentTransform( const graphics::Canvas &canvas, const graphics::CanvasCommand &element ) const -> core::float4x4;
 
     private:
         EditorState *mState{};
-        eastl::unique_ptr<renderer::CanvasRenderer> mRenderer{};
+        eastl::unique_ptr<graphics::CanvasRenderer> mRenderer{};
 
         // The view: where it is in the window, and the canvas in it.
         ImVec2 mCorner{};
@@ -157,7 +157,7 @@ namespace mikoto::editor {
         core::usize mScreen{}; /**< in the list of screen sizes; the first is the canvas's own */
         bool mHasOutlines{ true };
         core::float2 mRootSize{};
-        eastl::vector<renderer::CanvasResolvedElement> mElements{};
+        eastl::vector<graphics::CanvasResolvedElement> mElements{};
 
         Gesture mGesture{};
         eastl::vector<Guide> mGuides{};

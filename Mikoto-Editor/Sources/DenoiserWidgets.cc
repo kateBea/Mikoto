@@ -21,7 +21,7 @@
 
 #include <Math/Math.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 #include <Text/LocalizationService.hh>
 
@@ -30,7 +30,7 @@
 
 namespace mikoto::editor {
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     // The line between compared pictures, in font sizes.
     static constexpr f32 kLineWidth{ 0.12f };
@@ -112,7 +112,7 @@ namespace mikoto::editor {
         const f32 width{ maximum.x - minimum.x };
 
         if ( !denoiser.mEnabled || denoiser.mComparison == DenoiserComparison::eOff || settings.mView.mFinalImage != FinalImageType::eTonemap_Output ||
-             width <= 0.0f || !GetDiagnostics( renderer ).IsDenoiserActive() ) {
+             width <= 0.0f || !ReadStatistics( renderer ).mIsDenoiserActive ) {
             return false;
         }
 

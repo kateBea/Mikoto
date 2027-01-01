@@ -57,7 +57,7 @@ namespace mikoto::platform {
     class InputSystem;
 }
 
-namespace mikoto::renderer {
+namespace mikoto::graphics {
     class RenderSystem;
 }
 
@@ -136,7 +136,7 @@ namespace mikoto::engine {
     template<>
     struct ServiceDependencies<core::SystemStats>
         : ServiceDependencySet<ServiceList<>,
-#if MIKOTO_MODULE_RENDERER
+#if MIKOTO_MODULE_GRAPHICS
         ServiceList<platform::InputSystem>
 #else
         ServiceList<>
@@ -147,7 +147,7 @@ namespace mikoto::engine {
 #if MIKOTO_MODULE_ASSETS
     template<>
     struct ServiceDependencies<asset::AssetRegistryService>
-        : ServiceDependencySet<ServiceList<renderer::RenderSystem, filesystem::FileService, filesystem::FileWatcherService, threading::TaskService, audio::AudioService>
+        : ServiceDependencySet<ServiceList<graphics::RenderSystem, filesystem::FileService, filesystem::FileWatcherService, threading::TaskService, audio::AudioService>
         > {
     };
 #endif
@@ -156,21 +156,21 @@ namespace mikoto::engine {
     /** Worlds step their own physics in the scene update. */
     template<>
     struct ServiceDependencies<physics::PhysicSystem>
-        : ServiceDependencySet<ServiceList<renderer::RenderSystem, asset::AssetRegistryService>
+        : ServiceDependencySet<ServiceList<graphics::RenderSystem, asset::AssetRegistryService>
         > {
     };
 #endif
 
-#if MIKOTO_MODULE_RENDERER
+#if MIKOTO_MODULE_GRAPHICS
     template<>
     struct ServiceDependencies<platform::InputSystem>
         : ServiceDependencySet<ServiceList<platform::EventSystem>> {
     };
 #endif
 
-#if MIKOTO_MODULE_RENDERER
+#if MIKOTO_MODULE_GRAPHICS
     template<>
-    struct ServiceDependencies<renderer::RenderSystem>
+    struct ServiceDependencies<graphics::RenderSystem>
         : ServiceDependencySet<ServiceList<filesystem::FileService, platform::EventSystem, platform::InputSystem
 #if MIKOTO_MODULE_SHADERS
                     , shaders::ShaderCompiler
@@ -184,7 +184,7 @@ namespace mikoto::engine {
     /** Draws the interface on the render system's device. */
     template<>
     struct ServiceDependencies<imgui::ImGuiService>
-        : ServiceDependencySet<ServiceList<filesystem::FileService, renderer::RenderSystem>> {
+        : ServiceDependencySet<ServiceList<filesystem::FileService, graphics::RenderSystem>> {
     };
 #endif
 
@@ -192,7 +192,7 @@ namespace mikoto::engine {
     /** Draws the game's interfaces on the render system's device, with images from the asset registry. */
     template<>
     struct ServiceDependencies<ui::RmlUiService>
-        : ServiceDependencySet<ServiceList<renderer::RenderSystem, asset::AssetRegistryService, platform::InputSystem, text::LocalizationService>> {
+        : ServiceDependencySet<ServiceList<graphics::RenderSystem, asset::AssetRegistryService, platform::InputSystem, text::LocalizationService>> {
     };
 #endif
 
@@ -222,7 +222,7 @@ namespace mikoto::engine {
     template<>
     struct ServiceDependencies<scripting::ScriptingService>
         : ServiceDependencySet<ServiceList<filesystem::FileService, filesystem::FileWatcherService>,
-#if MIKOTO_MODULE_RENDERER
+#if MIKOTO_MODULE_GRAPHICS
         ServiceList<platform::InputSystem>
 #else
         ServiceList<>

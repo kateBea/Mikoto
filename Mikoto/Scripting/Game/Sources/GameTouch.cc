@@ -20,8 +20,8 @@
 
 #include <Platform/InputSystem.hh>
 
-#include <Renderer/Gui/Canvas.hh>
-#include <Renderer/Gui/CanvasInput.hh>
+#include <Graphics/Modules/Canvas.hh>
+#include <Graphics/Modules/CanvasStream.hh>
 
 #include <Scripting/ScriptingService.hh>
 #include <Scripting/Game/GameTouch.hh>
@@ -42,7 +42,7 @@ namespace mikoto::scripting {
         }
 
         const auto size{ glm::max( area.mSize, float2{ 1.0f } ) };
-        eastl::vector<renderer::CanvasFinger> fingers{};
+        eastl::vector<graphics::CanvasFinger> fingers{};
         eastl::vector<GameTouch> touches{};
 
         for ( const auto &touch: input->GetTouches() ) {
@@ -59,7 +59,7 @@ namespace mikoto::scripting {
             fingers.push_back( { .mId = kPointerFinger, .mPosition = area.mPointer, .mIsNew = area.mIsPointerNew } );
         }
 
-        input->SetTouchGamepad( renderer::UpdateCanvasFingers( world, camera, fingers, input->HasTouchScreen() ) );
+        input->SetTouchGamepad( graphics::UpdateCanvasFingers( world, camera, fingers, input->HasTouchScreen() ) );
         service->SetTouches( eastl::move( touches ) );
     }
 

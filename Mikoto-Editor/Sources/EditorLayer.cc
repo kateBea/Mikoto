@@ -126,11 +126,11 @@
 #include <Platform/CoreEvents.hh>
 #include <Platform/InputSystem.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
 #include <Ui/RmlUiService.hh>
-#include <Renderer/Gui/CanvasInput.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Utility.hh>
+#include <Graphics/Modules/CanvasStream.hh>
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Utility.hh>
 
 #include <Scene/Component.hh>
 #include <Threading/TaskService.hh>
@@ -173,14 +173,14 @@ namespace mikoto::editor {
     using namespace mikoto::scene;
     using namespace mikoto::platform;
 
-    using namespace mikoto::renderer;
-    using namespace mikoto::renderer::rhi;
+    using namespace mikoto::graphics;
+    using namespace mikoto::rhi;
 
     EditorLayer::EditorLayer( platform::IWindow *window, EditorFrame frame )
         : mFrame{ std::move( frame ) },
           mName{ "EditorLayer" } {
         mContext.mWindow = window;
-        mContext.mDevice = renderer::RenderSystem::Get()->GetGpuDevice();
+        mContext.mDevice = graphics::RenderSystem::Get()->GetGpuDevice();
 
         mMenuBar = eastl::make_unique<EditorMenuBar>( mContext );
         mChrome = eastl::make_unique<EditorChrome>( mContext );
@@ -475,7 +475,7 @@ namespace mikoto::editor {
     auto EditorLayer::DrawLoadingWorkspace( float timeStep ) -> void {
         MKT_BEGIN_PROFILER();
 
-        renderer::RenderSystem::Get()->SetPresentTarget( imgui::ImGuiService::Get()->GetFinalComposition() );
+        graphics::RenderSystem::Get()->SetPresentTarget( imgui::ImGuiService::Get()->GetFinalComposition() );
         ImGui::PushStyleVar( ImGuiStyleVar_DisabledAlpha, 1.0f );
         ImGui::BeginDisabled();
 
@@ -589,7 +589,7 @@ namespace mikoto::editor {
 
         // The launcher is the entire workspace until a project is opened.
         // Keep docking settings alive, but submit no panels or scene work.
-        renderer::RenderSystem::Get()->SetPresentTarget( imgui::ImGuiService::Get()->GetFinalComposition() );
+        graphics::RenderSystem::Get()->SetPresentTarget( imgui::ImGuiService::Get()->GetFinalComposition() );
 
         mContext.mChrome->UpdateDockSpace();
         mContext.mWorkspace->DrawProjectLauncher();
@@ -599,7 +599,7 @@ namespace mikoto::editor {
     auto EditorLayer::UpdateWorkspaceViews( float timeStep ) -> void {
         MKT_BEGIN_PROFILER();
 
-        renderer::RenderSystem::Get()->SetPresentTarget( imgui::ImGuiService::Get()->GetFinalComposition() );
+        graphics::RenderSystem::Get()->SetPresentTarget( imgui::ImGuiService::Get()->GetFinalComposition() );
         mContext.mChrome->UpdateDockSpace();
 
         if ( mContext.mEditorState->mScreenPresentTarget == ScreenPresentTarget::ePanels ) {
@@ -952,7 +952,7 @@ namespace mikoto::editor {
             mContext.mPanelRegistry.Get<FrameGraphPanel>()->ShowPass( pass );
         };
 
-        mContext.mEditorState->mCommands.mRestart = [this]( const renderer::FrameDebuggerType debugger, const eastl::optional<renderer::rhi::GraphicsAPI> api ) {
+        mContext.mEditorState->mCommands.mRestart = [this]( const graphics::FrameDebuggerType debugger, const eastl::optional<rhi::GraphicsAPI> api ) {
             RequestRestart( {
                 .mDebugger = debugger,
                 .mProject = mContext.mProject ? mContext.mProject->GetLocation() : filesystem::Path{},
@@ -990,7 +990,7 @@ namespace mikoto::editor {
             return mContext.mProject ? mContext.mProject->GetGraphicsApi() : eastl::nullopt;
         };
 
-        mContext.mEditorState->mCommands.mSetProjectGraphicsApi = [this]( const eastl::optional<renderer::rhi::GraphicsAPI> api ) {
+        mContext.mEditorState->mCommands.mSetProjectGraphicsApi = [this]( const eastl::optional<rhi::GraphicsAPI> api ) {
             if ( mContext.mProject ) {
                 mContext.mProject->SetGraphicsApi( api );
             }
@@ -1065,8 +1065,8 @@ namespace mikoto::editor {
         // Editor renderer
         mContext.mEditorRenderer = ISceneRenderer::Create()
             .SetName( "Scene view" )
-            .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
-            .SetQuality( renderer::QualityDescription{}.SetResolution( mContext.mEditorState->mResolution ) )
+            .SetDevice( graphics::RenderSystem::Get()->GetGpuDevice() )
+            .SetQuality( graphics::QualityDescription{}.SetResolution( mContext.mEditorState->mResolution ) )
             .SetFlags( SceneRendererFlagsBits::EnableDebugInfo |
                        SceneRendererFlagsBits::EnablePicking |
                        SceneRendererFlagsBits::EnableEditorOverlays |
@@ -1080,7 +1080,7 @@ namespace mikoto::editor {
         // Game renderer
         mContext.mGameRenderer = ISceneRenderer::Create()
             .SetName( "Game view" )
-            .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
+            .SetDevice( graphics::RenderSystem::Get()->GetGpuDevice() )
             .SetQuality( mContext.mEditorRenderer->GetQuality() )
             .SetFlags( kGameViewFlags )
             .Build();
@@ -1090,8 +1090,8 @@ namespace mikoto::editor {
             .SetName( "MainThumbnailRenderer" )
             .SetShaderBasePath( "Resources/Shaders/slang" )
             .SetRenderResolution( mContext.mEditorState->mResolution )
-            .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() ) };
-        mContext.mThumbnailRenderer = renderer::ThumbnailRenderer::Create( thumbnailRendererDesc );
+            .SetDevice( graphics::RenderSystem::Get()->GetGpuDevice() ) };
+        mContext.mThumbnailRenderer = graphics::ThumbnailRenderer::Create( thumbnailRendererDesc );
 
         if ( mContext.mThumbnailRenderer ) {
             mContext.mThumbnailRenderer->Initialize();
@@ -1100,10 +1100,10 @@ namespace mikoto::editor {
         mContext.mEditorState->mGameRenderer = mContext.mGameRenderer.get();
         mContext.mEditorState->mEditorRenderer = mContext.mEditorRenderer.get();
         mContext.mEditorState->mThumbnailRenderer = mContext.mThumbnailRenderer.get();
-        mContext.mImpostorBaker = eastl::make_unique<renderer::ImpostorBaker>( *renderer::RenderSystem::Get()->GetGpuDevice() );
+        mContext.mImpostorBaker = eastl::make_unique<graphics::ImpostorBaker>( *graphics::RenderSystem::Get()->GetGpuDevice() );
         mContext.mEditorState->mImpostorBaker = mContext.mImpostorBaker.get();
         // The physics debug renderer lives in the renderer.
-        mContext.mEditorState->mPhysicsDebugRendererSimple = renderer::RenderSystem::Get().GetPhysicsDebugRenderer();
+        mContext.mEditorState->mPhysicsDebugRendererSimple = graphics::RenderSystem::Get().GetPhysicsDebugRenderer();
 
         // Prepare final image
         mContext.mEditorState->mFinalComposition = mContext.mEditorRenderer->GetFinalImage();
@@ -1127,8 +1127,8 @@ namespace mikoto::editor {
         ImGui::SetNextWindowSize( ImVec2{ 440.0f, 0.0f }, ImGuiCond_Appearing );
 
         if ( imgui::widget::BeginDialog( title, nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
-            const auto *device{ renderer::RenderSystem::Get()->GetGpuDevice() };
-            const core::cstr backend{ renderer::rhi::GetGraphicsApiName( device->GetGraphicsApi() ) };
+            const auto *device{ graphics::RenderSystem::Get()->GetGpuDevice() };
+            const core::cstr backend{ rhi::GetGraphicsApiName( device->GetGraphicsApi() ) };
             ImGui::TextWrapped( MKT_LOC( "editor_layer_scene_rendering_is_not_available_with_yet" ).c_str(), backend );
             ImGui::Spacing();
             ImGui::TextWrapped( "%s", MKT_LOC( "editor_layer_you_can_continue_browsing_and_editing_the_project_the_scene" ).c_str() );
@@ -1188,7 +1188,7 @@ namespace mikoto::editor {
             .mIsToggleable = true } );
 
         mContext.mPanelRegistry.Register<ContentBrowserPanel>( ContentBrowserPanelDescription{
-            .mDevice = renderer::RenderSystem::Get()->GetGpuDevice(),
+            .mDevice = graphics::RenderSystem::Get()->GetGpuDevice(),
             .mState = mContext.mEditorState.get(),
             .mBackgroundTasks = &mContext.mBackgroundTasks,
             .mProjectBasePath = ".",
@@ -1574,7 +1574,7 @@ namespace mikoto::editor {
 
         mContext.mActionManager->Bind( platform::KeyCode::Key_Period, platform::ModKey::eControl | platform::ModKey::eShift, [this]() {
             auto &detail{ mContext.mEditorState->mGpuOverlay };
-            detail = static_cast<renderer::GpuOverlayDetail>( ( static_cast<core::u32>( detail ) + 1 ) % static_cast<core::u32>( renderer::GpuOverlayDetail::eCount ) );
+            detail = static_cast<graphics::GpuOverlayDetail>( ( static_cast<core::u32>( detail ) + 1 ) % static_cast<core::u32>( graphics::GpuOverlayDetail::eCount ) );
         },
             "shortcut_gpu_overlay" );
 
@@ -1725,13 +1725,13 @@ namespace mikoto::editor {
             mContext.mEditorState->RefreshSelection();
             const auto &view{ mContext.mEditorState->mViewSettings };
 
-            EditRendererSettings( *mContext.mEditorRenderer, [&]( renderer::SceneRenderSettings &settings ) {
+            EditRendererSettings( *mContext.mEditorRenderer, [&]( graphics::SceneRenderSettings &settings ) {
                 auto &options{ settings.mView };
                 options.mEditorOverlays = true;
                 options.mSelection = mContext.mEditorState->mSelectedEntityIDs;
                 options.mIsEditorView = true;
                 options.mInfiniteGrid = view.mShowGrid;
-                options.mInfiniteGridPlane = mContext.mEditorState->mIsFlatWorkspace ? renderer::InfiniteGridPlane::eFront : renderer::InfiniteGridPlane::eGround;
+                options.mInfiniteGridPlane = mContext.mEditorState->mIsFlatWorkspace ? graphics::InfiniteGridPlane::eFront : graphics::InfiniteGridPlane::eGround;
                 options.mWireframeOverlay = mContext.mShowPolygonComplexity;
                 options.mArmatureDebugMode = view.mArmatureDebugMode;
                 options.mPhysicsDebug.mSelectedEntity = mContext.mEditorState->mSelectedEntityID;

@@ -17,7 +17,7 @@
 #include "LightInfo.slang"
 #include "Memory_Helpers.slang"
 
-// Light units ( Renderer/Core/LightUnits.hh ). The editor and files use photometric units: directional
+// Light units ( Graphics/Core/LightUnits.hh ). The editor and files use photometric units: directional
 // lights in lux, point and spot lights in lumens, area lights in nits ( cd/m² ). The CPU converts them
 // for LightInfo.mIntensity and multiplies by kPhotometricScale ( 1e-4 ), so a 100,000 lx sun arrives
 // as 10 and daylight fits FP16 targets. Every light then shades with color × mIntensity:
@@ -74,7 +74,7 @@ MKT_DECLARE_TEXTURE_SRV( Texture3D<float4> ) iesProfiles;
 MKT_DECLARE_SAMPLERS iesProfileSamplers;
 #endif
 
-// An IES profile ( renderer::IesProfile ): the luminaire's intensity relative to its mean over the
+// An IES profile ( graphics::IesProfile ): the luminaire's intensity relative to its mean over the
 // sphere, so the light keeps its lumens. The vertical angle θ is measured from the nadir axis
 // ( mAreaAxisY ), the horizontal angle φ from mAreaAxisX towards nadir × x, and the table's texel
 // centres map them as u = φ / 2π, v = θ / π.

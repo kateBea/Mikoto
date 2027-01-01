@@ -35,7 +35,7 @@
 
 #include <Panels/GamePreviewPanel.hh>
 
-#include <Renderer/Gui/CanvasInput.hh>
+#include <Graphics/Modules/CanvasStream.hh>
 
 #include <Scripting/Behaviour/ProjectScripts.hh>
 #include <Scripting/Game/GameRecorder.hh>
@@ -51,8 +51,8 @@ namespace mikoto::editor {
 
     using namespace core;
     using namespace scene;
-    using namespace renderer;
-    using namespace renderer::rhi;
+    using namespace graphics;
+    using namespace rhi;
 
     static constexpr cstr kRecordingFolder{ "Recordings" };
     static constexpr cstr kRecordingExtension{ ".mp4" };
@@ -327,7 +327,7 @@ namespace mikoto::editor {
             }
         }
         else {
-            renderer::CancelCanvasInput( *view.mWorld );
+            graphics::CancelCanvasInput( *view.mWorld );
         }
 
         ImGui::PopID();
@@ -345,7 +345,7 @@ namespace mikoto::editor {
     }
 
     auto GamePreviewPanel::CancelView( const View &view ) -> void {
-        renderer::CancelCanvasInput( *view.mWorld );
+        graphics::CancelCanvasInput( *view.mWorld );
         scripting::CancelGameTouch();
     }
 
@@ -360,7 +360,7 @@ namespace mikoto::editor {
         // Keys and the gamepad navigate the canvases from the game itself ( scripting::GameUiInput ),
         // gated by the input focus set above.
         if ( mState->mRuntimeActive && mPanelIsFocused ) {
-            renderer::UpdateCanvasInput( *view.mWorld, *view.mCamera, pointer,
+            graphics::UpdateCanvasInput( *view.mWorld, *view.mCamera, pointer,
                 ImGui::IsMouseDown( ImGuiMouseButton_Left ), ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && !scripting::GameControls::IsRebinding(),
                 ImGui::IsMouseReleased( ImGuiMouseButton_Left ), hovered && !uiPointer );
             scripting::UpdateGameTouch( *view.mWorld, *view.mCamera, {
@@ -386,7 +386,7 @@ namespace mikoto::editor {
 
         if ( !mPanelIsVisible && !maximized ) {
             if ( mState->mActiveScene ) {
-                renderer::CancelCanvasInput( *mState->mActiveScene );
+                graphics::CancelCanvasInput( *mState->mActiveScene );
             }
 
             scripting::CancelGameTouch();
@@ -436,7 +436,7 @@ namespace mikoto::editor {
         }
 
         if ( ( !mState->mGamePreviewRequested || !mState->mRuntimeActive ) && mState->mActiveScene ) {
-            renderer::CancelCanvasInput( *mState->mActiveScene );
+            graphics::CancelCanvasInput( *mState->mActiveScene );
             scripting::CancelGameTouch();
         }
 

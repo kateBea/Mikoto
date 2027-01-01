@@ -249,7 +249,7 @@ namespace mikoto::editor::mcp {
     // Kinds create_actor offers, and what the editor's menus create for each.
     static auto MakeCreateInfo( EditorState& state, const std::string& kind, const std::filesystem::path& projectFolder, const std::string& model, scene::ActorCreateInfo& info, std::string& error ) -> bool {
         using scene::ActorType;
-        using renderer::LightType;
+        using graphics::LightType;
 
         const auto light{ [&]( const LightType type ) {
             info.mEntityType = ActorType::eLight;

@@ -16,7 +16,7 @@
 
 #include <Assets/AssetFont.hh>
 
-#include <Renderer/Text/Font.hh>
+#include <Graphics/Modules/Font.hh>
 
 namespace mikoto::asset {
 
@@ -34,7 +34,7 @@ namespace mikoto::asset {
     }
 
 
-    Font::Font( core::Ref<renderer::Font> resource )
+    Font::Font( core::Ref<graphics::Font> resource )
         : mResource{ eastl::move( resource ) } {
         if ( !mResource ) {
             MKT_THROW_RUNTIME_ERROR( "Cannot construct Font without a resource." );
@@ -42,7 +42,7 @@ namespace mikoto::asset {
     }
 
     Font::~Font() = default;
-    auto Font::GetResource() const -> core::Ref<renderer::Font> {
+    auto Font::GetResource() const -> core::Ref<graphics::Font> {
         return mResource;
     }
 

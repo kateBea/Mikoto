@@ -29,8 +29,8 @@
 
 #include <Logging/Logger.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Terrain/TerrainFiles.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Modules/TerrainEditing.hh>
 
 #include <Scene/Components/SeaState.hh>
 #include <Scene/Components/EnvironmentComponents.hh>
@@ -58,8 +58,8 @@ namespace mikoto::scene {
         return wave;
     }
 
-    auto CloudInteractionComponent::SetShape( renderer::CloudInteractionShape shape ) -> void {
-        if ( as<u32>( shape ) > as<u32>( renderer::CloudInteractionShape::eConvexHull ) ) {
+    auto CloudInteractionComponent::SetShape( graphics::CloudInteractionShape shape ) -> void {
+        if ( as<u32>( shape ) > as<u32>( graphics::CloudInteractionShape::eConvexHull ) ) {
             MKT_THROW_INVALID_ARGUMENT( "Unknown cloud interaction shape." );
         }
         mShape = shape;
@@ -84,7 +84,7 @@ namespace mikoto::scene {
         mEnabled = enabled;
     }
 
-    auto CloudInteractionComponent::GetShape() const -> renderer::CloudInteractionShape {
+    auto CloudInteractionComponent::GetShape() const -> graphics::CloudInteractionShape {
         return mShape;
     }
 
@@ -112,7 +112,7 @@ namespace mikoto::scene {
         mMaterial->SetSettings( settings );
     }
 
-    auto CloudComponent::SetLightning( const renderer::CloudLightningSettings &settings ) -> void {
+    auto CloudComponent::SetLightning( const graphics::CloudLightningSettings &settings ) -> void {
         mLightning = settings;
         mLightning.mBoltLength = glm::clamp( settings.mBoltLength, 1.0f, 10000.0f );
         mLightning.mBoltWidth = glm::clamp( settings.mBoltWidth, .01f, 20.0f );
@@ -129,12 +129,12 @@ namespace mikoto::scene {
         mLightningTriggerTime = time;
     }
 
-    auto CloudComponent::GetLightning() const -> const renderer::CloudLightningSettings & {
+    auto CloudComponent::GetLightning() const -> const graphics::CloudLightningSettings & {
         return mLightning;
     }
 
-    auto CloudComponent::GetLightningState( f64 time, const float4x4 &transform ) const -> renderer::CloudLightningState {
-        renderer::CloudLightningState result{};
+    auto CloudComponent::GetLightningState( f64 time, const float4x4 &transform ) const -> graphics::CloudLightningState {
+        graphics::CloudLightningState result{};
         if ( !mLightning.mEnabled || time < 0 ) {
             return result;
         }
@@ -285,7 +285,7 @@ namespace mikoto::scene {
     }
 
     auto CloudComponent::SetPath( const eastl::vector<float3> &points ) -> void {
-        if ( points.size() > renderer::kMaxCloudPathPoints ) {
+        if ( points.size() > graphics::kMaxCloudPathPoints ) {
             MKT_THROW_INVALID_ARGUMENT( "A cloud path has at most 32 points." );
         }
 
@@ -767,12 +767,12 @@ namespace mikoto::scene {
         return mMaterial;
     }
 
-    auto LandscapeComponent::SetSurfaceSettings( const renderer::TerrainSurfaceSettings &settings ) -> void {
+    auto LandscapeComponent::SetSurfaceSettings( const graphics::TerrainSurfaceSettings &settings ) -> void {
         mSurface = settings;
         BumpRevision();
     }
 
-    auto LandscapeComponent::SetMaps( const renderer::TerrainMaps &maps ) -> void {
+    auto LandscapeComponent::SetMaps( const graphics::TerrainMaps &maps ) -> void {
         // Untouched heights stay what they were: an imported image or generated noise.
         if ( maps.mHeights != GetHeightmap() ) {
             mSculptedHeightmap = maps.mHeights;
@@ -783,7 +783,7 @@ namespace mikoto::scene {
         BumpRevision();
     }
 
-    auto LandscapeComponent::SetEditLayers( eastl::vector<renderer::TerrainEditLayer> layers ) -> void {
+    auto LandscapeComponent::SetEditLayers( eastl::vector<graphics::TerrainEditLayer> layers ) -> void {
         if ( mEditLayers.empty() && !layers.empty() ) {
             mBelowLayers = GetMaps();
         }
@@ -796,7 +796,7 @@ namespace mikoto::scene {
         BumpRevision();
     }
 
-    auto LandscapeComponent::ComposeLayers( const eastl::function<renderer::TerrainPath( core::u64 spline )> &getPath ) -> void {
+    auto LandscapeComponent::ComposeLayers( const eastl::function<graphics::TerrainPath( core::u64 spline )> &getPath ) -> void {
         if ( mEditLayers.empty() ) {
             return;
         }
@@ -804,27 +804,27 @@ namespace mikoto::scene {
         // Holes aren't part of the layers.
         auto below{ mBelowLayers };
         below.mHoles = mHoleMap;
-        SetMaps( renderer::ComposeTerrainLayers( mWorldDescription, mSurface, below, mEditLayers, getPath ) );
+        SetMaps( graphics::ComposeTerrainLayers( mWorldDescription, mSurface, below, mEditLayers, getPath ) );
     }
 
-    auto LandscapeComponent::SetMapsBelowLayers( const renderer::TerrainMaps &maps ) -> void {
+    auto LandscapeComponent::SetMapsBelowLayers( const graphics::TerrainMaps &maps ) -> void {
         mBelowLayers = maps;
         BumpRevision();
     }
 
-    auto LandscapeComponent::GetMaps() const -> renderer::TerrainMaps {
+    auto LandscapeComponent::GetMaps() const -> graphics::TerrainMaps {
         return { .mHeights = GetHeightmap(), .mPaint = mPaintMap, .mHoles = mHoleMap };
     }
 
-    auto LandscapeComponent::GetMapsBelowLayers() const -> const renderer::TerrainMaps & {
+    auto LandscapeComponent::GetMapsBelowLayers() const -> const graphics::TerrainMaps & {
         return mBelowLayers;
     }
 
-    auto LandscapeComponent::GetEditLayers() const -> const eastl::vector<renderer::TerrainEditLayer> & {
+    auto LandscapeComponent::GetEditLayers() const -> const eastl::vector<graphics::TerrainEditLayer> & {
         return mEditLayers;
     }
 
-    auto LandscapeComponent::GetSurfaceSettings() const -> const renderer::TerrainSurfaceSettings & {
+    auto LandscapeComponent::GetSurfaceSettings() const -> const graphics::TerrainSurfaceSettings & {
         return mSurface;
     }
 
@@ -832,11 +832,11 @@ namespace mikoto::scene {
         return mSculptedHeightmap;
     }
 
-    auto LandscapeComponent::GetPaintMap() const -> renderer::TerrainPaintMapHandle {
+    auto LandscapeComponent::GetPaintMap() const -> graphics::TerrainPaintMapHandle {
         return mPaintMap;
     }
 
-    auto LandscapeComponent::GetHoleMap() const -> renderer::TerrainHoleMapHandle {
+    auto LandscapeComponent::GetHoleMap() const -> graphics::TerrainHoleMapHandle {
         return mHoleMap;
     }
 
@@ -844,12 +844,12 @@ namespace mikoto::scene {
         return mBrushType;
     }
 
-    auto LandscapeComponent::GetWorldDescription() const -> renderer::WorldDescription {
+    auto LandscapeComponent::GetWorldDescription() const -> graphics::WorldDescription {
         return mWorldDescription;
     }
 
-    auto LandscapeComponent::ApplyDescription( const renderer::WorldDescription &description ) -> void {
-        if ( !renderer::IsTerrainDescriptionValid( description ) ) {
+    auto LandscapeComponent::ApplyDescription( const graphics::WorldDescription &description ) -> void {
+        if ( !graphics::IsTerrainDescriptionValid( description ) ) {
             return;
         }
 
@@ -949,7 +949,7 @@ namespace mikoto::scene {
         }
 
         try {
-            mHeightMap = renderer::LoadTerrainHeights( reference.GetPath() );
+            mHeightMap = graphics::LoadTerrainHeights( reference.GetPath() );
         } catch ( const std::exception &error ) {
             mHeightMapError = error.what();
         }
@@ -978,7 +978,7 @@ namespace mikoto::scene {
         return mNoiseGeneration ? mNoiseGeneration->GetError() : mHeightMapError;
     }
 
-    auto LandscapeComponent::SetGeneratedNoise( const renderer::TerrainNoiseSettings &settings ) -> void {
+    auto LandscapeComponent::SetGeneratedNoise( const graphics::TerrainNoiseSettings &settings ) -> void {
         if ( !settings.IsValid() ) {
             return;
         }
@@ -990,17 +990,17 @@ namespace mikoto::scene {
         mHeightMap = GetHeightmap();
         mSculptedHeightmap.reset();
         mNoiseSettings = settings;
-        mNoiseGeneration = eastl::make_shared<renderer::TerrainNoiseGeneration>( settings );
+        mNoiseGeneration = eastl::make_shared<graphics::TerrainNoiseGeneration>( settings );
         mHeightMapRef = {};
         mHeightMapError.clear();
         BumpRevision();
     }
 
-    auto LandscapeComponent::GetNoiseSettings() const -> renderer::TerrainNoiseSettings {
+    auto LandscapeComponent::GetNoiseSettings() const -> graphics::TerrainNoiseSettings {
         return mNoiseSettings;
     }
 
-    auto LandscapeComponent::GetNoiseGeneration() const -> eastl::shared_ptr<renderer::TerrainNoiseGeneration> {
+    auto LandscapeComponent::GetNoiseGeneration() const -> eastl::shared_ptr<graphics::TerrainNoiseGeneration> {
         return mNoiseGeneration;
     }
 

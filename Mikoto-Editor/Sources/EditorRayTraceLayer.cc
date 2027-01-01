@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <Renderer/Rhi/Utility.hh>
+#include <Rhi/Utility.hh>
 
 #include <cstring>
 #include <exception>
@@ -31,10 +31,11 @@
 
 #include <Filesystem/FileService.hh>
 
-#include <Renderer/Rhi/CommandList.hh>
-#include <Renderer/Rhi/CommandQueue.hh>
-#include <Renderer/Rhi/Descriptor.hh>
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
+
+#include <Rhi/CommandList.hh>
+#include <Rhi/CommandQueue.hh>
+#include <Rhi/Descriptor.hh>
 
 #include <ImGui/Utility.hh>
 #include <ImGui/ImGuiWidget.hh>
@@ -44,8 +45,8 @@
 
 namespace mikoto::editor {
     using namespace core;
-    using namespace renderer;
-    using namespace renderer::rhi;
+    using namespace graphics;
+    using namespace rhi;
 
     static constexpr core::u64 kWaitMilliseconds{ 1000 };
 
@@ -57,10 +58,10 @@ namespace mikoto::editor {
     }
 
     auto EditorRayTraceLayer::OnCreate() -> void {
-        mDevice = renderer::RenderSystem::Get()->GetGpuDevice();
+        mDevice = graphics::RenderSystem::Get()->GetGpuDevice();
 
-        if ( !mDevice->IsFeatureSupported( renderer::rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) ||
-             !mDevice->IsFeatureRequested( renderer::rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) ) {
+        if ( !mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) ||
+             !mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) ) {
             mError = MKT_LOC( "editor_ray_trace_layer_hardware_ray_tracing_is_unavailable_select_a_dxr_capable_d3d12" ).c_str();
             return;
         }
@@ -68,8 +69,8 @@ namespace mikoto::editor {
         try {
             CreateScene();
 
-            auto *library{ renderer::RenderSystem::Get().GetShaderLibrary() };
-            const auto shader{ [&]( renderer::rhi::ShaderType stage, const char* entry ) {
+            auto *library{ graphics::RenderSystem::Get().GetShaderLibrary() };
+            const auto shader{ [&]( rhi::ShaderType stage, const char* entry ) {
                 return library->LoadShader( "RayTracingShowcase.slang", stage, entry );
             } };
 
@@ -91,23 +92,23 @@ namespace mikoto::editor {
             mSceneIndex = mDevice->WriteDescriptorTable( mSceneTable,
                 BindingTableItem::AccelerationStructure( MKT_ACCELERATION_STRUCTURE_BINDING, mTopLevel.GetPtr() ) );
 
-            renderer::rhi::RayTracingPipelineDescription pipeline{};
+            rhi::RayTracingPipelineDescription pipeline{};
             pipeline.mPipelineLayout = mDevice->CreatePipelineLayout( PipelineLayoutCreateDescription{}
                 .AddBindingLayout( mGeometryLayout )
                 .AddBindingLayout( sceneLayout )
                 .SetPushConstantSize( 80 )
                 .SetPushConstantsVisibility( visibility ) );
 
-            pipeline.mRayGeneration = shader( renderer::rhi::ShaderType::eRayGeneration, "RayGeneration" );
-            pipeline.mMiss = shader( renderer::rhi::ShaderType::eMiss, "Miss" );
-            pipeline.mClosestHit = shader( renderer::rhi::ShaderType::eClosestHit, "ClosestHit" );
+            pipeline.mRayGeneration = shader( rhi::ShaderType::eRayGeneration, "RayGeneration" );
+            pipeline.mMiss = shader( rhi::ShaderType::eMiss, "Miss" );
+            pipeline.mClosestHit = shader( rhi::ShaderType::eClosestHit, "ClosestHit" );
 
             mPipeline = mDevice->CreatePipeline( pipeline );
 
             mShaderTable = mDevice->CreateShaderTable( ShaderTableDescription{}
                 .SetPipeline( mPipeline.GetPtr() ) );
 
-            mCommands = mDevice->CreateCommandList( renderer::rhi::QueueType::eGraphics );
+            mCommands = mDevice->CreateCommandList( rhi::QueueType::eGraphics );
 
         } catch ( const std::exception& error ) {
             mError = error.what();
@@ -175,14 +176,14 @@ namespace mikoto::editor {
             }
         }
 
-        auto upload{ mDevice->CreateCommandList( renderer::rhi::QueueType::eGraphics ) };
+        auto upload{ mDevice->CreateCommandList( rhi::QueueType::eGraphics ) };
         upload->Open( { .mScopeName = "Ray tracing test upload" } );
 
         const auto buffer{ [&]( const void* data, core::usize bytes ) {
-            auto result{ mDevice->CreateBuffer( renderer::rhi::BufferCreateDescription{}
+            auto result{ mDevice->CreateBuffer( rhi::BufferCreateDescription{}
                 .SetByteSize( bytes )
-                .SetBufferUsage( renderer::rhi::BufferUsageFlagsBits::Structured | renderer::rhi::BufferUsageFlagsBits::AccelStructureBuildInput | renderer::rhi::BufferUsageFlagsBits::CopyDest )
-                .SetResourceType( renderer::rhi::ResourceType::eRawBuffer_SRV ) ) };
+                .SetBufferUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::AccelStructureBuildInput | rhi::BufferUsageFlagsBits::CopyDest )
+                .SetResourceType( rhi::ResourceType::eRawBuffer_SRV ) ) };
             upload->Write( result.GetPtr(), data, bytes );
             return result;
         } };
@@ -191,7 +192,7 @@ namespace mikoto::editor {
         upload->Close();
 
         auto fence{ mDevice->CreateFence( 0 ) };
-        mDevice->GetQueue( renderer::rhi::QueueType::eGraphics )->ExecuteCommandLists( renderer::rhi::SubmitInfo{}
+        mDevice->GetQueue( rhi::QueueType::eGraphics )->ExecuteCommandLists( rhi::SubmitInfo{}
             .AddCommandList( upload )
             .AddSignal( fence, 1 ) );
 
@@ -200,7 +201,7 @@ namespace mikoto::editor {
         }
 
         // Build the mesh acceleration structure before referencing it from an instance.
-        renderer::rhi::AccelStructureCreateDescription geometry{};
+        rhi::AccelStructureCreateDescription geometry{};
         geometry.mVertices = mVertices;
         geometry.mIndices = mIndices;
         geometry.mVertexCount = static_cast<core::u32>( vertices.size() );
@@ -208,9 +209,9 @@ namespace mikoto::editor {
         geometry.mIndexCount = static_cast<core::u32>( indices.size() );
         mBottomLevel = mDevice->CreateAccelStructure( geometry );
 
-        renderer::rhi::AccelStructureCreateDescription scene{};
-        scene.mType = renderer::rhi::AccelStructureType::eTopLevel;
-        renderer::rhi::RayTracingInstance instance{};
+        rhi::AccelStructureCreateDescription scene{};
+        scene.mType = rhi::AccelStructureType::eTopLevel;
+        rhi::RayTracingInstance instance{};
         instance.mBottomLevel = mBottomLevel;
         scene.mInstances.push_back( instance );
         mTopLevel = mDevice->CreateAccelStructure( scene );
@@ -221,11 +222,11 @@ namespace mikoto::editor {
             return;
         }
 
-        auto replacement{ mDevice->CreateTexture( renderer::rhi::TextureCreateDescription{}
+        auto replacement{ mDevice->CreateTexture( rhi::TextureCreateDescription{}
             .SetWidth( width )
             .SetHeight( height )
-            .SetFormat( renderer::rhi::Format::eRGBA8_UNORM )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource | renderer::rhi::TextureUsageFlagsBits::UnorderedAccess ) ) };
+            .SetFormat( rhi::Format::eRGBA8_UNORM )
+            .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess ) ) };
         // Replacing a table leaves old descriptors alive through command-list ownership.
         auto bindings{ mDevice->CreateBindingTable( BindingTableDescription{}
             .AddItem( BindingTableItem::TextureUAV( 1, replacement.GetPtr() ) )
@@ -298,39 +299,39 @@ namespace mikoto::editor {
                 if ( mBuildPending ) {
                     // The scene refers to the mesh, so the mesh comes first.
                     for ( auto *structure: { mBottomLevel.GetPtr(), mTopLevel.GetPtr() } ) {
-                        const renderer::rhi::AccelStructureBuild build{ .mStructure = structure };
+                        const rhi::AccelStructureBuild build{ .mStructure = structure };
                         mCommands->Build( { &build, 1 } );
                     }
                 }
 
-                mCommands->SetBarrier( renderer::rhi::BarrierDescription{}
-            .AddTexture( renderer::rhi::GetTextureBarrier(
+                mCommands->SetBarrier( rhi::BarrierDescription{}
+            .AddTexture( rhi::GetTextureBarrier(
                 mOutput.GetPtr(),
                 mCommands->GetTextureUsage( mOutput.GetPtr() ).value_or(
-                    renderer::rhi::ResourceUsage{
-                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
-                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::None,
-                        .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
+                    rhi::ResourceUsage{
+                        .mStages = rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = rhi::BarrierAccessFlagsBits::None,
+                        .mLayout = rhi::TextureLayoutBits::Unknown,
                     } ),
-                renderer::rhi::ResourceUsage{
-                    .mStages = renderer::rhi::PipelineStageFlagsBits::RayTracingShader,
-                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::ShaderStorageRead | renderer::rhi::BarrierAccessFlagsBits::ShaderStorageWrite,
-                    .mLayout = renderer::rhi::TextureLayoutBits::UnorderedAccess,
+                rhi::ResourceUsage{
+                    .mStages = rhi::PipelineStageFlagsBits::RayTracingShader,
+                    .mAccess = rhi::BarrierAccessFlagsBits::ShaderStorageRead | rhi::BarrierAccessFlagsBits::ShaderStorageWrite,
+                    .mLayout = rhi::TextureLayoutBits::UnorderedAccess,
                 } ) ) );
-                mCommands->SetBarrier( renderer::rhi::BarrierDescription{}
-            .AddBuffer( renderer::rhi::BufferBarrierDescription{}
+                mCommands->SetBarrier( rhi::BarrierDescription{}
+            .AddBuffer( rhi::BufferBarrierDescription{}
             .SetBuffer( mVertices.GetPtr() )
-            .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
-            .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::MemoryWrite )
-            .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::RayTracingShader )
-            .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::StructuredBufferRead ) ) );
-                mCommands->SetBarrier( renderer::rhi::BarrierDescription{}
-            .AddBuffer( renderer::rhi::BufferBarrierDescription{}
+            .SetBeforeStage( rhi::PipelineStageFlagsBits::AllCommands )
+            .SetBeforeAccess( rhi::BarrierAccessFlagsBits::MemoryWrite )
+            .SetAfterStage( rhi::PipelineStageFlagsBits::RayTracingShader )
+            .SetAfterAccess( rhi::BarrierAccessFlagsBits::StructuredBufferRead ) ) );
+                mCommands->SetBarrier( rhi::BarrierDescription{}
+            .AddBuffer( rhi::BufferBarrierDescription{}
             .SetBuffer( mIndices.GetPtr() )
-            .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
-            .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::MemoryWrite )
-            .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::RayTracingShader )
-            .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::StructuredBufferRead ) ) );
+            .SetBeforeStage( rhi::PipelineStageFlagsBits::AllCommands )
+            .SetBeforeAccess( rhi::BarrierAccessFlagsBits::MemoryWrite )
+            .SetAfterStage( rhi::PipelineStageFlagsBits::RayTracingShader )
+            .SetAfterAccess( rhi::BarrierAccessFlagsBits::StructuredBufferRead ) ) );
 
                 auto layout{ mPipeline->GetPipelineLayout() };
                 const auto visibility{ ShaderFlagsBits::RayGeneration | ShaderFlagsBits::Miss | ShaderFlagsBits::ClosestHit };
@@ -343,23 +344,23 @@ namespace mikoto::editor {
                     .AddResourceSet( 1, mSceneTable.GetPtr() ) );
                 mCommands->SetPushConstants( layout.GetPtr(), &camera, sizeof( camera ), visibility );
                 mCommands->DispatchRays( { .mWidth = width, .mHeight = height } );
-                mCommands->SetBarrier( renderer::rhi::BarrierDescription{}
-            .AddTexture( renderer::rhi::GetTextureBarrier(
+                mCommands->SetBarrier( rhi::BarrierDescription{}
+            .AddTexture( rhi::GetTextureBarrier(
                 mOutput.GetPtr(),
                 mCommands->GetTextureUsage( mOutput.GetPtr() ).value_or(
-                    renderer::rhi::ResourceUsage{
-                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
-                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::MemoryRead | renderer::rhi::BarrierAccessFlagsBits::MemoryWrite,
-                        .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
+                    rhi::ResourceUsage{
+                        .mStages = rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = rhi::BarrierAccessFlagsBits::MemoryRead | rhi::BarrierAccessFlagsBits::MemoryWrite,
+                        .mLayout = rhi::TextureLayoutBits::ShaderResource,
                     } ),
-                renderer::rhi::ResourceUsage{
-                    .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
-                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::ShaderSampledRead,
-                    .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
+                rhi::ResourceUsage{
+                    .mStages = rhi::PipelineStageFlagsBits::AllCommands,
+                    .mAccess = rhi::BarrierAccessFlagsBits::ShaderSampledRead,
+                    .mLayout = rhi::TextureLayoutBits::ShaderResource,
                 } ) ) );
                 mCommands->Close();
-                auto submission{ renderer::rhi::SubmitInfo{}.AddCommandList( mCommands ) };
-                renderer::RenderSystem::Get()->BatchSubmission( eastl::move( submission ), renderer::rhi::QueueType::eGraphics );
+                auto submission{ rhi::SubmitInfo{}.AddCommandList( mCommands ) };
+                graphics::RenderSystem::Get()->BatchSubmission( eastl::move( submission ), rhi::QueueType::eGraphics );
                 mBuildPending = false;
                 imgui::widget::Image( mOutput, available );
             } catch ( const std::exception& error ) {

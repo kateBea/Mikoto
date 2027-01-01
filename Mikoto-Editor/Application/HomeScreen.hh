@@ -29,8 +29,8 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Texture.hh>
 
 namespace mikoto::editor {
 
@@ -75,7 +75,7 @@ namespace mikoto::editor {
          * @param hasWorkspace Without one the screen always shows and cannot be closed.
          * @return What the user chose this frame; the screen closes for every choice.
          */
-        MKT_NODISCARD auto Draw( renderer::rhi::IGpuDevice *device, ImVec2 position, ImVec2 size, bool hasWorkspace ) -> HomeAction;
+        MKT_NODISCARD auto Draw( rhi::IGpuDevice *device, ImVec2 position, ImVec2 size, bool hasWorkspace ) -> HomeAction;
 
     private:
         // [Internal types]
@@ -113,7 +113,7 @@ namespace mikoto::editor {
             bool isDimmed = false ) -> bool;
 
         /** Empty until it is read, a few in each frame, and for a file that is missing. */
-        MKT_NODISCARD auto GetPicture( const filesystem::Path &file ) -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto GetPicture( const filesystem::Path &file ) -> rhi::TextureHandle;
 
     private:
         RecentProjects mRecent{ RecentProjects::Load() };
@@ -121,10 +121,10 @@ namespace mikoto::editor {
         DemoCatalog mCatalog{};
 
         // By path. Those let go of are kept one more frame: ImGui may still draw them.
-        eastl::hash_map<eastl::string, renderer::rhi::TextureHandle> mPictures{};
-        eastl::vector<renderer::rhi::TextureHandle> mRetired{};
+        eastl::hash_map<eastl::string, rhi::TextureHandle> mPictures{};
+        eastl::vector<rhi::TextureHandle> mRetired{};
         core::u32 mPicturesToRead{};
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
 
         HomePage mPage{ HomePage::eHome };
         core::usize mGroup{};

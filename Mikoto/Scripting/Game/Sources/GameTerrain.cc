@@ -21,7 +21,7 @@
 #include <Core/Exception.hh>
 #include <Core/String.hh>
 
-#include <Renderer/Terrain/TerrainStroke.hh>
+#include <Graphics/Modules/TerrainEditing.hh>
 
 #include <Scene/Component.hh>
 
@@ -41,9 +41,9 @@ namespace mikoto::scripting {
 
     // The terrain edited last, unpacked, so a burst of craters doesn't unpack it each time.
     struct OpenStroke {
-        renderer::TerrainMaps mMaps{};
-        renderer::WorldDescription mWorld{};
-        eastl::optional<renderer::TerrainStroke> mStroke{};
+        graphics::TerrainMaps mMaps{};
+        graphics::WorldDescription mWorld{};
+        eastl::optional<graphics::TerrainStroke> mStroke{};
     };
 
     static auto GetOpenStroke() -> OpenStroke & {
@@ -93,14 +93,14 @@ namespace mikoto::scripting {
         const f32 slopeZ{ ( getHeight( found->mUV + float2{ 0.0f, step.y } ) - getHeight( found->mUV - float2{ 0.0f, step.y } ) ) * world.mHeightScale / ( 2.0f * world.mVertexSpacing ) };
         const auto normal{ glm::normalize( float3{ -slopeX, 1.0f, -slopeZ } ) };
         const auto &surface{ landscape.GetSurfaceSettings() };
-        renderer::TerrainWeights weights{};
+        graphics::TerrainWeights weights{};
 
         if ( const auto paint{ landscape.GetPaintMap() } ) {
             const auto point{ glm::min( uint2{ found->mUV * float2{ paint->mWidth - 1, paint->mHeight - 1 } + 0.5f }, uint2{ paint->mWidth - 1, paint->mHeight - 1 } ) };
             weights = paint->mWeights[static_cast<usize>( point.y ) * paint->mWidth + point.x];
         }
         else {
-            weights = renderer::GetAutomaticTerrainWeights( height, normal.y, surface );
+            weights = graphics::GetAutomaticTerrainWeights( height, normal.y, surface );
         }
 
         const auto strongest{ static_cast<usize>( eastl::max_element( weights.begin(), weights.end() ) - weights.begin() ) };
@@ -133,12 +133,12 @@ namespace mikoto::scripting {
     }
 
     // Masks are read once; a game uses few of them.
-    static auto GetMask( const filesystem::Path &file ) -> renderer::TerrainMaskHandle {
-        static eastl::unordered_map<eastl::string, renderer::TerrainMaskHandle> masks{};
+    static auto GetMask( const filesystem::Path &file ) -> graphics::TerrainMaskHandle {
+        static eastl::unordered_map<eastl::string, graphics::TerrainMaskHandle> masks{};
         auto &mask{ masks[eastl::string{ file.GetAbsolute() }] };
 
         if ( !mask ) {
-            mask = renderer::LoadTerrainMask( file );
+            mask = graphics::LoadTerrainMask( file );
         }
 
         return mask;
@@ -151,14 +151,14 @@ namespace mikoto::scripting {
             return found.has_value();
         }
 
-        renderer::TerrainBrush brush{ .mRadius = radius, .mFalloff = 1.0f };
+        graphics::TerrainBrush brush{ .mRadius = radius, .mFalloff = 1.0f };
 
         if ( !mask.IsEmpty() ) {
-            brush.mShape = renderer::TerrainBrushShape::eAlpha;
+            brush.mShape = graphics::TerrainBrushShape::eAlpha;
             brush.mMask = GetMask( mask );
         }
 
-        EditTerrain( *found->mLandscape, [&]( renderer::TerrainStroke &stroke ) {
+        EditTerrain( *found->mLandscape, [&]( graphics::TerrainStroke &stroke ) {
             return stroke.Stamp( { .mPosition = found->mPlace }, brush, -depth );
         } );
 
@@ -173,17 +173,17 @@ namespace mikoto::scripting {
         }
 
         const auto &layers{ found->mLandscape->GetSurfaceSettings().mLayers };
-        const auto named{ eastl::find_if( layers.begin(), layers.end(), [&]( const renderer::TerrainSurfaceLayer &entry ) { return entry.mName == layer; } ) };
+        const auto named{ eastl::find_if( layers.begin(), layers.end(), [&]( const graphics::TerrainSurfaceLayer &entry ) { return entry.mName == layer; } ) };
 
         if ( named == layers.end() ) {
             MKT_THROW_RUNTIME_ERROR( string::Format( "The terrain has no material layer called \"{}\".", layer ) );
         }
 
-        const renderer::TerrainBrush brush{ .mRadius = radius, .mStrength = strength, .mFalloff = 1.0f };
-        const renderer::TerrainToolSettings settings{ .mPaintLayer = static_cast<u32>( named - layers.begin() ) };
+        const graphics::TerrainBrush brush{ .mRadius = radius, .mStrength = strength, .mFalloff = 1.0f };
+        const graphics::TerrainToolSettings settings{ .mPaintLayer = static_cast<u32>( named - layers.begin() ) };
 
-        EditTerrain( *found->mLandscape, [&]( renderer::TerrainStroke &stroke ) {
-            return stroke.Apply( { .mTool = renderer::TerrainTool::ePaint, .mPosition = found->mPlace, .mSeconds = 1.0f / renderer::kTerrainPaintRate }, brush, settings );
+        EditTerrain( *found->mLandscape, [&]( graphics::TerrainStroke &stroke ) {
+            return stroke.Apply( { .mTool = graphics::TerrainTool::ePaint, .mPosition = found->mPlace, .mSeconds = 1.0f / graphics::kTerrainPaintRate }, brush, settings );
         } );
 
         return true;

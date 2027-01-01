@@ -20,8 +20,8 @@
 
 #include <Core/Profiler.hh>
 
-#include <Renderer/Rhi/CommandQueue.hh>
-#include <Renderer/Rhi/Utility.hh>
+#include <Rhi/CommandQueue.hh>
+#include <Rhi/Utility.hh>
 
 #include <Assets/Image.hh>
 #include <Assets/ImageProcessing.hh>
@@ -29,7 +29,6 @@
 
 namespace mikoto::asset {
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
 
     static constexpr u64 kWaitMilliseconds{ 1000 };
 

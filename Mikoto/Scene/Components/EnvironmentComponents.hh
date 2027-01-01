@@ -41,8 +41,7 @@
 #include <Material/TerrainMaterial.hh>
 #include <Material/VolumeMaterial.hh>
 
-#include <Renderer/Core/TerrainGeneration.hh>
-#include <Renderer/Terrain/TerrainLayers.hh>
+#include <Graphics/Modules/TerrainMaps.hh>
 
 #include <Scene/Wind.hh>
 
@@ -73,16 +72,16 @@ namespace mikoto::scene {
         auto SetFeather( core::f32 feather ) -> void;
         auto SetStrength( core::f32 strength ) -> void;
         auto SetDimensions( const core::float3 &dimensions ) -> void;
-        auto SetShape( renderer::CloudInteractionShape shape ) -> void;
+        auto SetShape( graphics::CloudInteractionShape shape ) -> void;
 
         MKT_NODISCARD auto IsEnabled() const -> bool;
         MKT_NODISCARD auto GetFeather() const -> core::f32;
         MKT_NODISCARD auto GetStrength() const -> core::f32;
         MKT_NODISCARD auto GetDimensions() const -> const core::float3 &;
-        MKT_NODISCARD auto GetShape() const -> renderer::CloudInteractionShape;
+        MKT_NODISCARD auto GetShape() const -> graphics::CloudInteractionShape;
 
     private:
-        renderer::CloudInteractionShape mShape{ renderer::CloudInteractionShape::eSphere };
+        graphics::CloudInteractionShape mShape{ graphics::CloudInteractionShape::eSphere };
         core::float3 mDimensions{ 10 };
         core::f32 mStrength{ 1 }, mFeather{ .2f };
         bool mEnabled{ true };
@@ -122,10 +121,10 @@ namespace mikoto::scene {
         auto SetPathWidth( core::f32 width ) -> void;
 
         auto TriggerLightning( core::f64 time ) -> void;
-        auto SetLightning( const renderer::CloudLightningSettings &settings ) -> void;
+        auto SetLightning( const graphics::CloudLightningSettings &settings ) -> void;
 
-        MKT_NODISCARD auto GetLightning() const -> const renderer::CloudLightningSettings &;
-        MKT_NODISCARD auto GetLightningState( core::f64 time, const core::float4x4 &world ) const -> renderer::CloudLightningState;
+        MKT_NODISCARD auto GetLightning() const -> const graphics::CloudLightningSettings &;
+        MKT_NODISCARD auto GetLightningState( core::f64 time, const core::float4x4 &world ) const -> graphics::CloudLightningState;
 
         MKT_NODISCARD auto GetShape() const -> CloudShape;
         MKT_NODISCARD auto IsShadowCaster() const -> bool;
@@ -165,7 +164,7 @@ namespace mikoto::scene {
         eastl::vector<core::float3> mPath{};
         core::f32 mPathWidth{ 1500.0f };
 
-        renderer::CloudLightningSettings mLightning{};
+        graphics::CloudLightningSettings mLightning{};
         core::f64 mLightningTriggerTime{ -1.0 };
     };
 
@@ -571,7 +570,7 @@ namespace mikoto::scene {
         auto SetSectionsPerComponent( core::u32 sections ) -> void;
         auto SetComponentCount( core::u32 x, core::u32 y ) -> void;
 
-        auto SetGeneratedNoise( const renderer::TerrainNoiseSettings &settings ) -> void;
+        auto SetGeneratedNoise( const graphics::TerrainNoiseSettings &settings ) -> void;
 
         auto SetShowGrid( bool show ) -> void;
         auto SetShowVertices( bool show ) -> void;
@@ -582,35 +581,35 @@ namespace mikoto::scene {
         /** Sets the optional appearance graph; painted layers remain landscape data. */
         auto SetMaterial( core::Ref<material::TerrainMaterial> material ) -> void;
 
-        auto SetSurfaceSettings( const renderer::TerrainSurfaceSettings &settings ) -> void;
+        auto SetSurfaceSettings( const graphics::TerrainSurfaceSettings &settings ) -> void;
         auto SetHeightPrecision( asset::HeightPrecision precision ) -> void;
 
         /** The terrain as sculpted and painted: what is drawn and stood on. */
-        auto SetMaps( const renderer::TerrainMaps &maps ) -> void;
+        auto SetMaps( const graphics::TerrainMaps &maps ) -> void;
 
         /** Puts @p layers over the terrain as it is without layers; none folds them into it.
          * ComposeLayers then shows them. */
-        auto SetEditLayers( eastl::vector<renderer::TerrainEditLayer> layers ) -> void;
+        auto SetEditLayers( eastl::vector<graphics::TerrainEditLayer> layers ) -> void;
 
         /** Applies the layers over the terrain below them. */
-        auto ComposeLayers( const eastl::function<renderer::TerrainPath( core::u64 spline )> &getPath ) -> void;
+        auto ComposeLayers( const eastl::function<graphics::TerrainPath( core::u64 spline )> &getPath ) -> void;
 
         /** From a scene file: what is below the layers. */
-        auto SetMapsBelowLayers( const renderer::TerrainMaps &maps ) -> void;
+        auto SetMapsBelowLayers( const graphics::TerrainMaps &maps ) -> void;
 
         MKT_NODISCARD auto GetMaterial() const -> core::Ref<material::TerrainMaterial>;
 
-        MKT_NODISCARD auto GetSurfaceSettings() const -> const renderer::TerrainSurfaceSettings &;
+        MKT_NODISCARD auto GetSurfaceSettings() const -> const graphics::TerrainSurfaceSettings &;
         MKT_NODISCARD auto GetSculptedHeightmap() const -> asset::HeightmapHandle;
-        MKT_NODISCARD auto GetPaintMap() const -> renderer::TerrainPaintMapHandle;
-        MKT_NODISCARD auto GetHoleMap() const -> renderer::TerrainHoleMapHandle;
+        MKT_NODISCARD auto GetPaintMap() const -> graphics::TerrainPaintMapHandle;
+        MKT_NODISCARD auto GetHoleMap() const -> graphics::TerrainHoleMapHandle;
 
-        MKT_NODISCARD auto GetMaps() const -> renderer::TerrainMaps;
-        MKT_NODISCARD auto GetMapsBelowLayers() const -> const renderer::TerrainMaps &;
-        MKT_NODISCARD auto GetEditLayers() const -> const eastl::vector<renderer::TerrainEditLayer> &;
+        MKT_NODISCARD auto GetMaps() const -> graphics::TerrainMaps;
+        MKT_NODISCARD auto GetMapsBelowLayers() const -> const graphics::TerrainMaps &;
+        MKT_NODISCARD auto GetEditLayers() const -> const eastl::vector<graphics::TerrainEditLayer> &;
 
         MKT_NODISCARD auto GetBrushType() const -> LandscapeBrushType;
-        MKT_NODISCARD auto GetWorldDescription() const -> renderer::WorldDescription;
+        MKT_NODISCARD auto GetWorldDescription() const -> graphics::WorldDescription;
 
         MKT_NODISCARD auto GetHeightmapError() const -> const eastl::string &;
         MKT_NODISCARD auto GetHeightmapReference() const -> asset::AssetRef<asset::Texture>;
@@ -618,35 +617,35 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto IsGridVisible() const -> bool;
         MKT_NODISCARD auto AreVerticesVisible() const -> bool;
-        MKT_NODISCARD auto GetNoiseSettings() const -> renderer::TerrainNoiseSettings;
-        MKT_NODISCARD auto GetNoiseGeneration() const -> eastl::shared_ptr<renderer::TerrainNoiseGeneration>;
+        MKT_NODISCARD auto GetNoiseSettings() const -> graphics::TerrainNoiseSettings;
+        MKT_NODISCARD auto GetNoiseGeneration() const -> eastl::shared_ptr<graphics::TerrainNoiseGeneration>;
 
     private:
         // [Internal usage]
-        auto ApplyDescription( const renderer::WorldDescription &description ) -> void;
+        auto ApplyDescription( const graphics::WorldDescription &description ) -> void;
 
     private:
-        renderer::WorldDescription mWorldDescription{};
+        graphics::WorldDescription mWorldDescription{};
 
         core::Ref<material::TerrainMaterial> mMaterial{};
-        renderer::TerrainSurfaceSettings mSurface{};
+        graphics::TerrainSurfaceSettings mSurface{};
         asset::HeightmapHandle mSculptedHeightmap{};
-        renderer::TerrainPaintMapHandle mPaintMap{};
-        renderer::TerrainHoleMapHandle mHoleMap{};
+        graphics::TerrainPaintMapHandle mPaintMap{};
+        graphics::TerrainHoleMapHandle mHoleMap{};
 
         // The layers, and the heights and paint they go over.
-        eastl::vector<renderer::TerrainEditLayer> mEditLayers{};
-        renderer::TerrainMaps mBelowLayers{};
+        eastl::vector<graphics::TerrainEditLayer> mEditLayers{};
+        graphics::TerrainMaps mBelowLayers{};
 
         // Heightmap
         eastl::string mHeightMapError{};
-        renderer::TerrainNoiseSettings mNoiseSettings{};
+        graphics::TerrainNoiseSettings mNoiseSettings{};
         asset::AssetRef<asset::Texture> mHeightMapRef{};
 
         LandscapeBrushType mBrushType{ LandscapeBrushType::eDefault };
 
         eastl::shared_ptr<const asset::Heightmap> mHeightMap{};
-        eastl::shared_ptr<renderer::TerrainNoiseGeneration> mNoiseGeneration{};
+        eastl::shared_ptr<graphics::TerrainNoiseGeneration> mNoiseGeneration{};
 
         bool mShowGrid{};
         bool mShowVertices{};

@@ -27,7 +27,7 @@
 #include <Assets/TextureFile.hh>
 #include <Assets/TextureEncoder.hh>
 
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Rhi/GpuDevice.hh>
 
 namespace mikoto::asset {
 
@@ -93,10 +93,10 @@ namespace mikoto::asset {
     MKT_NODISCARD auto CookTexture( const TextureCookDescription &description ) -> ImageHandle;
 
     /** Whether shaders can read a compressed format as it is. */
-    MKT_NODISCARD auto CanReadBlocks( const renderer::rhi::IGpuDevice &device, ImageFormat format ) -> bool;
+    MKT_NODISCARD auto CanReadBlocks( const rhi::IGpuDevice &device, ImageFormat format ) -> bool;
 
     /** Builds missing levels and decompresses formats the device cannot take. */
-    MKT_NODISCARD auto PrepareImageForUpload( const ImageHandle &image, renderer::rhi::IGpuDevice &device ) -> ImageHandle;
+    MKT_NODISCARD auto PrepareImageForUpload( const ImageHandle &image, rhi::IGpuDevice &device ) -> ImageHandle;
 
     /**
      * Reads a texture's file. A compressed one comes from the texture cache when that is newer than

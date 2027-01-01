@@ -8,8 +8,8 @@ from the comments in its headers. To write a game you rarely need it: scripts in
 
 | To | Read |
 |---|---|
-| draw with nothing but the graphics layer | [rhi](@ref mikoto::renderer::rhi), from [IGpuDevice](@ref mikoto::renderer::rhi::IGpuDevice) on |
-| add a pass to the renderer | [renderer](@ref mikoto::renderer) |
+| draw with nothing but the graphics layer | [rhi](@ref mikoto::rhi), from [IGpuDevice](@ref mikoto::rhi::IGpuDevice) on |
+| add a pass to the renderer | [graphics](@ref mikoto::graphics) |
 | work with worlds, actors and components | [scene](@ref mikoto::scene), from [World](@ref mikoto::scene::World) on |
 | load models, textures and sounds | [asset](@ref mikoto::asset) |
 | add a panel to the editor | [editor](@ref mikoto::editor) |
@@ -25,8 +25,8 @@ Each module is a folder under `Mikoto/` with a namespace of its own inside `miko
 | [memory](@ref mikoto::memory), [threading](@ref mikoto::threading) | allocators and their profiler, worker threads |
 | [filesystem](@ref mikoto::filesystem), [platform](@ref mikoto::platform) | files and caches, windows and input |
 | [network](@ref mikoto::network) | HTTP client and server |
-| [rhi](@ref mikoto::renderer::rhi) | one interface over Vulkan, Direct3D 12, Direct3D 11 and OpenGL |
-| [renderer](@ref mikoto::renderer) | the frame graph and everything that draws a world |
+| [rhi](@ref mikoto::rhi) | one interface over Vulkan, Direct3D 12, Direct3D 11 and OpenGL |
+| [graphics](@ref mikoto::graphics) | the frame graph and everything that draws a world |
 | [asset](@ref mikoto::asset), [material](@ref mikoto::material) | loading, and what surfaces are made of |
 | [animation](@ref mikoto::animation), [physics](@ref mikoto::physics), [audio](@ref mikoto::audio), [particles](@ref mikoto::particles) | what moves and sounds |
 | [text](@ref mikoto::text), [ui](@ref mikoto::ui), [mediaplayer](@ref mikoto::mediaplayer) | letters, HTML-like interfaces, video |

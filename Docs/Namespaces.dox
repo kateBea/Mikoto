@@ -66,10 +66,10 @@
 /** @namespace mikoto::project
  * The open project and its settings. */
 
-/** @namespace mikoto::renderer
+/** @namespace mikoto::graphics
  * The frame graph and the scene renderers. */
 
-/** @namespace mikoto::renderer::rhi
+/** @namespace mikoto::rhi
  * One interface over graphics APIs. */
 
 /** @namespace mikoto::runtime

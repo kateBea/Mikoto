@@ -69,7 +69,7 @@ namespace mikoto::text {
         return result;
     }
 
-    auto SnapToPixelRow( const renderer::Font& font, core::f32 top, core::f32 size ) -> core::f32 {
+    auto SnapToPixelRow( const graphics::Font& font, core::f32 top, core::f32 size ) -> core::f32 {
         const auto ascent{ font.GetAscender() * size };
         return glm::round( top + ascent ) - ascent;
     }
@@ -151,14 +151,14 @@ namespace mikoto::text {
         return value.GetValue();
     }
 
-    auto LayoutText( const renderer::Font& font, std::span<const core::u32> codepoints, const LayoutOptions& options, core::usize maxGlyphs ) -> TextLayout {
+    auto LayoutText( const graphics::Font& font, std::span<const core::u32> codepoints, const LayoutOptions& options, core::usize maxGlyphs ) -> TextLayout {
         MKT_BEGIN_PROFILER();
         TextLayout result;
         LayoutTextInto( font, codepoints, options, result, maxGlyphs );
         return result;
     }
 
-    auto LayoutText( const renderer::Font& font, const UnicodeString& contents, const LayoutOptions& options, core::usize maxGlyphs ) -> TextLayout {
+    auto LayoutText( const graphics::Font& font, const UnicodeString& contents, const LayoutOptions& options, core::usize maxGlyphs ) -> TextLayout {
         MKT_BEGIN_PROFILER();
         TextLayout result;
         const auto points{ contents.GetCodePoints() };

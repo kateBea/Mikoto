@@ -22,11 +22,11 @@
 #include <Application/RendererTools.hh>
 #include <Application/RendererTopics.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 namespace mikoto::editor {
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     static constexpr f32 kPercent{ 100.0f };
 

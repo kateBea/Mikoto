@@ -282,7 +282,7 @@ namespace mikoto::editor {
     }
 
     auto SpriteSheetPanel::GetTextureID() const -> ImTextureID {
-        const auto texture{ mPicture ? mPicture->GetTexture( scene::SpriteLook::ePixels ) : renderer::rhi::TextureHandle{} };
+        const auto texture{ mPicture ? mPicture->GetTexture( scene::SpriteLook::ePixels ) : rhi::TextureHandle{} };
         const auto sampler{ mFile.mLook == scene::SpriteLook::ePixels ? imgui::ImageSampler::ePoint : imgui::ImageSampler::eLinear };
         return texture ? imgui::ImGuiService::Get()->GetTextureID( texture, { .mSampler = sampler } ) : ImTextureID{};
     }

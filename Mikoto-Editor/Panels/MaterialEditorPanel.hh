@@ -28,7 +28,7 @@
 
 #include <Panels/Panel.hh>
 
-#include <Renderer/Core/ThumbnailRenderer.hh>
+#include <Graphics/Core/ThumbnailRenderer.hh>
 
 namespace mikoto::editor {
 
@@ -37,7 +37,7 @@ namespace mikoto::editor {
     /** What the Material Editor panel is made with. */
     struct MaterialEditorPanelDescription {
         EditorState *mState{};
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
 
         eastl::string mGroup{ "Other" };
         bool mIsToggleable{ true };
@@ -97,10 +97,10 @@ namespace mikoto::editor {
 
     private:
         EditorState *mEditorState{};
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
 
         // Preview renderers.
-        eastl::unique_ptr<renderer::ThumbnailRenderer> mRenderer{};
+        eastl::unique_ptr<graphics::ThumbnailRenderer> mRenderer{};
         eastl::unique_ptr<ParticleMaterialPreview> mParticlePreview{};
         eastl::unique_ptr<MaterialWorldPreview> mWorldPreview{};
         eastl::unique_ptr<ShaderPreview> mShaderPreview{};
@@ -110,7 +110,7 @@ namespace mikoto::editor {
         core::Ref<material::SurfaceMaterial> mMaterial{};
 
         asset::ModelHandle mModel{};
-        renderer::rhi::TextureHandle mPreviewTexture{};
+        rhi::TextureHandle mPreviewTexture{};
         // Resource view of EditorState::mEditMaterial, also used to detect asset switches.
         material::MaterialHandle mMaterialResource{};
 
@@ -119,13 +119,13 @@ namespace mikoto::editor {
         // Retain domain-specific edits while switching within the open document.
         eastl::array<material::MaterialHandle, 8> mDomainMaterials{};
 
-        renderer::ThumbnailPreviewSettings mPreview{};
+        graphics::ThumbnailPreviewSettings mPreview{};
 
         PreviewEnvironment mEnvironment{};
         bool mParticleEnvironment{};
         asset::AssetHandle<asset::Texture> mPreviewEnvironmentAsset{};
         PreviewEnvironment mPostProcessImageLoad{};
-        renderer::rhi::TextureHandle mPostProcessImage{};
+        rhi::TextureHandle mPostProcessImage{};
         eastl::array<char, 256> mName{};
 
         eastl::string mError{};

@@ -46,8 +46,8 @@
 #include <Material/OpenPbr.hh>
 #include <Material/Graph/MaterialGraphState.hh>
 
-#include <Renderer/Rhi/Texture.hh>
-#include <Renderer/Rhi/Types.hh>
+#include <Rhi/Texture.hh>
+#include <Rhi/Types.hh>
 
 namespace mikoto::material {
 
@@ -235,7 +235,7 @@ namespace mikoto::material {
 
     /** A texture of a surface material and how it lies on the surface. */
     struct PBRMap {
-        renderer::rhi::TextureHandle mTexture{};
+        rhi::TextureHandle mTexture{};
         MapType mMapType{ MapType::eInvalid };
         TextureTransform mTransform{};
         core::i32 mUvSet{};
@@ -390,7 +390,7 @@ namespace mikoto::material {
         // ===============================
         // Textures
         // ===============================
-        auto SetTexture( MapType type, const renderer::rhi::TextureHandle &texture ) -> void;
+        auto SetTexture( MapType type, const rhi::TextureHandle &texture ) -> void;
         auto SetTexture( MapType type, const asset::AssetHandle<asset::Texture> &texture ) -> void;
         auto SetTextureReference( MapType type, const filesystem::Path &path ) -> void;
 
@@ -483,7 +483,7 @@ namespace mikoto::material {
         MKT_NODISCARD auto GetMissingTextureLevels() const -> eastl::optional<core::u32>;
         MKT_NODISCARD auto IsTextureUsed( MapType type ) const -> bool;
         MKT_NODISCARD auto GetTexturePath( MapType type ) const -> filesystem::Path;
-        MKT_NODISCARD auto GetTexture( MapType type ) const -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto GetTexture( MapType type ) const -> rhi::TextureHandle;
 
         MKT_NODISCARD auto GetUvSet( MapType type ) const -> core::i32;
 
@@ -586,7 +586,7 @@ namespace mikoto::material {
 
         eastl::unordered_map<MapType, StreamedTexture> mStreamedTextures{};
         std::chrono::steady_clock::time_point mLastTextureUse{ std::chrono::steady_clock::now() };
-        ankerl::unordered_dense::map<MapType, renderer::rhi::TextureHandle> mTextures{};
+        ankerl::unordered_dense::map<MapType, rhi::TextureHandle> mTextures{};
         eastl::array<bool, kMapTypeCount> mUseTextures{};
     };
 

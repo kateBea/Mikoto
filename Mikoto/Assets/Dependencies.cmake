@@ -98,7 +98,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/../../CMake/TextureEncoders.cmake")
 mikoto_add_texture_encoders()
 target_link_libraries(Mikoto PRIVATE mikoto_texture_encoders)
 
-# clusterlod.h, which cuts a mesh into clusters at every level of detail for virtual geometry ( VirtualMeshBuilder.cc ).
+# clusterlod.h, which cuts a mesh into clusters at every level of detail for virtual geometry ( VirtualMesh.cc ).
 # It is part of meshoptimizer's demo, which neither vcpkg nor its install brings.
 include("${CMAKE_SOURCE_DIR}/CMake/Download.cmake")
 set(MIKOTO_CLUSTER_LOD_DIRECTORY "${CMAKE_BINARY_DIR}/_deps/mikoto_cluster_lod")

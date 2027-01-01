@@ -18,15 +18,16 @@
 
 #include <Core/Profiler.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Graphics/Core/RenderSystem.hh>
+
+#include <Rhi/GpuDevice.hh>
 
 #include <Scene/Components/TextureCapture.hh>
 #include <Scene/World.hh>
 
 namespace mikoto::scene {
 
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     // H.273's code for sRGB, which views encode their images with.
     static constexpr core::u32 kTransferSrgb{ 13 };

@@ -134,9 +134,9 @@ namespace mikoto::particles {
         mTexture = eastl::move( texture );
     }
 
-    auto ParticleMaterial::GetTexture() const -> renderer::rhi::TextureHandle {
+    auto ParticleMaterial::GetTexture() const -> rhi::TextureHandle {
         const auto texture{ mTexture.GetIfReady() };
-        return texture ? texture->GetResource() : renderer::rhi::TextureHandle{};
+        return texture ? texture->GetResource() : rhi::TextureHandle{};
     }
 
     auto ParticleMaterial::GetTexturePath() const -> filesystem::Path {

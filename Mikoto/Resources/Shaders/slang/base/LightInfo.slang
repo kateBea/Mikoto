@@ -23,7 +23,7 @@ static const int LIGHT_TYPE_DIRECTIONAL = 0;
 static const int LIGHT_TYPE_AREA = 3;
 static const int LIGHT_TYPE_INACTIVE = -1;
 
-// Values preserve renderer::AreaLightShape's serialized rectangle/mesh identities.
+// Values preserve graphics::AreaLightShape's serialized rectangle/mesh identities.
 enum class RasterAreaShape : uint {
     eRectangle = 0,
     eMesh = 1,
@@ -63,7 +63,7 @@ struct LightInfo {
     float mCutOff;
     float mOuterCutOff;
 
-    // Photometric amount × kPhotometricScale ( 1e-4, Renderer/Core/LightUnits.hh ):
+    // Photometric amount × kPhotometricScale ( 1e-4, Graphics/Core/LightUnits.hh ):
     //   directional  illuminance ( lx ):                          E = mIntensity cos θ
     //   point, spot  luminous intensity ( cd ): I = Φ / 4π for points, Φ / Ω over the cone for spots
     //                ( Φ in lm, Ω = 2π( 1 − cos θ_outer ) ):          E = mIntensity window / d² cos θ

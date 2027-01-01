@@ -27,7 +27,7 @@
 
 #include <Material/OpenPbr.hh>
 
-#include <Renderer/Core/LightUnits.hh>
+#include <Graphics/Core/Light.hh>
 
 #include <Text/LocalizationService.hh>
 
@@ -326,17 +326,17 @@ namespace mikoto::editor {
 
         if ( DrawSwitchProperty( Label( "openpbr_follows_exposure" ), followsExposure ) ) {
             material.SetEmissionFollowsExposure( followsExposure );
-            p.mEmission.mLuminance = followsExposure ? renderer::ShaderToLuminance( 1.0f ) : kScreenLuminance;
+            p.mEmission.mLuminance = followsExposure ? graphics::ShaderToLuminance( 1.0f ) : kScreenLuminance;
             changed = true;
         }
 
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "openpbr_follows_exposure_help" ).c_str() );
 
         if ( followsExposure ) {
-            auto brightness{ renderer::LuminanceToShader( p.mEmission.mLuminance ) };
+            auto brightness{ graphics::LuminanceToShader( p.mEmission.mLuminance ) };
 
             if ( DrawFloatProperty( Label( "openpbr_brightness" ), &brightness, kBrightnessRange, "%.2f", false ) ) {
-                p.mEmission.mLuminance = renderer::ShaderToLuminance( brightness );
+                p.mEmission.mLuminance = graphics::ShaderToLuminance( brightness );
                 changed = true;
             }
         }

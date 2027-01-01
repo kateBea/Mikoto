@@ -152,10 +152,10 @@ namespace mikoto::editor {
             mWorld->GetRegistry().emplace<scene::VideoComponent>( mScreen );
 
             if ( !mRenderer ) {
-                mRenderer = renderer::ISceneRenderer::Create()
+                mRenderer = graphics::ISceneRenderer::Create()
                     .SetName( "Video viewer" )
                     .SetDevice( mDevice )
-                    .SetQuality( GetPreviewQuality().SetAmbientOcclusion( renderer::AmbientOcclusionMethod::eCortao ) )
+                    .SetQuality( GetPreviewQuality().SetAmbientOcclusion( graphics::AmbientOcclusionMethod::eCortao ) )
                     .Build();
                 mRenderer->Initialize();
             }

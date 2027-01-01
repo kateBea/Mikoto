@@ -266,7 +266,7 @@ namespace mikoto::mediaplayer {
         return mSampleIndex;
     }
 
-    auto H264Picture::GetCoded() const -> renderer::rhi::H264PictureHandle {
+    auto H264Picture::GetCoded() const -> rhi::H264PictureHandle {
         return mCoded;
     }
 

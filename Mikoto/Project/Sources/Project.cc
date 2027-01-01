@@ -35,7 +35,7 @@
 
 #include <Project/Project.hh>
 
-#include <Renderer/Rhi/Utility.hh>
+#include <Rhi/Utility.hh>
 
 #include <Scene/SceneCamera.hh>
 #include <Scene/Component.hh>
@@ -141,7 +141,7 @@ namespace mikoto::project {
         camera.SetOrbitDistance( scalar( "OrbitDistance", camera.GetOrbitDistance(), 0.01f, 1000000.0f ) );
     }
 
-    static auto WriteGtao( yaml::Emitter &out, const renderer::GtaoSettings &gtao ) -> void {
+    static auto WriteGtao( yaml::Emitter &out, const graphics::GtaoSettings &gtao ) -> void {
         out << yaml::kKey << "GTAO" << yaml::kValue << yaml::kBeginMap;
         out << yaml::kKey << "Slices" << yaml::kValue << gtao.mSlices;
         out << yaml::kKey << "StepsPerSlice" << yaml::kValue << gtao.mStepsPerSlice;
@@ -158,7 +158,7 @@ namespace mikoto::project {
         out << yaml::kEndMap;
     }
 
-    static auto ReadGtao( const yaml::Node &gtao, renderer::GtaoSettings &settings ) -> void {
+    static auto ReadGtao( const yaml::Node &gtao, graphics::GtaoSettings &settings ) -> void {
         if ( !gtao || !gtao.IsMap() ) {
             return;
         }
@@ -177,7 +177,7 @@ namespace mikoto::project {
         settings.mDenoiseStrength = gtao["DenoiseStrength"].as<float>( settings.mDenoiseStrength );
     }
 
-    static auto WriteAmbientOcclusion( yaml::Emitter &out, const renderer::AmbientOcclusionSettings &settings, const renderer::AmbientOcclusionMethod method ) -> void {
+    static auto WriteAmbientOcclusion( yaml::Emitter &out, const graphics::AmbientOcclusionSettings &settings, const graphics::AmbientOcclusionMethod method ) -> void {
         const auto &ssao{ settings.mSsao };
         const auto &cortao{ settings.mCortao };
 
@@ -207,8 +207,8 @@ namespace mikoto::project {
 
     // Projects saved before the method choice stored an SSAO toggle with its intensity and a
     // GTAO toggle, which took precedence, inside the GTAO map.
-    static auto ReadAmbientOcclusion( const yaml::Node &node, renderer::AmbientOcclusionSettings &settings, renderer::AmbientOcclusionMethod &method ) -> void {
-        using renderer::AmbientOcclusionMethod;
+    static auto ReadAmbientOcclusion( const yaml::Node &node, graphics::AmbientOcclusionSettings &settings, graphics::AmbientOcclusionMethod &method ) -> void {
+        using graphics::AmbientOcclusionMethod;
 
         if ( const auto occlusion{ node["AmbientOcclusion"] }; occlusion && occlusion.IsMap() ) {
             method = static_cast<AmbientOcclusionMethod>( occlusion["Method"].as<unsigned>( core::as<unsigned>( method ) ) );
@@ -251,7 +251,7 @@ namespace mikoto::project {
         }
     }
 
-    static auto WriteRendererSettings( yaml::Emitter &out, renderer::SceneRenderSettings settings ) -> void {
+    static auto WriteRendererSettings( yaml::Emitter &out, graphics::SceneRenderSettings settings ) -> void {
         settings.Sanitize();
         out << yaml::kKey << "Renderer" << yaml::kValue << yaml::kBeginMap;
         out << yaml::kKey << "Version" << yaml::kValue << 1;
@@ -426,17 +426,17 @@ namespace mikoto::project {
         out << yaml::kEndMap;
     }
 
-    MKT_NODISCARD static auto ReadRendererSettings( const yaml::Node &node ) -> renderer::SceneRenderSettings {
-        renderer::SceneRenderSettings settings{};
+    MKT_NODISCARD static auto ReadRendererSettings( const yaml::Node &node ) -> graphics::SceneRenderSettings {
+        graphics::SceneRenderSettings settings{};
 
         if ( !node || !node.IsMap() ) {
             return settings;
         }
 
-        settings.mQuality.mResolution = static_cast<renderer::rhi::RenderResolution>( node["Resolution"].as<unsigned>( 1 ) );
-        settings.mShadingPath = static_cast<renderer::ShadingPath>( node["ShadingPath"].as<unsigned>( static_cast<unsigned>( settings.mShadingPath ) ) );
-        settings.mQuality.mShadowQuality = static_cast<renderer::ShadowMapQuality>( node["ShadowQuality"].as<unsigned>( static_cast<unsigned>( settings.mQuality.mShadowQuality ) ) );
-        settings.mShadowMethod = static_cast<renderer::ShadowMethod>( node["ShadowMethod"].as<unsigned>( static_cast<unsigned>( settings.mShadowMethod ) ) );
+        settings.mQuality.mResolution = static_cast<rhi::RenderResolution>( node["Resolution"].as<unsigned>( 1 ) );
+        settings.mShadingPath = static_cast<graphics::ShadingPath>( node["ShadingPath"].as<unsigned>( static_cast<unsigned>( settings.mShadingPath ) ) );
+        settings.mQuality.mShadowQuality = static_cast<graphics::ShadowMapQuality>( node["ShadowQuality"].as<unsigned>( static_cast<unsigned>( settings.mQuality.mShadowQuality ) ) );
+        settings.mShadowMethod = static_cast<graphics::ShadowMethod>( node["ShadowMethod"].as<unsigned>( static_cast<unsigned>( settings.mShadowMethod ) ) );
         settings.mShadowDistance = node["ShadowDistance"].as<float>( settings.mShadowDistance );
         settings.mContactShadowsEnabled = node["ContactShadows"].as<bool>( settings.mContactShadowsEnabled );
         settings.mContactShadowLength = node["ContactShadowLength"].as<float>( settings.mContactShadowLength );
@@ -448,17 +448,17 @@ namespace mikoto::project {
         settings.mQuality.mCascadedShadowsEnabled = node["CascadedShadows"].as<bool>( settings.mQuality.mCascadedShadowsEnabled );
         const auto samples{ node["Samples"].as<unsigned>( 1 ) };
 
-        for ( unsigned index{}; index <= core::as<unsigned>( renderer::rhi::Multisampling::eMsaaX16 ); ++index ) {
+        for ( unsigned index{}; index <= core::as<unsigned>( rhi::Multisampling::eMsaaX16 ); ++index ) {
             if ( samples == ( 1u << index ) ) {
-                settings.mQuality.mMultisampling = static_cast<renderer::rhi::Multisampling>( index );
+                settings.mQuality.mMultisampling = static_cast<rhi::Multisampling>( index );
                 break;
             }
         }
 
         // A project from before there was a choice looks as it did: MSAA, or nothing.
-        const auto formerChoice{ samples > 1 ? renderer::AntiAliasing::eMsaa : renderer::AntiAliasing::eNone };
-        settings.mQuality.mAntiAliasing = static_cast<renderer::AntiAliasing>( node["AntiAliasing"].as<unsigned>( static_cast<unsigned>( formerChoice ) ) );
-        settings.mTemporalAntiAliasing.mQuality = static_cast<renderer::TemporalQuality>(
+        const auto formerChoice{ samples > 1 ? graphics::AntiAliasing::eMsaa : graphics::AntiAliasing::eNone };
+        settings.mQuality.mAntiAliasing = static_cast<graphics::AntiAliasing>( node["AntiAliasing"].as<unsigned>( static_cast<unsigned>( formerChoice ) ) );
+        settings.mTemporalAntiAliasing.mQuality = static_cast<graphics::TemporalQuality>(
             node["TemporalQuality"].as<unsigned>( static_cast<unsigned>( settings.mTemporalAntiAliasing.mQuality ) ) );
         settings.mTemporalAntiAliasing.mSharpness = node["TemporalSharpness"].as<core::f32>( settings.mTemporalAntiAliasing.mSharpness );
         settings.mMotionBlur.mEnabled = node["MotionBlur"].as<bool>( settings.mMotionBlur.mEnabled );
@@ -472,12 +472,12 @@ namespace mikoto::project {
         settings.mQuality.mRayTracedShadows = node["RayTracedShadows"].as<bool>( settings.mQuality.mRayTracedShadows );
         settings.mRayTracing.mReflectionsEnabled = node["RayTracedReflections"].as<bool>( settings.mRayTracing.mReflectionsEnabled );
         // Older projects have a switch for ray-traced global illumination and one for half resolution.
-        const auto indirectLighting{ node["RayTracedGlobalIllumination"].as<bool>( false ) ? renderer::IndirectLighting::eRayTraced : settings.mRayTracing.mIndirectLighting };
-        const auto indirectQuality{ node["RayGiHalfResolution"].as<bool>( true ) ? settings.mQuality.mIndirectQuality : renderer::IndirectLightingQuality::eBest };
-        settings.mRayTracing.mIndirectLighting = static_cast<renderer::IndirectLighting>( glm::min(
-            node["IndirectLighting"].as<core::u32>( static_cast<core::u32>( indirectLighting ) ), static_cast<core::u32>( renderer::IndirectLighting::eRayTraced ) ) );
-        settings.mQuality.mIndirectQuality = static_cast<renderer::IndirectLightingQuality>( glm::min(
-            node["IndirectQuality"].as<core::u32>( static_cast<core::u32>( indirectQuality ) ), static_cast<core::u32>( renderer::IndirectLightingQuality::eBest ) ) );
+        const auto indirectLighting{ node["RayTracedGlobalIllumination"].as<bool>( false ) ? graphics::IndirectLighting::eRayTraced : settings.mRayTracing.mIndirectLighting };
+        const auto indirectQuality{ node["RayGiHalfResolution"].as<bool>( true ) ? settings.mQuality.mIndirectQuality : graphics::IndirectLightingQuality::eBest };
+        settings.mRayTracing.mIndirectLighting = static_cast<graphics::IndirectLighting>( glm::min(
+            node["IndirectLighting"].as<core::u32>( static_cast<core::u32>( indirectLighting ) ), static_cast<core::u32>( graphics::IndirectLighting::eRayTraced ) ) );
+        settings.mQuality.mIndirectQuality = static_cast<graphics::IndirectLightingQuality>( glm::min(
+            node["IndirectQuality"].as<core::u32>( static_cast<core::u32>( indirectQuality ) ), static_cast<core::u32>( graphics::IndirectLightingQuality::eBest ) ) );
         settings.mRayTracing.mAmbientOcclusionEnabled = node["RayTracedAmbientOcclusion"].as<bool>( settings.mRayTracing.mAmbientOcclusionEnabled );
         settings.mRayTracing.mUseCosineWeightedAoSampling = node["AoCosineSampling"].as<bool>( settings.mRayTracing.mUseCosineWeightedAoSampling );
         settings.mRayTracing.mAoSamplesPerFrame = node["AoSamplesPerFrame"].as<unsigned>( settings.mRayTracing.mAoSamplesPerFrame );
@@ -485,11 +485,11 @@ namespace mikoto::project {
         settings.mRayTracing.mRayGiSamplesPerFrame = node["RayGiSamplesPerFrame"].as<unsigned>( settings.mRayTracing.mRayGiSamplesPerFrame );
         settings.mRayTracing.mRayGiMaxBounces = node["RayGiMaxBounces"].as<unsigned>( settings.mRayTracing.mRayGiMaxBounces );
         settings.mRayTracing.mPathSamplesPerFrame = node["PathSamplesPerFrame"].as<unsigned>( settings.mRayTracing.mPathSamplesPerFrame );
-        settings.mRayTracing.mPathSampleBudget = static_cast<renderer::PathSampleBudget>( glm::min(
+        settings.mRayTracing.mPathSampleBudget = static_cast<graphics::PathSampleBudget>( glm::min(
             node["PathSampleBudget"].as<unsigned>( static_cast<unsigned>( settings.mRayTracing.mPathSampleBudget ) ),
-            static_cast<unsigned>( renderer::PathSampleBudget::eMaxQuality ) ) );
-        settings.mRayTracing.mPathDensity = static_cast<renderer::PathDensity>(
-            glm::min( node["PathDensity"].as<core::u32>( 0u ), static_cast<core::u32>( renderer::PathDensity::eHalf ) ) );
+            static_cast<unsigned>( graphics::PathSampleBudget::eMaxQuality ) ) );
+        settings.mRayTracing.mPathDensity = static_cast<graphics::PathDensity>(
+            glm::min( node["PathDensity"].as<core::u32>( 0u ), static_cast<core::u32>( graphics::PathDensity::eHalf ) ) );
         settings.mRayTracing.mPathMaxBounces = node["PathMaxBounces"].as<unsigned>( settings.mRayTracing.mPathMaxBounces );
         settings.mRayTracing.mShadowSamplesPerFrame = node["ShadowSamplesPerFrame"].as<unsigned>( settings.mRayTracing.mShadowSamplesPerFrame );
         settings.mRayTracing.mSampledLampsEnabled = node["SampledLamps"].as<bool>( settings.mRayTracing.mSampledLampsEnabled );
@@ -502,8 +502,8 @@ namespace mikoto::project {
         settings.mRayTracing.mClustersEnabled = node["RayClusters"].as<bool>( settings.mRayTracing.mClustersEnabled );
         settings.mRayTracing.mPartitionsEnabled = node["RayPartitions"].as<bool>( settings.mRayTracing.mPartitionsEnabled );
         settings.mRayTracing.mHairTubesEnabled = node["RayHairTubes"].as<bool>( settings.mRayTracing.mHairTubesEnabled );
-        settings.mRayTracing.mFireflyClamp = static_cast<renderer::PathFireflyClamp>(
-            glm::min( node["FireflyClamp"].as<core::u32>( 0u ), static_cast<core::u32>( renderer::PathFireflyClamp::eAuto ) ) );
+        settings.mRayTracing.mFireflyClamp = static_cast<graphics::PathFireflyClamp>(
+            glm::min( node["FireflyClamp"].as<core::u32>( 0u ), static_cast<core::u32>( graphics::PathFireflyClamp::eAuto ) ) );
         settings.mRayTracing.mFireflyClampNits = node["FireflyClampNits"].as<core::f32>( settings.mRayTracing.mFireflyClampNits );
         settings.mRayTracing.mCausticsEnabled = node["Caustics"].as<bool>( settings.mRayTracing.mCausticsEnabled );
         settings.mRayTracing.mAdaptiveSamplingEnabled = node["AdaptiveSampling"].as<bool>( settings.mRayTracing.mAdaptiveSamplingEnabled );
@@ -511,23 +511,23 @@ namespace mikoto::project {
         settings.mRayTracing.mShadowCatcherEnabled = node["ShadowCatcher"].as<bool>( settings.mRayTracing.mShadowCatcherEnabled );
         settings.mRayTracing.mShadowCatcherHeight = node["ShadowCatcherHeight"].as<core::f32>( settings.mRayTracing.mShadowCatcherHeight );
         settings.mRayTracing.mRestirDirectEnabled = node["RestirDI"].as<bool>( settings.mRayTracing.mRestirDirectEnabled );
-        settings.mRayTracing.mRestirIndirectMode = static_cast<renderer::RestirIndirectMode>(
-            glm::min( node["RestirIndirect"].as<core::u32>( 0u ), static_cast<core::u32>( renderer::RestirIndirectMode::ePaths ) ) );
+        settings.mRayTracing.mRestirIndirectMode = static_cast<graphics::RestirIndirectMode>(
+            glm::min( node["RestirIndirect"].as<core::u32>( 0u ), static_cast<core::u32>( graphics::RestirIndirectMode::ePaths ) ) );
         settings.mRayTracing.mRadianceCacheEnabled = node["RadianceCache"].as<bool>( settings.mRayTracing.mRadianceCacheEnabled );
         settings.mRayTracing.mPathGuidingEnabled = node["PathGuiding"].as<bool>( settings.mRayTracing.mPathGuidingEnabled );
-        settings.mDisplay.mEncoding = node["DisplayEncoding"].as<core::u32>( 0u ) == static_cast<core::u32>( renderer::DisplayEncoding::ePq )
-                                          ? renderer::DisplayEncoding::ePq : renderer::DisplayEncoding::eSrgb;
+        settings.mDisplay.mEncoding = node["DisplayEncoding"].as<core::u32>( 0u ) == static_cast<core::u32>( graphics::DisplayEncoding::ePq )
+                                          ? graphics::DisplayEncoding::ePq : graphics::DisplayEncoding::eSrgb;
         settings.mDisplay.mPaperWhite = node["PaperWhite"].as<core::f32>( settings.mDisplay.mPaperWhite );
         settings.mDisplay.mPeak = node["PeakBrightness"].as<core::f32>( settings.mDisplay.mPeak );
         if ( const auto denoiser{ node["Denoiser"] } ) {
             settings.mDenoiser.mEnabled = denoiser["Enabled"].as<bool>( settings.mDenoiser.mEnabled );
-            settings.mDenoiser.mBackend = static_cast<renderer::DenoiserBackend>( denoiser["Backend"].as<unsigned>( static_cast<unsigned>( settings.mDenoiser.mBackend ) ) );
-            settings.mDenoiser.mOidnQuality = static_cast<renderer::OidnQuality>( denoiser["OidnQuality"].as<unsigned>( static_cast<unsigned>( settings.mDenoiser.mOidnQuality ) ) );
-            settings.mDenoiser.mDlssInputResolution = static_cast<renderer::DlssInputResolution>( denoiser["DlssInputResolution"].as<unsigned>( static_cast<unsigned>( settings.mDenoiser.mDlssInputResolution ) ) );
-            settings.mDenoiser.mDlssPreset = static_cast<renderer::rhi::RayReconstructionPreset>( denoiser["DlssPreset"].as<unsigned>( static_cast<unsigned>( settings.mDenoiser.mDlssPreset ) ) );
+            settings.mDenoiser.mBackend = static_cast<graphics::DenoiserBackend>( denoiser["Backend"].as<unsigned>( static_cast<unsigned>( settings.mDenoiser.mBackend ) ) );
+            settings.mDenoiser.mOidnQuality = static_cast<graphics::OidnQuality>( denoiser["OidnQuality"].as<unsigned>( static_cast<unsigned>( settings.mDenoiser.mOidnQuality ) ) );
+            settings.mDenoiser.mDlssInputResolution = static_cast<graphics::DlssInputResolution>( denoiser["DlssInputResolution"].as<unsigned>( static_cast<unsigned>( settings.mDenoiser.mDlssInputResolution ) ) );
+            settings.mDenoiser.mDlssPreset = static_cast<rhi::RayReconstructionPreset>( denoiser["DlssPreset"].as<unsigned>( static_cast<unsigned>( settings.mDenoiser.mDlssPreset ) ) );
             settings.mDenoiser.mFollowsClearSurfaces = denoiser["ClearSurfaces"].as<bool>( settings.mDenoiser.mFollowsClearSurfaces );
             settings.mDenoiser.mHandOffSamples = denoiser["HandOffSamples"].as<unsigned>( settings.mDenoiser.mHandOffSamples );
-            settings.mDenoiser.mType = static_cast<renderer::DenoiserType>( denoiser["Type"].as<unsigned>( static_cast<unsigned>( settings.mDenoiser.mType ) ) );
+            settings.mDenoiser.mType = static_cast<graphics::DenoiserType>( denoiser["Type"].as<unsigned>( static_cast<unsigned>( settings.mDenoiser.mType ) ) );
             settings.mDenoiser.mHistoryFrames = denoiser["HistoryFrames"].as<unsigned>( settings.mDenoiser.mHistoryFrames );
             settings.mDenoiser.mFastHistoryFrames = denoiser["FastHistoryFrames"].as<unsigned>( settings.mDenoiser.mFastHistoryFrames );
             settings.mDenoiser.mAtrousIterations = denoiser["AtrousIterations"].as<unsigned>( settings.mDenoiser.mAtrousIterations );
@@ -557,7 +557,7 @@ namespace mikoto::project {
         if ( const auto transparency{ node["Transparency"] }; transparency && transparency.IsMap() ) {
             auto &values{ settings.mTransparency };
             const auto method{ transparency["Method"].as<unsigned>( static_cast<unsigned>( values.mMethod ) ) };
-            values.mMethod = method < static_cast<unsigned>( renderer::TransparencyMethod::eCount ) ? static_cast<renderer::TransparencyMethod>( method ) : values.mMethod;
+            values.mMethod = method < static_cast<unsigned>( graphics::TransparencyMethod::eCount ) ? static_cast<graphics::TransparencyMethod>( method ) : values.mMethod;
             values.mCellSize = transparency["CellSize"].as<unsigned>( values.mCellSize );
             values.mSlices = transparency["Slices"].as<unsigned>( values.mSlices );
             values.mMaxDistance = transparency["MaxDistance"].as<float>( values.mMaxDistance );
@@ -580,10 +580,10 @@ namespace mikoto::project {
             values.mEnabled = clouds["Enabled"].as<bool>( values.mEnabled );
             // Projects saved before the trace-resolution choice stored a half-resolution flag.
             if ( const auto resolution{ clouds["TraceResolution"] } ) {
-                values.mTraceResolution = static_cast<renderer::CloudTraceResolution>( glm::min( resolution.as<unsigned>( 1 ), core::as<unsigned>( renderer::CloudTraceResolution::eNearQuarter ) ) );
+                values.mTraceResolution = static_cast<graphics::CloudTraceResolution>( glm::min( resolution.as<unsigned>( 1 ), core::as<unsigned>( graphics::CloudTraceResolution::eNearQuarter ) ) );
             }
             else if ( const auto half{ clouds["HalfResolution"] } ) {
-                values.mTraceResolution = half.as<bool>( true ) ? renderer::CloudTraceResolution::eHalf : renderer::CloudTraceResolution::eFull;
+                values.mTraceResolution = half.as<bool>( true ) ? graphics::CloudTraceResolution::eHalf : graphics::CloudTraceResolution::eFull;
             }
 
             values.mLayerDistance = clouds["LayerDistance"].as<float>( values.mLayerDistance );
@@ -605,11 +605,11 @@ namespace mikoto::project {
             values.mMultipleScattering = clouds["MultipleScattering"].as<float>( values.mMultipleScattering );
             values.mAmbientIntensity = clouds["AmbientIntensity"].as<float>( values.mAmbientIntensity );
             values.mHistoryWeight = clouds["HistoryWeight"].as<float>( values.mHistoryWeight );
-            values.mDebugView = static_cast<renderer::CloudsDebugView>( glm::min( clouds["DebugView"].as<unsigned>( 0 ), 3u ) );
-            values.mPhaseModel = static_cast<renderer::CloudPhaseModel>( glm::min( clouds["PhaseModel"].as<unsigned>( core::as<unsigned>( values.mPhaseModel ) ), 1u ) );
-            values.mAmbientModel = static_cast<renderer::CloudAmbientModel>( glm::min( clouds["AmbientModel"].as<unsigned>( core::as<unsigned>( values.mAmbientModel ) ), 1u ) );
-            values.mAerialModel = static_cast<renderer::CloudAerialModel>( glm::min( clouds["AerialModel"].as<unsigned>( core::as<unsigned>( values.mAerialModel ) ), 1u ) );
-            values.mJitterModel = static_cast<renderer::CloudJitterModel>( glm::min( clouds["JitterModel"].as<unsigned>( core::as<unsigned>( values.mJitterModel ) ), core::as<unsigned>( renderer::CloudJitterModel::eBlueNoise ) ) );
+            values.mDebugView = static_cast<graphics::CloudsDebugView>( glm::min( clouds["DebugView"].as<unsigned>( 0 ), 3u ) );
+            values.mPhaseModel = static_cast<graphics::CloudPhaseModel>( glm::min( clouds["PhaseModel"].as<unsigned>( core::as<unsigned>( values.mPhaseModel ) ), 1u ) );
+            values.mAmbientModel = static_cast<graphics::CloudAmbientModel>( glm::min( clouds["AmbientModel"].as<unsigned>( core::as<unsigned>( values.mAmbientModel ) ), 1u ) );
+            values.mAerialModel = static_cast<graphics::CloudAerialModel>( glm::min( clouds["AerialModel"].as<unsigned>( core::as<unsigned>( values.mAerialModel ) ), 1u ) );
+            values.mJitterModel = static_cast<graphics::CloudJitterModel>( glm::min( clouds["JitterModel"].as<unsigned>( core::as<unsigned>( values.mJitterModel ) ), core::as<unsigned>( graphics::CloudJitterModel::eBlueNoise ) ) );
             values.mNearDetailFootprint = clouds["NearDetailFootprint"].as<float>( values.mNearDetailFootprint );
             values.mSplitDistance = clouds["SplitDistance"].as<float>( values.mSplitDistance );
             values.mShadowMapResolution = glm::clamp( clouds["ShadowMapResolution"].as<unsigned>( values.mShadowMapResolution ), 64u, 2048u );
@@ -617,11 +617,11 @@ namespace mikoto::project {
         }
 
         ReadAmbientOcclusion( node, settings.mAmbientOcclusion, settings.mQuality.mAmbientOcclusion );
-        settings.mFogQuality = static_cast<renderer::FogQuality>( node["FogQuality"].as<unsigned>( static_cast<unsigned>( settings.mFogQuality ) ) );
-        settings.mQuality.mDepthOfField = static_cast<renderer::DepthOfFieldQuality>( node["DepthOfFieldQuality"].as<unsigned>( static_cast<unsigned>( settings.mQuality.mDepthOfField ) ) );
+        settings.mFogQuality = static_cast<graphics::FogQuality>( node["FogQuality"].as<unsigned>( static_cast<unsigned>( settings.mFogQuality ) ) );
+        settings.mQuality.mDepthOfField = static_cast<graphics::DepthOfFieldQuality>( node["DepthOfFieldQuality"].as<unsigned>( static_cast<unsigned>( settings.mQuality.mDepthOfField ) ) );
         settings.mQuality.mBloom = node["BloomEnabled"].as<bool>( settings.mQuality.mBloom );
-        settings.mBloom.mMethod = static_cast<renderer::BloomMethod>(
-            glm::min( node["BloomMethod"].as<core::u32>( 0u ), static_cast<core::u32>( renderer::BloomMethod::eGlow ) ) );
+        settings.mBloom.mMethod = static_cast<graphics::BloomMethod>(
+            glm::min( node["BloomMethod"].as<core::u32>( 0u ), static_cast<core::u32>( graphics::BloomMethod::eGlow ) ) );
         settings.mBloom.mSpread = node["BloomSpread"].as<float>( settings.mBloom.mSpread );
         settings.mBloom.mThreshold = node["BloomStopsOverWhite"].as<float>( settings.mBloom.mThreshold );
         settings.mBloom.mIntensity = node["BloomIntensity"].as<float>( settings.mBloom.mIntensity );
@@ -661,7 +661,7 @@ namespace mikoto::project {
           mCacheDirectory{ desc.mCacheDirectory } {
     }
 
-    auto Project::CaptureEditorSettings( const scene::SceneCamera &camera, const renderer::SceneRenderSettings &settings ) -> eastl::string {
+    auto Project::CaptureEditorSettings( const scene::SceneCamera &camera, const graphics::SceneRenderSettings &settings ) -> eastl::string {
         // Navigation moves these every frame; undo must never move the view.
         auto cameraNode{ SerializeCameraSettings( camera ) };
         cameraNode.remove( "Position" );
@@ -677,7 +677,7 @@ namespace mikoto::project {
         return eastl::string{ out.c_str() };
     }
 
-    auto Project::ApplyEditorSettings( eastl::string_view text, scene::SceneCamera &camera, renderer::SceneRenderSettings &settings ) -> void {
+    auto Project::ApplyEditorSettings( eastl::string_view text, scene::SceneCamera &camera, graphics::SceneRenderSettings &settings ) -> void {
         const auto document{ core::YamlParser::Parse( std::string{ text.data(), text.size() } ) };
 
         // Missing keys keep the camera's current values, so its pose stays where it is.
@@ -787,7 +787,7 @@ namespace mikoto::project {
         out << yaml::kKey << "PhysicsStepRate" << yaml::kValue << mPhysicsStepRate;
 
         if ( mGraphicsApi ) {
-            out << yaml::kKey << "GraphicsApi" << yaml::kValue << renderer::rhi::GetGraphicsApiKey( *mGraphicsApi );
+            out << yaml::kKey << "GraphicsApi" << yaml::kValue << rhi::GetGraphicsApiKey( *mGraphicsApi );
         }
 
         out << yaml::kKey << "InputActions" << yaml::kValue;
@@ -840,13 +840,13 @@ namespace mikoto::project {
     }
 
     // Empty without one, and for a name that no API has.
-    MKT_NODISCARD static auto FindGraphicsApi( const yaml::Node &document ) -> eastl::optional<renderer::rhi::GraphicsAPI> {
-        using renderer::rhi::GraphicsAPI;
-        const auto api{ renderer::rhi::InferAPI( document["GraphicsApi"].as<std::string>( "" ).c_str() ) };
+    MKT_NODISCARD static auto FindGraphicsApi( const yaml::Node &document ) -> eastl::optional<rhi::GraphicsAPI> {
+        using rhi::GraphicsAPI;
+        const auto api{ rhi::InferAPI( document["GraphicsApi"].as<std::string>( "" ).c_str() ) };
         return api == GraphicsAPI::eInvalid ? eastl::nullopt : eastl::optional<GraphicsAPI>{ api };
     }
 
-    auto Project::ReadGraphicsApi( const filesystem::Path &file ) -> eastl::optional<renderer::rhi::GraphicsAPI> {
+    auto Project::ReadGraphicsApi( const filesystem::Path &file ) -> eastl::optional<rhi::GraphicsAPI> {
         MKT_BEGIN_PROFILER();
         const auto document{ core::YamlParser::ParseFile( file.GetPathTyped<std::filesystem::path>() ) };
         return document.IsMap() ? FindGraphicsApi( document ) : eastl::nullopt;
@@ -1010,14 +1010,14 @@ namespace mikoto::project {
         }
     }
 
-    auto Project::SetGraphicsApi( const eastl::optional<renderer::rhi::GraphicsAPI> api ) -> void {
+    auto Project::SetGraphicsApi( const eastl::optional<rhi::GraphicsAPI> api ) -> void {
         if ( mGraphicsApi != api ) {
             mGraphicsApi = api;
             BumpRevision();
         }
     }
 
-    auto Project::GetGraphicsApi() const -> eastl::optional<renderer::rhi::GraphicsAPI> {
+    auto Project::GetGraphicsApi() const -> eastl::optional<rhi::GraphicsAPI> {
         return mGraphicsApi;
     }
 
@@ -1215,14 +1215,14 @@ namespace mikoto::project {
         return solution;
     }
 
-    auto Project::SetSceneRendererSettings( renderer::SceneRenderSettings settings ) -> void {
+    auto Project::SetSceneRendererSettings( graphics::SceneRenderSettings settings ) -> void {
         settings.Sanitize();
 
         // View options belong to one view ( overlays, output selection ), not to the project.
         settings.mView = {};
         // Compare the fields written by WriteRendererSettings, excluding transient
         // renderer diagnostics. Reapplying unchanged settings must not dirty a project.
-        const auto persistentFields{ []( const renderer::SceneRenderSettings &value ) {
+        const auto persistentFields{ []( const graphics::SceneRenderSettings &value ) {
             return std::tie( value.mQuality, value.mShadingPath, value.mTemporalAntiAliasing, value.mMotionBlur, value.mOutlinesEnabled, value.mGlintsSoftened, value.mSharedLightEnabled,
                 value.mShadowMethod, value.mShadowDistance, value.mContactShadowsEnabled, value.mContactShadowLength, value.mVirtualGeometryEnabled, value.mPlantClustersEnabled, value.mComputeClustersEnabled, value.mClusterMemoryShare, value.mRayTracing.mPathTracingEnabled,
                 value.mRayTracing.mReflectionsEnabled,
@@ -1264,7 +1264,7 @@ namespace mikoto::project {
         mSceneRendererSettings = settings;
     }
 
-    auto Project::GetSceneRendererSettings() const -> const renderer::SceneRenderSettings & {
+    auto Project::GetSceneRendererSettings() const -> const graphics::SceneRenderSettings & {
         return mSceneRendererSettings;
     }
 }// namespace mikoto::project

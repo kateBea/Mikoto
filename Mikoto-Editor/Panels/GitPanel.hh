@@ -22,8 +22,8 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Texture.hh>
 
 #include <Application/GitRepository.hh>
 
@@ -36,7 +36,7 @@ namespace mikoto::editor {
     struct GitPanelCreateInfo {
         EditorState *mState{};
         GitRepository *mGit{};
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
 
         eastl::string mGroup{ "Other" };
         bool mIsToggleable{ true };
@@ -110,7 +110,7 @@ namespace mikoto::editor {
     private:
         EditorState *mState{};
         GitRepository *mGit{};
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
 
         core::usize mTab{};
         core::f32 mHeadHeight{}; // Of the tabs, which the title beside them shares.
@@ -137,8 +137,8 @@ namespace mikoto::editor {
         eastl::string mAnswer{};
 
         // The pictures that show, and which answer they belong to.
-        renderer::rhi::TextureHandle mBefore{};
-        renderer::rhi::TextureHandle mAfter{};
+        rhi::TextureHandle mBefore{};
+        rhi::TextureHandle mAfter{};
         core::u64 mPicturesRevision{};
     };
 

@@ -25,9 +25,9 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Rhi/GpuDevice.hh>
 
-namespace mikoto::renderer {
+namespace mikoto::graphics {
     class ISceneRenderer;
 }
 
@@ -65,7 +65,7 @@ namespace mikoto::scripting {
         static auto TakePicture( eastl::string_view slot ) -> void;
 
         /** Once a frame, before whoever draws the game draws it. */
-        static auto CapturePicture( renderer::ISceneRenderer &renderer ) -> void;
+        static auto CapturePicture( graphics::ISceneRenderer &renderer ) -> void;
 
         /** The slot's picture, or an empty path. */
         MKT_NODISCARD static auto GetPicture( eastl::string_view slot ) -> filesystem::Path;
@@ -74,7 +74,7 @@ namespace mikoto::scripting {
         MKT_NODISCARD static auto IsPicture( const filesystem::Path &file ) -> bool;
 
         /** Reads a picture from its file; empty when it can't be read. */
-        MKT_NODISCARD static auto LoadPicture( const filesystem::Path &file ) -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD static auto LoadPicture( const filesystem::Path &file ) -> rhi::TextureHandle;
     };
 
 }// namespace mikoto::scripting

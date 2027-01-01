@@ -96,10 +96,11 @@
 #include <Platform/CoreEvents.hh>
 #include <Platform/InputSystem.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Gui/CanvasInput.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Utility.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Modules/CanvasStream.hh>
+
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Utility.hh>
 
 #include <Scene/Component.hh>
 #include <Threading/TaskService.hh>
@@ -125,8 +126,8 @@ namespace mikoto::editor {
     using namespace mikoto::core;
     using namespace mikoto::scene;
     using namespace mikoto::platform;
-    using namespace mikoto::renderer;
-    using namespace mikoto::renderer::rhi;
+    using namespace mikoto::graphics;
+    using namespace mikoto::rhi;
 
     static constexpr float kMcpDotRadius{ 4.0f };
 
@@ -295,7 +296,7 @@ namespace mikoto::editor {
         }
 
         if ( mContext.mEditorState->mActiveScene ) {
-            renderer::CancelCanvasInput( *mContext.mEditorState->mActiveScene );
+            graphics::CancelCanvasInput( *mContext.mEditorState->mActiveScene );
         }
 
         scripting::ScriptingService::Get()->SetInputFocus( false, false );
@@ -646,7 +647,7 @@ namespace mikoto::editor {
 
             const auto version{ string::Format( "{} {}", MKT_LOC( "editor_status_version" ),
                 core::CVarRegistry::Get()->GetValue<eastl::string>( "engine.version", "?" ) ) };
-            const auto *apiName{ renderer::rhi::GetGraphicsApiName( renderer::RenderSystem::Get()->GetActiveGraphicsApi() ) };
+            const auto *apiName{ rhi::GetGraphicsApiName( graphics::RenderSystem::Get()->GetActiveGraphicsApi() ) };
             const eastl::string api{ apiName ? apiName : MKT_LOC( "stats_unknown" ).c_str() };
             const float spacing{ ImGui::GetStyle().ItemSpacing.x * 2.0f };
             const float statusWidth{ ImGui::CalcTextSize( status.c_str() ).x };
@@ -722,7 +723,7 @@ namespace mikoto::editor {
             const auto *scene{ mContext.mEditorState->mActiveScene };
             mStatusExpansions = scene ? scene->GetModelExpansions() : eastl::vector<scene::ModelExpansion>{};
 
-            const bool buildsShaders{ mContext.mEditorRenderer && GetDiagnostics( *mContext.mEditorRenderer ).GetPathShaderState() == renderer::PathShaderState::eBuilding };
+            const bool buildsShaders{ mContext.mEditorRenderer && ReadStatistics( *mContext.mEditorRenderer ).mPathShaders == graphics::PathShaderState::eBuilding };
 
             if ( !buildsShaders && mStatusShaderStart >= 0.0 && now - mStatusShaderStart >= kNoticedSeconds ) {
                 mContext.mNotifications.Add( { .mKey = "shaders", .mLevel = NoticeLevel::eSuccess, .mTitle = MKT_LOC( "notifications_shaders_ready" ) } );

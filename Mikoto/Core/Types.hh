@@ -144,6 +144,12 @@ namespace mikoto::core {
     using ptr = std::uintptr_t;
 
     using c_str = const char *;
+
+    /** Divides and rounds up: how many groups of that size cover a count. Vectors by component. */
+    template<typename Value>
+    [[nodiscard]] constexpr auto DivideUp( const Value &value, const u32 size ) -> Value {
+        return ( value + Value( size - 1u ) ) / Value( size );
+    }
 }
 
 #endif// MIKOTO_CORE_TYPES_HH

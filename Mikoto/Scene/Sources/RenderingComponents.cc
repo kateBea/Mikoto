@@ -37,10 +37,11 @@
 
 #include <Math/Math.hh>
 
-#include <Renderer/Core/LightUnits.hh>
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/Rhi/Utility.hh>
+#include <Graphics/Core/Light.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Core/SceneRenderer.hh>
+
+#include <Rhi/Utility.hh>
 
 #include <Scene/Components/RenderingComponents.hh>
 #include <Scene/Actor.hh>
@@ -49,7 +50,7 @@
 namespace mikoto::scene {
 
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     auto TextComponent::SetBackground( const core::float4 &color ) -> void {
         mBackground = glm::clamp( color, core::float4{ 0 }, core::float4{ 1 } );
@@ -79,9 +80,18 @@ namespace mikoto::scene {
         mModel = eastl::move( model );
         mMeshIndex = meshIndex;
         mPath = mModel->GetPath();
-        mStreamingPinned = mModel->HasArmature();
         NotifyGeometryChanged();
+        ReadStreamingBounds();
+    }
 
+    auto MeshComponent::SetResidentModel( const asset::ModelHandle &model ) -> void {
+        mModel = model;
+        NotifyGeometryChanged();
+        ReadStreamingBounds();
+    }
+
+    // Without its model it keeps those that it had: they say when the model is needed again.
+    auto MeshComponent::ReadStreamingBounds() -> void {
         if ( HasMesh() && GetMesh()->GetRenderData() ) {
             mStreamingCenter = GetMesh()->GetRenderData()->GetSortCenter();
             mStreamingExtent = GetMesh()->GetRenderData()->GetBoundsExtent();
@@ -96,48 +106,15 @@ namespace mikoto::scene {
         return mStreamingExtent;
     }
 
-    auto MeshComponent::UpdateResidency( bool wanted ) -> void {
-        if ( mStreamingPinned || mPath.IsEmpty() ) {
-            return;
-        }
-
-        const auto now{ std::chrono::steady_clock::now() };
-
-        if ( wanted ) {
-            mLastResidentUse = now;
-
-            if ( !mModel ) {
-                if ( mResidencyRequest.GetState() == asset::AssetState::eUnloaded ) {
-                    auto &assets{ asset::AssetRegistryService::Get() };
-                    mResidencyRequest = assets->Load<asset::Model>( asset::AssetRef<asset::Model>{ mPath } );
-                }
-
-                if ( auto ready{ mResidencyRequest.GetIfReady() } ) {
-                    // Restoring residency must not reapply imported transforms or
-                    // replace materials edited while this entity was unloaded.
-                    SetMesh( eastl::move( ready ), mMeshIndex );
-                    mResidencyRequest = {};
-                }
-            }
-        }
-        else if ( now - mLastResidentUse >= std::chrono::seconds{ 10 } ) {
-            mResidencyRequest = {};
-            if ( mModel ) {
-                mModel.Reset();
-                NotifyGeometryChanged();
-            }
-        }
-    }
-
     CanvasComponent::CanvasComponent( const scene::Camera *camera ) {
         mCanvas.SetCamera( camera );
     }
 
-    auto CanvasComponent::GetCanvas() -> renderer::Canvas & {
+    auto CanvasComponent::GetCanvas() -> graphics::Canvas & {
         return mCanvas;
     }
 
-    auto CanvasComponent::GetCanvas() const -> const renderer::Canvas & {
+    auto CanvasComponent::GetCanvas() const -> const graphics::Canvas & {
         return mCanvas;
     }
 
@@ -216,7 +193,7 @@ namespace mikoto::scene {
         }
     }
 
-    auto TextureRenderComponent::SetResolution( renderer::rhi::RenderResolution resolution ) -> void {
+    auto TextureRenderComponent::SetResolution( rhi::RenderResolution resolution ) -> void {
         if ( mResolution != resolution ) {
             mResolution = resolution;
             BumpRevision();
@@ -239,7 +216,7 @@ namespace mikoto::scene {
         return mMaterialAsset;
     }
 
-    auto TextureRenderComponent::GetResolution() const -> renderer::rhi::RenderResolution {
+    auto TextureRenderComponent::GetResolution() const -> rhi::RenderResolution {
         return mResolution;
     }
 
@@ -267,14 +244,14 @@ namespace mikoto::scene {
         return GetCameraLook( mCamera ).mClearFlags;
     }
 
-    auto CameraComponent::SetClearColor( const renderer::rhi::Color &color ) -> void {
+    auto CameraComponent::SetClearColor( const rhi::Color &color ) -> void {
         MKT_BEGIN_PROFILER();
         EditCameraLook( mCamera, [&color]( CameraLook &look ) { look.mClearColor = core::float4{ color }; } );
     }
 
-    auto CameraComponent::GetClearColor() const -> renderer::rhi::Color {
+    auto CameraComponent::GetClearColor() const -> rhi::Color {
         MKT_BEGIN_PROFILER();
-        return renderer::rhi::Color{ GetCameraLook( mCamera ).mClearColor };
+        return rhi::Color{ GetCameraLook( mCamera ).mClearColor };
     }
 
     auto CameraComponent::SetMainCamera( bool main ) -> void {
@@ -405,6 +382,10 @@ namespace mikoto::scene {
         return mModel;
     }
 
+    auto MeshComponent::GetModelReference() const -> const asset::ModelHandle & {
+        return mModel;
+    }
+
     auto MeshComponent::GetName() const -> eastl::string_view {
         MKT_BEGIN_PROFILER();
         return GetModelPath().GetFilename();
@@ -491,36 +472,36 @@ namespace mikoto::scene {
         return mModel && mModel->HasAnimations();
     }
 
-    LightComponent::LightComponent( renderer::LightType type )
+    LightComponent::LightComponent( graphics::LightType type )
         : mType{ type } {
     }
 
-    auto LightComponent::IsTypeActive( const renderer::LightType type ) const -> bool {
+    auto LightComponent::IsTypeActive( const graphics::LightType type ) const -> bool {
         MKT_BEGIN_PROFILER();
         return mType == type;
     }
 
-    auto LightComponent::GetActiveType() const -> renderer::LightType {
+    auto LightComponent::GetActiveType() const -> graphics::LightType {
         MKT_BEGIN_PROFILER();
         return mType;
     }
 
-    auto LightComponent::GetActiveLight() -> renderer::LightObject * {
+    auto LightComponent::GetActiveLight() -> graphics::LightObject * {
         switch ( mType ) {
-            case renderer::LightType::eDirectional:
+            case graphics::LightType::eDirectional:
                 return &mDirectionalLight;
-            case renderer::LightType::ePoint:
+            case graphics::LightType::ePoint:
                 return &mPointLight;
-            case renderer::LightType::eSpot:
+            case graphics::LightType::eSpot:
                 return &mSpotLight;
-            case renderer::LightType::eAreaLight:
+            case graphics::LightType::eAreaLight:
                 return &mAreaLight;
             default:
                 return nullptr;
         }
     }
 
-    auto LightComponent::SetActiveType( const renderer::LightType type ) -> void {
+    auto LightComponent::SetActiveType( const graphics::LightType type ) -> void {
         MKT_BEGIN_PROFILER();
         mType = type;
     }
@@ -532,7 +513,7 @@ namespace mikoto::scene {
         SetSpacing( spacing );
     }
 
-    auto TextComponent::SetFont( renderer::FontHandle font ) -> void {
+    auto TextComponent::SetFont( graphics::FontHandle font ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !font.IsEmpty() ) {
@@ -568,12 +549,12 @@ namespace mikoto::scene {
         return mCamera;
     }
 
-    auto TextComponent::GetFont() const -> const renderer::Font * {
+    auto TextComponent::GetFont() const -> const graphics::Font * {
         MKT_BEGIN_PROFILER();
         return mFont.GetPtr();
     }
 
-    auto TextComponent::GetFontHandle() const -> renderer::FontHandle {
+    auto TextComponent::GetFontHandle() const -> graphics::FontHandle {
         MKT_BEGIN_PROFILER();
         return mFont;
     }

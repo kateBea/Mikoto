@@ -134,19 +134,19 @@ namespace mikoto::material {
         return mType;
     }
 
-    auto SkyboxMaterial::GetFace( SkyboxFace face ) const -> renderer::rhi::TextureHandle {
+    auto SkyboxMaterial::GetFace( SkyboxFace face ) const -> rhi::TextureHandle {
         const auto found{ mCubeFaces.find( face ) };
         const auto resource{ found == mCubeFaces.end() ? core::Ref<asset::Texture>{} : found->second.GetIfReady() };
-        return resource ? resource->GetResource() : renderer::rhi::TextureHandle{};
+        return resource ? resource->GetResource() : rhi::TextureHandle{};
     }
 
     auto SkyboxMaterial::GetFaceTextures() const -> const ankerl::unordered_dense::map<SkyboxFace, asset::AssetHandle<asset::Texture>>& {
         return mCubeFaces;
     }
 
-    auto SkyboxMaterial::GetEquirectangular() const -> renderer::rhi::TextureHandle {
+    auto SkyboxMaterial::GetEquirectangular() const -> rhi::TextureHandle {
         const auto resource{ mEquirectangular.GetIfReady() };
-        return resource ? resource->GetResource() : renderer::rhi::TextureHandle{};
+        return resource ? resource->GetResource() : rhi::TextureHandle{};
     }
 
     auto SkyboxMaterial::GetEquirectangularAsset() const -> const asset::AssetHandle<asset::Texture>& {
@@ -375,7 +375,7 @@ namespace mikoto::material {
             if ( existing && existing.GetRef().GetPath() == path ) {
                 continue;
             }
-            auto texture{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) };
+            auto texture{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, rhi::TextureDimension::eTexture2D ) };
 
             if ( !texture.IsReady() ) {
                 MKT_THROW_RUNTIME_ERROR( "Skybox image could not be loaded." );

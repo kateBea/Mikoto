@@ -122,7 +122,7 @@ namespace mikoto::scene {
                 eastl::vector<core::float3> points{};
 
                 for ( const auto &point: path ) {
-                    if ( points.size() < renderer::kMaxCloudPathPoints ) {
+                    if ( points.size() < graphics::kMaxCloudPathPoints ) {
                         points.push_back( point.as<core::float3>() );
                     }
                 }
@@ -163,7 +163,7 @@ namespace mikoto::scene {
         return result;
     }
 
-    static auto WriteTerrainMaps( yaml::Emitter &emitter, const renderer::TerrainMaps &maps ) -> void {
+    static auto WriteTerrainMaps( yaml::Emitter &emitter, const graphics::TerrainMaps &maps ) -> void {
         const auto writeBytes{ [&emitter]( const char *key, const void *data, const core::usize size ) {
             emitter << yaml::kKey << key << yaml::kValue << yaml::Binary{ static_cast<const unsigned char *>( data ), size };
         } };
@@ -182,7 +182,7 @@ namespace mikoto::scene {
             emitter << yaml::kKey << "PaintMap" << yaml::kValue << yaml::kBeginMap
                     << yaml::kKey << "Width" << yaml::kValue << paint->mWidth
                     << yaml::kKey << "Height" << yaml::kValue << paint->mHeight;
-            writeBytes( "Weights", paint->mWeights.data(), paint->mWeights.size() * sizeof( renderer::TerrainWeights ) );
+            writeBytes( "Weights", paint->mWeights.data(), paint->mWeights.size() * sizeof( graphics::TerrainWeights ) );
             emitter << yaml::kEndMap;
         }
 
@@ -195,8 +195,8 @@ namespace mikoto::scene {
         }
     }
 
-    static auto ReadTerrainMaps( const yaml::Node &node ) -> renderer::TerrainMaps {
-        renderer::TerrainMaps maps{};
+    static auto ReadTerrainMaps( const yaml::Node &node ) -> graphics::TerrainMaps {
+        graphics::TerrainMaps maps{};
         const auto getSize{ []( const yaml::Node &map ) {
             const core::uint2 size{ map["Width"].as<core::u32>( 0 ), map["Height"].as<core::u32>( 0 ) };
 
@@ -223,7 +223,7 @@ namespace mikoto::scene {
             const auto size{ getSize( painted ) };
             const auto bytes{ painted["Weights"].as<yaml::Binary>() };
             const auto count{ core::usize{ size.x } * size.y };
-            auto map{ eastl::make_shared<renderer::TerrainPaintMap>() };
+            auto map{ eastl::make_shared<graphics::TerrainPaintMap>() };
             map->mWidth = size.x;
             map->mHeight = size.y;
             map->mWeights.resize( count );
@@ -239,7 +239,7 @@ namespace mikoto::scene {
                     map->mWeights[index] = { static_cast<core::ubyte>( left ), static_cast<core::ubyte>( parts.y ), static_cast<core::ubyte>( parts.z ), static_cast<core::ubyte>( parts.w ) };
                 }
             }
-            else if ( bytes.size() == count * sizeof( renderer::TerrainWeights ) ) {
+            else if ( bytes.size() == count * sizeof( graphics::TerrainWeights ) ) {
                 std::memcpy( map->mWeights.data(), bytes.data(), bytes.size() );
             }
             else {
@@ -252,10 +252,10 @@ namespace mikoto::scene {
         if ( const auto open{ node["Holes"] } ) {
             const auto size{ getSize( open ) };
             const auto bytes{ open["Bits"].as<yaml::Binary>() };
-            auto map{ eastl::make_shared<renderer::TerrainHoleMap>() };
+            auto map{ eastl::make_shared<graphics::TerrainHoleMap>() };
             map->mWidth = size.x;
             map->mHeight = size.y;
-            map->mBits.resize( renderer::TerrainHoleMap::GetWordCount( size.x, size.y ) );
+            map->mBits.resize( graphics::TerrainHoleMap::GetWordCount( size.x, size.y ) );
 
             if ( bytes.size() != map->mBits.size() * sizeof( core::u32 ) ) {
                 MKT_THROW_RUNTIME_ERROR( "Incomplete terrain hole map." );
@@ -268,7 +268,7 @@ namespace mikoto::scene {
         return maps;
     }
 
-    static auto WriteEditLayer( yaml::Emitter &emitter, const renderer::TerrainEditLayer &layer ) -> void {
+    static auto WriteEditLayer( yaml::Emitter &emitter, const graphics::TerrainEditLayer &layer ) -> void {
         emitter << yaml::kBeginMap
                 << yaml::kKey << "Name" << yaml::kValue << layer.mName.c_str()
                 << yaml::kKey << "Kind" << yaml::kValue << static_cast<core::u32>( layer.mKind )
@@ -277,7 +277,7 @@ namespace mikoto::scene {
                 << yaml::kKey << "Opacity" << yaml::kValue << layer.mOpacity;
 
         switch ( layer.mKind ) {
-            case renderer::TerrainEditLayerKind::ePath:
+            case graphics::TerrainEditLayerKind::ePath:
                 emitter << yaml::kKey << "Spline" << yaml::kValue << layer.mSpline
                         << yaml::kKey << "Width" << yaml::kValue << layer.mWidth
                         << yaml::kKey << "Falloff" << yaml::kValue << layer.mFalloff
@@ -286,7 +286,7 @@ namespace mikoto::scene {
                         << yaml::kKey << "PaintLayer" << yaml::kValue << layer.mPaintLayer;
                 break;
 
-            case renderer::TerrainEditLayerKind::eErosion:
+            case graphics::TerrainEditLayerKind::eErosion:
                 emitter << yaml::kKey << "Rain" << yaml::kValue << layer.mIsRain
                         << yaml::kKey << "Seconds" << yaml::kValue << layer.mSeconds
                         << yaml::kKey << "Angle" << yaml::kValue << layer.mSlide.mAngle
@@ -304,25 +304,25 @@ namespace mikoto::scene {
         emitter << yaml::kEndMap;
     }
 
-    static auto ReadEditLayer( const yaml::Node &node ) -> renderer::TerrainEditLayer {
-        renderer::TerrainEditLayer layer{};
+    static auto ReadEditLayer( const yaml::Node &node ) -> graphics::TerrainEditLayer {
+        graphics::TerrainEditLayer layer{};
         layer.mName = node["Name"].as<std::string>( layer.mName.c_str() ).c_str();
-        layer.mKind = static_cast<renderer::TerrainEditLayerKind>( glm::min( node["Kind"].as<core::u32>( 0 ), static_cast<core::u32>( renderer::TerrainEditLayerKind::eCount ) - 1 ) );
+        layer.mKind = static_cast<graphics::TerrainEditLayerKind>( glm::min( node["Kind"].as<core::u32>( 0 ), static_cast<core::u32>( graphics::TerrainEditLayerKind::eCount ) - 1 ) );
         layer.mIsVisible = node["Visible"].as<bool>( true );
         layer.mIsLocked = node["Locked"].as<bool>( false );
         layer.mOpacity = glm::clamp( node["Opacity"].as<float>( 1.0f ), 0.0f, 1.0f );
 
-        if ( layer.mKind == renderer::TerrainEditLayerKind::ePath ) {
+        if ( layer.mKind == graphics::TerrainEditLayerKind::ePath ) {
             layer.mSpline = node["Spline"].as<core::u64>( 0 );
             layer.mWidth = glm::max( node["Width"].as<float>( layer.mWidth ), 0.0f );
             layer.mFalloff = glm::max( node["Falloff"].as<float>( layer.mFalloff ), 0.0f );
             layer.mDepth = node["Depth"].as<float>( layer.mDepth );
             layer.mPaints = node["Paints"].as<bool>( false );
-            layer.mPaintLayer = glm::min( node["PaintLayer"].as<core::u32>( 0 ), renderer::kTerrainSurfaceLayerCount - 1 );
+            layer.mPaintLayer = glm::min( node["PaintLayer"].as<core::u32>( 0 ), graphics::kTerrainSurfaceLayerCount - 1 );
             return layer;
         }
 
-        if ( layer.mKind == renderer::TerrainEditLayerKind::eErosion ) {
+        if ( layer.mKind == graphics::TerrainEditLayerKind::eErosion ) {
             layer.mIsRain = node["Rain"].as<bool>( true );
             layer.mSeconds = glm::clamp( node["Seconds"].as<float>( layer.mSeconds ), 0.0f, 60.0f );
             layer.mSlide.mAngle = node["Angle"].as<float>( layer.mSlide.mAngle );
@@ -462,7 +462,7 @@ namespace mikoto::scene {
             emitter << yaml::kEndMap;
         }
         emitter << yaml::kEndSequence << yaml::kEndMap;
-        const renderer::TerrainMaps maps{ .mHeights = landscape.GetSculptedHeightmap(), .mPaint = landscape.GetPaintMap(), .mHoles = landscape.GetHoleMap() };
+        const graphics::TerrainMaps maps{ .mHeights = landscape.GetSculptedHeightmap(), .mPaint = landscape.GetPaintMap(), .mHoles = landscape.GetHoleMap() };
         WriteTerrainMaps( emitter, maps );
 
         if ( const auto &editLayers{ landscape.GetEditLayers() }; !editLayers.empty() ) {
@@ -711,7 +711,7 @@ namespace mikoto::scene {
         const auto &interaction{ reader.mNode };
         CloudInteractionComponent result{};
         result.SetEnabled( interaction["Enabled"].as<bool>( true ) );
-        result.SetShape( core::as<renderer::CloudInteractionShape>( interaction["Shape"].as<core::u32>( 0 ) ) );
+        result.SetShape( core::as<graphics::CloudInteractionShape>( interaction["Shape"].as<core::u32>( 0 ) ) );
         if ( interaction["Dimensions"] ) {
             result.SetDimensions( interaction["Dimensions"].as<core::float3>() );
         }
@@ -725,7 +725,7 @@ namespace mikoto::scene {
         MKT_BEGIN_PROFILER();
         const auto &node{ reader.mNode };
         auto &materialFiles{ reader.mMaterialFiles };
-        renderer::WorldDescription world{};
+        graphics::WorldDescription world{};
 
         if ( const auto origin{ node["Origin"] } ) {
             world.mOrigin = { origin[0].as<float>(), origin[1].as<float>() };
@@ -743,7 +743,7 @@ namespace mikoto::scene {
         world.mHighColor = ReadLandscapeColor( node, "HighColor", world.mHighColor );
         world.mPrecision = node["HeightBits"].as<core::u32>( 16 ) == 32 ? asset::HeightPrecision::e32Bit : asset::HeightPrecision::e16Bit;
 
-        if ( !renderer::IsTerrainDescriptionValid( world ) ) {
+        if ( !graphics::IsTerrainDescriptionValid( world ) ) {
             MKT_THROW_RUNTIME_ERROR( "Invalid terrain dimensions or grid exceeds 4,194,304 vertices." );
         }
 
@@ -767,7 +767,7 @@ namespace mikoto::scene {
         landscape.SetShowVertices( node["ShowVertices"].as<bool>( false ) );
 
         if ( const auto generated{ node["GeneratedNoise"] } ) {
-            renderer::TerrainNoiseSettings noise{};
+            graphics::TerrainNoiseSettings noise{};
             noise.mFBM.mFrequency = generated["Frequency"].as<float>( noise.mFBM.mFrequency );
             noise.mFBM.mAmplitude = generated["Amplitude"].as<float>( noise.mFBM.mAmplitude );
             noise.mFBM.mPersistence = generated["Persistence"].as<float>( noise.mFBM.mPersistence );
@@ -804,7 +804,7 @@ namespace mikoto::scene {
                 surface.mElevationGradient = material::DeserializeColorGradient( source["ElevationGradient"] );
             }
             if ( const auto layers{ source["Layers"] }; layers && layers.IsSequence() ) {
-                for ( core::u32 index{}; index < glm::min<core::u32>( core::as<core::u32>( layers.size() ), renderer::kTerrainSurfaceLayerCount ); ++index ) {
+                for ( core::u32 index{}; index < glm::min<core::u32>( core::as<core::u32>( layers.size() ), graphics::kTerrainSurfaceLayerCount ); ++index ) {
                     const auto layer{ layers[index] };
                     auto &target{ surface.mLayers[index] };
                     target.mName = layer["Name"].as<std::string>( target.mName.c_str() ).c_str();
@@ -819,7 +819,7 @@ namespace mikoto::scene {
                     target.mNormalStrength = glm::clamp( layer["NormalStrength"].as<float>( 1 ), 0.0f, 4.0f );
                     target.mSlopeInfluence = glm::clamp( layer["SlopeInfluence"].as<float>( 0 ), 0.0f, 1.0f );
                     target.mIsAutomatic = layer["Automatic"].as<bool>( true );
-                    target.mRelief = glm::clamp( layer["Relief"].as<core::f32>( 0.0f ), 0.0f, renderer::kLargestTerrainRelief );
+                    target.mRelief = glm::clamp( layer["Relief"].as<core::f32>( 0.0f ), 0.0f, graphics::kLargestTerrainRelief );
                     const auto texture{ [&]( core::cstr key ) {
                         const auto value{ layer[key] };
                         return asset::AssetRef<asset::Texture>{ filesystem::Path{ value ? value["TexturePath"].as<std::string>( "" ).c_str() : "" } };
@@ -832,14 +832,14 @@ namespace mikoto::scene {
             if ( const auto value{ source["Grass"] }; value && value.IsMap() ) {
                 auto &grass{ surface.mGrass };
                 grass.mEnabled = value["Enabled"].as<bool>( false );
-                grass.mLayer = glm::min( value["Layer"].as<core::u32>( 1 ), renderer::kTerrainSurfaceLayerCount - 1 );
+                grass.mLayer = glm::min( value["Layer"].as<core::u32>( 1 ), graphics::kTerrainSurfaceLayerCount - 1 );
                 grass.mSeed = value["Seed"].as<core::u32>( 721 );
                 grass.mDensity = glm::clamp( value["Density"].as<float>( grass.mDensity ), .1f, 100.0f );
                 grass.mHeight = glm::clamp( value["Height"].as<float>( grass.mHeight ), .05f, 4.0f );
                 grass.mWidth = glm::clamp( value["Width"].as<float>( grass.mWidth ), .002f, .3f );
                 grass.mBend = glm::clamp( value["Bend"].as<float>( grass.mBend ), 0.0f, 1.5f );
                 grass.mClumpSize = glm::clamp( value["ClumpSize"].as<float>( grass.mClumpSize ), .2f, 20.0f );
-                grass.mViewDistance = glm::clamp( value["ViewDistance"].as<float>( grass.mViewDistance ), 5.0f, renderer::kMaxGrassViewDistance );
+                grass.mViewDistance = glm::clamp( value["ViewDistance"].as<float>( grass.mViewDistance ), 5.0f, graphics::kMaxGrassViewDistance );
                 grass.mLodDistance = glm::clamp( value["LodDistance"].as<float>( grass.mLodDistance ), 1.0f, grass.mViewDistance );
                 grass.mMaxSlope = glm::clamp( value["MaxSlope"].as<float>( grass.mMaxSlope ), 0.0f, 80.0f );
                 grass.mMinElevation = glm::clamp( value["MinElevation"].as<float>( grass.mMinElevation ), -10000.0f, 10000.0f );
@@ -883,7 +883,7 @@ namespace mikoto::scene {
                 grass.mWidthCompensation = glm::clamp( value["WidthCompensation"].as<float>( grass.mWidthCompensation ), 0.0f, 1.0f );
                 grass.mWindFrequency = glm::clamp( value["WindFrequency"].as<float>( grass.mWindFrequency ), .001f, 1.0f );
                 grass.mWindFlutter = glm::clamp( value["WindFlutter"].as<float>( grass.mWindFlutter ), 0.0f, 1.0f );
-                grass.mWindDistance = glm::clamp( value["WindDistance"].as<float>( grass.mWindDistance ), 1.0f, renderer::kMaxGrassViewDistance );
+                grass.mWindDistance = glm::clamp( value["WindDistance"].as<float>( grass.mWindDistance ), 1.0f, graphics::kMaxGrassViewDistance );
                 grass.mTranslucency = glm::clamp( value["Translucency"].as<float>( grass.mTranslucency ), 0.0f, 1.0f );
                 grass.mTranslucencyPower = glm::clamp( value["TranslucencyPower"].as<float>( grass.mTranslucencyPower ), 1.0f, 8.0f );
                 grass.mNormalRounding = glm::clamp( value["NormalRounding"].as<float>( grass.mNormalRounding ), 0.0f, .5f );
@@ -893,7 +893,7 @@ namespace mikoto::scene {
             landscape.SetSurfaceSettings( surface );
         }
         auto maps{ ReadTerrainMaps( node ) };
-        eastl::vector<renderer::TerrainEditLayer> editLayers{};
+        eastl::vector<graphics::TerrainEditLayer> editLayers{};
 
         for ( const auto layer: node["EditLayers"] ) {
             editLayers.push_back( ReadEditLayer( layer ) );

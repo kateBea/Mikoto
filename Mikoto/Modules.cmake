@@ -17,30 +17,32 @@ include_guard(GLOBAL)
 # Applications request feature modules; the engine computes their transitive
 # dependencies before fetching libraries or adding implementation sources.
 set(MIKOTO_FOUNDATION_MODULES Core Math Memory Logging Filesystem Threading Platform Engine)
-set(MIKOTO_FEATURE_MODULES Animation Assets Audio ImGui Material Multiplayer Navigation Networking Particles Physics Project Renderer Scene Scripting Sequencer Shaders Text Ui MediaPlayer)
+set(MIKOTO_FEATURE_MODULES Animation Assets Audio FrameGraph Graphics ImGui Material Multiplayer Navigation Networking Particles Physics Project Rhi Scene Scripting Sequencer Shaders Text Ui MediaPlayer)
 set(MIKOTO_MODULES "" CACHE STRING "Additional Mikoto feature modules (semicolon-separated)")
 
 set(MIKOTO_ANIMATION_REQUIRES Assets)
-set(MIKOTO_ASSETS_REQUIRES Animation Audio Material Particles Renderer Text)
-set(MIKOTO_IMGUI_REQUIRES Animation Assets Renderer)
-set(MIKOTO_MATERIAL_REQUIRES Particles Renderer Scene MediaPlayer)
+set(MIKOTO_ASSETS_REQUIRES Animation Audio Graphics Material Particles Text)
+# Passes, their resources and barriers. The list of a world's graphs is the render system's.
+set(MIKOTO_FRAMEGRAPH_REQUIRES Assets Graphics Rhi Shaders)
+set(MIKOTO_IMGUI_REQUIRES Animation Assets Graphics)
+set(MIKOTO_MATERIAL_REQUIRES Graphics MediaPlayer Particles Scene)
 # Particles: effects, emitters, the CPU and GPU simulations and their view feature; the
 # renderer reaches them only through IViewFeature and IWorldRenderExtension.
-set(MIKOTO_PARTICLES_REQUIRES Assets Material Renderer Scene)
-set(MIKOTO_PHYSICS_REQUIRES Renderer Scene)
+set(MIKOTO_PARTICLES_REQUIRES Assets Graphics Material Scene)
+set(MIKOTO_PHYSICS_REQUIRES Graphics Scene)
 # Where can be walked, and who walks there: Recast's surfaces over the colliders of a world.
 set(MIKOTO_NAVIGATION_REQUIRES Assets Physics Scene)
 set(MIKOTO_PROJECT_REQUIRES Scene)
-set(MIKOTO_RENDERER_REQUIRES Animation Assets ImGui Physics Scene Shaders Text Ui)
-set(MIKOTO_SCENE_REQUIRES Animation Assets Audio Material Navigation Particles Physics Renderer Scripting Sequencer Text MediaPlayer)
+set(MIKOTO_GRAPHICS_REQUIRES Animation Assets FrameGraph ImGui Physics Rhi Scene Shaders Text Ui)
+set(MIKOTO_SCENE_REQUIRES Animation Assets Audio Graphics Material Navigation Particles Physics Scripting Sequencer Text MediaPlayer)
 # Games that are played together: sessions, replication and prediction over Valve's sockets.
 set(MIKOTO_MULTIPLAYER_REQUIRES Animation Assets Networking Physics Scene Scripting)
 set(MIKOTO_SCRIPTING_REQUIRES Multiplayer Scene Ui)
 # Sequences move what scripts can set; its system belongs to every world.
 set(MIKOTO_SEQUENCER_REQUIRES Animation Audio Scene Scripting Ui)
-set(MIKOTO_TEXT_REQUIRES Renderer)
+set(MIKOTO_TEXT_REQUIRES Graphics)
 # RmlUi game UI: a service of its own, like ImGui; scripts and scenes drive it.
-set(MIKOTO_UI_REQUIRES Assets Renderer Scene Scripting)
+set(MIKOTO_UI_REQUIRES Assets Graphics Scene Scripting)
 set(MIKOTO_MEDIAPLAYER_REQUIRES Assets Audio Scene Threading)
 
 # Declare requirements in the consuming application's CMakeLists.txt. The root

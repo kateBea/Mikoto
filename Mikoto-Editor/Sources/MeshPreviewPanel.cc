@@ -46,8 +46,8 @@
 
 #include <Panels/MeshPreviewPanel.hh>
 
-#include <Renderer/Core/MeshRenderData.hh>
-#include <Renderer/VirtualGeometry/VirtualMesh.hh>
+#include <Graphics/Core/MeshRenderData.hh>
+#include <Graphics/Modules/VirtualMesh.hh>
 
 #include <Scene/Component.hh>
 
@@ -98,7 +98,7 @@ namespace mikoto::editor {
         return size >= kMegabyte ? string::Format( "{:.1f} MB", size / kMegabyte ) : string::Format( "{:.0f} KB", glm::max( size / kKilobyte, 1.0 ) );
     }
 
-    static auto CountTriangles( const renderer::MeshRenderData &mesh, const usize level ) -> u64 {
+    static auto CountTriangles( const graphics::MeshRenderData &mesh, const usize level ) -> u64 {
         static constexpr u64 kCorners{ 3 };
 
         // What stands in for a large mesh is only a coarse version of it.
@@ -111,7 +111,7 @@ namespace mikoto::editor {
     }
 
     /** What a mesh takes on the GPU Device, without the clusters of virtual geometry. */
-    static auto GetMemory( const renderer::MeshRenderData &mesh ) -> u64 {
+    static auto GetMemory( const graphics::MeshRenderData &mesh ) -> u64 {
         return mesh.GetAttributes().size_bytes() + mesh.GetIndices().size_bytes() + mesh.GetLodIndices().size_bytes() + mesh.GetMeshletData().size_bytes();
     }
 
@@ -189,7 +189,7 @@ namespace mikoto::editor {
         mFactsRevision = world->GetHierarchyRevision();
         mFacts = {};
         asset::ModelHandle model{};
-        ankerl::unordered_dense::set<const renderer::MeshRenderData *> known{};
+        ankerl::unordered_dense::set<const graphics::MeshRenderData *> known{};
 
         for ( const auto [entity, component, tag]: world->GetRegistry().view<scene::MeshComponent, scene::TagComponent>().each() ) {
             const auto *mesh{ component.GetMesh() };
@@ -331,7 +331,7 @@ namespace mikoto::editor {
         const auto origin{ ImGui::GetCursorScreenPos() };
 
         mPreview.SetModel( mModel );
-        mLook.mImage = mView == View::eNormals ? renderer::FinalImageType::eGBuffer_Normals : renderer::FinalImageType::eTonemap_Output;
+        mLook.mImage = mView == View::eNormals ? graphics::FinalImageType::eGBuffer_Normals : graphics::FinalImageType::eTonemap_Output;
         mLook.mHasWireframe = mView == View::eWireframe;
         mLook.mHasCheckers = mView == View::eTextureCoordinates;
         mPreview.SetLook( mLook );
@@ -676,7 +676,7 @@ namespace mikoto::editor {
 
     // The textures of all its materials, each once.
     auto MeshPreviewPanel::MeasureTextures() const -> eastl::pair<u32, u64> {
-        ankerl::unordered_dense::set<const renderer::rhi::ITexture *> known{};
+        ankerl::unordered_dense::set<const rhi::ITexture *> known{};
         u64 bytes{};
 
         for ( const auto &material: CollectMaterials() ) {

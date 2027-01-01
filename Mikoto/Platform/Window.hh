@@ -32,7 +32,7 @@
 #include <Platform/KeyCodes.hh>
 #include <Platform/MouseCodes.hh>
 
-#include <Renderer/Rhi/Types.hh>
+#include <Rhi/Types.hh>
 
 namespace mikoto::platform {
 
@@ -113,7 +113,7 @@ namespace mikoto::platform {
         core::i32 mWidth{};
         core::i32 mHeight{};
 
-        renderer::rhi::GraphicsAPI mBackend{};
+        rhi::GraphicsAPI mBackend{};
 
         bool mResizable{ false };
         /** Opt in per window. Unsupported platforms retain native decorations. */
@@ -353,13 +353,13 @@ namespace mikoto::platform {
          * @param api Graphics API to compare against.
          * @returns True when the selected API matches @p api.
          */
-        MKT_NODISCARD virtual auto IsApi( renderer::rhi::GraphicsAPI api ) const -> bool = 0;
+        MKT_NODISCARD virtual auto IsApi( rhi::GraphicsAPI api ) const -> bool = 0;
 
         /**
          * Retrieves the graphics API selected at construction.
          * @returns API used to configure the native window for rendering.
          */
-        MKT_NODISCARD virtual auto GetApi() const -> renderer::rhi::GraphicsAPI = 0;
+        MKT_NODISCARD virtual auto GetApi() const -> rhi::GraphicsAPI = 0;
 
         /**
          * Copies the current text clipboard contents.

@@ -68,7 +68,7 @@ MKT_DECLARE_TEXTURE_SRV( Texture3D<float4> ) localGrids;
 
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
 
-// Views of the image's brightness, mirroring renderer::LuminanceView: the grey of each pixel's
+// Views of the image's brightness, mirroring graphics::LuminanceView: the grey of each pixel's
 // luminance, the grey that looks as bright as its colour, and how many stops lie between the two.
 static const uint kLuminanceViewOff = 0;
 static const uint kLuminanceViewLuminance = 1;

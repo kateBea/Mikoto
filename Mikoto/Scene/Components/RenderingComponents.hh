@@ -42,8 +42,8 @@
 #include <Material/TextMaterial.hh>
 #include <Material/VideoMaterial.hh>
 
-#include <Renderer/Gui/Canvas.hh>
-#include <Renderer/Text/Font.hh>
+#include <Graphics/Modules/Canvas.hh>
+#include <Graphics/Modules/Font.hh>
 #include <MediaPlayer/Video/VideoPlayer.hh>
 
 #include <Scene/Components/DecalComponent.hh>
@@ -54,7 +54,7 @@
 #include <Text/TextStyle.hh>
 #include <Text/Utility.hh>
 
-namespace mikoto::renderer {
+namespace mikoto::graphics {
     class ISceneRenderer;
 }
 
@@ -114,8 +114,9 @@ namespace mikoto::scene {
 
         MKT_PUSH_DEFAULT_MOVE_AND_COPY( MeshComponent );
 
-        /** Release only render residency; mesh identity, transforms and scene edits survive. */
-        auto UpdateResidency( bool wanted ) -> void;
+        /** Gives the mesh its model back, or takes it away with an empty one. Which mesh of which file it shows,
+         * the transform and the material stay as they are. */
+        auto SetResidentModel( const asset::ModelHandle &model ) -> void;
 
         auto SetMesh( asset::ModelHandle model, core::i32 meshIndex ) -> void;
 
@@ -148,6 +149,8 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto GetModel() -> asset::ModelHandle;
         MKT_NODISCARD auto GetModel() const -> asset::ModelHandle;
+        /** Borrowed, without counting a reference. */
+        MKT_NODISCARD auto GetModelReference() const -> const asset::ModelHandle &;
 
         MKT_NODISCARD auto GetName() const -> eastl::string_view;
 
@@ -169,6 +172,10 @@ namespace mikoto::scene {
         ~MeshComponent() = default;
 
     private:
+        // [Internal usage]
+        auto ReadStreamingBounds() -> void;
+
+    private:
         core::i32 mMeshIndex{ -1 };
         core::u32 mDecalLayers{ kDecalLayersAutomatic };
         DecalMeshMode mDecalMeshMode{ DecalMeshMode::eNone };
@@ -177,11 +184,8 @@ namespace mikoto::scene {
         bool mIsReplaced{};
 
         asset::ModelHandle mModel{};
-        asset::AssetHandle<asset::Model> mResidencyRequest{};
         core::float3 mStreamingCenter{};
         core::float3 mStreamingExtent{};
-        std::chrono::steady_clock::time_point mLastResidentUse{ std::chrono::steady_clock::now() };
-        bool mStreamingPinned{};
 
         filesystem::Path mPath{};
         std::string mName{};
@@ -196,7 +200,7 @@ namespace mikoto::scene {
     /** A light: directional, point, spot or area. */
     class LightComponent {
     public:
-        explicit LightComponent( renderer::LightType type = renderer::LightType::ePoint );
+        explicit LightComponent( graphics::LightType type = graphics::LightType::ePoint );
 
         LightComponent( const LightComponent &other ) = default;
         LightComponent( LightComponent &&other ) = default;
@@ -204,28 +208,28 @@ namespace mikoto::scene {
         auto operator=( const LightComponent &other ) -> LightComponent & = default;
         auto operator=( LightComponent &&other ) -> LightComponent & = default;
 
-        auto SetActiveType( const renderer::LightType type ) -> void;
+        auto SetActiveType( const graphics::LightType type ) -> void;
 
-        MKT_NODISCARD auto IsTypeActive( const renderer::LightType type ) const -> bool;
+        MKT_NODISCARD auto IsTypeActive( const graphics::LightType type ) const -> bool;
 
-        MKT_NODISCARD auto GetActiveType() const -> renderer::LightType;
+        MKT_NODISCARD auto GetActiveType() const -> graphics::LightType;
 
         /** What all kinds share: color, intensity and shadow. Null for a type that has no light of its own. */
-        MKT_NODISCARD auto GetActiveLight() -> renderer::LightObject *;
+        MKT_NODISCARD auto GetActiveLight() -> graphics::LightObject *;
 
         template<typename T>
         MKT_NODISCARD auto Get() -> T & {
             MKT_BEGIN_PROFILER();
-            if constexpr ( std::is_same_v<T, renderer::PointLight> ) {
+            if constexpr ( std::is_same_v<T, graphics::PointLight> ) {
                 return mPointLight;
             }
-            else if constexpr ( std::is_same_v<T, renderer::SpotLight> ) {
+            else if constexpr ( std::is_same_v<T, graphics::SpotLight> ) {
                 return mSpotLight;
             }
-            else if constexpr ( std::is_same_v<T, renderer::DirectionalLight> ) {
+            else if constexpr ( std::is_same_v<T, graphics::DirectionalLight> ) {
                 return mDirectionalLight;
             }
-            else if constexpr ( std::is_same_v<T, renderer::AreaLight> ) {
+            else if constexpr ( std::is_same_v<T, graphics::AreaLight> ) {
                 return mAreaLight;
             }
             else {
@@ -236,16 +240,16 @@ namespace mikoto::scene {
         template<typename T>
         MKT_NODISCARD auto Get() const -> const T & {
             MKT_BEGIN_PROFILER();
-            if constexpr ( std::is_same_v<T, renderer::PointLight> ) {
+            if constexpr ( std::is_same_v<T, graphics::PointLight> ) {
                 return mPointLight;
             }
-            else if constexpr ( std::is_same_v<T, renderer::SpotLight> ) {
+            else if constexpr ( std::is_same_v<T, graphics::SpotLight> ) {
                 return mSpotLight;
             }
-            else if constexpr ( std::is_same_v<T, renderer::DirectionalLight> ) {
+            else if constexpr ( std::is_same_v<T, graphics::DirectionalLight> ) {
                 return mDirectionalLight;
             }
-            else if constexpr ( std::is_same_v<T, renderer::AreaLight> ) {
+            else if constexpr ( std::is_same_v<T, graphics::AreaLight> ) {
                 return mAreaLight;
             }
             else {
@@ -256,12 +260,12 @@ namespace mikoto::scene {
         ~LightComponent() = default;
 
     private:
-        renderer::SpotLight mSpotLight{};
-        renderer::PointLight mPointLight{};
-        renderer::AreaLight mAreaLight{};
-        renderer::DirectionalLight mDirectionalLight{};
+        graphics::SpotLight mSpotLight{};
+        graphics::PointLight mPointLight{};
+        graphics::AreaLight mAreaLight{};
+        graphics::DirectionalLight mDirectionalLight{};
 
-        renderer::LightType mType{ renderer::LightType::ePoint };
+        graphics::LightType mType{ graphics::LightType::ePoint };
     };
 
     /**
@@ -307,17 +311,17 @@ namespace mikoto::scene {
         auto SetRenderPath( TextureRenderPath path ) -> void;
         /** A video material file ( .mktmtl, Type VideoMaterial ); empty uses the built-in default. */
         auto SetMaterialAsset( const filesystem::Path &path ) -> void;
-        auto SetResolution( renderer::rhi::RenderResolution resolution ) -> void;
+        auto SetResolution( rhi::RenderResolution resolution ) -> void;
 
         MKT_NODISCARD auto GetCameraEntityID() const -> core::u64;
         MKT_NODISCARD auto GetFrameRate() const -> core::u32;
         MKT_NODISCARD auto GetRenderPath() const -> TextureRenderPath;
         MKT_NODISCARD auto GetMaterialAsset() const -> const filesystem::Path &;
-        MKT_NODISCARD auto GetResolution() const -> renderer::rhi::RenderResolution;
+        MKT_NODISCARD auto GetResolution() const -> rhi::RenderResolution;
 
     private:
         core::u64 mCameraEntityID{};
-        renderer::rhi::RenderResolution mResolution{ renderer::rhi::RenderResolution::e1080P };
+        rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
 
         TextureRenderPath mRenderPath{ TextureRenderPath::eRasterization };
         core::u32 mFrameRate{ 30 };
@@ -346,7 +350,7 @@ namespace mikoto::scene {
         auto SetFixedAspectRatio( bool value ) -> void;
 
         auto SetClearFlags( CameraClearFlags bg ) -> void;
-        auto SetClearColor( const renderer::rhi::Color &color ) -> void;
+        auto SetClearColor( const rhi::Color &color ) -> void;
 
         auto OnViewportResize( core::f32 width, core::f32 height ) -> void;
 
@@ -362,7 +366,7 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto GetClearFlags() const -> CameraClearFlags;
 
-        MKT_NODISCARD auto GetClearColor() const -> renderer::rhi::Color;
+        MKT_NODISCARD auto GetClearColor() const -> rhi::Color;
 
         MKT_NODISCARD auto GetSkyboxBlur() const -> float;
 
@@ -398,7 +402,7 @@ namespace mikoto::scene {
         auto operator=( const TextComponent &other ) -> TextComponent & = default;
         auto operator=( TextComponent &&other ) -> TextComponent & = default;
 
-        auto SetFont( renderer::FontHandle font ) -> void;
+        auto SetFont( graphics::FontHandle font ) -> void;
 
         auto SetCamera( const Camera *camera ) -> void;
 
@@ -447,8 +451,8 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetCamera() const -> const Camera *;
 
         MKT_NODISCARD auto GetColor() const -> const core::float4 &;
-        MKT_NODISCARD auto GetFont() const -> const renderer::Font *;
-        MKT_NODISCARD auto GetFontHandle() const -> renderer::FontHandle;
+        MKT_NODISCARD auto GetFont() const -> const graphics::Font *;
+        MKT_NODISCARD auto GetFontHandle() const -> graphics::FontHandle;
 
         MKT_NODISCARD auto GetMaterial() const -> core::Ref<material::TextMaterial>;
 
@@ -492,7 +496,7 @@ namespace mikoto::scene {
         MKT_NODISCARD static auto GetMaxLetterSize() -> float;
 
     private:
-        renderer::FontHandle mFont{};
+        graphics::FontHandle mFont{};
         const Camera *mCamera{ nullptr };
 
         // Preserve UTF-8 for editing/serialization
@@ -625,13 +629,13 @@ namespace mikoto::scene {
         auto operator=( const CanvasComponent &other ) -> CanvasComponent & = default;
         auto operator=( CanvasComponent &&other ) -> CanvasComponent & = default;
 
-        MKT_NODISCARD auto GetCanvas() -> renderer::Canvas &;
-        MKT_NODISCARD auto GetCanvas() const -> const renderer::Canvas &;
+        MKT_NODISCARD auto GetCanvas() -> graphics::Canvas &;
+        MKT_NODISCARD auto GetCanvas() const -> const graphics::Canvas &;
 
         ~CanvasComponent() = default;
 
     private:
-        renderer::Canvas mCanvas{};
+        graphics::Canvas mCanvas{};
     };
 }// namespace mikoto::scene
 

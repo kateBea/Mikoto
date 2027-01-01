@@ -24,7 +24,7 @@
 
 #include <Core/String.hh>
 
-#include <Renderer/Terrain/TerrainStroke.hh>
+#include <Graphics/Modules/TerrainEditing.hh>
 
 #include <Scene/Component.hh>
 
@@ -46,19 +46,19 @@ namespace mikoto::editor {
     }
 
     // One tile's part of the terrain's maps.
-    static auto CutMaps( const renderer::WorldDescription &tile, const uint2 first, const uint2 size, eastl::span<const f32> heights,
-        const renderer::TerrainPaintMap *paint, const renderer::TerrainHoleMap *holes ) -> renderer::TerrainMaps {
+    static auto CutMaps( const graphics::WorldDescription &tile, const uint2 first, const uint2 size, eastl::span<const f32> heights,
+        const graphics::TerrainPaintMap *paint, const graphics::TerrainHoleMap *holes ) -> graphics::TerrainMaps {
         const uint2 points{ tile.GetResolutionX(), tile.GetResolutionY() };
         eastl::vector<f32> tileHeights{};
-        auto tilePaint{ eastl::make_shared<renderer::TerrainPaintMap>() };
-        auto tileHoles{ eastl::make_shared<renderer::TerrainHoleMap>() };
+        auto tilePaint{ eastl::make_shared<graphics::TerrainPaintMap>() };
+        auto tileHoles{ eastl::make_shared<graphics::TerrainHoleMap>() };
         bool hasHoles{};
 
         tilePaint->mWidth = points.x;
         tilePaint->mHeight = points.y;
         tileHoles->mWidth = points.x - 1;
         tileHoles->mHeight = points.y - 1;
-        tileHoles->mBits.resize( renderer::TerrainHoleMap::GetWordCount( tileHoles->mWidth, tileHoles->mHeight ) );
+        tileHoles->mBits.resize( graphics::TerrainHoleMap::GetWordCount( tileHoles->mWidth, tileHoles->mHeight ) );
 
         for ( u32 y{}; y < points.y; ++y ) {
             for ( u32 x{}; x < points.x; ++x ) {
@@ -77,7 +77,7 @@ namespace mikoto::editor {
             }
         }
 
-        renderer::TerrainMaps maps{ .mHeights = eastl::make_shared<asset::Heightmap>( points.x, points.y, tileHeights, tile.mPrecision ) };
+        graphics::TerrainMaps maps{ .mHeights = eastl::make_shared<asset::Heightmap>( points.x, points.y, tileHeights, tile.mPrecision ) };
 
         if ( paint ) {
             maps.mPaint = tilePaint;
@@ -113,7 +113,7 @@ namespace mikoto::editor {
 
         // The whole terrain on its own grid.
         const auto source{ terrain.GetComponent<scene::LandscapeComponent>().GetMaps() };
-        renderer::TerrainStroke fitted{ world, terrain.GetComponent<scene::LandscapeComponent>().GetSurfaceSettings(), source };
+        graphics::TerrainStroke fitted{ world, terrain.GetComponent<scene::LandscapeComponent>().GetSurfaceSettings(), source };
         const auto heights{ fitted.GetMaps().mHeights->GetHeights() };
         const auto *paint{ source.mPaint ? &fitted.GetPaint() : nullptr };
         const auto holes{ fitted.GetMaps().mHoles };
@@ -161,7 +161,7 @@ namespace mikoto::editor {
     static auto CopyEdge( const scene::LandscapeComponent &from, scene::LandscapeComponent &to, const glm::ivec2 offset ) -> bool {
         const auto world{ to.GetWorldDescription() };
         const glm::ivec2 fromSize{ from.GetHeightmap()->GetWidth(), from.GetHeightmap()->GetHeight() };
-        renderer::TerrainStroke fitted{ world, to.GetSurfaceSettings(), to.GetMaps() };
+        graphics::TerrainStroke fitted{ world, to.GetSurfaceSettings(), to.GetMaps() };
         auto maps{ fitted.GetMaps() };
         const glm::ivec2 toSize{ maps.mHeights->GetWidth(), maps.mHeights->GetHeight() };
 

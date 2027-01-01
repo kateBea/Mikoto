@@ -25,7 +25,7 @@
 namespace mikoto::mediaplayer {
 
     using namespace mikoto::core;
-    using namespace mikoto::renderer::rhi;
+    using namespace mikoto::rhi;
 
     // The 4-byte Annex B start code; a decoder that wants 3 bytes takes its tail.
     static constexpr eastl::array<ubyte, 4> kStartCode{ 0, 0, 0, 1 };

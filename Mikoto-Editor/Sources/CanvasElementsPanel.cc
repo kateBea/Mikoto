@@ -38,8 +38,8 @@
 namespace mikoto::editor {
     using namespace mikoto::core;
     using imgui::ThemeColor;
-    using renderer::Canvas;
-    using renderer::CanvasElementId;
+    using graphics::Canvas;
+    using graphics::CanvasElementId;
 
     static constexpr ImVec2 kFirstSize{ 320.0f, 480.0f };
     static constexpr cstr kPayload{ "MIKOTO_CANVAS_ELEMENT" };
@@ -87,7 +87,7 @@ namespace mikoto::editor {
 
         if ( const auto id{ actor->GetComponent<scene::TagComponent>().GetGuid() }; id != mEditedCanvas ) {
             mEditedCanvas = id;
-            mRenamed = renderer::kInvalidCanvasElement;
+            mRenamed = graphics::kInvalidCanvasElement;
             mClosed.clear();
             mUndoGesture.Reset();
         }
@@ -100,7 +100,7 @@ namespace mikoto::editor {
         auto &canvas{ actor->GetComponent<scene::CanvasComponent>().GetCanvas() };
 
         DrawAddButton( imgui::widget::LocalizedLabel( "canvas_elements_add", "Add element" ).c_str(), [this, &canvas] {
-            if ( const auto added{ DrawAddCanvasElementMenu( canvas, renderer::kInvalidCanvasElement, kNewPlace ) } ) {
+            if ( const auto added{ DrawAddCanvasElementMenu( canvas, graphics::kInvalidCanvasElement, kNewPlace ) } ) {
                 SelectCanvasElement( *mState, added );
             }
         } );
@@ -162,7 +162,7 @@ namespace mikoto::editor {
 
         if ( rest.x > 0.0f && rest.y > 0.0f ) {
             if ( ImGui::InvisibleButton( "##Rest", rest ) ) {
-                mState->mCanvasElement = renderer::kInvalidCanvasElement;
+                mState->mCanvasElement = graphics::kInvalidCanvasElement;
             }
 
             if ( ImGui::BeginDragDropTarget() ) {
@@ -280,7 +280,7 @@ namespace mikoto::editor {
                 const auto parent{ canvas.FindElement( row.mId )->mParentId };
                 mRequest = { .mType = Request::Type::eMove, .mId = *static_cast<const CanvasElementId *>( payload->Data ) };
                 mRequest.mParent = isBefore || isAfter ? parent : row.mId;
-                mRequest.mNext = isBefore ? row.mId : renderer::kInvalidCanvasElement;
+                mRequest.mNext = isBefore ? row.mId : graphics::kInvalidCanvasElement;
 
                 if ( isAfter ) {
                     bool isPassed{};
@@ -353,7 +353,7 @@ namespace mikoto::editor {
     }
 
     // The name changes when the field is left; Escape leaves it as it was.
-    auto CanvasElementsPanel::DrawNameField( renderer::CanvasCommand &element ) -> void {
+    auto CanvasElementsPanel::DrawNameField( graphics::CanvasCommand &element ) -> void {
         if ( mTakesFocus ) {
             mName = GetCanvasElementName( element );
             mName.resize( kMostNameBytes );
@@ -368,7 +368,7 @@ namespace mikoto::editor {
                 element.mName = mName.c_str();
             }
 
-            mRenamed = renderer::kInvalidCanvasElement;
+            mRenamed = graphics::kInvalidCanvasElement;
         }
     }
 
@@ -409,7 +409,7 @@ namespace mikoto::editor {
         }
 
         if ( !canvas.FindElement( mState->mCanvasElement ) ) {
-            mState->mCanvasElement = renderer::kInvalidCanvasElement;
+            mState->mCanvasElement = graphics::kInvalidCanvasElement;
         }
     }
 }// namespace mikoto::editor

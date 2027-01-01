@@ -48,8 +48,9 @@
 
 #include <Audio/AudioClip.hh>
 
-#include <Renderer/Text/Font.hh>
-#include <Renderer/Rhi/Texture.hh>
+#include <Graphics/Modules/Font.hh>
+
+#include <Rhi/Texture.hh>
 
 namespace mikoto::asset {
 

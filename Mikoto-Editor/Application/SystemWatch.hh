@@ -18,7 +18,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Filesystem/Path.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Rhi/GpuDevice.hh>
 
 namespace mikoto::editor {
     class Notifications;
@@ -30,7 +30,7 @@ namespace mikoto::editor {
          * Looks every few seconds; every other call returns at once.
          * @param project Its file, or empty without a project.
          */
-        auto Update( Notifications &notifications, const renderer::rhi::IGpuDevice *device, const filesystem::Path &project ) -> void;
+        auto Update( Notifications &notifications, const rhi::IGpuDevice *device, const filesystem::Path &project ) -> void;
 
     private:
         // [Internal types]
@@ -47,7 +47,7 @@ namespace mikoto::editor {
         // [Internal usage]
         auto CheckMemory( Notifications &notifications ) -> void;
         auto CheckDisk( Notifications &notifications, const filesystem::Path &project ) -> void;
-        auto CheckGraphicsMemory( Notifications &notifications, const renderer::rhi::IGpuDevice &device ) -> void;
+        auto CheckGraphicsMemory( Notifications &notifications, const rhi::IGpuDevice &device ) -> void;
 
     private:
         Alarm mMemory{};

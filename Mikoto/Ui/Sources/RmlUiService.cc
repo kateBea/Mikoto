@@ -37,7 +37,7 @@
 #include <Platform/CoreEvents.hh>
 #include <Platform/InputSystem.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 #include <Scripting/Behaviour/ProjectScripts.hh>
 
@@ -385,7 +385,7 @@ namespace mikoto::ui {
 
         MKT_CORE_LOGGER_INFO( "Initializing RmlUiService..." );
 
-        mRenderInterface = eastl::make_unique<RmlRenderInterface>( renderer::RenderSystem::Get()->GetGpuDevice() );
+        mRenderInterface = eastl::make_unique<RmlRenderInterface>( graphics::RenderSystem::Get()->GetGpuDevice() );
         mSystemInterface = eastl::make_unique<RmlSystemInterface>();
         mFileInterface = eastl::make_unique<RmlFileInterface>();
 
@@ -419,7 +419,7 @@ namespace mikoto::ui {
         MKT_CORE_LOGGER_INFO( "Shutting down RmlUiService..." );
 
         // Frames in flight still read the textures released here.
-        renderer::RenderSystem::Get()->GetGpuDevice()->WaitIdle();
+        graphics::RenderSystem::Get()->GetGpuDevice()->WaitIdle();
 
         UiDocumentSystem::Unregister();
 
@@ -743,7 +743,7 @@ namespace mikoto::ui {
     auto RmlUiService::UpdateInterfaces() -> void {
         MKT_BEGIN_PROFILER();
 
-        const auto frameIndex{ renderer::RenderSystem::Get()->GetFrameIndex() };
+        const auto frameIndex{ graphics::RenderSystem::Get()->GetFrameIndex() };
 
         if ( frameIndex == mUpdatedFrame ) {
             return;

@@ -76,7 +76,7 @@ namespace mikoto::editor {
         mSound = {};
     }
 
-    auto VideoStrip::GetPictures() const -> const renderer::rhi::TextureHandle & {
+    auto VideoStrip::GetPictures() const -> const rhi::TextureHandle & {
         return mPictures;
     }
 
@@ -135,7 +135,7 @@ namespace mikoto::editor {
         } );
     }
 
-    auto VideoStrip::TakeResults( renderer::rhi::IGpuDevice &device ) -> void {
+    auto VideoStrip::TakeResults( rhi::IGpuDevice &device ) -> void {
         if ( mSoundLoad ) {
             const auto load{ mSoundLoad };
             const std::lock_guard lock{ load->mMutex };
@@ -173,7 +173,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto VideoStrip::Draw( const cstr id, renderer::rhi::IGpuDevice &device, mediaplayer::VideoPlaybackHandle playback, const u32 track, const ImVec2 &size ) -> void {
+    auto VideoStrip::Draw( const cstr id, rhi::IGpuDevice &device, mediaplayer::VideoPlaybackHandle playback, const u32 track, const ImVec2 &size ) -> void {
         const auto clip{ playback ? playback->GetClip() : core::Ref<asset::VideoClip>{} };
 
         if ( clip != mClip ) {
@@ -340,7 +340,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto DrawScreenKinds( const material::VideoMaterialDescription &current, const renderer::rhi::TextureHandle &pictures ) -> material::VideoMaterialPreset {
+    auto DrawScreenKinds( const material::VideoMaterialDescription &current, const rhi::TextureHandle &pictures ) -> material::VideoMaterialPreset {
         using material::VideoMaterialPreset;
         static constexpr auto kCount{ static_cast<usize>( VideoMaterialPreset::eCount ) };
         static constexpr eastl::array<cstr, kCount> kNames{ "video_kind_monitor", "video_kind_television", "video_kind_led", "video_kind_projector", "video_kind_crt" };

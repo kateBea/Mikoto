@@ -328,7 +328,7 @@ namespace mikoto::asset {
         return indices;
     }
 
-    auto GroomCards::GetTexture( renderer::rhi::IGpuDevice &device ) const -> const renderer::rhi::TextureHandle & {
+    auto GroomCards::GetTexture( rhi::IGpuDevice &device ) const -> const rhi::TextureHandle & {
         if ( !mTexture || mTexture->GetOwningDevice() != &device ) {
             // The frame that asks for it is submitted later.
             mTexture = CreateImageTexture( device, *mImage, "Hair cards" );

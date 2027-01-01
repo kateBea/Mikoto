@@ -42,11 +42,18 @@ namespace mikoto::scene {
     public:
         auto Notify( entt::entity entity, bool membership ) -> void;
 
+        /** An actor got another place relative to its parent. The world works out the rest ( World::UpdateWorldTransformations ). */
+        auto NotifyMoved( entt::entity entity ) -> void;
+        auto ClearMoved() -> void;
+
         /**
          * The span is borrowed until the next Notify. reset means the cursor
          * predates retained history and the consumer must enumerate its scene.
          */
         MKT_NODISCARD auto GetChangesSince( Revision cursor, bool &reset ) const -> eastl::span<const GeometryChange>;
+
+        /** Each actor once; some may be gone by now. */
+        MKT_NODISCARD auto GetMoved() const -> eastl::span<const entt::entity>;
 
     private:
         // [Internal constants]
@@ -54,6 +61,7 @@ namespace mikoto::scene {
 
     private:
         eastl::vector<GeometryChange> mChanges{};
+        eastl::vector<entt::entity> mMoved{};
     };
 
     /**
@@ -73,6 +81,7 @@ namespace mikoto::scene {
 
     protected:
         auto NotifyGeometryChanged( bool membership = true ) const -> void;
+        auto NotifyMoved() const -> void;
 
     private:
         eastl::weak_ptr<GeometryChanges> mGeometryChanges{};

@@ -56,7 +56,7 @@
 
 #include <Panels/AssistantPanel.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 #include <Text/LocalizationService.hh>
 
@@ -519,7 +519,7 @@ namespace mikoto::editor {
         if ( ImGui::BeginChild( "Empty", { 0.0f, -noteHeight } ) ) {
             if ( !mIsLogoLoaded ) {
                 mIsLogoLoaded = true;
-                auto &system{ renderer::RenderSystem::Get() };
+                auto &system{ graphics::RenderSystem::Get() };
 
                 if ( const auto path{ CVarRegistry::Get()->GetValue<eastl::string>( "visual.assistant_logo" ) }; !path.empty() ) {
                     mLogo = LoadPreviewTexture( system->GetGpuDevice(), filesystem::Path{ path }, "Assistant logo" );

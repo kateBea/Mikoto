@@ -39,10 +39,10 @@
     #include <Audio/AudioService.hh>
 #endif
 
-#if MIKOTO_MODULE_RENDERER
-    #include <Renderer/Core/RenderSystem.hh>
-    #include <Renderer/Core/SceneRenderer.hh>
-    #include <Renderer/Rhi/GpuDevice.hh>
+#if MIKOTO_MODULE_GRAPHICS
+    #include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Core/SceneRenderer.hh>
+    #include <Rhi/GpuDevice.hh>
 #endif
 
 #include <Scripting/Behaviour/ProjectScripts.hh>
@@ -113,14 +113,14 @@ namespace mikoto::scripting {
         return values;
     }
 
-#if MIKOTO_MODULE_RENDERER
-    static auto GetAntiAliasing( const renderer::QualityDescription &quality ) -> GameAntiAliasing {
+#if MIKOTO_MODULE_GRAPHICS
+    static auto GetAntiAliasing( const graphics::QualityDescription &quality ) -> GameAntiAliasing {
         switch ( quality.mAntiAliasing ) {
-            case renderer::AntiAliasing::eTemporal:
+            case graphics::AntiAliasing::eTemporal:
                 return GameAntiAliasing::eTemporal;
-            case renderer::AntiAliasing::eDlaa:
+            case graphics::AntiAliasing::eDlaa:
                 return GameAntiAliasing::eDlaa;
-            case renderer::AntiAliasing::eSmaa:
+            case graphics::AntiAliasing::eSmaa:
                 return GameAntiAliasing::eSmaa;
             default:
                 // Off, then the numbers of samples in order; 16 shows as the most a menu offers.
@@ -129,7 +129,7 @@ namespace mikoto::scripting {
     }
 
     // The renderer's quality in the words of a settings menu.
-    static auto ReadQuality( GameSettingsValues &values, const renderer::QualityDescription &quality ) -> void {
+    static auto ReadQuality( GameSettingsValues &values, const graphics::QualityDescription &quality ) -> void {
         // The game's enums list the renderer's values in order; what a menu doesn't offer shows as its highest.
         const auto convert = []<typename To>( auto value, To highest ) -> To {
             return static_cast<To>( std::min( static_cast<core::u32>( value ), static_cast<core::u32>( highest ) ) );
@@ -137,7 +137,7 @@ namespace mikoto::scripting {
 
         values.mShadowQuality = convert( quality.mShadowQuality, GameShadowQuality::eUltra );
         values.mShadows = quality.mCascadedShadowsEnabled;
-        values.mAmbientOcclusion = quality.mAmbientOcclusion != renderer::AmbientOcclusionMethod::eNone;
+        values.mAmbientOcclusion = quality.mAmbientOcclusion != graphics::AmbientOcclusionMethod::eNone;
         values.mAntiAliasing = GetAntiAliasing( quality );
         values.mRenderResolution = convert( quality.mResolution, GameRenderResolution::e2160p );
         values.mBloom = quality.mBloom;
@@ -154,11 +154,11 @@ namespace mikoto::scripting {
         return sDefaults;
     }
 
-    auto GameSettings::SetProject( const renderer::SceneRenderSettings &project ) -> void {
+    auto GameSettings::SetProject( const graphics::SceneRenderSettings &project ) -> void {
         sDefaults = {};
 
-#if MIKOTO_MODULE_RENDERER
-        sDefaults.mPreset = renderer::RenderQuality::eCustom;
+#if MIKOTO_MODULE_GRAPHICS
+        sDefaults.mPreset = graphics::RenderQuality::eCustom;
         ReadQuality( sDefaults, project.mQuality );
 #else
         ( void )project;
@@ -177,12 +177,12 @@ namespace mikoto::scripting {
         Apply();
     }
 
-    auto GameSettings::WithPreset( GameSettingsValues base, const renderer::RenderQuality preset ) -> GameSettingsValues {
+    auto GameSettings::WithPreset( GameSettingsValues base, const graphics::RenderQuality preset ) -> GameSettingsValues {
         base.mPreset = preset;
 
-#if MIKOTO_MODULE_RENDERER
-        if ( preset != renderer::RenderQuality::eCustom ) {
-            ReadQuality( base, renderer::QualityDescription::GetPresetDescription( preset ) );
+#if MIKOTO_MODULE_GRAPHICS
+        if ( preset != graphics::RenderQuality::eCustom ) {
+            ReadQuality( base, graphics::QualityDescription::GetPresetDescription( preset ) );
         }
 #endif
 
@@ -240,7 +240,7 @@ namespace mikoto::scripting {
                     return static_cast<Value>( std::clamp( value, 0, static_cast<core::i32>( highest ) ) );
                 };
 
-                values = WithPreset( values, readQuality( "Preset", values.mPreset, renderer::RenderQuality::eCustom ) );
+                values = WithPreset( values, readQuality( "Preset", values.mPreset, graphics::RenderQuality::eCustom ) );
                 values.mShadowQuality = readQuality( "ShadowQuality", values.mShadowQuality, GameShadowQuality::eUltra );
                 values.mShadows = quality["Shadows"].as<bool>( values.mShadows );
                 values.mAmbientOcclusion = quality["AmbientOcclusion"].as<bool>( values.mAmbientOcclusion );
@@ -351,23 +351,23 @@ namespace mikoto::scripting {
     }
 
     auto GameSettings::IsRayTracingSupported() -> bool {
-#if MIKOTO_MODULE_RENDERER
-        const auto *render{ renderer::RenderSystem::GetPtr() };
+#if MIKOTO_MODULE_GRAPHICS
+        const auto *render{ graphics::RenderSystem::GetPtr() };
         const auto *device{ render ? render->GetGpuDevice() : nullptr };
-        return device && device->IsFeatureSupported( renderer::rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines );
+        return device && device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines );
 #else
         return false;
 #endif
     }
 
-    auto GameSettings::ApplyTo( renderer::SceneRenderSettings &settings ) -> void {
-#if MIKOTO_MODULE_RENDERER
-        static constexpr std::array kShadowQualities{ renderer::ShadowMapQuality::eLow, renderer::ShadowMapQuality::eMedium, renderer::ShadowMapQuality::eHigh,
-            renderer::ShadowMapQuality::eUltra };
-        static constexpr std::array kSamples{ renderer::rhi::Multisampling::eMsaaX1, renderer::rhi::Multisampling::eMsaaX2, renderer::rhi::Multisampling::eMsaaX4,
-            renderer::rhi::Multisampling::eMsaaX8 };
-        static constexpr std::array kResolutionsByQuality{ renderer::rhi::RenderResolution::e720P, renderer::rhi::RenderResolution::e1080P, renderer::rhi::RenderResolution::e1440P,
-            renderer::rhi::RenderResolution::e3120P };
+    auto GameSettings::ApplyTo( graphics::SceneRenderSettings &settings ) -> void {
+#if MIKOTO_MODULE_GRAPHICS
+        static constexpr std::array kShadowQualities{ graphics::ShadowMapQuality::eLow, graphics::ShadowMapQuality::eMedium, graphics::ShadowMapQuality::eHigh,
+            graphics::ShadowMapQuality::eUltra };
+        static constexpr std::array kSamples{ rhi::Multisampling::eMsaaX1, rhi::Multisampling::eMsaaX2, rhi::Multisampling::eMsaaX4,
+            rhi::Multisampling::eMsaaX8 };
+        static constexpr std::array kResolutionsByQuality{ rhi::RenderResolution::e720P, rhi::RenderResolution::e1080P, rhi::RenderResolution::e1440P,
+            rhi::RenderResolution::e3120P };
 
         auto &quality{ settings.mQuality };
 
@@ -383,19 +383,19 @@ namespace mikoto::scripting {
         if ( sValues.mAntiAliasing != sDefaults.mAntiAliasing ) {
             switch ( sValues.mAntiAliasing ) {
                 case GameAntiAliasing::eOff:
-                    quality.mAntiAliasing = renderer::AntiAliasing::eNone;
+                    quality.mAntiAliasing = graphics::AntiAliasing::eNone;
                     break;
                 case GameAntiAliasing::eTemporal:
-                    quality.mAntiAliasing = renderer::AntiAliasing::eTemporal;
+                    quality.mAntiAliasing = graphics::AntiAliasing::eTemporal;
                     break;
                 case GameAntiAliasing::eDlaa:
-                    quality.mAntiAliasing = renderer::AntiAliasing::eDlaa;
+                    quality.mAntiAliasing = graphics::AntiAliasing::eDlaa;
                     break;
                 case GameAntiAliasing::eSmaa:
-                    quality.mAntiAliasing = renderer::AntiAliasing::eSmaa;
+                    quality.mAntiAliasing = graphics::AntiAliasing::eSmaa;
                     break;
                 default:
-                    quality.mAntiAliasing = renderer::AntiAliasing::eMsaa;
+                    quality.mAntiAliasing = graphics::AntiAliasing::eMsaa;
                     quality.mMultisampling = kSamples[static_cast<core::usize>( sValues.mAntiAliasing )];
                     break;
             }
@@ -411,7 +411,7 @@ namespace mikoto::scripting {
 
         // On in a project without ambient occlusion takes CORTAO.
         if ( sValues.mAmbientOcclusion != sDefaults.mAmbientOcclusion ) {
-            quality.mAmbientOcclusion = sValues.mAmbientOcclusion ? renderer::AmbientOcclusionMethod::eCortao : renderer::AmbientOcclusionMethod::eNone;
+            quality.mAmbientOcclusion = sValues.mAmbientOcclusion ? graphics::AmbientOcclusionMethod::eCortao : graphics::AmbientOcclusionMethod::eNone;
         }
 
         if ( sValues.mRayTracedShadows != sDefaults.mRayTracedShadows ) {
@@ -419,16 +419,16 @@ namespace mikoto::scripting {
         }
 
         if ( sValues.mIndirectLightQuality != sDefaults.mIndirectLightQuality ) {
-            quality.mIndirectQuality = static_cast<renderer::IndirectLightingQuality>( sValues.mIndirectLightQuality );
+            quality.mIndirectQuality = static_cast<graphics::IndirectLightingQuality>( sValues.mIndirectLightQuality );
         }
 
         // The low preset takes simpler meshes earlier.
-        if ( sValues.mPreset == renderer::RenderQuality::eLow && quality.mLodError > 0.0f ) {
-            quality.mLodError = std::max( quality.mLodError, renderer::QualityDescription::GetPresetDescription( sValues.mPreset ).mLodError );
+        if ( sValues.mPreset == graphics::RenderQuality::eLow && quality.mLodError > 0.0f ) {
+            quality.mLodError = std::max( quality.mLodError, graphics::QualityDescription::GetPresetDescription( sValues.mPreset ).mLodError );
         }
 
         if ( sValues.mGpuOverlay != sDefaults.mGpuOverlay ) {
-            settings.mView.mGpuOverlay = static_cast<renderer::GpuOverlayDetail>( sValues.mGpuOverlay );
+            settings.mView.mGpuOverlay = static_cast<graphics::GpuOverlayDetail>( sValues.mGpuOverlay );
         }
 
         settings.Sanitize();
@@ -463,11 +463,11 @@ namespace mikoto::scripting {
             sWindow->SetHeight( values.mHeight );
         }
 
-#if MIKOTO_MODULE_RENDERER
+#if MIKOTO_MODULE_GRAPHICS
         if ( !sApplied.mValid || sApplied.mVSync != values.mVSync ) {
-            if ( auto *render{ renderer::RenderSystem::GetPtr() } ) {
+            if ( auto *render{ graphics::RenderSystem::GetPtr() } ) {
                 if ( auto *context{ render->GetContext() } ) {
-                    context->SetPresentMode( values.mVSync ? renderer::rhi::PresentMode::eVSync : renderer::rhi::PresentMode::eLowLatency );
+                    context->SetPresentMode( values.mVSync ? rhi::PresentMode::eVSync : rhi::PresentMode::eLowLatency );
                 }
             }
         }

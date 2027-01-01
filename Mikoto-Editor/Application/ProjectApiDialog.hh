@@ -22,7 +22,7 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Renderer/Rhi/Types.hh>
+#include <Rhi/Types.hh>
 
 namespace mikoto::editor {
 
@@ -36,17 +36,17 @@ namespace mikoto::editor {
 
     /** A list of what a project can ask for: automatic, which is empty, or one of the APIs. Give it its width.
      * @return Whether another was chosen. */
-    auto DrawProjectApiList( core::cstr id, eastl::optional<renderer::rhi::GraphicsAPI> &api ) -> bool;
+    auto DrawProjectApiList( core::cstr id, eastl::optional<rhi::GraphicsAPI> &api ) -> bool;
 
     /** Whether the project is drawn by the simpler renderer, which leaves much out. */
-    MKT_NODISCARD auto HasSimplerPicture( const eastl::optional<renderer::rhi::GraphicsAPI> &api ) -> bool;
+    MKT_NODISCARD auto HasSimplerPicture( const eastl::optional<rhi::GraphicsAPI> &api ) -> bool;
 
     /** Asks for that. */
     class ProjectApiDialog final {
     public:
         /** @param api The one that the project asks for.
          * @param isProjectOpen It is open with the one that runs, because it was just made. */
-        auto Ask( const filesystem::Path &project, renderer::rhi::GraphicsAPI api, bool isProjectOpen = false ) -> void;
+        auto Ask( const filesystem::Path &project, rhi::GraphicsAPI api, bool isProjectOpen = false ) -> void;
 
         /** Draws the question while there is one. @returns The answer, once. */
         MKT_NODISCARD auto Draw() -> ProjectApiAnswer;
@@ -59,7 +59,7 @@ namespace mikoto::editor {
         MKT_NODISCARD auto IsRemembered() const -> bool;
 
         MKT_NODISCARD auto GetProject() const -> const filesystem::Path &;
-        MKT_NODISCARD auto GetGraphicsApi() const -> renderer::rhi::GraphicsAPI;
+        MKT_NODISCARD auto GetGraphicsApi() const -> rhi::GraphicsAPI;
 
     private:
         // [Internal usage]
@@ -67,7 +67,7 @@ namespace mikoto::editor {
 
     private:
         filesystem::Path mProject{};
-        renderer::rhi::GraphicsAPI mApi{ renderer::rhi::GraphicsAPI::eInvalid };
+        rhi::GraphicsAPI mApi{ rhi::GraphicsAPI::eInvalid };
 
         bool mIsOpen{};
         bool mIsProjectOpen{};

@@ -41,7 +41,7 @@ namespace mikoto::imgui::widget {
     auto PushImageButton( core::u64 textureId, ImTextureID textureHandle, ImVec2 size ) -> bool;
 
     /** Shows a texture, which has to be ready to be sampled when the frame ends; an empty space without one. */
-    auto Image( const renderer::rhi::TextureHandle &texture, ImVec2 size, const ImageOptions &options = {} ) -> void;
+    auto Image( const rhi::TextureHandle &texture, ImVec2 size, const ImageOptions &options = {} ) -> void;
 
     /**
      * Draws an image button with an explicit interaction identifier.

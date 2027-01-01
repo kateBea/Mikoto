@@ -29,8 +29,9 @@
 
 #include <Project/ExportCheck.hh>
 
-#include <Renderer/Core/GameShaders.hh>
-#include <Renderer/Core/ShaderLibrary.hh>
+#include <FrameGraph/ShaderLibrary.hh>
+
+#include <Graphics/Core/GameShaders.hh>
 
 #include <Scripting/Behaviour/ProjectScripts.hh>
 
@@ -455,7 +456,7 @@ echo "{0} is in the menu now."
             shaders::ShaderCompiler compiler{ shaders::MakeEngineCompilerDescription() };
             compiler.Initialize();
 
-            const auto problems{ renderer::WriteGameShaders( renderer::rhi::GraphicsAPI::eOpenGLES, compiler, files, folder, [this]( const u32 done, const u32 total ) {
+            const auto problems{ graphics::WriteGameShaders( rhi::GraphicsAPI::eOpenGLES, compiler, files, folder, [this]( const u32 done, const u32 total ) {
                 mListener( { .mStep = ExportStep::eShaders, .mDone = done, .mTotal = total } );
             } ) };
             compiler.Shutdown();
@@ -466,7 +467,7 @@ echo "{0} is in the menu now."
         }
 
         auto CopyShaders( const Target &target ) -> void {
-            using renderer::rhi::GraphicsAPI;
+            using rhi::GraphicsAPI;
 
             if ( target.mSystem == ExportSystem::eAndroid ) {
                 StageEngineFiles( target.mPlayer, GetFolder( target.mSystem ) );
@@ -495,7 +496,7 @@ echo "{0} is in the menu now."
 
                 const auto wanted{ mProject.GetGraphicsApi() };
                 const bool isD3D12{ wanted && *wanted == GraphicsAPI::eD3D12 && target.mSystem == ExportSystem::eWindows };
-                const auto shaders{ renderer::ShaderLibrary::CopyFinished( isD3D12 ? GraphicsAPI::eD3D12 : GraphicsAPI::eVulkan, folder ) };
+                const auto shaders{ graphics::ShaderLibrary::CopyFinished( isD3D12 ? GraphicsAPI::eD3D12 : GraphicsAPI::eVulkan, folder ) };
 
                 if ( shaders == 0 ) {
                     std::cout << "No compiled shader on this computer fits the game, so it compiles them when it is first started.\n";

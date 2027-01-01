@@ -24,9 +24,7 @@
 #include <Material/Material.hh>
 #include <Material/Graph/MaterialGraphState.hh>
 
-#include <Renderer/Clouds/CloudDensityBaker.hh>
-#include <Renderer/Clouds/Clouds.hh>
-#include <Renderer/Clouds/CloudVolumeIO.hh>
+#include <Graphics/Modules/Clouds.hh>
 
 namespace mikoto::material {
 
@@ -70,7 +68,7 @@ namespace mikoto::material {
 
         core::u32 mOctaves{ 5 };
 
-        renderer::CloudForm mCloudForm{ renderer::CloudForm::eStratocumulus };
+        graphics::CloudForm mCloudForm{ graphics::CloudForm::eStratocumulus };
 
         // Variation over the sky.
         core::f32 mWeatherScale{ 0.000035f };
@@ -103,15 +101,15 @@ namespace mikoto::material {
 
         auto SetName( eastl::string_view name ) -> void override;
         auto SetSettings( const VolumeSettings &settings ) -> void;
-        auto SetCloudAuthoring( const renderer::CloudAuthoringDescription &description ) -> void;
+        auto SetCloudAuthoring( const graphics::CloudAuthoringDescription &description ) -> void;
 
         /** x changes fastest. Trilinear interpolation preserves the [0,1] density bound. */
         auto SetDensityGrid( glm::uvec3 dimensions, const eastl::vector<core::f32> &values ) -> void;
 
         /** Explicit channels retain an authored envelope independently of density. */
-        auto SetCloudGrid( glm::uvec3 dimensions, const eastl::vector<renderer::CloudVoxel> &values ) -> void;
+        auto SetCloudGrid( glm::uvec3 dimensions, const eastl::vector<graphics::CloudVoxel> &values ) -> void;
         auto ImportDensityGrid( const filesystem::Path &filename ) -> void;
-        auto ImportDensityGrid( const filesystem::Path &filename, const renderer::CloudVolumeImportSettings &settings ) -> void;
+        auto ImportDensityGrid( const filesystem::Path &filename, const graphics::CloudVolumeImportSettings &settings ) -> void;
 
         auto Deserialize( filesystem::FileHandle file ) -> void override;
         auto Serialize( filesystem::FileHandle file ) const -> void override;
@@ -128,13 +126,13 @@ namespace mikoto::material {
         MKT_NODISCARD auto GetSettings() const -> const VolumeSettings &;
         MKT_NODISCARD auto GetName() const -> const eastl::string & override;
         MKT_NODISCARD auto GetSourcePath() const -> const filesystem::Path &;
-        MKT_NODISCARD auto GetCloudAuthoring() const -> const renderer::CloudAuthoringDescription &;
+        MKT_NODISCARD auto GetCloudAuthoring() const -> const graphics::CloudAuthoringDescription &;
 
         MKT_NODISCARD auto GetGridDimensions() const -> glm::uvec3;
 
         MKT_NODISCARD auto GetGridHash() const -> core::u64;
         MKT_NODISCARD auto GetDensityGrid() const -> const eastl::vector<core::f32> &;
-        MKT_NODISCARD auto GetCloudGrid() const -> const eastl::vector<renderer::CloudVoxel> &;
+        MKT_NODISCARD auto GetCloudGrid() const -> const eastl::vector<graphics::CloudVoxel> &;
 
     private:
         // [Internal usage]
@@ -147,12 +145,12 @@ namespace mikoto::material {
         eastl::string mName{};
         ColorGradientSettings mColorGradient{ .mOptions = core::uint4{ 0u, 6u, 2u, 0u } };
         VolumeSettings mSettings{};
-        renderer::CloudAuthoringDescription mCloudAuthoring{};
+        graphics::CloudAuthoringDescription mCloudAuthoring{};
 
         core::uint3 mGridDimensions{};
         core::u64 mGridHash{};
         eastl::vector<core::f32> mDensityGrid{};
-        eastl::vector<renderer::CloudVoxel> mCloudGrid{};
+        eastl::vector<graphics::CloudVoxel> mCloudGrid{};
 
         mutable filesystem::Path mSourcePath{};
     };

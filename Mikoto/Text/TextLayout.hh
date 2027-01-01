@@ -31,7 +31,7 @@
 
 #include <Text/UnicodeString.hh>
 
-#include <Renderer/Text/Font.hh>
+#include <Graphics/Modules/Font.hh>
 
 namespace mikoto::text {
 

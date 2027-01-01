@@ -57,21 +57,21 @@ namespace mikoto::runtime {
 
     struct DebugView {
         eastl::string_view mName{};
-        renderer::FinalImageType mImage{};
+        graphics::FinalImageType mImage{};
     };
 
     static constexpr eastl::array kDebugViews{
-        DebugView{ "wireframe", renderer::FinalImageType::eWireframe },
-        DebugView{ "overdraw", renderer::FinalImageType::eOverdraw },
-        DebugView{ "normals", renderer::FinalImageType::eGBuffer_Normals },
-        DebugView{ "color", renderer::FinalImageType::eGBuffer_Color },
-        DebugView{ "depth", renderer::FinalImageType::eDepthPrepass },
-        DebugView{ "motion", renderer::FinalImageType::eMotion },
-        DebugView{ "lods", renderer::FinalImageType::eLevelsOfDetail },
-        DebugView{ "lights", renderer::FinalImageType::eLightContributionOverlay },
+        DebugView{ "wireframe", graphics::FinalImageType::eWireframe },
+        DebugView{ "overdraw", graphics::FinalImageType::eOverdraw },
+        DebugView{ "normals", graphics::FinalImageType::eGBuffer_Normals },
+        DebugView{ "color", graphics::FinalImageType::eGBuffer_Color },
+        DebugView{ "depth", graphics::FinalImageType::eDepthPrepass },
+        DebugView{ "motion", graphics::FinalImageType::eMotion },
+        DebugView{ "lods", graphics::FinalImageType::eLevelsOfDetail },
+        DebugView{ "lights", graphics::FinalImageType::eLightContributionOverlay },
     };
 
-    auto FindDebugView( const eastl::string_view name ) -> eastl::optional<renderer::FinalImageType> {
+    auto FindDebugView( const eastl::string_view name ) -> eastl::optional<graphics::FinalImageType> {
         const auto *found{ eastl::find_if( kDebugViews.begin(), kDebugViews.end(), [name]( const DebugView &view ) { return view.mName == name; } ) };
         return found == kDebugViews.end() ? eastl::nullopt : eastl::make_optional( found->mImage );
     }

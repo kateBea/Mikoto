@@ -45,11 +45,12 @@
 #include <Animation/SkinningPalette.hh>
 #include <Animation/SkinnedAnimation.hh>
 
-#include <Renderer/Rhi/Types.hh>
-#include <Renderer/Rhi/Buffer.hh>
-#include <Renderer/Rhi/Texture.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Core/MeshRenderData.hh>
+#include <Graphics/Core/MeshRenderData.hh>
+
+#include <Rhi/Buffer.hh>
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Texture.hh>
+#include <Rhi/Types.hh>
 
 namespace mikoto::asset {
 
@@ -74,7 +75,7 @@ namespace mikoto::asset {
         eastl::unique_ptr<animation::Skeleton> mSkeleton{};
 
         /** Texture URI the same way is stored in the materials */
-        ankerl::unordered_dense::map<filesystem::Path, renderer::rhi::TextureHandle> mTextures{};
+        ankerl::unordered_dense::map<filesystem::Path, rhi::TextureHandle> mTextures{};
     };
 
     // These 2 are vec4 because they need to match the bone influence
@@ -120,12 +121,12 @@ namespace mikoto::asset {
         /** One mesh per material instead of one per node; skinned and animated meshes stay apart. */
         bool mCombineMeshes{ false };
 
-        /** Dense meshes also as clusters of triangles, drawn at about one triangle a pixel ( renderer::VirtualMesh ). */
+        /** Dense meshes also as clusters of triangles, drawn at about one triangle a pixel ( graphics::VirtualMesh ). */
         bool mVirtualGeometry{ false };
 
         /**
          * One mesh per material as well, but what repeats in it is stored once: the branches of a tree, each a node that
-         * draws the same mesh ( renderer::VirtualPart ). Only with virtual geometry.
+         * draws the same mesh ( graphics::VirtualPart ). Only with virtual geometry.
          */
         bool mBuildingBlocks{ false };
 
@@ -150,7 +151,7 @@ namespace mikoto::asset {
         bool mAnimeMaterials{}; /**< the model's surfaces get the drawn look ( SurfaceMaterial::MakeAnime ); not part of the cooked model */
 
         /** Not part of the cooked model: they only choose among its levels. */
-        renderer::MeshLodSettings mLods{};
+        graphics::MeshLodSettings mLods{};
         ImpostorSettings mImpostor{};
 
         /** Persists settings for future streaming and reloads.
@@ -181,7 +182,7 @@ namespace mikoto::asset {
     /** Which model to load, and how to import it. */
     struct ModelLoadDescription {
         filesystem::FileHandle mFile{};
-        renderer::rhi::GraphicsAPI mApi{ renderer::rhi::GraphicsAPI::eInvalid };
+        rhi::GraphicsAPI mApi{ rhi::GraphicsAPI::eInvalid };
         bool mExtractTextures{ true };
 
         /** Keep imported texture references but leave their residency to materials. */
@@ -199,7 +200,7 @@ namespace mikoto::asset {
     struct PunctualLightDescription {
         core::f32 mLightIntensity{ 1.0f };
         core::float3 mLightColor{ 1.0f };
-        renderer::LightType mLightType{ renderer::LightType::eDirectional };
+        graphics::LightType mLightType{ graphics::LightType::eDirectional };
         core::f32 mLightRange{};
         core::f32 mInnerConeAngle{};
         core::f32 mOuterConeAngle{ glm::radians( 45.0f ) };
@@ -207,7 +208,7 @@ namespace mikoto::asset {
 
     /** A mesh's vertices and what goes with them. */
     struct MeshCreateDescription {
-        renderer::MeshRenderDataHandle mRenderData{};
+        graphics::MeshRenderDataHandle mRenderData{};
 
         core::float4x4 mTransform{};
         eastl::string_view mName{};
@@ -247,7 +248,7 @@ namespace mikoto::asset {
         MKT_NODISCARD auto GetCameraDescription() const -> const eastl::optional<ModelCameraDescription>&;
         MKT_NODISCARD auto GetPunctualLight() const -> const eastl::optional<PunctualLightDescription>&;
 
-        MKT_NODISCARD auto GetRenderData() const -> const renderer::MeshRenderDataHandle&;
+        MKT_NODISCARD auto GetRenderData() const -> const graphics::MeshRenderDataHandle&;
         MKT_NODISCARD auto GetSkinnedBounds( eastl::span<const core::float4x4> palette,
                                              const core::float4x4& transform ) const -> math::Bounds;
 
@@ -268,7 +269,7 @@ namespace mikoto::asset {
         eastl::string mName{};
         core::usize mMeshIndex{};
 
-        renderer::MeshRenderDataHandle mRenderData{};
+        graphics::MeshRenderDataHandle mRenderData{};
 
         material::SurfaceMaterialDescription mProperties{};
         core::u32 mMaterialSourceIndex{ ~core::u32{} };

@@ -14,7 +14,7 @@
 
 #include <Platform/Event.hh>
 
-#if MIKOTO_MODULE_RENDERER
+#if MIKOTO_MODULE_GRAPHICS
 #include <imgui.h>
 #include <SDL3/SDL.h>
 #include <imgui_impl_sdl3.h>
@@ -37,7 +37,7 @@ namespace mikoto::platform {
 
     using namespace mikoto::core;
 
-#if MIKOTO_MODULE_RENDERER
+#if MIKOTO_MODULE_GRAPHICS
     // SDL sends each file of a drop by itself, between a begin and a complete. Any window can get them, also one that
     // ImGui made for a panel outside of the main window.
     // https://wiki.libsdl.org/SDL3/SDL_DropEvent

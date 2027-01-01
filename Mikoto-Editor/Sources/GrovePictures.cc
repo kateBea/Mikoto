@@ -33,8 +33,8 @@ namespace mikoto::editor {
     static constexpr u32 kPicturesAcross{ 8 };
 
     // Every mesh of the grove as one model around the grove's origin; empty if it has none.
-    static auto MakeSubject( const scene::World &world, const scene::FarGrove &grove ) -> renderer::ImpostorSubject {
-        renderer::ImpostorSubject subject{};
+    static auto MakeSubject( const scene::World &world, const scene::FarGrove &grove ) -> graphics::ImpostorSubject {
+        graphics::ImpostorSubject subject{};
         asset::ModelCreateDescription description{};
         const auto toGrove{ glm::translate( float4x4{ 1.0f }, float3{ world.GetOrigin() - grove.mOrigin } ) };
 
@@ -95,7 +95,7 @@ namespace mikoto::editor {
         mNext = 0;
     }
 
-    auto GrovePictures::Update( const scene::World *world, renderer::ImpostorBaker &baker ) -> void {
+    auto GrovePictures::Update( const scene::World *world, graphics::ImpostorBaker &baker ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !IsRunning() ) {

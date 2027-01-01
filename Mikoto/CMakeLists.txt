@@ -58,7 +58,8 @@ set(MIKOTO_DEPENDENCY_ORDER
         Navigation
         Assets
         Animation
-        Renderer
+        Rhi
+        Graphics
         ImGui
         Ui
         Scripting

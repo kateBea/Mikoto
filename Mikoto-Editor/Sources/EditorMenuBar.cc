@@ -85,10 +85,11 @@
 #include <Platform/CoreEvents.hh>
 #include <Platform/InputSystem.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Gui/CanvasInput.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Utility.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Modules/CanvasStream.hh>
+
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Utility.hh>
 
 #include <Scene/Component.hh>
 #include <Threading/TaskService.hh>
@@ -110,8 +111,8 @@ namespace mikoto::editor {
     using namespace mikoto::core;
     using namespace mikoto::scene;
     using namespace mikoto::platform;
-    using namespace mikoto::renderer;
-    using namespace mikoto::renderer::rhi;
+    using namespace mikoto::graphics;
+    using namespace mikoto::rhi;
 
     auto EditorMenuBar::DrawMainMenuBar() -> void {
         MKT_BEGIN_PROFILER();
@@ -527,10 +528,10 @@ namespace mikoto::editor {
             
             mContext.mEditorRenderer->ApplySettings( settings );
 
-            const auto &diagnostics{ GetDiagnostics( *mContext.mEditorRenderer ) };
-            ImGui::TextDisabled( MKT_LOC( "editor_layer_lines" ).c_str(), diagnostics.GetPhysicsDebugLineCount() );
+            const auto statistics{ ReadStatistics( *mContext.mEditorRenderer ) };
+            ImGui::TextDisabled( MKT_LOC( "editor_layer_lines" ).c_str(), statistics.mPhysicsLines );
 
-            if ( const auto dropped{ diagnostics.GetDroppedPhysicsDebugLineCount() }; dropped > 0 ) {
+            if ( const auto dropped{ statistics.mDroppedPhysicsLines }; dropped > 0 ) {
                 ImGui::TextDisabled( MKT_LOC( "editor_layer_line_limit_reached_omitted" ).c_str(), dropped );
             }
 

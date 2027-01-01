@@ -24,11 +24,12 @@
 
 #include <Engine/RuntimeConsole.hh>
 
-#include <Renderer/Core/FrameGraph.hh>
-#include <Renderer/Core/GpuProfileSummary.hh>
-#include <Renderer/Core/RenderContext.hh>
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Core/SceneRenderer.hh>
+#include <FrameGraph/FrameGraph.hh>
+#include <FrameGraph/GpuProfileSummary.hh>
+
+#include <Graphics/Core/RenderContext.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 
 #include <Scene/World.hh>
 
@@ -85,14 +86,14 @@ namespace mikoto::editor::mcp {
 
     /** The graph of a view that was drawn, and the names of all that have one. */
     struct ViewGraph {
-        eastl::optional<renderer::FrameGraphSnapshot> mGraph{};
+        eastl::optional<graphics::FrameGraphSnapshot> mGraph{};
         eastl::vector<FrameGraphPassNumbers> mNumbers{}; /**< Without the times of the GPU Device. */
         std::string mNames{};
     };
 
     static auto FindViewGraph( const std::string_view view ) -> ViewGraph {
         ViewGraph found{};
-        auto* system{ renderer::RenderSystem::GetPtr() };
+        auto* system{ graphics::RenderSystem::GetPtr() };
 
         if ( !system ) {
             return found;
@@ -100,7 +101,7 @@ namespace mikoto::editor::mcp {
 
         const auto& profiler{ system->GetContext()->GetGpuProfiler() };
 
-        system->GetFrameGraphs().ForEach( [&]( const renderer::FrameGraph& graph ) {
+        system->GetFrameGraphs().ForEach( [&]( const graphics::FrameGraph& graph ) {
             const auto name{ graph.GetGpuProfiler() ? profiler.GetViewName( graph.GetGpuView() ) : eastl::string_view{} };
             const std::string_view text{ name.data(), name.size() };
 
@@ -154,7 +155,7 @@ namespace mikoto::editor::mcp {
                 }
 
                 const auto& passes{ graph->mPasses };
-                const auto pass{ eastl::find_if( passes.begin(), passes.end(), [&]( const renderer::FGSnapshotPass& candidate ) { return candidate.mName == name.c_str(); } ) };
+                const auto pass{ eastl::find_if( passes.begin(), passes.end(), [&]( const graphics::FGSnapshotPass& candidate ) { return candidate.mName == name.c_str(); } ) };
 
                 if ( pass == passes.end() ) {
                     call.Finish( ToolResult::Error( fmt::format( "This view has no pass of the name \"{}\".", name ) ) );
@@ -167,13 +168,13 @@ namespace mikoto::editor::mcp {
     }
 
     // Passes are only timed while somebody asks for them. So it asks each frame, until enough of them came back.
-    static auto MeasureGpu( ToolCall& call, const renderer::GpuDetail detail, const core::u32 frames, const core::u64 first, const std::string_view wanted ) -> void {
-        auto& profiler{ renderer::RenderSystem::Get()->GetContext()->GetGpuProfiler() };
+    static auto MeasureGpu( ToolCall& call, const graphics::GpuDetail detail, const core::u32 frames, const core::u64 first, const std::string_view wanted ) -> void {
+        auto& profiler{ graphics::RenderSystem::Get()->GetContext()->GetGpuProfiler() };
         profiler.Request( detail );
 
-        auto captures{ renderer::GetNewestGpuCaptures( profiler, frames ) };
-        eastl::erase_if( captures, [&]( const renderer::GpuFrameCapture* capture ) {
-            return capture->mFrame < first || !capture->mHasPasses || ( detail == renderer::GpuDetail::eAlone && !capture->mIsAlone );
+        auto captures{ graphics::GetNewestGpuCaptures( profiler, frames ) };
+        eastl::erase_if( captures, [&]( const graphics::GpuFrameCapture* capture ) {
+            return capture->mFrame < first || !capture->mHasPasses || ( detail == graphics::GpuDetail::eAlone && !capture->mIsAlone );
         } );
 
         if ( captures.size() < frames && call.GetElapsed() < kLongestProfile ) {
@@ -185,7 +186,7 @@ namespace mikoto::editor::mcp {
             return;
         }
 
-        auto view{ renderer::GpuView::kNone };
+        auto view{ graphics::GpuView::kNone };
         auto views = nlohmann::json::array();
 
         for ( const auto& candidate: captures.front()->mViews ) {
@@ -194,12 +195,12 @@ namespace mikoto::editor::mcp {
             views.push_back( { { "name", name }, { "ms", candidate.mMilliseconds } } );
         }
 
-        if ( !wanted.empty() && view == renderer::GpuView::kNone ) {
+        if ( !wanted.empty() && view == graphics::GpuView::kNone ) {
             call.Finish( ToolResult::Error( "No view of that name was drawn in the last frame." ) );
             return;
         }
 
-        auto profile = DescribeGpuProfile( renderer::SummarizeGpuProfile( captures, view ) );
+        auto profile = DescribeGpuProfile( graphics::SummarizeGpuProfile( captures, view ) );
         profile["views"] = std::move( views );
         call.Finish( ToolResult::Json( std::move( profile ) ) );
     }
@@ -278,7 +279,7 @@ namespace mikoto::editor::mcp {
             .mGroup = "Diagnostics",
             .mInputSchema = SchemaBuilder{}.Build(),
             .mHandler = [&context]( ToolCall& call ) {
-                const auto* system{ renderer::RenderSystem::GetPtr() };
+                const auto* system{ graphics::RenderSystem::GetPtr() };
                 nlohmann::json stats{};
 
                 if ( system ) {
@@ -290,7 +291,7 @@ namespace mikoto::editor::mcp {
                 }
 
                 const auto* renderer{ context.mEditorState ? context.mEditorState->mEditorRenderer : nullptr };
-                const auto view{ renderer ? GetGraphInspection( *renderer ).GetGpuView() : renderer::GpuView::kNone };
+                const auto view{ renderer ? GetGraphInspection( *renderer ).GetGpuView() : graphics::GpuView::kNone };
 
                 if ( system && system->GetContext()->GetGpuProfiler().GetViewMilliseconds( view ) > 0.0 ) {
                     stats["gpuFrameMs"] = system->GetContext()->GetGpuProfiler().GetViewMilliseconds( view );
@@ -320,7 +321,7 @@ namespace mikoto::editor::mcp {
                                 .String( "view", "Only this view: its name in \"views\", for example \"Scene view\". All of them when it is left out." )
                                 .Build(),
             .mHandler = []( ToolCall& call ) {
-                auto* system{ renderer::RenderSystem::GetPtr() };
+                auto* system{ graphics::RenderSystem::GetPtr() };
 
                 if ( !system ) {
                     call.Finish( ToolResult::Error( "Nothing is rendered." ) );
@@ -330,8 +331,8 @@ namespace mikoto::editor::mcp {
                 const auto& profiler{ system->GetContext()->GetGpuProfiler() };
                 const auto first{ profiler.GetCaptureCount() != 0 ? profiler.GetCapture().mFrame + 1 : 0 };
 
-                call.Wait( [detail = call.Get<bool>( "alone", false ) ? renderer::GpuDetail::eAlone : renderer::GpuDetail::ePasses,
-                               frames = std::clamp<core::i64>( call.Get<core::i64>( "frames", kDefaultProfileFrames ), 1, renderer::GpuProfiler::kHistoryFrames ),
+                call.Wait( [detail = call.Get<bool>( "alone", false ) ? graphics::GpuDetail::eAlone : graphics::GpuDetail::ePasses,
+                               frames = std::clamp<core::i64>( call.Get<core::i64>( "frames", kDefaultProfileFrames ), 1, graphics::GpuProfiler::kHistoryFrames ),
                                wanted = call.Get<std::string>( "view", {} ), first]( ToolCall& waiting ) {
                     MeasureGpu( waiting, detail, static_cast<core::u32>( frames ), first, wanted );
                 } );

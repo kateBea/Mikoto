@@ -22,7 +22,7 @@
 
 #include <Logging/Logger.hh>
 
-#include <Renderer/Core/MeshRenderData.hh>
+#include <Graphics/Core/MeshRenderData.hh>
 
 #include <Threading/TaskService.hh>
 
@@ -184,7 +184,7 @@ namespace mikoto::scene {
 
                 case GroomSource::eFur: {
                     const auto *node{ mesh ? mesh->GetMesh() : nullptr };
-                    const auto renderData{ node ? node->GetRenderData() : renderer::MeshRenderDataHandle{} };
+                    const auto renderData{ node ? node->GetRenderData() : graphics::MeshRenderDataHandle{} };
 
                     // A model still streaming in is not an error: build once it is resident.
                     if ( !node || !renderData ) {

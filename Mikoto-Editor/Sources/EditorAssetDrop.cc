@@ -86,10 +86,11 @@
 #include <Platform/CoreEvents.hh>
 #include <Platform/InputSystem.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Gui/CanvasInput.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Utility.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Modules/CanvasStream.hh>
+
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Utility.hh>
 
 #include <Scene/Component.hh>
 #include <Threading/TaskService.hh>
@@ -112,8 +113,8 @@ namespace mikoto::editor {
     using namespace mikoto::core;
     using namespace mikoto::scene;
     using namespace mikoto::platform;
-    using namespace mikoto::renderer;
-    using namespace mikoto::renderer::rhi;
+    using namespace mikoto::graphics;
+    using namespace mikoto::rhi;
 
     auto EditorAssetDrop::HandleContentDropped( const ContentDroppedEvent &event ) -> void {
         MKT_BEGIN_PROFILER();
@@ -590,7 +591,7 @@ namespace mikoto::editor {
                 }
             }
             else if ( asset::IsFileImage( path ) && !upload.mPlacesPictures ) {
-                asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::AssetRef<asset::Texture>{ path }, renderer::rhi::TextureDimension::eTexture2D );
+                asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::AssetRef<asset::Texture>{ path }, rhi::TextureDimension::eTexture2D );
             }
             else {
                 placed.push_back( path );

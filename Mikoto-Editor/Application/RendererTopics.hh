@@ -24,7 +24,7 @@
 
 #include <Application/SettingsForm.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 
 namespace mikoto::editor {
     struct EditorState;
@@ -49,13 +49,13 @@ namespace mikoto::editor {
     /** What the topics of the Renderer panel show and change. */
     struct RendererTopicContext {
         EditorState &mState;
-        renderer::ISceneRenderer &mRenderer;
+        graphics::ISceneRenderer &mRenderer;
 
         /** Edited by the topics; the panel applies them at the end. */
-        renderer::SceneRenderSettings &mSettings;
+        graphics::SceneRenderSettings &mSettings;
 
         /** What the arrows bring back. */
-        const renderer::SceneRenderSettings &mStandard;
+        const graphics::SceneRenderSettings &mStandard;
 
         RendererMode mMode{};
         bool mHasRayPipelines{}; /**< path tracing */
@@ -89,9 +89,9 @@ namespace mikoto::editor {
      * @param settings A copy of the renderer's, for the pages to edit; ApplyRendererSettings puts it to work.
      * @param crashTestsUnlocked Remembered by the panel.
      */
-    MKT_NODISCARD auto MakeRendererTopicContext( EditorState &state, renderer::SceneRenderSettings &settings, bool &crashTestsUnlocked ) -> RendererTopicContext;
+    MKT_NODISCARD auto MakeRendererTopicContext( EditorState &state, graphics::SceneRenderSettings &settings, bool &crashTestsUnlocked ) -> RendererTopicContext;
 
-    auto ApplyRendererSettings( EditorState &state, const renderer::SceneRenderSettings &settings ) -> void;
+    auto ApplyRendererSettings( EditorState &state, const graphics::SceneRenderSettings &settings ) -> void;
 
     /** All pages, in the order of the list. */
     MKT_NODISCARD auto GetRendererTopics() -> eastl::span<const RendererTopic>;

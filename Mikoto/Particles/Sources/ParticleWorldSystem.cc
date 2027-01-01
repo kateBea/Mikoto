@@ -24,7 +24,7 @@
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 #include <Particles/ParticleSimulatorComponent.hh>
 #include <Particles/ParticleWorldSystem.hh>
@@ -151,10 +151,10 @@ namespace mikoto::particles {
 
     // Direct3D 11 and OpenGL draw what the processor moved. A server draws nothing, so nothing has to move there.
     static auto IsGpuAvailable() -> bool {
-        const auto *rendering{ renderer::RenderSystem::GetPtr() };
+        const auto *rendering{ graphics::RenderSystem::GetPtr() };
         const auto *device{ rendering ? rendering->GetGpuDevice() : nullptr };
-        return !device || device->IsGraphicsApi( renderer::rhi::GraphicsAPI::eNull ) ||
-               device->IsFeatureSupported( renderer::rhi::GpuFeatureSupportFlagsBits::BindlessDescriptorTables );
+        return !device || device->IsGraphicsApi( rhi::GraphicsAPI::eNull ) ||
+               device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::BindlessDescriptorTables );
     }
 
     auto ParticleWorldSystem::Update( scene::WorldFrame &frame ) -> void {

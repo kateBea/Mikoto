@@ -31,9 +31,10 @@
 
 #include <Multiplayer/MultiplayerSystem.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Core/ShaderLibrary.hh>
-#include <Renderer/UserShaders/UserShader.hh>
+#include <FrameGraph/ShaderLibrary.hh>
+
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Modules/UserShaderWorld.hh>
 
 #include <Scripting/Api/LuaScriptApi.hh>
 #include <Scripting/Behaviour/BehaviourRuntime.hh>
@@ -219,7 +220,7 @@ auto {0}::Update() -> void {{
         ProjectScripts::SetEditor( editor );
 
         // The project's shaders include each other by their paths in it. Those of the last project are over.
-        if ( auto *renderer{ renderer::RenderSystem::GetPtr() } ) {
+        if ( auto *renderer{ graphics::RenderSystem::GetPtr() } ) {
             renderer->GetShaderLibrary()->SetProjectPath( directory );
 
             if ( auto *shaders{ renderer->GetUserShaders() } ) {

@@ -102,7 +102,7 @@ namespace mikoto::scene {
                 item["OuterConeAngle"] = light.GetOuterConeAngle();
             }
 
-            // Point and spot lights may carry an IES profile ( renderer::IesProfile ).
+            // Point and spot lights may carry an IES profile ( graphics::IesProfile ).
             if constexpr ( requires { light.GetInnerConeAngle(); } || requires { light.GetSourceRadius(); } ) {
                 if ( !light.GetIesProfilePath().IsEmpty() ) {
                     item["IesProfile"] = light.GetIesProfilePath().GetC_Str();
@@ -120,10 +120,10 @@ namespace mikoto::scene {
 
             return item;
         };
-        node["Directional"] = write( component.Get<renderer::DirectionalLight>(), kIlluminanceKey );
-        node["Point"] = write( component.Get<renderer::PointLight>(), kPowerKey );
-        node["Spot"] = write( component.Get<renderer::SpotLight>(), kPowerKey );
-        node["Area"] = write( component.Get<renderer::AreaLight>(), kLuminanceKey );
+        node["Directional"] = write( component.Get<graphics::DirectionalLight>(), kIlluminanceKey );
+        node["Point"] = write( component.Get<graphics::PointLight>(), kPowerKey );
+        node["Spot"] = write( component.Get<graphics::SpotLight>(), kPowerKey );
+        node["Area"] = write( component.Get<graphics::AreaLight>(), kLuminanceKey );
         return node;
     }
 
@@ -138,7 +138,7 @@ namespace mikoto::scene {
                 MKT_THROW_RUNTIME_ERROR( "Invalid light type." );
             }
 
-            result.SetActiveType( static_cast<renderer::LightType>( type ) );
+            result.SetActiveType( static_cast<graphics::LightType>( type ) );
         }
 
         const auto scalar = []( const yaml::Node &value ) {
@@ -215,11 +215,11 @@ namespace mikoto::scene {
                 if ( const auto shape{ item["Shape"] } ) {
                     const int value{ shape.as<int>() };
 
-                    if ( value < 0 || value > static_cast<int>( renderer::AreaLightShape::eTube ) ) {
+                    if ( value < 0 || value > static_cast<int>( graphics::AreaLightShape::eTube ) ) {
                         MKT_THROW_RUNTIME_ERROR( "Invalid area light shape." );
                     }
 
-                    light.SetShape( static_cast<renderer::AreaLightShape>( value ) );
+                    light.SetShape( static_cast<graphics::AreaLightShape>( value ) );
                 }
 
                 if ( item["Range"] ) {
@@ -246,10 +246,10 @@ namespace mikoto::scene {
             }
         };
 
-        read( result.Get<renderer::DirectionalLight>(), node["Directional"], kIlluminanceKey );
-        read( result.Get<renderer::PointLight>(), node["Point"], kPowerKey );
-        read( result.Get<renderer::SpotLight>(), node["Spot"], kPowerKey );
-        read( result.Get<renderer::AreaLight>(), node["Area"], kLuminanceKey );
+        read( result.Get<graphics::DirectionalLight>(), node["Directional"], kIlluminanceKey );
+        read( result.Get<graphics::PointLight>(), node["Point"], kPowerKey );
+        read( result.Get<graphics::SpotLight>(), node["Spot"], kPowerKey );
+        read( result.Get<graphics::AreaLight>(), node["Area"], kLuminanceKey );
         return result;
     }
 
@@ -805,7 +805,7 @@ namespace mikoto::scene {
     // The mesh whose material an area light emits.
     static auto ReconnectLight( ActorReferences &references ) -> void {
         if ( references.mActor.HasComponent<LightComponent>() ) {
-            auto &area{ references.mActor.GetComponent<LightComponent>().Get<renderer::AreaLight>() };
+            auto &area{ references.mActor.GetComponent<LightComponent>().Get<graphics::AreaLight>() };
             area.SetEmissionSourceEntityID( references.mFind( area.GetEmissionSourceEntityID() ) );
         }
     }

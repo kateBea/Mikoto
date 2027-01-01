@@ -50,8 +50,8 @@
 #include <Physics/PhysicsSceneBridge.hh>
 #include <Physics/VehicleDebugDraw.hh>
 
-#include <Renderer/Core/MeshRenderData.hh>
-#include <Renderer/Core/TerrainGeneration.hh>
+#include <Graphics/Core/MeshRenderData.hh>
+#include <Graphics/Modules/TerrainMaps.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/Utility.hh>

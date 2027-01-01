@@ -633,7 +633,7 @@ namespace mikoto::scene {
             // Older scene files keep the established ACES default.
             const auto toneMapping{ data["ToneMapping"].as<core::i32>( 0 ) };
 
-            if ( toneMapping < 0 || toneMapping >= static_cast<core::i32>( renderer::ToneMapper::eCount ) ) {
+            if ( toneMapping < 0 || toneMapping >= static_cast<core::i32>( graphics::ToneMapper::eCount ) ) {
                 MKT_THROW_RUNTIME_ERROR( "Invalid scene tone-mapping operator" );
             }
 
@@ -650,7 +650,7 @@ namespace mikoto::scene {
                 SetState( WorldState::eIdle );
                 Clear();
                 SetAtmosphereSettings( atmosphereSettings );
-                SetToneMapping( core::as<renderer::ToneMapper>( toneMapping ) );
+                SetToneMapping( core::as<graphics::ToneMapper>( toneMapping ) );
                 SetPartitionSettings( WorldPartitionSettings::Deserialize( data["WorldPartition"] ) );
                 SetPhysicsSettings( DeserializePhysicsSettings( data["Physics"] ) );
                 SetGameRules( DeserializeGameRules( data ) );
@@ -948,8 +948,8 @@ namespace mikoto::scene {
             // which would end every behaviour session.
             const core::i32 toneMapping{ document["ToneMapping"].as<core::i32>( 0 ) };
 
-            if ( toneMapping >= 0 && toneMapping < static_cast<core::i32>( renderer::ToneMapper::eCount ) ) {
-                SetToneMapping( core::as<renderer::ToneMapper>( toneMapping ) );
+            if ( toneMapping >= 0 && toneMapping < static_cast<core::i32>( graphics::ToneMapper::eCount ) ) {
+                SetToneMapping( core::as<graphics::ToneMapper>( toneMapping ) );
             }
 
             SetAtmosphereSettings( DeserializeAtmosphere( document["Atmosphere"] ) );

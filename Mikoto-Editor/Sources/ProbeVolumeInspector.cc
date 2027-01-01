@@ -19,8 +19,8 @@
 
 #include <Text/LocalizationService.hh>
 
-#include <Renderer/Core/WorldRenderState.hh>
-#include <Renderer/ProbeVolumes/ProbeVolumeWorld.hh>
+#include <Graphics/Core/WorldRenderState.hh>
+#include <Graphics/Modules/ProbeVolumes.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/Components/CoreComponents.hh>
@@ -45,12 +45,12 @@ namespace mikoto::editor {
     }
 
     static auto DrawBake( scene::World &world, scene::ProbeVolumeComponent &volume, const core::u64 id ) -> void {
-        auto *probes{ world.GetRenderState()->FindExtension<renderer::ProbeVolumeWorld>() };
-        const auto state{ probes ? probes->GetState( id ) : renderer::ProbeVolumeState::eMissing };
+        auto *probes{ world.GetRenderState()->FindExtension<graphics::ProbeVolumeWorld>() };
+        const auto state{ probes ? probes->GetState( id ) : graphics::ProbeVolumeState::eMissing };
         const bool isSaved{ !world.GetSourcePath().IsEmpty() };
         const bool canBake{ scene::ProbeVolumeSystem::CanBake() };
 
-        ImGui::BeginDisabled( !isSaved || !canBake || state == renderer::ProbeVolumeState::eBaking );
+        ImGui::BeginDisabled( !isSaved || !canBake || state == graphics::ProbeVolumeState::eBaking );
 
         if ( ImGui::Button( string::Format( "{} {}", ICON_MD_LIGHT_MODE, MKT_LOC( "probe_volume_bake" ) ).c_str() ) ) {
             volume.RequestBake();
@@ -77,19 +77,19 @@ namespace mikoto::editor {
         }
 
         switch ( state ) {
-            case renderer::ProbeVolumeState::eMissing:
+            case graphics::ProbeVolumeState::eMissing:
                 DrawLine( "probe_volume_missing", true );
                 break;
-            case renderer::ProbeVolumeState::eOutOfDate:
+            case graphics::ProbeVolumeState::eOutOfDate:
                 DrawLine( "probe_volume_out_of_date", true );
                 break;
-            case renderer::ProbeVolumeState::eBaking: {
+            case graphics::ProbeVolumeState::eBaking: {
                 const auto *bake{ probes->GetBake() };
                 const bool isCurrent{ bake && bake->mRequest.mVolume == id };
                 ImGui::ProgressBar( isCurrent ? bake->GetProgress() : 0.0f, { -1.0f, 0.0f } );
                 break;
             }
-            case renderer::ProbeVolumeState::eSaved:
+            case graphics::ProbeVolumeState::eSaved:
                 DrawLine( "probe_volume_saved", false );
                 break;
         }

@@ -41,9 +41,9 @@
 namespace mikoto::editor {
 
     using namespace mikoto::core;
-    using renderer::TerrainBrushShape;
-    using renderer::TerrainFalloff;
-    using renderer::TerrainTool;
+    using graphics::TerrainBrushShape;
+    using graphics::TerrainFalloff;
+    using graphics::TerrainTool;
 
     static constexpr int kToolColumns{ 5 };
 
@@ -147,7 +147,7 @@ namespace mikoto::editor {
         ImGui::EndTable();
     }
 
-    auto DrawTerrainErosion( renderer::SlideErosionSettings &settings, const bool isRare ) -> void {
+    auto DrawTerrainErosion( graphics::SlideErosionSettings &settings, const bool isRare ) -> void {
         if ( isRare ) {
             DrawTerrainNumber( "terrain_erosion_unevenness", settings.mNoise, { 0.0f, 1.0f } );
             DrawTerrainNumber( "terrain_noise_size", settings.mNoiseSize, { 0.5f, 500.0f }, "%.1f m" );
@@ -158,7 +158,7 @@ namespace mikoto::editor {
         DrawTerrainNumber( "terrain_erosion_depth", settings.mDepth, { 0.01f, 100.0f }, "%.2f m", "terrain_erosion_depth_help" );
     }
 
-    auto DrawTerrainErosion( renderer::WaterErosionSettings &settings, const bool isRare ) -> void {
+    auto DrawTerrainErosion( graphics::WaterErosionSettings &settings, const bool isRare ) -> void {
         if ( isRare ) {
             DrawTerrainNumber( "terrain_hydro_capacity", settings.mCapacity, { 0.1f, 10.0f } );
             DrawTerrainNumber( "terrain_hydro_dissolving", settings.mDissolving, { 0.0f, 10.0f } );
@@ -207,12 +207,12 @@ namespace mikoto::editor {
                     break;
 
                 case TerrainTool::eFlatten: {
-                    static constexpr eastl::array<core::cstr, static_cast<usize>( renderer::TerrainFlattenMode::eCount )> kModes{
+                    static constexpr eastl::array<core::cstr, static_cast<usize>( graphics::TerrainFlattenMode::eCount )> kModes{
                         "terrain_flatten_both", "terrain_flatten_raise", "terrain_flatten_lower" };
                     auto mode{ static_cast<u32>( settings.mFlattenMode ) };
 
                     if ( DrawTerrainChoice( "terrain_flatten_mode", mode, kModes ) ) {
-                        settings.mFlattenMode = static_cast<renderer::TerrainFlattenMode>( mode );
+                        settings.mFlattenMode = static_cast<graphics::TerrainFlattenMode>( mode );
                     }
 
                     break;
@@ -358,7 +358,7 @@ namespace mikoto::editor {
         mError.clear();
 
         try {
-            tool.mBrush.mMask = renderer::LoadTerrainMask( file );
+            tool.mBrush.mMask = graphics::LoadTerrainMask( file );
             tool.mMaskFile = file;
         } catch ( const std::exception &error ) {
             mError = error.what();

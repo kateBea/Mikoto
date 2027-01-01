@@ -36,7 +36,7 @@
 #include <MediaPlayer/Types.hh>
 #include <MediaPlayer/Video/VideoPlayback.hh>
 
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Rhi/GpuDevice.hh>
 
 // What the Video Viewer and the Inspector's video part have in common.
 
@@ -49,13 +49,13 @@ namespace mikoto::editor {
          * Pictures and sound are read on workers, and appear once they are there. Pressing it goes to that place.
          * @param track Which of the sound tracks shows.
          */
-        auto Draw( core::cstr id, renderer::rhi::IGpuDevice &device, mediaplayer::VideoPlaybackHandle playback, core::u32 track, const ImVec2 &size ) -> void;
+        auto Draw( core::cstr id, rhi::IGpuDevice &device, mediaplayer::VideoPlaybackHandle playback, core::u32 track, const ImVec2 &size ) -> void;
 
         /** Forgets the video, and stops reading it. */
         auto Reset() -> void;
 
         /** Null until the pictures are there. */
-        MKT_NODISCARD auto GetPictures() const -> const renderer::rhi::TextureHandle &;
+        MKT_NODISCARD auto GetPictures() const -> const rhi::TextureHandle &;
 
         /** The part of the pictures that one of them takes up, from its left upper corner to the right lower one. */
         struct Part {
@@ -85,7 +85,7 @@ namespace mikoto::editor {
         // [Internal usage]
         auto RequestSound() -> void;
         auto RequestPictures() -> void;
-        auto TakeResults( renderer::rhi::IGpuDevice &device ) -> void;
+        auto TakeResults( rhi::IGpuDevice &device ) -> void;
 
     private:
         core::Ref<asset::VideoClip> mClip{};
@@ -93,7 +93,7 @@ namespace mikoto::editor {
 
         eastl::shared_ptr<Load> mPictureLoad{};
         eastl::shared_ptr<Load> mSoundLoad{};
-        renderer::rhi::TextureHandle mPictures{};
+        rhi::TextureHandle mPictures{};
         audio::Waveform mSound{};
     };
 
@@ -117,7 +117,7 @@ namespace mikoto::editor {
      * @param pictures From a VideoStrip; without them the screens stay gray.
      * @returns The pressed one, or eCount.
      */
-    auto DrawScreenKinds( const material::VideoMaterialDescription &current, const renderer::rhi::TextureHandle &pictures ) -> material::VideoMaterialPreset;
+    auto DrawScreenKinds( const material::VideoMaterialDescription &current, const rhi::TextureHandle &pictures ) -> material::VideoMaterialPreset;
 
     /** A screen of that kind with the shape of another one. */
     MKT_NODISCARD auto MakeScreenKind( material::VideoMaterialPreset preset, core::f32 aspect ) -> material::VideoMaterialDescription;

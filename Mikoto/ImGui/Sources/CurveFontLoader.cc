@@ -46,7 +46,7 @@ namespace mikoto::imgui {
         : mFace{ file, faceIndex } {
     }
 
-    CurveFontLoader::CurveFontLoader( renderer::rhi::IGpuDevice &device )
+    CurveFontLoader::CurveFontLoader( rhi::IGpuDevice &device )
         : mDevice{ device }, mUploads{ device }, mCallbacks{ eastl::make_unique<Callbacks>() } {
         static_assert( sizeof( ImWchar ) == sizeof( core::u32 ), "ImGui has to be built with IMGUI_USE_WCHAR32." );
 
@@ -223,8 +223,8 @@ namespace mikoto::imgui {
             source.mPending.clear();
 
             CurveGlyphPage textures{
-                .mCurves = asset::FontFactory::UploadTexels( mDevice, mUploads, page.mCurves, renderer::rhi::Format::eRGBA32_FLOAT ),
-                .mBands = asset::FontFactory::UploadTexels( mDevice, mUploads, page.mBands, renderer::rhi::Format::eRG16_UINT ),
+                .mCurves = asset::FontFactory::UploadTexels( mDevice, mUploads, page.mCurves, rhi::Format::eRGBA32_FLOAT ),
+                .mBands = asset::FontFactory::UploadTexels( mDevice, mUploads, page.mBands, rhi::Format::eRG16_UINT ),
             };
 
             if ( !textures.mCurves || !textures.mBands ) {

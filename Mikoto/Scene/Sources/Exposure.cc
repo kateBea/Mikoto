@@ -16,7 +16,7 @@
 
 #include <glm/glm.hpp>
 
-#include <Renderer/Core/LightUnits.hh>
+#include <Graphics/Core/Light.hh>
 
 #include <Scene/Exposure.hh>
 
@@ -150,7 +150,7 @@ namespace mikoto::scene {
     }
 
     auto GetExposureScale( const f32 ev, const f32 compensation ) -> f32 {
-        return kMiddleGrey * kIsoReference / kMeterCalibration * std::exp2( compensation - ev ) / renderer::kPhotometricScale;
+        return kMiddleGrey * kIsoReference / kMeterCalibration * std::exp2( compensation - ev ) / graphics::kPhotometricScale;
     }
 
     auto GetExposureScale( const ExposureSettings &settings, const f32 aperture ) -> f32 {

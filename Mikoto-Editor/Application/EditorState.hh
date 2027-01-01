@@ -71,13 +71,14 @@
 #include <Project/Project.hh>
 #include <Project/ProjectSerializer.hh>
 
-#include <Renderer/Core/FrameDebugger.hh>
-#include <Renderer/Core/PhysicsDebugRenderer.hh>
-#include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/Core/ImpostorBaker.hh>
-#include <Renderer/Core/ThumbnailRenderer.hh>
-#include <Renderer/Gui/Canvas.hh>
-#include <Renderer/Rhi/Types.hh>
+#include <Graphics/Core/FrameDebugger.hh>
+#include <Graphics/Core/SceneRenderer.hh>
+#include <Graphics/Core/ThumbnailRenderer.hh>
+#include <Graphics/Modules/Canvas.hh>
+#include <Graphics/Modules/ImpostorModule.hh>
+#include <Graphics/Modules/PhysicsDebugRenderer.hh>
+
+#include <Rhi/Types.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/World.hh>
@@ -234,7 +235,7 @@ namespace mikoto::editor {
 
         /** Closes the editor and starts it again, with a debugger watching if one is given, and with the preferences' graphics
          * API unless another one is. Asks to save first. */
-        eastl::function<void( renderer::FrameDebuggerType, eastl::optional<renderer::rhi::GraphicsAPI> )> mRestart{};
+        eastl::function<void( graphics::FrameDebuggerType, eastl::optional<rhi::GraphicsAPI> )> mRestart{};
 
         /** Saves the project's settings and opens the project again with the graphics API they name. Asks to save the scene first. */
         eastl::function<void()> mRestartWithProjectApi{};
@@ -247,8 +248,8 @@ namespace mikoto::editor {
         /** Project settings, read and written by the Preferences panel. */
         eastl::function<core::u32()> mGetPhysicsStepRate{};
         eastl::function<void( core::u32 )> mSetPhysicsStepRate{};
-        eastl::function<eastl::optional<renderer::rhi::GraphicsAPI>()> mGetProjectGraphicsApi{};
-        eastl::function<void( eastl::optional<renderer::rhi::GraphicsAPI> )> mSetProjectGraphicsApi{};
+        eastl::function<eastl::optional<rhi::GraphicsAPI>()> mGetProjectGraphicsApi{};
+        eastl::function<void( eastl::optional<rhi::GraphicsAPI> )> mSetProjectGraphicsApi{};
         eastl::function<const platform::InputActionMap *()> mGetInputActions{};
         eastl::function<void( platform::InputActionMap )> mSetInputActions{};
         eastl::function<eastl::span<const scripting::ExecutionOrderEntry>()> mGetExecutionOrder{};
@@ -312,11 +313,11 @@ namespace mikoto::editor {
             bool mShowAudioListenerNames{ true };
             /** Where can be walked and everybody's way; a selected surface or agent always shows its own. */
             bool mShowNavigation{};
-            renderer::WindDebugView mWindDebugView{ renderer::WindDebugView::eDisabled };
+            graphics::WindDebugView mWindDebugView{ graphics::WindDebugView::eDisabled };
 
             // How the selection is shown and picked.
             bool mShowSelectedWireframe{};
-            renderer::ArmatureDebugMode mArmatureDebugMode{ renderer::ArmatureDebugMode::eDisabled };
+            graphics::ArmatureDebugMode mArmatureDebugMode{ graphics::ArmatureDebugMode::eDisabled };
             bool mSelectRoot{};
 
             /** The editor view keeps one EV100 instead of the main camera's exposure: for placing lights. */
@@ -447,7 +448,7 @@ namespace mikoto::editor {
 
         /** The canvas last selected, and its element that the Canvas Editor and the Inspector show. */
         core::u64 mCurrentCanvasID{};
-        renderer::CanvasElementId mCanvasElement{};
+        graphics::CanvasElementId mCanvasElement{};
 
         /** The undo history of the editor: scene, assets, settings and files. */
         UndoHistory mUndo{};
@@ -553,11 +554,11 @@ namespace mikoto::editor {
          */
         bool mShowRendererInfo{};
         bool mShowsPhysicsInGame{ true }; /**< the physics debug view in the Game panel, too, while a game runs */
-        renderer::OverlayCorner mRendererInfoCorner{ renderer::OverlayCorner::eBottomRight };
+        graphics::OverlayCorner mRendererInfoCorner{ graphics::OverlayCorner::eBottomRight };
 
         /** The GPU overlay, in the same places. */
-        renderer::GpuOverlayDetail mGpuOverlay{ renderer::GpuOverlayDetail::eOff };
-        renderer::OverlayCorner mGpuOverlayCorner{ renderer::OverlayCorner::eBottomLeft };
+        graphics::GpuOverlayDetail mGpuOverlay{ graphics::GpuOverlayDetail::eOff };
+        graphics::OverlayCorner mGpuOverlayCorner{ graphics::OverlayCorner::eBottomLeft };
 
         /** Maximized viewports stay within the editor chrome and keep their docked windows intact. */
         ScreenPresentTarget mScreenPresentTarget{ ScreenPresentTarget::ePanels };
@@ -577,26 +578,26 @@ namespace mikoto::editor {
         core::u32 mPlayedView{};
 
         scene::SceneCamera *mEditorCamera{};
-        renderer::ISceneRenderer *mGameRenderer{};
-        renderer::ISceneRenderer *mEditorRenderer{};
-        renderer::ThumbnailRenderer *mThumbnailRenderer{};
-        renderer::ImpostorBaker *mImpostorBaker{};
+        graphics::ISceneRenderer *mGameRenderer{};
+        graphics::ISceneRenderer *mEditorRenderer{};
+        graphics::ThumbnailRenderer *mThumbnailRenderer{};
+        graphics::ImpostorBaker *mImpostorBaker{};
         /** Imported plants that wait for their pictures ( asset::ImpostorSettings::mBakesOnImport ). */
         eastl::vector<asset::AssetHandle<asset::Model>> mImpostorQueue{};
         GrovePictures mGrovePictures{};
         /** Changes when import settings of models were saved for several at once. */
         core::u64 mImportSettingsRevision{};
-        renderer::PhysicsDebugRendererSimple *mPhysicsDebugRendererSimple{};
+        graphics::PhysicsDebugRendererSimple *mPhysicsDebugRendererSimple{};
 
 
         /** Image that will be used for presentation */
-        renderer::rhi::TextureHandle mFinalComposition{};
+        rhi::TextureHandle mFinalComposition{};
 
         /**
          * Current desired resolution. If changed a resize on the final
          * composition should be performed.
          */
-        renderer::rhi::RenderResolution mResolution{ renderer::rhi::RenderResolution::e1080P };
+        rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
 
         /** The prefab that is being edited. */
         struct Prefab {

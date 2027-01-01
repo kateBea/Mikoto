@@ -31,8 +31,8 @@
 
 #include <Logging/Logger.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Core/SceneRenderer.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 
 #include <Scripting/Behaviour/ProjectScripts.hh>
 #include <Scripting/Game/GameSaves.hh>
@@ -181,7 +181,7 @@ namespace mikoto::scripting {
         GetPictureRequest() = { .mSlot = eastl::string{ slot }, .mAttempts = kPictureAttempts };
     }
 
-    auto GameSaves::CapturePicture( renderer::ISceneRenderer &renderer ) -> void {
+    auto GameSaves::CapturePicture( graphics::ISceneRenderer &renderer ) -> void {
         auto &request{ GetPictureRequest() };
 
         if ( request.mAttempts == 0 ) {
@@ -194,7 +194,7 @@ namespace mikoto::scripting {
 
         // A game's renderer gets the pass with its first picture, and keeps it instead of building its graph anew each time.
         if ( !capture ) {
-            renderer.SetFlags( renderer.GetFlags() | renderer::SceneRendererFlagsBits::EnableCaptures );
+            renderer.SetFlags( renderer.GetFlags() | graphics::SceneRendererFlagsBits::EnableCaptures );
             return;
         }
 
@@ -216,15 +216,15 @@ namespace mikoto::scripting {
         return !folder.empty() && file.GetPathTyped<std::filesystem::path>().parent_path().lexically_normal() == folder.lexically_normal();
     }
 
-    auto GameSaves::LoadPicture( const filesystem::Path &file ) -> renderer::rhi::TextureHandle {
+    auto GameSaves::LoadPicture( const filesystem::Path &file ) -> rhi::TextureHandle {
         MKT_BEGIN_PROFILER();
-        const auto device{ renderer::RenderSystem::Get()->GetGpuDevice() };
+        const auto device{ graphics::RenderSystem::Get()->GetGpuDevice() };
 
         try {
             const auto image{ asset::ProcessImage2D( file ) };
             auto texture{ device->CreateTexture( asset::DescribeTexture( *image )
                 .SetName( "Saved game picture" )
-                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource | renderer::rhi::TextureUsageFlagsBits::CopyDest ) ) };
+                .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::CopyDest ) ) };
 
             asset::TextureUploader uploads{ *device };
             uploads.Write( texture, *image );

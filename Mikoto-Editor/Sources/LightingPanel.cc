@@ -40,8 +40,8 @@
 
 #include <Panels/LightingPanel.hh>
 
-#include <Renderer/Core/AtmosphereParameters.hh>
-#include <Renderer/Core/LightUnits.hh>
+#include <Graphics/Core/Light.hh>
+#include <Graphics/Modules/AtmosphereParameters.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
@@ -55,8 +55,8 @@
 
 namespace mikoto::editor {
     using namespace mikoto::core;
-    using renderer::AtmosphereSettings;
-    using renderer::LightType;
+    using graphics::AtmosphereSettings;
+    using graphics::LightType;
 
     // The picture of the sky, in font sizes and degrees.
     static constexpr f32 kSkyHeight{ 11.0f };
@@ -191,7 +191,7 @@ namespace mikoto::editor {
         const auto &world{ *mEditorState->mActiveScene };
         const eastl::array actors{
             u64{ actor.GetComponent<scene::TagComponent>().GetGuid() },
-            u64{ renderer::FindAtmosphereSun( world, world.GetAtmosphereSettings() ).mLight.value_or( 0 ) },
+            u64{ graphics::FindAtmosphereSun( world, world.GetAtmosphereSettings() ).mLight.value_or( 0 ) },
         };
 
         if ( actors != mSkyActors ) {
@@ -230,7 +230,7 @@ namespace mikoto::editor {
     // All around, from one edge to the other, with the sun where it stands.
     auto LightingPanel::DrawSunPicture() -> void {
         auto &scene{ *mEditorState->mActiveScene };
-        const auto sun{ renderer::FindAtmosphereSun( scene, scene.GetAtmosphereSettings() ) };
+        const auto sun{ graphics::FindAtmosphereSun( scene, scene.GetAtmosphereSettings() ) };
         auto elevation{ glm::degrees( std::asin( glm::clamp( sun.mDirection.y, -1.0f, 1.0f ) ) ) };
         auto turn{ glm::degrees( std::atan2( sun.mDirection.x, -sun.mDirection.z ) ) };
 
@@ -314,7 +314,7 @@ namespace mikoto::editor {
             .mFormat = "%.1f°",
         };
         static constexpr SettingRange kIlluminanceRange{
-            .mMaximum = renderer::kMaxIlluminance,
+            .mMaximum = graphics::kMaxIlluminance,
             .mFormat = "%.0f lx",
             .mFlags = ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic,
         };
@@ -732,14 +732,14 @@ namespace mikoto::editor {
         }
     }
 
-    auto LightingPanel::DrawIntensity( const LightType type, renderer::LightObject &light ) -> void {
-        const auto highest{ type == LightType::eDirectional ? renderer::kMaxIlluminance :
-                            type == LightType::eAreaLight   ? renderer::kMaxLuminance :
-                                                              renderer::kMaxLuminousPower };
+    auto LightingPanel::DrawIntensity( const LightType type, graphics::LightObject &light ) -> void {
+        const auto highest{ type == LightType::eDirectional ? graphics::kMaxIlluminance :
+                            type == LightType::eAreaLight   ? graphics::kMaxLuminance :
+                                                              graphics::kMaxLuminousPower };
         auto intensity{ light.GetIntensity() };
 
         // Moonlight has less than a lux.
-        const auto format{ string::Format( "%.{}f {}", intensity < 10.0f ? 2 : 0, renderer::GetIntensityUnit( type ) ) };
+        const auto format{ string::Format( "%.{}f {}", intensity < 10.0f ? 2 : 0, graphics::GetIntensityUnit( type ) ) };
         ImGui::SetNextItemWidth( -1.0f );
 
         if ( ImGui::SliderFloat( "##Intensity", &intensity, 0.0f, highest, format.c_str(), ImGuiSliderFlags_Logarithmic ) ) {

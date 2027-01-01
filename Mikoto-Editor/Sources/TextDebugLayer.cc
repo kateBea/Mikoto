@@ -23,7 +23,7 @@
 
 #include <Assets/AssetRegistryService.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 #include <ImGui/Utility.hh>
 #include <ImGui/ImGuiWidget.hh>
@@ -36,8 +36,8 @@
 
 namespace mikoto::editor {
     using namespace core;
-    using namespace renderer;
-    using namespace renderer::rhi;
+    using namespace graphics;
+    using namespace rhi;
     using namespace scene;
 
     // Inside the preview folder.
@@ -66,7 +66,7 @@ namespace mikoto::editor {
             mCamera.LookAt( { 0, 0, 5 }, { 0, 0, 0 } );
             mRenderer = ISceneRenderer::Create()
                 .SetName( "Text Debug" )
-                .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
+                .SetDevice( graphics::RenderSystem::Get()->GetGpuDevice() )
                 .SetQuality( GetPreviewQuality() )
                 .Build();
             mRenderer->Initialize();
@@ -198,7 +198,7 @@ namespace mikoto::editor {
 
     auto TextDebugLayer::OnDestroy() -> void {
         if ( mRenderer ) {
-            renderer::RenderSystem::Get()->GetGpuDevice()->WaitIdle();
+            graphics::RenderSystem::Get()->GetGpuDevice()->WaitIdle();
             mRenderer->Shutdown();
             mRenderer.reset();
         }

@@ -37,7 +37,7 @@
 
 #endif
 
-#if MIKOTO_MODULE_RENDERER
+#if MIKOTO_MODULE_GRAPHICS
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 
@@ -49,7 +49,7 @@
 
 #include <Platform/Window.hh>
 
-#endif // MIKOTO_MODULE_RENDERER
+#endif // MIKOTO_MODULE_GRAPHICS
 
 namespace mikoto::platform {
 
@@ -494,7 +494,7 @@ namespace mikoto::platform {
     }
 
 
-#if MIKOTO_MODULE_RENDERER
+#if MIKOTO_MODULE_GRAPHICS
     auto InitializeWindowBackend() -> void {
         MKT_BEGIN_PROFILER();
         // On a phone, going back is a key like Escape, and not the end of the game.
@@ -554,7 +554,7 @@ namespace mikoto::platform {
 
 #endif
 
-#if MIKOTO_MODULE_RENDERER
+#if MIKOTO_MODULE_GRAPHICS
     // Physical keys use US-layout positions for stable engine bindings. Text input is
     // decoded separately from SDL_TEXTINPUT, so Unicode/layout text is unaffected.
     auto ConvertToSDLScancode( KeyCode key ) -> SDL_Scancode {

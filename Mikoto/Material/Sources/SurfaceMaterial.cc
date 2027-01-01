@@ -35,7 +35,7 @@
 #include <Material/Graph/MaterialPaths.hh>
 #include <Material/SurfaceMaterial.hh>
 
-#include <Renderer/Core/LightUnits.hh>
+#include <Graphics/Core/Light.hh>
 
 namespace mikoto::material {
 
@@ -263,7 +263,7 @@ namespace mikoto::material {
         }
         // The graph carries emission in shader units ( the OpenPBR node converts its nits ): 1 is 10,000 nits.
         if ( constant( MaterialGraphOutput::eEmissionStrength ) ) {
-            mOpenPbr.mEmission.mLuminance = renderer::ShaderToLuminance( binding.mSurface.z );
+            mOpenPbr.mEmission.mLuminance = graphics::ShaderToLuminance( binding.mSurface.z );
         }
         if ( constant( MaterialGraphOutput::eEmissionColor ) ) {
             mOpenPbr.mEmission.mColor = float3{ binding.mEmission };
@@ -749,7 +749,7 @@ namespace mikoto::material {
         return type != MapType::eInvalid && GetMapIndex( type ) < kMapTypeCount;
     }
 
-    auto SurfaceMaterial::SetTexture( const MapType type, const renderer::rhi::TextureHandle &texture ) -> void {
+    auto SurfaceMaterial::SetTexture( const MapType type, const rhi::TextureHandle &texture ) -> void {
         const bool replacedReference{ mStreamedTextures.erase( type ) != 0 };
 
         if ( GetTexture( type ) == texture && !replacedReference ) {
@@ -775,7 +775,7 @@ namespace mikoto::material {
         }
 
         mStreamedTextures[type] = { texture.GetRef(), texture };
-        mTextures[type] = resource ? resource->GetResource() : renderer::rhi::TextureHandle{};
+        mTextures[type] = resource ? resource->GetResource() : rhi::TextureHandle{};
         BumpRevision();
     }
 
@@ -837,7 +837,7 @@ namespace mikoto::material {
             }
 
             const auto asset{ binding.mRequest.GetIfReady() };
-            auto ready{ asset ? asset->GetResource() : renderer::rhi::TextureHandle{} };
+            auto ready{ asset ? asset->GetResource() : rhi::TextureHandle{} };
 
             if ( ready && GetTexture( type ) != ready ) {
                 mTextures[type] = eastl::move( ready );
@@ -893,12 +893,12 @@ namespace mikoto::material {
         return IsValidMap( type ) && mUseTextures[GetMapIndex( type )];
     }
 
-    auto SurfaceMaterial::GetTexture( const MapType type ) const -> renderer::rhi::TextureHandle {
+    auto SurfaceMaterial::GetTexture( const MapType type ) const -> rhi::TextureHandle {
         if ( const auto found{ mTextures.find( type ) }; found != mTextures.end() ) {
             return found->second;
         }
 
-        return renderer::rhi::TextureHandle::CreateEmpty();
+        return rhi::TextureHandle::CreateEmpty();
     }
 
     auto SurfaceMaterial::GetTexturePath( const MapType type ) const -> filesystem::Path {

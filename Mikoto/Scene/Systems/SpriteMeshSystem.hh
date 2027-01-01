@@ -32,7 +32,7 @@
 
 #include <Material/SurfaceMaterial.hh>
 
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/Texture.hh>
 
 #include <Scene/Components/SpriteComponents.hh>
 #include <Scene/WorldSystem.hh>
@@ -61,8 +61,8 @@ namespace mikoto::scene {
 
         /** What a material shows of a sheet. */
         struct Surface {
-            renderer::rhi::TextureHandle mTexture{};
-            renderer::rhi::TextureHandle mNormals{};
+            rhi::TextureHandle mTexture{};
+            rhi::TextureHandle mNormals{};
             core::float4 mColor{ 1.0f };
             core::float4 mFlash{};
             core::float4 mUvTransform{ 1.0f, 1.0f, 0.0f, 0.0f };

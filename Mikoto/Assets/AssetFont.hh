@@ -20,7 +20,7 @@
 
 #include <Assets/Asset.hh>
 
-#include <Renderer/Text/Font.hh>
+#include <Graphics/Modules/Font.hh>
 
 namespace mikoto::asset {
 
@@ -47,9 +47,9 @@ namespace mikoto::asset {
         static constexpr AssetType kType{ AssetType::eFont };
 
     public:
-        explicit Font( core::Ref<renderer::Font> resource );
+        explicit Font( core::Ref<graphics::Font> resource );
 
-        MKT_NODISCARD auto GetResource() const -> core::Ref<renderer::Font>;
+        MKT_NODISCARD auto GetResource() const -> core::Ref<graphics::Font>;
 
         MKT_NODISCARD auto CanEvict() const -> bool;
         MKT_NODISCARD auto GetResidentMemoryUsage() const -> AssetMemoryUsage;
@@ -61,7 +61,7 @@ namespace mikoto::asset {
         static inline const Description kDefaultDescription{ .mSize = 24.0f };
 
     private:
-        core::Ref<renderer::Font> mResource{};
+        core::Ref<graphics::Font> mResource{};
     };
 }// namespace mikoto::asset
 #endif// MIKOTO_ASSETS_ASSET_FONT_HH

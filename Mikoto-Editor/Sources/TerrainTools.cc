@@ -47,33 +47,33 @@ namespace mikoto::editor {
     static constexpr f32 kTurnPerPixel{ 0.5f };
     static constexpr f32 kHeightPerPixel{ 0.01f };
 
-    static auto IsErosion( const renderer::TerrainTool tool ) -> bool {
-        return tool == renderer::TerrainTool::eErosion || tool == renderer::TerrainTool::eHydro;
+    static auto IsErosion( const graphics::TerrainTool tool ) -> bool {
+        return tool == graphics::TerrainTool::eErosion || tool == graphics::TerrainTool::eHydro;
     }
 
     // Tools whose alpha strokes are rows of masks. The others keep working where the brush is.
-    static auto WorksInDabs( const renderer::TerrainTool tool ) -> bool {
-        return tool == renderer::TerrainTool::eSculpt || tool == renderer::TerrainTool::eNoise ||
-               tool == renderer::TerrainTool::ePaint || tool == renderer::TerrainTool::eVisibility;
+    static auto WorksInDabs( const graphics::TerrainTool tool ) -> bool {
+        return tool == graphics::TerrainTool::eSculpt || tool == graphics::TerrainTool::eNoise ||
+               tool == graphics::TerrainTool::ePaint || tool == graphics::TerrainTool::eVisibility;
     }
 
-    auto TerrainToolState::GetTool() const -> renderer::TerrainTool {
-        return mMode == TerrainEditMode::ePaint ? renderer::TerrainTool::ePaint : mSculptTool;
+    auto TerrainToolState::GetTool() const -> graphics::TerrainTool {
+        return mMode == TerrainEditMode::ePaint ? graphics::TerrainTool::ePaint : mSculptTool;
     }
 
     auto TerrainToolState::PlacesMask() const -> bool {
-        if ( GetTool() == renderer::TerrainTool::eCopy ) {
+        if ( GetTool() == graphics::TerrainTool::eCopy ) {
             return mClip.mMask != nullptr;
         }
 
-        return GetTool() == renderer::TerrainTool::eSculpt && mIsStamping && mBrush.mShape == renderer::TerrainBrushShape::eAlpha && mBrush.mMask;
+        return GetTool() == graphics::TerrainTool::eSculpt && mIsStamping && mBrush.mShape == graphics::TerrainBrushShape::eAlpha && mBrush.mMask;
     }
 
-    auto TerrainToolState::GetBrush() const -> renderer::TerrainBrush {
+    auto TerrainToolState::GetBrush() const -> graphics::TerrainBrush {
         auto brush{ mBrush };
 
-        if ( GetTool() == renderer::TerrainTool::eCopy ) {
-            brush.mShape = mClip.mMask ? renderer::TerrainBrushShape::eAlpha : renderer::TerrainBrushShape::eCircle;
+        if ( GetTool() == graphics::TerrainTool::eCopy ) {
+            brush.mShape = mClip.mMask ? graphics::TerrainBrushShape::eAlpha : graphics::TerrainBrushShape::eCircle;
             brush.mMask = mClip.mMask;
         }
 
@@ -135,7 +135,7 @@ namespace mikoto::editor {
 
     auto TerrainEditCommand::GetMemorySize() const -> usize {
         // What only this step keeps alive: the maps it replaced.
-        const auto measure{ []( const renderer::TerrainMaps &before, const renderer::TerrainMaps &after ) {
+        const auto measure{ []( const graphics::TerrainMaps &before, const graphics::TerrainMaps &after ) {
             usize bytes{};
 
             if ( before.mHeights && before.mHeights != after.mHeights ) {
@@ -143,7 +143,7 @@ namespace mikoto::editor {
             }
 
             if ( before.mPaint && before.mPaint != after.mPaint ) {
-                bytes += before.mPaint->mWeights.size() * sizeof( renderer::TerrainWeights );
+                bytes += before.mPaint->mWeights.size() * sizeof( graphics::TerrainWeights );
             }
 
             if ( before.mHoles && before.mHoles != after.mHoles ) {
@@ -157,7 +157,7 @@ namespace mikoto::editor {
 
         for ( usize index{}; index < mBefore.mLayers.size(); ++index ) {
             const auto &before{ mBefore.mLayers[index] };
-            const auto after{ index < mAfter.mLayers.size() ? mAfter.mLayers[index] : renderer::TerrainEditLayer{} };
+            const auto after{ index < mAfter.mLayers.size() ? mAfter.mLayers[index] : graphics::TerrainEditLayer{} };
             bytes += measure( { .mHeights = before.mHeights, .mPaint = before.mPaint }, { .mHeights = after.mHeights, .mPaint = after.mPaint } );
         }
 
@@ -185,7 +185,7 @@ namespace mikoto::editor {
 
     auto TerrainGesture::GetLayerProblem( const scene::LandscapeComponent &landscape, const TerrainToolState &tool ) -> eastl::string {
         // Holes belong to the terrain, not to a layer.
-        if ( landscape.GetEditLayers().empty() || tool.GetTool() == renderer::TerrainTool::eVisibility ) {
+        if ( landscape.GetEditLayers().empty() || tool.GetTool() == graphics::TerrainTool::eVisibility ) {
             return {};
         }
 
@@ -195,7 +195,7 @@ namespace mikoto::editor {
 
         const auto &layer{ landscape.GetEditLayers()[tool.mEditLayer] };
 
-        if ( layer.mKind != renderer::TerrainEditLayerKind::eSculpt ) {
+        if ( layer.mKind != graphics::TerrainEditLayerKind::eSculpt ) {
             return MKT_LOC( "terrain_problem_layer_kind" );
         }
 
@@ -230,8 +230,8 @@ namespace mikoto::editor {
         mFitted = mStroke->GetMaps();
 
         // Painting starts from what height and slope show.
-        if ( state.mTerrainTool.GetTool() == renderer::TerrainTool::ePaint ) {
-            mFitted.mPaint = eastl::make_shared<renderer::TerrainPaintMap>( mStroke->GetPaint() );
+        if ( state.mTerrainTool.GetTool() == graphics::TerrainTool::ePaint ) {
+            mFitted.mPaint = eastl::make_shared<graphics::TerrainPaintMap>( mStroke->GetPaint() );
         }
 
         mHasChanged = false;
@@ -249,7 +249,7 @@ namespace mikoto::editor {
             return;
         }
 
-        if ( tool.GetTool() == renderer::TerrainTool::eCopy && ( picksUp || !tool.mClip.mMask ) ) {
+        if ( tool.GetTool() == graphics::TerrainTool::eCopy && ( picksUp || !tool.mClip.mMask ) ) {
             tool.mClip = mStroke->Copy( position, tool.mBrush.mRadius );
             mStroke.reset();
             return;
@@ -262,7 +262,7 @@ namespace mikoto::editor {
             .mTool = tool.GetTool(),
             .mPosition = position,
         };
-        mPlacementHeight = tool.GetTool() == renderer::TerrainTool::eCopy ? tool.mClip.mHeight : tool.mSettings.mStampHeight;
+        mPlacementHeight = tool.GetTool() == graphics::TerrainTool::eCopy ? tool.mClip.mHeight : tool.mSettings.mStampHeight;
     }
 
     auto TerrainGesture::Update( EditorState &state, const float2 position, const float2 mouseMove, const f32 seconds, const bool reverse ) -> void {
@@ -280,7 +280,7 @@ namespace mikoto::editor {
             mPlacementHeight *= glm::max( 1.0f - mouseMove.y * kHeightPerPixel, 0.0f );
         }
 
-        if ( mPending < ( IsErosion( tool.GetTool() ) ? kErosionPeriod : kBrushPeriod ) || tool.GetTool() == renderer::TerrainTool::eRamp ) {
+        if ( mPending < ( IsErosion( tool.GetTool() ) ? kErosionPeriod : kBrushPeriod ) || tool.GetTool() == graphics::TerrainTool::eRamp ) {
             return;
         }
 
@@ -296,11 +296,11 @@ namespace mikoto::editor {
         if ( tool.PlacesMask() ) {
             Place( state );
         }
-        else if ( brush.mShape == renderer::TerrainBrushShape::eAlpha && brush.mMask && WorksInDabs( tool.GetTool() ) ) {
+        else if ( brush.mShape == graphics::TerrainBrushShape::eAlpha && brush.mMask && WorksInDabs( tool.GetTool() ) ) {
             PlaceDabs( state, mPosition, reverse );
         }
         else {
-            const renderer::TerrainDab dab{
+            const graphics::TerrainDab dab{
                 .mTool = tool.GetTool(),
                 .mPosition = mPosition,
                 .mSeconds = seconds,
@@ -308,7 +308,7 @@ namespace mikoto::editor {
                 .mHeight = mStartHeight,
             };
 
-            if ( dab.mTool == renderer::TerrainTool::eErosion ) {
+            if ( dab.mTool == graphics::TerrainTool::eErosion ) {
                 const auto angle{ tool.mSettings.mErosion.mAngle };
                 mProblem = mStroke->HasSlope( mPosition, brush.mRadius, angle ) ? eastl::string{} : eastl::string{ MKT_LOC( "terrain_problem_flat" ) };
             }
@@ -346,7 +346,7 @@ namespace mikoto::editor {
         const auto random{ [this] { return static_cast<f32>( mRandom() ) / static_cast<f32>( std::minstd_rand::max() ); } };
 
         const auto place{ [&]( const float2 where, const f32 direction ) {
-            const renderer::TerrainDab dab{
+            const graphics::TerrainDab dab{
                 .mTool = tool.GetTool(),
                 .mPosition = where,
                 .mSeconds = kDabSeconds,
@@ -383,7 +383,7 @@ namespace mikoto::editor {
 
         const auto &tool{ state.mTerrainTool };
 
-        if ( tool.GetTool() == renderer::TerrainTool::eRamp ) {
+        if ( tool.GetTool() == graphics::TerrainTool::eRamp ) {
             mHasChanged |= mStroke->Ramp( mStart, mPosition, tool.mSettings, tool.mBrush.mStrength );
         }
         else if ( tool.PlacesMask() ) {
@@ -403,7 +403,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto TerrainGesture::SetPaint( EditorState &state, const renderer::TerrainPaintMapHandle &paint ) -> void {
+    auto TerrainGesture::SetPaint( EditorState &state, const graphics::TerrainPaintMapHandle &paint ) -> void {
         End( state );
 
         if ( StartStroke( state ) ) {
@@ -415,7 +415,7 @@ namespace mikoto::editor {
     }
 
     // Leaves the finished stroke in the terrain, in its layer and in the undo history.
-    auto TerrainGesture::Commit( EditorState &state, const renderer::TerrainMaps &finished ) -> void {
+    auto TerrainGesture::Commit( EditorState &state, const graphics::TerrainMaps &finished ) -> void {
         // The stroke, which owns them, ends here.
         const auto maps{ finished };
 
@@ -432,8 +432,8 @@ namespace mikoto::editor {
         const auto tool{ state.mTerrainTool.GetTool() };
         const auto index{ state.mTerrainTool.mEditLayer };
 
-        if ( auto layers{ landscape->GetEditLayers() }; index < layers.size() && tool != renderer::TerrainTool::eVisibility ) {
-            renderer::AddToTerrainLayer( landscape->GetWorldDescription(), layers[index], mFitted, maps );
+        if ( auto layers{ landscape->GetEditLayers() }; index < layers.size() && tool != graphics::TerrainTool::eVisibility ) {
+            graphics::AddToTerrainLayer( landscape->GetWorldDescription(), layers[index], mFitted, maps );
             const bool isCovered{ eastl::any_of( layers.begin() + index + 1, layers.end(), []( const auto &layer ) { return layer.mIsVisible; } ) };
             landscape->SetEditLayers( eastl::move( layers ) );
 
@@ -442,7 +442,7 @@ namespace mikoto::editor {
             }
         }
 
-        const auto label{ MKT_LOC( tool == renderer::TerrainTool::ePaint ? "undo_terrain_paint" : "undo_terrain_sculpt" ) };
+        const auto label{ MKT_LOC( tool == graphics::TerrainTool::ePaint ? "undo_terrain_paint" : "undo_terrain_sculpt" ) };
         state.mUndo.BeginTransaction( state, label );
         state.mUndo.Push( state, label, eastl::make_unique<TerrainEditCommand>( mActor, eastl::move( mBefore ), CaptureTerrain( *landscape ) ) );
         StitchTerrain( state, *mScene->FindByID( mActor ) );
@@ -459,7 +459,7 @@ namespace mikoto::editor {
         return mStart;
     }
 
-    auto TerrainGesture::GetPlacement() const -> const renderer::TerrainDab & {
+    auto TerrainGesture::GetPlacement() const -> const graphics::TerrainDab & {
         return mPlacement;
     }
 

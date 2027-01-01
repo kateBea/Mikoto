@@ -185,14 +185,14 @@ namespace mikoto::editor {
         const auto &settings{ river.GetComponent<scene::RiverComponent>().GetSettings() };
         auto before{ CaptureTerrain( landscape ) };
         auto layers{ landscape.GetEditLayers() };
-        auto layer{ eastl::find_if( layers.begin(), layers.end(), [&]( const renderer::TerrainEditLayer &candidate ) {
-            return candidate.mKind == renderer::TerrainEditLayerKind::ePath && candidate.mSpline == GetID( river );
+        auto layer{ eastl::find_if( layers.begin(), layers.end(), [&]( const graphics::TerrainEditLayer &candidate ) {
+            return candidate.mKind == graphics::TerrainEditLayerKind::ePath && candidate.mSpline == GetID( river );
         } ) };
 
         if ( layer == layers.end() ) {
             layers.push_back( {
                 .mName = river.GetComponent<scene::TagComponent>().GetTag(),
-                .mKind = renderer::TerrainEditLayerKind::ePath,
+                .mKind = graphics::TerrainEditLayerKind::ePath,
                 .mSpline = GetID( river ),
             } );
             layer = layers.end() - 1;

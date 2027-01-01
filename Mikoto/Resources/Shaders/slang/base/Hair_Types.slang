@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Strand hair records, mirroring Renderer/Hair/HairTypes.hh, and what the
+// Strand hair records, mirroring Graphics/Modules/HairTypes.hh, and what the
 // simulation, raster and traced passes share: root frames, the density grid of each groom and
 // its self-shadowing march.
 

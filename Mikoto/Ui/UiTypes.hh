@@ -26,7 +26,7 @@
 
 #include <Platform/KeyCodes.hh>
 
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/Texture.hh>
 
 namespace mikoto::ui {
 
@@ -100,7 +100,7 @@ namespace mikoto::ui {
 
     /** A texture a draw samples, with how to read it. */
     struct UiTextureRef {
-        renderer::rhi::TextureHandle mTexture{};
+        rhi::TextureHandle mTexture{};
         core::u32 mFlags{};                           /**< kUiTexture* bits */
         eastl::shared_ptr<UiSavedLayer> mSavedLayer{}; /**< what draws it, for a texture made from a layer */
     };
@@ -207,7 +207,7 @@ namespace mikoto::ui {
      * their own, run by the first view that shows it. The texture starts transparent. */
     struct UiSavedLayer {
         UiDrawList mList{};
-        renderer::rhi::TextureHandle mTexture{};
+        rhi::TextureHandle mTexture{};
         std::atomic<bool> mDrawn{};
     };
 

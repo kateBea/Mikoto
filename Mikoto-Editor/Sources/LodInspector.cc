@@ -29,11 +29,12 @@
 #include <Assets/AssetRegistryService.hh>
 #include <Assets/Impostor.hh>
 
-#include <Renderer/Core/ImpostorBaker.hh>
-#include <Renderer/Core/MeshRenderData.hh>
-#include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/Rhi/Utility.hh>
-#include <Renderer/VirtualGeometry/VirtualMesh.hh>
+#include <Graphics/Core/MeshRenderData.hh>
+#include <Graphics/Core/SceneRenderer.hh>
+#include <Graphics/Modules/ImpostorModule.hh>
+#include <Graphics/Modules/VirtualMesh.hh>
+
+#include <Rhi/Utility.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/Camera.hh>
@@ -75,7 +76,7 @@ namespace mikoto::editor {
     }
 
     // The share of the view's height an actor's box takes now, as GetScreenHeight in GeometryCull_Comp.slang.
-    static auto GetScreenHeight( const EditorState &state, const scene::Actor &actor, const renderer::MeshRenderData &mesh ) -> f32 {
+    static auto GetScreenHeight( const EditorState &state, const scene::Actor &actor, const graphics::MeshRenderData &mesh ) -> f32 {
         if ( !state.mEditorCamera || !actor.HasComponent<scene::TransformComponent>() ) {
             return 0.0f;
         }
@@ -116,15 +117,15 @@ namespace mikoto::editor {
     // A level that follows its error takes over where the error is as large as the renderer allows:
     //
     //   h = allowed pixels / view height * box height / error
-    auto GetLevelHeights( const renderer::MeshRenderData &mesh, const renderer::MeshLodSettings &lods, const renderer::SceneRenderSettings &settings ) -> eastl::vector<f32> {
+    auto GetLevelHeights( const graphics::MeshRenderData &mesh, const graphics::MeshLodSettings &lods, const graphics::SceneRenderSettings &settings ) -> eastl::vector<f32> {
         const auto levels{ mesh.GetLods() };
-        const auto viewHeight{ as<f32>( renderer::rhi::GetRenderDimensions( settings.mQuality.mResolution ).y ) };
+        const auto viewHeight{ as<f32>( rhi::GetRenderDimensions( settings.mQuality.mResolution ).y ) };
         const auto size{ mesh.GetBoundsExtent().y * 2.0f };
         eastl::vector<f32> heights( eastl::max<usize>( levels.size(), 1 ), 1.0f );
 
         for ( usize level{ 1 }; level < levels.size(); ++level ) {
             const auto automatic{ levels[level].mError > 0.0f ? settings.mQuality.mLodError / viewHeight * size / levels[level].mError : 1.0f };
-            const auto height{ lods.mMode == renderer::MeshLodMode::eCustom ? lods.mScreenHeights[level] : automatic };
+            const auto height{ lods.mMode == graphics::MeshLodMode::eCustom ? lods.mScreenHeights[level] : automatic };
             heights[level] = glm::clamp( height, kSmallestHeight, heights[level - 1] );
         }
 
@@ -159,7 +160,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto LodInspector::GetBorders( const EditorState &state, const renderer::MeshRenderData &mesh ) const -> Borders {
+    auto LodInspector::GetBorders( const EditorState &state, const graphics::MeshRenderData &mesh ) const -> Borders {
         const auto heights{ GetLevelHeights( mesh, mSettings.mLods, state.mEditorRenderer->GetSettings() ) };
         Borders borders{ .mCount = heights.size() };
         eastl::copy( heights.begin(), heights.end(), borders.mHeights.begin() );
@@ -174,7 +175,7 @@ namespace mikoto::editor {
         }
 
         // Setting heights by hand starts from what the errors gave.
-        if ( static_cast<renderer::MeshLodMode>( mode ) == renderer::MeshLodMode::eCustom ) {
+        if ( static_cast<graphics::MeshLodMode>( mode ) == graphics::MeshLodMode::eCustom ) {
             for ( usize level{ 1 }; level < borders.mCount; ++level ) {
                 if ( mSettings.mLods.mScreenHeights[level] <= 0.0f ) {
                     mSettings.mLods.mScreenHeights[level] = borders.mHeights[level];
@@ -182,7 +183,7 @@ namespace mikoto::editor {
             }
         }
 
-        mSettings.mLods.mMode = static_cast<renderer::MeshLodMode>( mode );
+        mSettings.mLods.mMode = static_cast<graphics::MeshLodMode>( mode );
         return true;
     }
 
@@ -207,7 +208,7 @@ namespace mikoto::editor {
             list->AddLine( { x, origin.y }, { x, origin.y + size.y }, ImGui::GetColorU32( ImGuiCol_Text ), 2.0f );
         }
 
-        if ( mSettings.mLods.mMode != renderer::MeshLodMode::eCustom ) {
+        if ( mSettings.mLods.mMode != graphics::MeshLodMode::eCustom ) {
             return false;
         }
 
@@ -248,7 +249,7 @@ namespace mikoto::editor {
         return true;
     }
 
-    auto LodInspector::DrawLevels( const renderer::MeshRenderData &mesh, const Borders &borders ) const -> void {
+    auto LodInspector::DrawLevels( const graphics::MeshRenderData &mesh, const Borders &borders ) const -> void {
         if ( !ImGui::BeginTable( "##LodLevels", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoSavedSettings ) ) {
             return;
         }
@@ -277,7 +278,7 @@ namespace mikoto::editor {
     }
 
     // Drawn from clusters, whether the mesh has any, and what they take.
-    auto LodInspector::DrawVirtualGeometry( const renderer::MeshRenderData &mesh ) -> bool {
+    auto LodInspector::DrawVirtualGeometry( const graphics::MeshRenderData &mesh ) -> bool {
         bool changed{ DrawSwitchProperty( MKT_LOC( "lod_virtual_geometry" ), mSettings.mVirtualGeometry ) };
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "lod_virtual_geometry_help" ).c_str() );
 
@@ -315,8 +316,8 @@ namespace mikoto::editor {
                 imgui::widget::ItemTooltip( "%s", MKT_LOC( "lod_virtual_geometry_voxels_help" ).c_str() );
             }
         }
-        else if ( mesh.IsSkinned() || mesh.GetIndices().size() / 3 < renderer::kVirtualFewestTriangles ) {
-            ImGui::TextWrapped( "%s", string::Format( fmt::runtime( MKT_LOC( "lod_virtual_geometry_none" ).c_str() ), renderer::kVirtualFewestTriangles ).c_str() );
+        else if ( mesh.IsSkinned() || mesh.GetIndices().size() / 3 < graphics::kVirtualFewestTriangles ) {
+            ImGui::TextWrapped( "%s", string::Format( fmt::runtime( MKT_LOC( "lod_virtual_geometry_none" ).c_str() ), graphics::kVirtualFewestTriangles ).c_str() );
         }
 
         return changed;
@@ -400,7 +401,7 @@ namespace mikoto::editor {
         const bool hasCard{ model && model->GetImpostor() && mSettings.mImpostor.mIsEnabled };
         bool changed{ DrawMode( borders ) };
 
-        if ( mSettings.mLods.mMode == renderer::MeshLodMode::eAutomatic ) {
+        if ( mSettings.mLods.mMode == graphics::MeshLodMode::eAutomatic ) {
             DrawFloatProperty( MKT_LOC( "lod_quality" ), &mSettings.mLods.mQuality, kQualityBounds, "%.2f", true );
             changed |= ImGui::IsItemDeactivatedAfterEdit();
             imgui::widget::ItemTooltip( "%s", MKT_LOC( "lod_quality_help" ).c_str() );
@@ -409,7 +410,7 @@ namespace mikoto::editor {
         changed |= DrawBar( borders, current, hasCard );
         ImGui::TextDisabled( "%s", string::Format( fmt::runtime( MKT_LOC( "lod_now" ).c_str() ), current * kPercent ).c_str() );
 
-        if ( borders.mCount < 2 && mSettings.mLods.mMode != renderer::MeshLodMode::eNone ) {
+        if ( borders.mCount < 2 && mSettings.mLods.mMode != graphics::MeshLodMode::eNone ) {
             ImGui::TextWrapped( "%s", MKT_LOC( "lod_too_small" ).c_str() );
         }
 

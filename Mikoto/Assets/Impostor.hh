@@ -25,8 +25,8 @@
 
 #include <Assets/Image.hh>
 
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Texture.hh>
 
 namespace mikoto::asset {
 
@@ -68,7 +68,7 @@ namespace mikoto::asset {
         MKT_NODISCARD static auto Load( const filesystem::Path &model ) -> core::Ref<Impostor>;
         auto Save( const filesystem::Path &model ) const -> bool;
 
-        auto CreateTextures( renderer::rhi::IGpuDevice &device ) -> void;
+        auto CreateTextures( rhi::IGpuDevice &device ) -> void;
 
         MKT_NODISCARD auto GetDescription() const -> const ImpostorDescription &;
         /** The sphere around the model, in its own space: center, radius. */
@@ -77,8 +77,8 @@ namespace mikoto::asset {
 
         /** Eight bytes per picture: how wide it is in each eighth of its height, from below. */
         MKT_NODISCARD auto GetRows() const -> const eastl::vector<core::u64> &;
-        MKT_NODISCARD auto GetColor() const -> const renderer::rhi::TextureHandle &;
-        MKT_NODISCARD auto GetSurface() const -> const renderer::rhi::TextureHandle &;
+        MKT_NODISCARD auto GetColor() const -> const rhi::TextureHandle &;
+        MKT_NODISCARD auto GetSurface() const -> const rhi::TextureHandle &;
         MKT_NODISCARD auto GetMemoryBytes() const -> core::usize;
 
         ~Impostor() override = default;
@@ -91,8 +91,8 @@ namespace mikoto::asset {
 
         ImageHandle mColorImage{};
         ImageHandle mSurfaceImage{};
-        renderer::rhi::TextureHandle mColor{};
-        renderer::rhi::TextureHandle mSurface{};
+        rhi::TextureHandle mColor{};
+        rhi::TextureHandle mSurface{};
     };
 
     using ImpostorHandle = core::Ref<Impostor>;

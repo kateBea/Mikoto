@@ -46,7 +46,7 @@ namespace mikoto::editor {
             eastl::string error{};
 
             try {
-                texture = asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D );
+                texture = asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, rhi::TextureDimension::eTexture2D );
 
                 if ( !texture.IsReady() ) {
                     MKT_THROW_RUNTIME_ERROR( "Preview environment could not be loaded." );
@@ -87,7 +87,7 @@ namespace mikoto::editor {
         return false;
     }
 
-    auto PreviewEnvironment::Poll( renderer::rhi::TextureHandle &texture ) -> bool {
+    auto PreviewEnvironment::Poll( rhi::TextureHandle &texture ) -> bool {
         asset::AssetHandle<asset::Texture> handle{};
 
         if ( !Poll( handle ) ) {

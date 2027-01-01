@@ -26,13 +26,13 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Renderer/Core/RenderQuality.hh>
+#include <Graphics/Core/QualityDescription.hh>
 
 namespace mikoto::platform {
     class IWindow;
 }
 
-namespace mikoto::renderer {
+namespace mikoto::graphics {
     struct SceneRenderSettings;
 }
 
@@ -111,7 +111,7 @@ namespace mikoto::scripting {
         /** Frames per second at most; 0 is no cap. */
         core::i32 mFrameCap{};
 
-        renderer::RenderQuality mPreset{ renderer::RenderQuality::eHigh };
+        graphics::RenderQuality mPreset{ graphics::RenderQuality::eHigh };
 
         // Shadows and occlusion.
         GameShadowQuality mShadowQuality{ GameShadowQuality::eMedium };
@@ -154,13 +154,13 @@ namespace mikoto::scripting {
         MKT_NODISCARD static auto GetDefaults() -> const GameSettingsValues &;
 
         /** Takes the project's quality as the defaults; call it before Load. */
-        static auto SetProject( const renderer::SceneRenderSettings &project ) -> void;
+        static auto SetProject( const graphics::SceneRenderSettings &project ) -> void;
 
         /** Takes @p values, applies them and counts a revision. */
         static auto Set( const GameSettingsValues &values ) -> void;
 
-        /** The values that a preset stands for ( renderer::QualityDescription ), the rest of @p base kept. */
-        MKT_NODISCARD static auto WithPreset( GameSettingsValues base, renderer::RenderQuality preset ) -> GameSettingsValues;
+        /** The values that a preset stands for ( graphics::QualityDescription ), the rest of @p base kept. */
+        MKT_NODISCARD static auto WithPreset( GameSettingsValues base, graphics::RenderQuality preset ) -> GameSettingsValues;
 
         /** Counts every change, so renderers know to apply the settings again. */
         MKT_NODISCARD static auto GetRevision() -> core::u64;
@@ -185,7 +185,7 @@ namespace mikoto::scripting {
         /** The game's renderer settings: @p settings ( the project's ) with the quality values the
          * player changed over them.
          */
-        static auto ApplyTo( renderer::SceneRenderSettings &settings ) -> void;
+        static auto ApplyTo( graphics::SceneRenderSettings &settings ) -> void;
 
         /** Whether the GPU can trace rays, so RayTracedShadows can be on. */
         MKT_NODISCARD static auto IsRayTracingSupported() -> bool;

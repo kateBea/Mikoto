@@ -15,7 +15,7 @@
 #ifndef MIKOTO_LENS_DISTORTION_HELPERS
 #define MIKOTO_LENS_DISTORTION_HELPERS
 
-// Sampling ABI mirrors renderer::LensDistortionParameters.
+// Sampling ABI mirrors graphics::LensDistortionParameters.
 struct LensDistortionData {
     float4 mCoefficients;// Artistic kx/ky/unused or calibrated k1/k2/k3; w enables.
     float4 mTangentialCenter;// p1, p2, UV center.

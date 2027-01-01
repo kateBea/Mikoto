@@ -43,7 +43,7 @@
 
 #include <Logging/Logger.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 #include <Scene/SpriteSheet.hh>
 
@@ -239,6 +239,11 @@ namespace mikoto::scene {
         }
     }
 
+    auto SpriteSheet::Clear() -> void {
+        sSheets.clear();
+        ++sRevision;
+    }
+
     auto SpriteSheet::GetRevision() -> core::u64 {
         return sRevision;
     }
@@ -419,7 +424,7 @@ namespace mikoto::scene {
         return mLook;
     }
 
-    auto SpriteSheet::GetTexture( const SpriteLook look ) const -> renderer::rhi::TextureHandle {
+    auto SpriteSheet::GetTexture( const SpriteLook look ) const -> rhi::TextureHandle {
         // A drawing's picture exists only here, whatever its look.
         const bool isDrawing{ mPixels || asset::IsAsepriteFile( mImagePath ) };
 
@@ -434,11 +439,11 @@ namespace mikoto::scene {
         }
 
         if ( !mTexture && !mImagePath.IsEmpty() ) {
-            mTexture = asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( mImagePath, renderer::rhi::TextureDimension::eTexture2D );
+            mTexture = asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( mImagePath, rhi::TextureDimension::eTexture2D );
         }
 
         const auto resource{ mTexture ? mTexture.GetIfReady() : nullptr };
-        return resource ? resource->GetResource() : renderer::rhi::TextureHandle{};
+        return resource ? resource->GetResource() : rhi::TextureHandle{};
     }
 
     // Transparent pixels are often black, and a hard edge is still blended across one pixel of the screen: it would get a dark
@@ -475,7 +480,7 @@ namespace mikoto::scene {
         }
     }
 
-    auto SpriteSheet::GetNormals() const -> renderer::rhi::TextureHandle {
+    auto SpriteSheet::GetNormals() const -> rhi::TextureHandle {
         static constexpr core::cstr kNormalsSuffix{ "_n" };
 
         if ( !mHasTriedNormals ) {
@@ -497,7 +502,7 @@ namespace mikoto::scene {
         }
 
         const auto resource{ mNormals ? mNormals.GetIfReady() : nullptr };
-        return resource ? resource->GetResource() : renderer::rhi::TextureHandle{};
+        return resource ? resource->GetResource() : rhi::TextureHandle{};
     }
 
     auto SpriteSheet::GetOutline( const SpriteFrame &frame ) const -> eastl::span<const OutlineEdge> {
@@ -566,8 +571,8 @@ namespace mikoto::scene {
         return Pixels{ .mSize = { image->mWidth, image->mHeight }, .mTexels = { first, first + bytes } };
     }
 
-    auto SpriteSheet::MakePixelTexture() const -> renderer::rhi::TextureHandle {
-        auto *rendering{ renderer::RenderSystem::GetPtr() };
+    auto SpriteSheet::MakePixelTexture() const -> rhi::TextureHandle {
+        auto *rendering{ graphics::RenderSystem::GetPtr() };
 
         // A server has no pictures to show.
         if ( !rendering || !rendering->GetGpuDevice() ) {
@@ -580,12 +585,12 @@ namespace mikoto::scene {
             auto pixels{ ReadPixels() };
             SpreadColors( pixels.mSize, pixels.mTexels );
 
-            auto texture{ device->CreateTexture( renderer::rhi::TextureCreateDescription{}
+            auto texture{ device->CreateTexture( rhi::TextureCreateDescription{}
                 .SetName( "Sprite pixels" )
                 .SetWidth( pixels.mSize.x )
                 .SetHeight( pixels.mSize.y )
-                .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource | renderer::rhi::TextureUsageFlagsBits::CopyDest )
+                .SetDimensions( rhi::TextureDimension::eTexture2D )
+                .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::CopyDest )
                 .SetFormat( asset::GetTextureFormat( asset::ImageFormat::eRGBA8_UINT ) ) ) };
 
             asset::TextureUploader uploads{ *device };

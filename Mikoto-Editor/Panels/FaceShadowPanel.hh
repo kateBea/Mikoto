@@ -36,7 +36,7 @@
 
 #include <Panels/Panel.hh>
 
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/Texture.hh>
 
 namespace mikoto::editor {
     class BackgroundTasks;
@@ -84,7 +84,7 @@ namespace mikoto::editor {
 
         /** A picture made on the processor, and what it was made from. */
         struct Picture {
-            renderer::rhi::TextureHandle mTexture{};
+            rhi::TextureHandle mTexture{};
             core::u64 mRevision{};
         };
 

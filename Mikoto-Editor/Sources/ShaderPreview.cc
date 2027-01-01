@@ -32,10 +32,11 @@
 
 #include <Material/SurfaceMaterial.hh>
 
-#include <Renderer/Core/LightUnits.hh>
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Core/ShaderLibrary.hh>
-#include <Renderer/Core/WorldRenderState.hh>
+#include <FrameGraph/ShaderLibrary.hh>
+
+#include <Graphics/Core/Light.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Core/WorldRenderState.hh>
 
 #include <Scene/Component.hh>
 
@@ -44,7 +45,7 @@
 namespace mikoto::editor {
 
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
     using shaders::ShaderEntryStage;
     using shaders::ShaderValueType;
 

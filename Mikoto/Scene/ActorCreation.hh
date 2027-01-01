@@ -19,6 +19,7 @@
 
 #include <ankerl/unordered_dense.h>
 
+#include <EASTL/functional.h>
 #include <EASTL/optional.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
@@ -31,8 +32,8 @@
 
 #include <Material/Material.hh>
 
-#include <Renderer/Core/Light.hh>
-#include <Renderer/Text/Font.hh>
+#include <Graphics/Core/Light.hh>
+#include <Graphics/Modules/Font.hh>
 
 #include <Scene/Actor.hh>
 
@@ -50,10 +51,10 @@ namespace mikoto::scene {
         ActorType mEntityType{ ActorType::eEmpty };
 
         /** Light config */
-        renderer::LightType mLightType{ renderer::LightType::eDirectional };
+        graphics::LightType mLightType{ graphics::LightType::eDirectional };
 
         // Text config
-        renderer::FontHandle mFont{};
+        graphics::FontHandle mFont{};
         bool mIsWorldText{ false };
 
         core::f32 mTextSize{ 12.0f };
@@ -120,8 +121,8 @@ namespace mikoto::scene {
         /** Gives @p actor a model's mesh and the material it was imported with, unless it has one. */
         auto AttachMesh( Actor &actor, asset::ModelHandle model, core::i32 index ) -> void;
 
-        /** Forgets the imported materials of models no actor holds. */
-        auto ReleaseModels( const ankerl::unordered_dense::set<const asset::Model *> &resident ) -> void;
+        /** Forgets the imported materials of each model for which @p isUnused is true. */
+        auto ReleaseModels( const eastl::function<bool( const asset::Model * )> &isUnused ) -> void;
 
         /** Drops a queued creation; true when there was one. */
         auto Cancel( core::u64 actorID ) -> bool;

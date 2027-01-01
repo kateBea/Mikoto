@@ -16,8 +16,8 @@
 #include <algorithm>
 #include <array>
 
-#if MIKOTO_MODULE_RENDERER
-    #include <Renderer/Core/SceneRenderer.hh>
+#if MIKOTO_MODULE_GRAPHICS
+#include <Graphics/Core/SceneRenderer.hh>
 #endif
 
 #include <Scripting/Game/GameRendering.hh>
@@ -29,36 +29,36 @@ namespace mikoto::scripting {
     static GameRenderingValues sProject{};
     static core::u64 sRevision{ 1 };
 
-#if MIKOTO_MODULE_RENDERER
+#if MIKOTO_MODULE_GRAPHICS
     // By GameRenderView.
     static constexpr std::array kViews{
-        renderer::FinalImageType::eTonemap_Output,
-        renderer::FinalImageType::eVisibilityBuffer,
-        renderer::FinalImageType::eLevelsOfDetail,
-        renderer::FinalImageType::eVirtualClusters,
-        renderer::FinalImageType::eVirtualLevels,
-        renderer::FinalImageType::eTriangleSize,
-        renderer::FinalImageType::eShadowPages,
-        renderer::FinalImageType::eLightContributionOverlay,
-        renderer::FinalImageType::eAmbientLight,
-        renderer::FinalImageType::eDenoiserColor,
-        renderer::FinalImageType::eMotion,
-        renderer::FinalImageType::eShadowTexels,
-        renderer::FinalImageType::eShadowKept,
-        renderer::FinalImageType::eShadowTiles,
-        renderer::FinalImageType::eExposureColors,
-        renderer::FinalImageType::eDepthOfField,
+        graphics::FinalImageType::eTonemap_Output,
+        graphics::FinalImageType::eVisibilityBuffer,
+        graphics::FinalImageType::eLevelsOfDetail,
+        graphics::FinalImageType::eVirtualClusters,
+        graphics::FinalImageType::eVirtualLevels,
+        graphics::FinalImageType::eTriangleSize,
+        graphics::FinalImageType::eShadowPages,
+        graphics::FinalImageType::eLightContributionOverlay,
+        graphics::FinalImageType::eAmbientLight,
+        graphics::FinalImageType::eDenoiserColor,
+        graphics::FinalImageType::eMotion,
+        graphics::FinalImageType::eShadowTexels,
+        graphics::FinalImageType::eShadowKept,
+        graphics::FinalImageType::eShadowTiles,
+        graphics::FinalImageType::eExposureColors,
+        graphics::FinalImageType::eDepthOfField,
     };
 
     // By GameDenoiser, from eAutomatic on.
     static constexpr std::array kDenoisers{
-        renderer::DenoiserBackend::eAutomatic,
-        renderer::DenoiserBackend::eNrd,
-        renderer::DenoiserBackend::eOidn,
-        renderer::DenoiserBackend::eDlss,
+        graphics::DenoiserBackend::eAutomatic,
+        graphics::DenoiserBackend::eNrd,
+        graphics::DenoiserBackend::eOidn,
+        graphics::DenoiserBackend::eDlss,
     };
 
-    static auto GetDenoiser( const renderer::DenoiserSettings &settings ) -> GameDenoiser {
+    static auto GetDenoiser( const graphics::DenoiserSettings &settings ) -> GameDenoiser {
         if ( !settings.mEnabled ) {
             return GameDenoiser::eOff;
         }
@@ -72,17 +72,17 @@ namespace mikoto::scripting {
         return sValues;
     }
 
-    auto GameRendering::SetProject( const renderer::SceneRenderSettings &project ) -> void {
+    auto GameRendering::SetProject( const graphics::SceneRenderSettings &project ) -> void {
         sProject = {};
 
-#if MIKOTO_MODULE_RENDERER
+#if MIKOTO_MODULE_GRAPHICS
         const auto &traced{ project.mRayTracing };
         sProject = {
             .mPathTracing = traced.mPathTracingEnabled,
-            .mDeferredShading = project.mShadingPath == renderer::ShadingPath::eDeferred,
+            .mDeferredShading = project.mShadingPath == graphics::ShadingPath::eDeferred,
             .mVirtualGeometry = project.mVirtualGeometryEnabled,
             .mLodError = project.mQuality.mLodError,
-            .mVirtualShadowMaps = project.mShadowMethod == renderer::ShadowMethod::eVirtual,
+            .mVirtualShadowMaps = project.mShadowMethod == graphics::ShadowMethod::eVirtual,
             .mContactShadows = project.mContactShadowsEnabled,
             .mSampledLamps = traced.mSampledLampsEnabled,
             .mRayTracedReflections = traced.mReflectionsEnabled,
@@ -115,8 +115,8 @@ namespace mikoto::scripting {
         return sRevision;
     }
 
-    auto GameRendering::ApplyTo( renderer::SceneRenderSettings &settings ) -> void {
-#if MIKOTO_MODULE_RENDERER
+    auto GameRendering::ApplyTo( graphics::SceneRenderSettings &settings ) -> void {
+#if MIKOTO_MODULE_GRAPHICS
         // What scripts left alone keeps what the project and the player have.
         const auto apply{ []( const auto GameRenderingValues::*member, auto &&change ) {
             if ( sValues.*member != sProject.*member ) {
@@ -129,26 +129,26 @@ namespace mikoto::scripting {
 
         apply( &GameRenderingValues::mPathTracing, [&]( const bool value ) { traced.mPathTracingEnabled = value && canTrace; } );
         apply( &GameRenderingValues::mDeferredShading, [&]( const bool value ) {
-            settings.mShadingPath = value ? renderer::ShadingPath::eDeferred : renderer::ShadingPath::eForward;
+            settings.mShadingPath = value ? graphics::ShadingPath::eDeferred : graphics::ShadingPath::eForward;
         } );
         apply( &GameRenderingValues::mVirtualGeometry, [&]( const bool value ) { settings.mVirtualGeometryEnabled = value; } );
         apply( &GameRenderingValues::mLodError, [&]( const core::f32 value ) { settings.mQuality.mLodError = value; } );
 
         apply( &GameRenderingValues::mVirtualShadowMaps, [&]( const bool value ) {
-            settings.mShadowMethod = value ? renderer::ShadowMethod::eVirtual : renderer::ShadowMethod::eConventional;
+            settings.mShadowMethod = value ? graphics::ShadowMethod::eVirtual : graphics::ShadowMethod::eConventional;
         } );
         apply( &GameRenderingValues::mContactShadows, [&]( const bool value ) { settings.mContactShadowsEnabled = value; } );
         apply( &GameRenderingValues::mSampledLamps, [&]( const bool value ) { traced.mSampledLampsEnabled = value; } );
         apply( &GameRenderingValues::mRayTracedReflections, [&]( const bool value ) { traced.mReflectionsEnabled = value && canTrace; } );
         apply( &GameRenderingValues::mIndirectLight, [&]( const GameIndirectLight value ) {
             if ( value != GameIndirectLight::eRayTraced || canTrace ) {
-                traced.mIndirectLighting = static_cast<renderer::IndirectLighting>( value );
+                traced.mIndirectLighting = static_cast<graphics::IndirectLighting>( value );
             }
         } );
-        apply( &GameRenderingValues::mFogQuality, [&]( const GameFogQuality value ) { settings.mFogQuality = static_cast<renderer::FogQuality>( value ); } );
+        apply( &GameRenderingValues::mFogQuality, [&]( const GameFogQuality value ) { settings.mFogQuality = static_cast<graphics::FogQuality>( value ); } );
 
         apply( &GameRenderingValues::mPathSamples, [&]( const core::i32 value ) {
-            traced.mPathSampleBudget = renderer::PathSampleBudget::eFixed;
+            traced.mPathSampleBudget = graphics::PathSampleBudget::eFixed;
             traced.mPathSamplesPerFrame = static_cast<core::u32>( std::max( value, 1 ) );
         } );
         apply( &GameRenderingValues::mDenoiser, [&]( const GameDenoiser value ) {
@@ -160,7 +160,7 @@ namespace mikoto::scripting {
         } );
 
         apply( &GameRenderingValues::mTemporalQuality, [&]( const GameTemporalQuality value ) {
-            settings.mTemporalAntiAliasing.mQuality = static_cast<renderer::TemporalQuality>( value );
+            settings.mTemporalAntiAliasing.mQuality = static_cast<graphics::TemporalQuality>( value );
         } );
         apply( &GameRenderingValues::mMotionBlur, [&]( const core::f32 value ) {
             settings.mMotionBlur = { .mEnabled = value > 0.0f, .mShutterAngle = value };

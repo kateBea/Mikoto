@@ -37,7 +37,7 @@
 
 #include <Memory/BufferSpan.hh>
 
-#include <Renderer/RayTracing/RayTracing.hh>
+#include <Graphics/Modules/RayTracing.hh>
 
 #include <Text/LocalizationService.hh>
 
@@ -53,7 +53,7 @@ namespace mikoto::editor {
     using namespace mikoto::core;
 
     // The resolutions a reference renders at, and their names in the combo.
-    static constexpr renderer::rhi::RenderResolution kResolutions[]{ renderer::rhi::RenderResolution::e720P, renderer::rhi::RenderResolution::e1080P };
+    static constexpr rhi::RenderResolution kResolutions[]{ rhi::RenderResolution::e720P, rhi::RenderResolution::e1080P };
     static constexpr cstr kResolutionNames[]{ "1280 x 720", "1920 x 1080" };
     static constexpr i32 kDefaultResolution{ 0 };
 
@@ -120,7 +120,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto ReferenceRenderPanel::GetResolution() const -> renderer::rhi::RenderResolution {
+    auto ReferenceRenderPanel::GetResolution() const -> rhi::RenderResolution {
         return kResolutions[glm::clamp( mResolutionIndex, 0, static_cast<i32>( std::size( kResolutions ) ) - 1 )];
     }
 
@@ -158,7 +158,7 @@ namespace mikoto::editor {
                 MKT_THROW_RUNTIME_ERROR( "The golden has no R, G and B channels." );
             }
 
-            mGolden = renderer::ReferenceImage{ .mWidth = exr.mWidth, .mHeight = exr.mHeight, .mRgb = eastl::move( rgb ) };
+            mGolden = graphics::ReferenceImage{ .mWidth = exr.mWidth, .mHeight = exr.mHeight, .mRgb = eastl::move( rgb ) };
 
             f32 samples{};
             const bool hasCamera{ ParseFloat3( exr.FindAttribute( kPositionAttribute ), mGoldenInfo.mPosition ) &&
@@ -182,7 +182,7 @@ namespace mikoto::editor {
 
         try {
             asset::ExrImage exr{ .mWidth = mRender->mWidth, .mHeight = mRender->mHeight };
-            exr.AddRgb( {}, mRender->mRgb.data(), renderer::kReferenceChannels );
+            exr.AddRgb( {}, mRender->mRgb.data(), graphics::kReferenceChannels );
             AddReferenceAovLayers( exr, *mRender );
             exr.mAttributes = {
                 { kSamplesAttribute, string::Format( "{}", mRenderInfo.mSamples ) },
@@ -201,7 +201,7 @@ namespace mikoto::editor {
             mGoldenError.clear();
             mConvergence.clear();
             mComparison.reset();
-            mErrorMap = renderer::rhi::TextureHandle::CreateEmpty();
+            mErrorMap = rhi::TextureHandle::CreateEmpty();
             MKT_CORE_LOGGER_INFO( "Saved the golden image {}.", path.GetC_Str() );
         } catch ( const std::exception &error ) {
             mGoldenError = error.what();
@@ -219,7 +219,7 @@ namespace mikoto::editor {
             .mPosition = goldenPose ? mGoldenInfo.mPosition : camera.GetPosition(),
             .mForward = goldenPose ? mGoldenInfo.mForward : camera.GetTargetForward(),
             .mVerticalFieldOfView = goldenPose ? mGoldenInfo.mFieldOfView : camera.GetFOV(),
-            .mResolution = renderer::rhi::GetRenderDimensions( GetResolution() ),
+            .mResolution = rhi::GetRenderDimensions( GetResolution() ),
             .mSamples = static_cast<u32>( mTargetSamples ),
             .mMaxDepth = mState->mEditorRenderer ? mState->mEditorRenderer->GetSettings().mRayTracing.mPathMaxBounces : PbrtExportView{}.mMaxDepth,
         };
@@ -249,11 +249,11 @@ namespace mikoto::editor {
                     mRenderer->Shutdown();
                 }
 
-                mRenderer = renderer::ISceneRenderer::Create()
+                mRenderer = graphics::ISceneRenderer::Create()
                     .SetName( "Reference render" )
                     .SetDevice( mDevice )
-                    .SetQuality( renderer::QualityDescription{}.SetResolution( resolution ).SetAntiAliasing( renderer::AntiAliasing::eNone ) )
-                    .SetFlags( renderer::SceneRendererFlagsBits::EnableCaptures )
+                    .SetQuality( graphics::QualityDescription{}.SetResolution( resolution ).SetAntiAliasing( graphics::AntiAliasing::eNone ) )
+                    .SetFlags( graphics::SceneRendererFlagsBits::EnableCaptures )
                     .Build();
                 mRenderer->Initialize();
                 mRendererResolution = resolution;
@@ -268,22 +268,22 @@ namespace mikoto::editor {
         // tracer on and nothing after the accumulation that would change it: no denoiser.
         // Compare raster keeps the editor's raster settings instead: what it measures is the
         // view as users see it.
-        auto settings{ mState->mEditorRenderer ? mState->mEditorRenderer->GetSettings() : renderer::SceneRenderSettings{} };
+        auto settings{ mState->mEditorRenderer ? mState->mEditorRenderer->GetSettings() : graphics::SceneRenderSettings{} };
         settings.mQuality.mResolution = resolution;
         settings.mRayTracing.mPathTracingEnabled = mode == RenderMode::ePathTraced;
         settings.mRayTracing.mPathMaxSamples = static_cast<u32>( mTargetSamples );
         settings.mRayTracing.mPathSamplesPerFrame = static_cast<u32>( mSamplesPerFrame );
         settings.mRayTracing.mClustersEnabled = false;// every triangle counts here
         settings.mRayTracing.mStartsOver = true;
-        settings.mRayTracing.mPathSampleBudget = renderer::PathSampleBudget::eFixed;
+        settings.mRayTracing.mPathSampleBudget = graphics::PathSampleBudget::eFixed;
         settings.mRayTracing.mPathAovsEnabled = true;// saved beside the beauty ( SaveGolden )
         settings.mDenoiser.mEnabled = false;
-        settings.mView.mFinalImage = renderer::FinalImageType::eTonemap_Output;
+        settings.mView.mFinalImage = graphics::FinalImageType::eTonemap_Output;
         mRenderer->ApplySettings( settings );
 
         // The editor camera's lens and look, posed where the golden was rendered when asked to.
         static_cast<scene::Camera &>( mCamera ) = static_cast<const scene::Camera &>( *mState->mEditorCamera );
-        const auto dimensions{ renderer::rhi::GetRenderDimensions( resolution ) };
+        const auto dimensions{ rhi::GetRenderDimensions( resolution ) };
         mCamera.SetViewportSize( static_cast<f32>( dimensions.x ), static_cast<f32>( dimensions.y ) );
 
         if ( mGolden && mUseGoldenCamera ) {
@@ -307,7 +307,7 @@ namespace mikoto::editor {
         mRender.reset();
         mComparison.reset();
         mComparisonError.clear();
-        mErrorMap = renderer::rhi::TextureHandle::CreateEmpty();
+        mErrorMap = rhi::TextureHandle::CreateEmpty();
         mConvergence.clear();
         mCapture = CaptureKind::eNone;
         mNextCheckpoint = 1;
@@ -344,9 +344,8 @@ namespace mikoto::editor {
             return;
         }
 
-        const auto &diagnostics{ GetDiagnostics( *mRenderer ) };
         const auto target{ static_cast<u32>( mTargetSamples ) };
-        const auto before{ diagnostics.GetPathSampleCount() };
+        const auto before{ ReadStatistics( *mRenderer ).mPathSamples };
 
         // Raster settles for a fixed number of frames ( its temporal filters ), then is read once.
         if ( mMode == RenderMode::eRaster ) {
@@ -401,7 +400,7 @@ namespace mikoto::editor {
 
         // The copy is of this frame, so its count is the one after it.
         if ( request != CaptureKind::eNone ) {
-            mCaptureSamples = diagnostics.GetPathSampleCount();
+            mCaptureSamples = ReadStatistics( *mRenderer ).mPathSamples;
         }
 
         if ( auto image{ capture->TakeReferenceCapture() } ) {
@@ -409,7 +408,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto ReferenceRenderPanel::OnCaptured( renderer::ReferenceImage image ) -> void {
+    auto ReferenceRenderPanel::OnCaptured( graphics::ReferenceImage image ) -> void {
         const auto kind{ mCapture };
         mCapture = CaptureKind::eNone;
 
@@ -485,7 +484,7 @@ namespace mikoto::editor {
         ImGui::DragInt( PropertyLabel( MKT_LOC( "reference_render_samples" ) ).c_str(), &mTargetSamples, 16.0f, 1, kMaxTargetSamples, "%d", ImGuiSliderFlags_AlwaysClamp );
 
         ImGui::SliderInt( PropertyLabel( MKT_LOC( "reference_render_samples_per_frame" ) ).c_str(), &mSamplesPerFrame, 1,
-            static_cast<i32>( renderer::RayTracingConfiguration::kMaxPathSamplesPerFrame ), "%d", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic );
+            static_cast<i32>( graphics::RayTracingConfiguration::kMaxPathSamplesPerFrame ), "%d", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic );
 
         ImGui::BeginDisabled( !mGolden );
         DrawSwitchProperty( MKT_LOC( "reference_render_golden_camera" ), mUseGoldenCamera );
@@ -516,7 +515,7 @@ namespace mikoto::editor {
             ImGui::EndDisabled();
             imgui::widget::TooltipText( MKT_LOC( "reference_render_compare_raster_tooltip" ) );
 
-            const auto size{ renderer::rhi::GetRenderDimensions( GetResolution() ) };
+            const auto size{ rhi::GetRenderDimensions( GetResolution() ) };
             ImGui::BeginDisabled( !mGolden || mGolden->mWidth != size.x || mGolden->mHeight != size.y );
 
             if ( ImGui::Button( ( eastl::string{ ICON_FA_TABLE " " } + MKT_LOC( "denoiser_table" ) ).c_str() ) ) {
@@ -600,13 +599,13 @@ namespace mikoto::editor {
             return;
         }
 
-        const auto &diagnostics{ GetDiagnostics( *mRenderer ) };
-        const auto samples{ diagnostics.GetPathSampleCount() };
+        const auto statistics{ ReadStatistics( *mRenderer ) };
+        const auto samples{ statistics.mPathSamples };
         const auto target{ static_cast<u32>( mTargetSamples ) };
         const auto overlay{ string::Format( "{} / {} spp", samples, target ) };
         ImGui::ProgressBar( static_cast<f32>( samples ) / static_cast<f32>( target ), { -1.0f, 0.0f }, overlay.c_str() );
 
-        if ( const auto &error{ diagnostics.GetRayTracingError() }; !error.empty() ) {
+        if ( const auto &error{ statistics.mRayTracingError }; !error.empty() ) {
             ImGui::TextColored( { 1.0f, 0.4f, 0.4f, 1.0f }, "%s", error.c_str() );
         }
     }
@@ -641,7 +640,7 @@ namespace mikoto::editor {
         }
 
         // The render as the view presents it, and FLIP's error map beside it.
-        const auto image{ mRenderer && mPhase != Phase::eIdle ? mRenderer->GetFinalImage() : renderer::rhi::TextureHandle{} };
+        const auto image{ mRenderer && mPhase != Phase::eIdle ? mRenderer->GetFinalImage() : rhi::TextureHandle{} };
 
         if ( image ) {
             const auto aspect{ static_cast<f32>( image->GetHeight() ) / static_cast<f32>( image->GetWidth() ) };

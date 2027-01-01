@@ -44,7 +44,7 @@ namespace mikoto::editor {
     auto DrawVolumeMaterial( material::VolumeMaterial& material ) -> bool;
 
     /** Rows for bloom, on a page of settings. */
-    auto DrawBloomRows( SettingsForm &form, bool &isEnabled, renderer::BloomLook &settings, const renderer::BloomSettings &standard ) -> void;
+    auto DrawBloomRows( SettingsForm &form, bool &isEnabled, graphics::BloomLook &settings, const graphics::BloomSettings &standard ) -> void;
 
     auto DrawPostProcessBloom( material::PostProcessMaterial& material ) -> bool;
     auto DrawPostProcessChromaticAberration( material::PostProcessMaterial& material ) -> bool;

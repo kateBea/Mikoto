@@ -26,7 +26,7 @@
 
 #include <Math/Math.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 #include <Text/LocalizationService.hh>
 
@@ -233,7 +233,7 @@ namespace mikoto::editor {
 
         u64 processBytes{};
 
-        if ( const auto *device{ renderer::RenderSystem::Get()->GetGpuDevice() } ) {
+        if ( const auto *device{ graphics::RenderSystem::Get()->GetGpuDevice() } ) {
             const auto process{ device->GetProcessMemoryUsage() };
             processBytes = process.mAvailable ? process.mLocalBytes : device->GetMemoryUsage();
             pool.mTotalBytes = device->GetMemoryTotal();

@@ -18,6 +18,7 @@
 
 #include <EASTL/algorithm.h>
 #include <EASTL/optional.h>
+#include <EASTL/sort.h>
 #include <EASTL/string_view.h>
 #include <EASTL/unique_ptr.h>
 #include <EASTL/utility.h>
@@ -44,7 +45,7 @@
 
 #include <Physics/PhysicsSceneBridge.hh>
 
-#include <Renderer/Core/WorldRenderState.hh>
+#include <Graphics/Core/WorldRenderState.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/Component.hh>
@@ -87,6 +88,11 @@ namespace mikoto::scene {
     auto World::GetCookedCells() const -> const eastl::optional<CookedCells> & {
         return mCookedCells;
     }
+
+    static constexpr core::u32 kNoTransform{ ~core::u32{} };
+
+    // Looking only at what moved pays off while no more than one in this many did.
+    static constexpr core::usize kFewMovedShare{ 8 };
 
     static auto OnMeshRendererAdded( entt::registry &reg, entt::entity e ) -> void {
         MKT_BEGIN_PROFILER();
@@ -206,6 +212,12 @@ namespace mikoto::scene {
         observeGeometry.template operator()<FadedComponent>();
         observeGeometry.template operator()<VideoComponent>();
         observeGeometry.template operator()<TextureRenderComponent>();
+
+        // These keep a mesh loaded wherever it is ( MeshResidency ).
+        mRegistry.on_construct<MeshColliderComponent>().connect<&World::OnGeometryDataChanged>( this );
+        mRegistry.on_destroy<MeshColliderComponent>().connect<&World::OnGeometryDataChanged>( this );
+        mRegistry.on_construct<RigidBodyComponent>().connect<&World::OnGeometryDataChanged>( this );
+        mRegistry.on_destroy<RigidBodyComponent>().connect<&World::OnGeometryDataChanged>( this );
 
         MKT_BEGIN_PROFILER();
 
@@ -374,6 +386,7 @@ namespace mikoto::scene {
         NotifyHierarchyChanged( true );
         mStatistics = {};
         mCreation.Clear();
+        mResidency.Clear();
     }
 
     World::~World() {
@@ -554,25 +567,25 @@ namespace mikoto::scene {
         }
     }
 
-    auto World::SetToneMapping( renderer::ToneMapper type ) -> void {
+    auto World::SetToneMapping( graphics::ToneMapper type ) -> void {
         MKT_BEGIN_PROFILER();
         const core::i32 value{ static_cast<core::i32>( type ) };
-        mToneMapping = value >= 0 && value < static_cast<core::i32>( renderer::ToneMapper::eCount )
+        mToneMapping = value >= 0 && value < static_cast<core::i32>( graphics::ToneMapper::eCount )
                            ? type
-                           : renderer::ToneMapper::eAces;
+                           : graphics::ToneMapper::eAces;
     }
 
-    auto World::GetToneMapping() const -> renderer::ToneMapper {
+    auto World::GetToneMapping() const -> graphics::ToneMapper {
         MKT_BEGIN_PROFILER();
         return mToneMapping;
     }
 
-    auto World::SetAtmosphereSettings( const renderer::AtmosphereSettings &settings ) -> void {
+    auto World::SetAtmosphereSettings( const graphics::AtmosphereSettings &settings ) -> void {
         mAtmosphereSettings = settings;
         mAtmosphereSettings.Sanitize();
     }
 
-    auto World::GetAtmosphereSettings() const -> const renderer::AtmosphereSettings & {
+    auto World::GetAtmosphereSettings() const -> const graphics::AtmosphereSettings & {
         return mAtmosphereSettings;
     }
 
@@ -586,12 +599,12 @@ namespace mikoto::scene {
         core::f32 sunBrightness{};
 
         for ( const auto [entity, tag, transform, light]: mRegistry.view<const TagComponent, const TransformComponent, const LightComponent>().each() ) {
-            if ( !tag.IsActive() || light.GetActiveType() != renderer::LightType::eDirectional ) {
+            if ( !tag.IsActive() || light.GetActiveType() != graphics::LightType::eDirectional ) {
                 continue;
             }
 
             // Light direction points away from the sun.
-            const auto &directional{ light.Get<renderer::DirectionalLight>() };
+            const auto &directional{ light.Get<graphics::DirectionalLight>() };
             const core::float3 axis{ transform.GetWorldTransform() * core::float4{ directional.GetDirection(), 0.0f } };
             const core::f32 lengthSquared{ glm::dot( axis, axis ) };
 
@@ -1521,10 +1534,95 @@ namespace mikoto::scene {
             }
         }
 
+        // From the back, so that siblings keep their order.
+        const auto total{ mTransformEntities.size() };
+        mFirstChildren.assign( total, kNoTransform );
+        mNextSiblings.assign( total, kNoTransform );
+
+        for ( auto index{ total }; index-- > 0; ) {
+            if ( const auto parent{ mTransformParents[index] }; parent != kNoTransformParent ) {
+                mNextSiblings[index] = mFirstChildren[parent];
+                mFirstChildren[parent] = static_cast<core::u32>( index );
+            }
+
+            const auto entity{ entt::to_entity( mTransformEntities[index] ) };
+
+            if ( entity >= mTransformPlaces.size() ) {
+                mTransformPlaces.resize( core::usize{ entity } + 1, kNoTransform );
+            }
+
+            mTransformPlaces[entity] = static_cast<core::u32>( index );
+        }
+
         mTransformOrderDirty = false;
     }
 
     auto World::UpdateWorldTransformations() -> void {
+        MKT_BEGIN_PROFILER();
+        const auto moved{ mGeometryChanges->GetMoved() };
+
+        if ( mTransformOrderDirty || moved.size() > mTransformEntities.size() / kFewMovedShare ) {
+            UpdateEveryTransform();
+        }
+        else if ( !moved.empty() ) {
+            UpdateMovedTransforms( moved );
+        }
+
+        mGeometryChanges->ClearMoved();
+    }
+
+    auto World::UpdateMovedTransforms( const eastl::span<const entt::entity> moved ) -> void {
+        mMovedPlaces.clear();
+
+        for ( const auto entity: moved ) {
+            const auto index{ entt::to_entity( entity ) };
+            const auto place{ index < mTransformPlaces.size() ? mTransformPlaces[index] : kNoTransform };
+
+            // Without a place are those that no hierarchy reaches, such as a part whose actor is gone.
+            if ( place < mTransformEntities.size() && mTransformEntities[place] == entity ) {
+                if ( const auto *transform{ mRegistry.try_get<TransformComponent>( entity ) } ) {
+                    mLocalPoses[place] = transform->GetLocalPose();
+                    mMovedPlaces.push_back( place );
+                }
+            }
+        }
+
+        // Parents come before their children in the order.
+        eastl::sort( mMovedPlaces.begin(), mMovedPlaces.end() );
+
+        for ( const auto top: mMovedPlaces ) {
+            const auto *transform{ mRegistry.try_get<TransformComponent>( mTransformEntities[top] ) };
+
+            // One above it moved as well and took it along.
+            if ( !transform || !transform->mTransformDirty ) {
+                continue;
+            }
+
+            // Everything below it, down before sideways. Then back up to where a sibling is left.
+            for ( core::usize place{ top };; ) {
+                const auto parent{ mTransformParents[place] };
+                mWorldPoses[place] = parent == kNoTransformParent ? mLocalPoses[place] : mWorldPoses[parent].Compose( mLocalPoses[place] );
+                PublishTransform( place );
+
+                if ( mFirstChildren[place] != kNoTransform ) {
+                    place = mFirstChildren[place];
+                    continue;
+                }
+
+                while ( place != top && mNextSiblings[place] == kNoTransform ) {
+                    place = mTransformParents[place];
+                }
+
+                if ( place == top ) {
+                    break;
+                }
+
+                place = mNextSiblings[place];
+            }
+        }
+    }
+
+    auto World::UpdateEveryTransform() -> void {
         MKT_BEGIN_PROFILER();
         const bool rebuilt{ mTransformOrderDirty };
 
@@ -1559,27 +1657,34 @@ namespace mikoto::scene {
             return;
         }
 
-        // Preserve the existing component-facing world matrix API, publishing
-        // only changed results. Publishing must not mark local data dirty again.
         for ( core::usize index{}; index < count; ++index ) {
             if ( mTransformDirty[index] ) {
-                if ( auto *transform{ mRegistry.try_get<TransformComponent>( mTransformEntities[index] ) } ) {
-                    const auto &pose{ mWorldPoses[index] };
-                    const auto relative{ pose.ToRelativeMatrix( mOrigin ) };
-
-                    if ( transform->mWorldPosition != pose.mPosition || transform->mWorldTransform != relative ) {
-                        transform->mWorldPosition = pose.mPosition;
-                        transform->mWorldTransform = relative;
-                        transform->mWorldRevision = TransformComponent::NextWorldRevision();
-                        // Publish after parent propagation. Every changed child
-                        // queues its own GPU record, including hierarchy edits.
-                        mGeometryChanges->Notify( mTransformEntities[index], false );
-                    }
-
-                    transform->mTransformDirty = false;
-                }
+                PublishTransform( index );
             }
         }
+    }
+
+    // Only changed results are published, and that must not mark local data dirty again.
+    auto World::PublishTransform( const core::usize place ) -> void {
+        auto *transform{ mRegistry.try_get<TransformComponent>( mTransformEntities[place] ) };
+
+        if ( !transform ) {
+            return;
+        }
+
+        const auto &pose{ mWorldPoses[place] };
+        const auto relative{ pose.ToRelativeMatrix( mOrigin ) };
+
+        if ( transform->mWorldPosition != pose.mPosition || transform->mWorldTransform != relative ) {
+            transform->mWorldPosition = pose.mPosition;
+            transform->mWorldTransform = relative;
+            transform->mWorldRevision = TransformComponent::NextWorldRevision();
+            // Publish after parent propagation. Every changed child
+            // queues its own GPU record, including hierarchy edits.
+            mGeometryChanges->Notify( mTransformEntities[place], false );
+        }
+
+        transform->mTransformDirty = false;
     }
 
     auto World::SetOrigin( const core::double3 &origin ) -> void {
@@ -1640,13 +1745,13 @@ namespace mikoto::scene {
         return mGeometryChanges;
     }
 
-    auto World::GetGeometryCache() const -> eastl::shared_ptr<renderer::SceneGeometryCache> & {
+    auto World::GetGeometryCache() const -> eastl::shared_ptr<graphics::SceneGeometryCache> & {
         return mGeometryCache;
     }
 
-    auto World::GetRenderState() const -> core::Ref<renderer::WorldRenderState> {
+    auto World::GetRenderState() const -> core::Ref<graphics::WorldRenderState> {
         if ( mRenderState.IsEmpty() ) {
-            mRenderState = core::Ref<renderer::WorldRenderState>::New( this );
+            mRenderState = core::Ref<graphics::WorldRenderState>::New( this );
         }
 
         return mRenderState;

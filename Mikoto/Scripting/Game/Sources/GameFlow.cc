@@ -27,7 +27,7 @@
 
 #include <Engine/RuntimeConsole.hh>
 
-#include <Renderer/Gui/Canvas.hh>
+#include <Graphics/Modules/Canvas.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/World.hh>
@@ -283,13 +283,13 @@ namespace mikoto::scripting {
         canvas.SetSortOrder( kFadeSortOrder );
         canvas.SetReferenceSize( kFadeReferenceSize );
 
-        renderer::CanvasCommand quad{};
+        graphics::CanvasCommand quad{};
         quad.mName = eastl::string{ kFadeElementName };
-        quad.mType = renderer::CanvasCommandType::eQuad;
+        quad.mType = graphics::CanvasCommandType::eQuad;
         quad.mTransform.mAnchorMin = { 0.0f, 0.0f };
         quad.mTransform.mAnchorMax = { 1.0f, 1.0f };
-        quad.mTransform.mLayoutMode = renderer::CanvasLayoutMode::eStretched;
-        quad.mColor = renderer::rhi::Color{ mFadeColor };
+        quad.mTransform.mLayoutMode = graphics::CanvasLayoutMode::eStretched;
+        quad.mColor = rhi::Color{ mFadeColor };
         quad.mVisible = false;
         quad.mInteractable = false;
         ( void )canvas.AddElement( eastl::move( quad ) );
@@ -452,7 +452,7 @@ namespace mikoto::scripting {
         auto &canvas{ actor->GetComponent<scene::CanvasComponent>().GetCanvas() };
 
         if ( auto *quad{ canvas.FindElement( canvas.FindElement( kFadeElementName ) ) } ) {
-            quad->mColor = renderer::rhi::Color{ core::float4{ mFadeColor.x, mFadeColor.y, mFadeColor.z, mFadeColor.w * mFadeAmount } };
+            quad->mColor = rhi::Color{ core::float4{ mFadeColor.x, mFadeColor.y, mFadeColor.z, mFadeColor.w * mFadeAmount } };
             quad->mVisible = mFadeAmount > 0.0f;
         }
     }

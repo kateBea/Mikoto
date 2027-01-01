@@ -31,7 +31,7 @@
 
 #include <Material/SurfaceMaterial.hh>
 
-#include <Renderer/Core/MeshRenderData.hh>
+#include <Graphics/Core/MeshRenderData.hh>
 
 #include <Scene/Component.hh>
 
@@ -87,15 +87,15 @@ namespace mikoto::editor {
 
     // One stream of a mesh, copied: its bytes may lie at any address.
     template<typename T>
-    MKT_NODISCARD static auto ReadStream( const renderer::MeshRenderData &mesh, const renderer::MeshStream stream ) -> eastl::vector<T> {
+    MKT_NODISCARD static auto ReadStream( const graphics::MeshRenderData &mesh, const graphics::MeshStream stream ) -> eastl::vector<T> {
         eastl::vector<T> values( mesh.GetVertexCount() );
         std::memcpy( values.data(), mesh.GetAttributes().data() + mesh.GetOffsets()[static_cast<usize>( stream )], values.size() * sizeof( T ) );
         return values;
     }
 
     // Texture coordinates as the shaders read a texture ( RasterMaterialTextures::GetUv ).
-    MKT_NODISCARD static auto ReadUvs( const renderer::MeshRenderData &mesh, const SurfaceMaterial &material, const MapType type ) -> eastl::vector<float2> {
-        auto uvs{ ReadStream<float2>( mesh, material.GetUvSet( type ) == 0 ? renderer::MeshStream::UV0 : renderer::MeshStream::UV1 ) };
+    MKT_NODISCARD static auto ReadUvs( const graphics::MeshRenderData &mesh, const SurfaceMaterial &material, const MapType type ) -> eastl::vector<float2> {
+        auto uvs{ ReadStream<float2>( mesh, material.GetUvSet( type ) == 0 ? graphics::MeshStream::UV0 : graphics::MeshStream::UV1 ) };
         const auto &tiling{ material.GetUvTransform() };
         const auto rows{ material.GetTextureTransformRows( type ) };
 
@@ -123,7 +123,7 @@ namespace mikoto::editor {
         const auto &mesh{ *node->GetRenderData() };
         const auto place{ toHead * GetModeledPlace( actor, *node ) };
         const auto turn{ glm::transpose( glm::inverse( float3x3{ place } ) ) };
-        const auto normals{ ReadStream<float3>( mesh, renderer::MeshStream::Normal ) };
+        const auto normals{ ReadStream<float3>( mesh, graphics::MeshStream::Normal ) };
         const auto positions{ mesh.GetPositions() };
         const auto indices{ mesh.GetIndices() };
         const auto firstVertex{ static_cast<u32>( model.mPlaces.size() ) };

@@ -54,8 +54,8 @@
 
 #include <Particles/ParticleMaterial.hh>
 #include <Material/PostProcessMaterial.hh>
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/UserShaders/UserShaderResources.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Modules/UserShaderWorld.hh>
 #include <Material/SkyboxMaterial.hh>
 #include <Material/TextMaterial.hh>
 #include <Material/Utility.hh>
@@ -72,8 +72,8 @@ namespace mikoto::editor {
     using namespace asset;
     using namespace filesystem;
     using namespace material;
-    using namespace renderer;
-    using namespace renderer::rhi;
+    using namespace graphics;
+    using namespace rhi;
 
     // Initial split of the graph column when the generated code is shown beside the canvas.
     static constexpr core::f32 kGraphColumnWeight{ 0.6f };
@@ -103,7 +103,7 @@ namespace mikoto::editor {
         } );
 
         // Keep this viewport's output independent of browser thumbnail jobs.
-        mRenderer = renderer::ThumbnailRenderer::Create( renderer::ThumbnailRendererCreateInfo{}
+        mRenderer = graphics::ThumbnailRenderer::Create( graphics::ThumbnailRendererCreateInfo{}
                 .SetName( "Material Editor Preview" )
                 .SetDevice( mDevice ) );
         mRenderer->Initialize();
@@ -157,7 +157,7 @@ namespace mikoto::editor {
             try {
                 model = MeshFactory::Get()->ImportModel( ModelLoadDescription{
                     .mFile = filesystem::FileHandle::New( path ),
-                    .mApi = renderer::rhi::GraphicsAPI::eVulkan,
+                    .mApi = rhi::GraphicsAPI::eVulkan,
                     .mExtractTextures = true } );
 
                 if ( !model || !model->GetMeshNodeCount() ) {
@@ -248,7 +248,7 @@ namespace mikoto::editor {
 
                 if ( mEnvironment.Poll( mPreviewEnvironmentAsset ) ) {
                     const auto environment{ mPreviewEnvironmentAsset.GetIfReady() };
-                    mPreview.mEnvironment = environment ? environment->GetResource() : renderer::rhi::TextureHandle{};
+                    mPreview.mEnvironment = environment ? environment->GetResource() : rhi::TextureHandle{};
                     mPreviewDirty = true;
                 }
             }
@@ -829,7 +829,7 @@ namespace mikoto::editor {
             }
 
             // An effect of the project needs what a picture doesn't have: depth, normals, time.
-            if ( post && post->GetCategory() == material::PostProcessMaterialCategory::eCustom && renderer::HasUserTables() ) {
+            if ( post && post->GetCategory() == material::PostProcessMaterialCategory::eCustom && graphics::HasUserTables() ) {
                 if ( !mShaderPreview ) {
                     mShaderPreview = eastl::make_unique<ShaderPreview>( mDevice, *mEditorState );
                 }
@@ -1370,7 +1370,7 @@ namespace mikoto::editor {
                         const auto path{ OpenFileDialog( { { MKT_LOC( "material_editor_image" ).c_str(), "hdr,png,jpg,jpeg,tga,exr,ktx2" } } ) };
 
                         if ( !path.IsEmpty() ) {
-                            auto texture{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) };
+                            auto texture{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, rhi::TextureDimension::eTexture2D ) };
 
                             if ( !texture.IsReady() ) {
                                 MKT_THROW_RUNTIME_ERROR( MKT_LOC( "material_editor_could_not_load_skybox_image" ).c_str() );

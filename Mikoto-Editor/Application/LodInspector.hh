@@ -28,7 +28,7 @@
 
 #include <Assets/AssetModel.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 
 namespace mikoto::scene {
     class Actor;
@@ -40,7 +40,7 @@ namespace mikoto::editor {
     struct EditorState;
 
     /** Below which share of the view's height each level of a mesh is drawn; the first is 1. */
-    MKT_NODISCARD auto GetLevelHeights( const renderer::MeshRenderData &mesh, const renderer::MeshLodSettings &lods, const renderer::SceneRenderSettings &settings ) -> eastl::vector<core::f32>;
+    MKT_NODISCARD auto GetLevelHeights( const graphics::MeshRenderData &mesh, const graphics::MeshLodSettings &lods, const graphics::SceneRenderSettings &settings ) -> eastl::vector<core::f32>;
 
     /** The levels side by side from filling the view to a dot, and at the end the card, which is drawn below its height. */
     auto DrawLevelBar( const ImVec2 &origin, const ImVec2 &size, eastl::span<const core::f32> heights, core::f32 card = 0.0f ) -> void;
@@ -59,7 +59,7 @@ namespace mikoto::editor {
 
         /** Where each level starts, as shares of the view's height; entry 0 is 1. */
         struct Borders {
-            eastl::array<core::f32, renderer::kMeshMaxLods + 1> mHeights{};
+            eastl::array<core::f32, graphics::kMeshMaxLods + 1> mHeights{};
             core::usize mCount{};
         };
 
@@ -71,11 +71,11 @@ namespace mikoto::editor {
 
         auto DrawMode( const Borders &borders ) -> bool;
         auto DrawBar( const Borders &borders, core::f32 current, bool hasCard ) -> bool;
-        auto DrawLevels( const renderer::MeshRenderData &mesh, const Borders &borders ) const -> void;
-        auto DrawVirtualGeometry( const renderer::MeshRenderData &mesh ) -> bool;
+        auto DrawLevels( const graphics::MeshRenderData &mesh, const Borders &borders ) const -> void;
+        auto DrawVirtualGeometry( const graphics::MeshRenderData &mesh ) -> bool;
         auto DrawCard( EditorState &state, const scene::MeshComponent &component ) -> bool;
 
-        MKT_NODISCARD auto GetBorders( const EditorState &state, const renderer::MeshRenderData &mesh ) const -> Borders;
+        MKT_NODISCARD auto GetBorders( const EditorState &state, const graphics::MeshRenderData &mesh ) const -> Borders;
 
     private:
         filesystem::Path mModel{};

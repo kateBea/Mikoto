@@ -25,13 +25,13 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/ReflectionProbes/ReflectionProbeWorld.hh>
+#include <Graphics/Modules/ReflectionProbeWorld.hh>
 
 #include <Scene/Components/ReflectionProbeComponent.hh>
 #include <Scene/SceneCamera.hh>
 #include <Scene/WorldSystem.hh>
 
-namespace mikoto::renderer {
+namespace mikoto::graphics {
     class ISceneRenderer;
 }
 
@@ -52,7 +52,7 @@ namespace mikoto::scene {
      *  - Every frame probes, again as soon as their capture finishes.
      *
      * A bake is a capture whose cube is saved to `<scene>.probes/<actor id>.ktx2`, stamped with the
-     * settings it was made with ( renderer::ReflectionProbeBakeFile ).
+     * settings it was made with ( graphics::ReflectionProbeBakeFile ).
      */
     class ReflectionProbeSystem final : public WorldSystem {
     public:
@@ -100,7 +100,7 @@ namespace mikoto::scene {
             core::u32 mFace{};
             CaptureKey mKey{};
             CaptureSettings mSettings{};
-            eastl::optional<renderer::ReflectionProbeBakeFile> mBake{};
+            eastl::optional<graphics::ReflectionProbeBakeFile> mBake{};
         };
 
     private:
@@ -111,10 +111,10 @@ namespace mikoto::scene {
         /** Reads a baked probe's file. False when the probe has to be captured. */
         auto LoadBake( World &world, core::u64 probe, const CaptureKey &key ) -> bool;
 
-        MKT_NODISCARD static auto GetBakeFile( const World &world, core::u64 probe, const CaptureKey &key ) -> renderer::ReflectionProbeBakeFile;
+        MKT_NODISCARD static auto GetBakeFile( const World &world, core::u64 probe, const CaptureKey &key ) -> graphics::ReflectionProbeBakeFile;
 
         // The world's capture view for a face size and slot, if it hasn't rendered this frame yet.
-        MKT_NODISCARD auto GetRenderer( World &world, ReflectionProbeResolution resolution, core::u32 slot ) -> renderer::ISceneRenderer *;
+        MKT_NODISCARD auto GetRenderer( World &world, ReflectionProbeResolution resolution, core::u32 slot ) -> graphics::ISceneRenderer *;
 
     private:
         eastl::deque<core::u64> mQueue{};
@@ -123,7 +123,7 @@ namespace mikoto::scene {
 
         // Each slot's face camera; its view borrows it until its next capture.
         // Default-initialized: SceneCamera's default constructor is explicit, which `{}` can't call.
-        eastl::array<SceneCamera, renderer::kReflectionProbeFaceCount> mCameras;
+        eastl::array<SceneCamera, graphics::kReflectionProbeFaceCount> mCameras;
     };
 }// namespace mikoto::scene
 

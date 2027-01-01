@@ -38,8 +38,8 @@
 
 #include <Panels/ShaderPanel.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/UserShaders/UserShaderResources.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Modules/UserShaderWorld.hh>
 
 #include <Scripting/Behaviour/ProjectScripts.hh>
 
@@ -48,7 +48,7 @@
 namespace mikoto::editor {
 
     using namespace mikoto::core;
-    using renderer::UserShaderState;
+    using graphics::UserShaderState;
     using shaders::ShaderEntryStage;
 
     static constexpr ImVec2 kPanelSize{ 1100.0f, 680.0f };
@@ -111,7 +111,7 @@ namespace mikoto::editor {
 
     auto ShaderPanel::Open( const filesystem::Path &path ) -> void {
         mPath = path;
-        mShader = renderer::RenderSystem::Get().GetUserShaders()->Load( path );
+        mShader = graphics::RenderSystem::Get().GetUserShaders()->Load( path );
         mRevision = 0;
         mError.clear();
         mSource.ClearMarkers();
@@ -126,7 +126,7 @@ namespace mikoto::editor {
 
     auto ShaderPanel::RefreshShader() -> void {
         // The library forgets its shaders with the project.
-        mShader = renderer::RenderSystem::Get().GetUserShaders()->Load( mPath );
+        mShader = graphics::RenderSystem::Get().GetUserShaders()->Load( mPath );
 
         try {
             const auto file{ filesystem::FileService::Get()->LoadFile( mPath ) };
@@ -189,7 +189,7 @@ namespace mikoto::editor {
 
     auto ShaderPanel::OnRender( const f32 timeStep ) -> void {
         // The preview needs what the forward renderer has.
-        auto *shaders{ renderer::HasUserTables() ? renderer::RenderSystem::Get().GetUserShaders() : nullptr };
+        auto *shaders{ graphics::HasUserTables() ? graphics::RenderSystem::Get().GetUserShaders() : nullptr };
 
         if ( const auto requested{ mState->mOpen.mShader.Take() } ) {
             mPanelIsVisible = true;
@@ -255,8 +255,8 @@ namespace mikoto::editor {
     }
 
     auto ShaderPanel::DrawFile( const filesystem::Path &path ) -> void {
-        const auto known{ renderer::RenderSystem::Get().GetUserShaders()->GetShaders() };
-        const auto shader{ eastl::find_if( known.begin(), known.end(), [&path]( const renderer::UserShaderHandle &candidate ) {
+        const auto known{ graphics::RenderSystem::Get().GetUserShaders()->GetShaders() };
+        const auto shader{ eastl::find_if( known.begin(), known.end(), [&path]( const graphics::UserShaderHandle &candidate ) {
             return candidate->GetPath() == path;
         } ) };
         const bool hasFailed{ shader != known.end() && ( *shader )->GetState() == UserShaderState::eFailed };

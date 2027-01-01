@@ -227,7 +227,7 @@ namespace mikoto::editor {
         const auto image{ handle.GetIfReady() };
         const auto edit{ DrawTextureSlot( {
             .mName = MKT_LOC( key ),
-            .mTexture = image ? image->GetResource() : renderer::rhi::TextureHandle{},
+            .mTexture = image ? image->GetResource() : rhi::TextureHandle{},
             .mPath = handle.GetRef().GetPath(),
         } ) };
 

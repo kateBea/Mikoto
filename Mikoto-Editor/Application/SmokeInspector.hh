@@ -20,7 +20,7 @@
 
 #include <Core/Core.hh>
 
-#include <Renderer/Smoke/SmokeClipImport.hh>
+#include <Graphics/Modules/Smoke.hh>
 
 namespace mikoto::scene {
     class Actor;
@@ -41,8 +41,8 @@ namespace mikoto::editor {
 
     private:
         /** Files chosen, not imported yet. */
-        renderer::SmokeClipImportSettings mSettings{};
-        eastl::unique_ptr<renderer::SmokeClipImport> mImport{};
+        graphics::SmokeClipImportSettings mSettings{};
+        eastl::unique_ptr<graphics::SmokeClipImport> mImport{};
         core::u64 mActor{}; /**< whose clip it will be */
     };
 }// namespace mikoto::editor

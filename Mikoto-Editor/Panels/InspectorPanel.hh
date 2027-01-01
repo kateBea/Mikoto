@@ -34,7 +34,7 @@
 
 #include <Panels/Panel.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/Actor.hh>
@@ -77,7 +77,7 @@ namespace mikoto::editor {
 
         struct TextureRenderOptions {
             core::u64 mEntity{};
-            renderer::SceneRenderSettings mSettings{};
+            graphics::SceneRenderSettings mSettings{};
         };
 
         struct ComponentUiInfo {

@@ -328,7 +328,7 @@ namespace mikoto::editor {
     auto ExportPanel::DrawIcon( const float size ) -> void {
         if ( mIconFile != mSettings.mIcon ) {
             mIconFile = mSettings.mIcon;
-            mIcon = mIconFile.IsEmpty() ? renderer::rhi::TextureHandle{} : LoadPreviewTexture( mDevice, mIconFile, "Icon of the game" );
+            mIcon = mIconFile.IsEmpty() ? rhi::TextureHandle{} : LoadPreviewTexture( mDevice, mIconFile, "Icon of the game" );
         }
 
         const auto minimum{ ImGui::GetCursorScreenPos() };

@@ -63,9 +63,10 @@
 #include <Layers/NetworkDebugLayer.hh>
 #endif
 
-#include <Renderer/Rhi/Types.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
+
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Types.hh>
 
 #include <Text/LocalizationService.hh>
 
@@ -73,7 +74,7 @@ using namespace mikoto::core;
 using namespace mikoto::editor;
 using namespace mikoto::platform;
 using namespace mikoto::filesystem;
-using namespace mikoto::renderer;
+using namespace mikoto::graphics;
 
 mikoto::editor::EditorApp* gApplication{ nullptr };
 
@@ -88,7 +89,7 @@ eastl::string gStartupError{};
 eastl::string gPreferredGraphicsApi{};
 
 // From a restart for a project; empty when the editor was started by hand.
-eastl::optional<mikoto::renderer::rhi::GraphicsAPI> gRestartGraphicsApi{};
+eastl::optional<mikoto::rhi::GraphicsAPI> gRestartGraphicsApi{};
 
 constexpr eastl::string_view kConfigPath{ "app-config.toml" };
 mikoto::editor::BaseConfiguration gConfiguration{};
@@ -397,7 +398,7 @@ auto InitWindow() -> bool {
         .mTitle = gConfiguration.Get<eastl::string>( "application.title", "Mikoto - Engine" ),
         .mWidth = gConfiguration.Get<mikoto::core::i32>( "application.width", defaultWidth ),
         .mHeight = gConfiguration.Get<mikoto::core::i32>( "application.height", defaultHeight ),
-        .mBackend = gRestartGraphicsApi ? *gRestartGraphicsApi : mikoto::renderer::rhi::InferAPI( graphicsApi ),
+        .mBackend = gRestartGraphicsApi ? *gRestartGraphicsApi : mikoto::rhi::InferAPI( graphicsApi ),
         .mResizable = gConfiguration.Get<bool>( "application.resizable" ),
         .mCustomTitleBar = true,
         .mStartHidden = gSplash != nullptr,
@@ -444,7 +445,7 @@ auto InitializeMainLayers() -> void {
 // The device is gone, and with it the editor's own windows: the operating system says what happened.
 auto ShowGpuCrash() -> void {
     MKT_BEGIN_PROFILER();
-    auto* render{ mikoto::renderer::RenderSystem::GetPtr() };
+    auto* render{ mikoto::graphics::RenderSystem::GetPtr() };
     auto* device{ render ? render->GetGpuDevice() : nullptr };
 
     if ( !device ) {

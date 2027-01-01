@@ -15,7 +15,7 @@
 // A terrain's ground: one height per point of a regular grid, 16 bits or a float, with the
 // numbers that turn it into metres. Every reader of terrain goes through these functions.
 //
-// CPU mirror: TerrainGrid in Renderer/Terrain/TerrainGrid.hh.
+// CPU mirror: TerrainGrid in Graphics/Modules/TerrainGrid.hh.
 
 #pragma once
 

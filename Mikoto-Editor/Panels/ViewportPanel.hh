@@ -47,10 +47,11 @@
 
 #include <Panels/Panel.hh>
 
-#include <Renderer/ForwardRenderer/Passes/MousePickingModule.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Texture.hh>
-#include <Renderer/Rhi/Types.hh>
+#include <Graphics/Modules/SelectionModule.hh>
+
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Texture.hh>
+#include <Rhi/Types.hh>
 
 #include <Scene/World.hh>
 
@@ -64,7 +65,7 @@ namespace mikoto::editor {
         EditorState *mState{};
 
         core::u32 mInstanceId{ 1 };
-        renderer::rhi::IGpuDevice *mGpuDevice{};
+        rhi::IGpuDevice *mGpuDevice{};
 
         eastl::string mGroup{ "Other" };
         bool mIsToggleable{ true };
@@ -92,7 +93,7 @@ namespace mikoto::editor {
 
         auto SetGizmoType( imgui::GizmoType type ) -> void;
         auto SetGizmoMode( imgui::GizmoMode mode ) -> void;
-        auto SetTexture( renderer::rhi::TextureHandle texture ) -> void;
+        auto SetTexture( rhi::TextureHandle texture ) -> void;
 
         auto SetEnableUtilityOverlay( bool enable ) -> void;
         auto SetEnablePerformanceOverlay( bool enable ) -> void;
@@ -267,7 +268,7 @@ namespace mikoto::editor {
         auto ApplyPickingResult() -> void;
 
         /** Asks for the actor under a click, or the next one behind it when the last click was here too. */
-        MKT_NODISCARD auto RequestStackedPick( const renderer::ReadPixelViewportInfo &viewport ) -> bool;
+        MKT_NODISCARD auto RequestStackedPick( const graphics::ReadPixelViewportInfo &viewport ) -> bool;
 
         /** Remembers what a click hit; a click past the last actor starts over from the front.
          * @return False when the result is not final: the front was asked for again. */
@@ -416,11 +417,11 @@ namespace mikoto::editor {
 
     private:
         EditorState *mEditorState{};
-        renderer::rhi::IGpuDevice *mGpuDevice{};
+        rhi::IGpuDevice *mGpuDevice{};
 
         core::u32 mInstanceId{ 1 };
 
-        renderer::rhi::TextureHandle mColorImage{};
+        rhi::TextureHandle mColorImage{};
         IconSet mIcons;
 
         core::f32 mViewportWidth{ 1920 };
@@ -518,14 +519,14 @@ namespace mikoto::editor {
         // Clicks on one spot step from the front actor to those behind it: the actors already
         // stepped through, and what has to stay as it was for the next click to go on.
         eastl::vector<core::u64> mPickStack{};
-        renderer::ReadPixelViewportInfo mPickStackViewport{};
+        graphics::ReadPixelViewportInfo mPickStackViewport{};
         core::float4x4 mPickStackView{ 1.0f };
         const scene::World *mPickStackScene{};
         core::RevisionTracked::Revision mPickStackRevision{};
 
         // Corners of a selection rectangle waiting to be read.
-        renderer::ReadPixelViewportInfo mPendingRectangleFirst{};
-        renderer::ReadPixelViewportInfo mPendingRectangleLast{};
+        graphics::ReadPixelViewportInfo mPendingRectangleFirst{};
+        graphics::ReadPixelViewportInfo mPendingRectangleLast{};
 
         // Selection rectangle: its scene and corners.
         const scene::World *mBoxScene{};
@@ -552,7 +553,7 @@ namespace mikoto::editor {
 
         filesystem::Path mAnimationDropPath{};
         scene::WorldHandle mAnimationDropWorld{};
-        renderer::ReadPixelViewportInfo mAnimationDropViewport{};
+        graphics::ReadPixelViewportInfo mAnimationDropViewport{};
         bool mPickForAnimation{};
 
         // A texture dropped onto the viewport.
@@ -585,7 +586,7 @@ namespace mikoto::editor {
         const scene::World *mMaterialDropScene{};
 
         asset::AssetHandle<asset::Material> mMaterialRequest{};
-        renderer::ReadPixelViewportInfo mMaterialDropViewport{};
+        graphics::ReadPixelViewportInfo mMaterialDropViewport{};
 
         // The actor under it.
         core::u32 mMaterialTargetID{};

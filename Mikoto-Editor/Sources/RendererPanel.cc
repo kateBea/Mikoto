@@ -35,13 +35,14 @@
 
 #include <Panels/RendererPanel.hh>
 
-#include <Renderer/Core/GpuProfileSummary.hh>
-#include <Renderer/Core/RenderContext.hh>
-#include <Renderer/Core/RenderSystem.hh>
+#include <FrameGraph/GpuProfileSummary.hh>
+
+#include <Graphics/Core/RenderContext.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 namespace mikoto::editor {
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     // In font sizes.
     static constexpr f32 kListWidth{ 13.0f };
@@ -135,7 +136,7 @@ namespace mikoto::editor {
     // What went wrong, and what still takes a moment.
     auto RendererPanel::DrawProblems() const -> void {
         const auto &renderer{ *mEditorState->mEditorRenderer };
-        const auto &diagnostics{ GetDiagnostics( renderer ) };
+        const auto statistics{ ReadStatistics( renderer ) };
 
         if ( renderer.IsPreparing() ) {
             ImGui::TextDisabled( "%s", MKT_LOC( "renderer_preparing" ).c_str() );
@@ -144,11 +145,11 @@ namespace mikoto::editor {
         ImGui::PushStyleColor( ImGuiCol_Text, imgui::GetColor( imgui::ThemeColor::eError ) );
 
         // A failed rebuild keeps the previous graph running: say so, or settings look ignored.
-        if ( const auto &error{ diagnostics.GetRenderStateError() }; !error.empty() ) {
+        if ( const auto &error{ statistics.mGraphError }; !error.empty() ) {
             ImGui::TextWrapped( "%s %s", MKT_LOC( "renderer_settings_not_applied" ).c_str(), error.c_str() );
         }
 
-        if ( const auto &error{ diagnostics.GetRayTracingError() }; !error.empty() ) {
+        if ( const auto &error{ statistics.mRayTracingError }; !error.empty() ) {
             ImGui::TextWrapped( "%s", error.c_str() );
         }
 

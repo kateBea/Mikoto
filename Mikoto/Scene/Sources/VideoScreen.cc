@@ -18,7 +18,7 @@
 
 #include <Logging/Logger.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 #include <Scene/Components/VideoScreen.hh>
 
@@ -33,7 +33,7 @@ namespace mikoto::scene {
             return;
         }
 
-        auto *renderer{ renderer::RenderSystem::GetPtr() };
+        auto *renderer{ graphics::RenderSystem::GetPtr() };
 
         if ( !renderer || !renderer->GetGpuDevice() ) {
             return;

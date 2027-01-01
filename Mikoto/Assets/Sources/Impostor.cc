@@ -432,13 +432,13 @@ namespace mikoto::asset {
         return result;
     }
 
-    auto Impostor::CreateTextures( renderer::rhi::IGpuDevice &device ) -> void {
+    auto Impostor::CreateTextures( rhi::IGpuDevice &device ) -> void {
         TextureUploader uploads{ device };
 
         const auto create{ [&]( const ImageHandle &image, cstr name ) {
             auto texture{ device.CreateTexture( DescribeTexture( *image )
                 .SetName( name )
-                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) ) };
+                .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource ) ) };
             uploads.Write( texture, *image );
             return texture;
         } };
@@ -464,11 +464,11 @@ namespace mikoto::asset {
         return mRows;
     }
 
-    auto Impostor::GetColor() const -> const renderer::rhi::TextureHandle & {
+    auto Impostor::GetColor() const -> const rhi::TextureHandle & {
         return mColor;
     }
 
-    auto Impostor::GetSurface() const -> const renderer::rhi::TextureHandle & {
+    auto Impostor::GetSurface() const -> const rhi::TextureHandle & {
         return mSurface;
     }
 

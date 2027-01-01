@@ -21,7 +21,7 @@
 
 #include <Assets/AssetTexture.hh>
 
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/Texture.hh>
 
 namespace mikoto::asset {
 
@@ -33,7 +33,7 @@ namespace mikoto::asset {
         return *this;
     }
 
-    auto TextureLoadDescription::SetDimensions( renderer::rhi::TextureDimension dim ) -> TextureLoadDescription& {
+    auto TextureLoadDescription::SetDimensions( rhi::TextureDimension dim ) -> TextureLoadDescription& {
         MKT_BEGIN_PROFILER();
         mDimension = dim;
         return *this;
@@ -43,7 +43,7 @@ namespace mikoto::asset {
         return static_cast<core::u32>( mKind ) + ( mIsStreamed ? static_cast<core::u32>( TextureKind::eCount ) : 0u );
     }
 
-    Texture::Texture( core::Ref<renderer::rhi::ITexture> resource, AssetRef<Texture> reference, TextureKind kind )
+    Texture::Texture( core::Ref<rhi::ITexture> resource, AssetRef<Texture> reference, TextureKind kind )
         : mReference{ eastl::move( reference ) },
           mResource{ eastl::move( resource ) },
           mKind{ kind } {
@@ -60,7 +60,7 @@ namespace mikoto::asset {
         mFirstLevel = firstLevel;
     }
 
-    auto Texture::SetResident( core::Ref<renderer::rhi::ITexture> resource, const core::u32 firstLevel ) -> void {
+    auto Texture::SetResident( core::Ref<rhi::ITexture> resource, const core::u32 firstLevel ) -> void {
         if ( firstLevel < mFirstLevel ) {
             mFadeFromSize = mLevels[mFirstLevel].mSize;
             mFadeStart = std::chrono::steady_clock::now();
@@ -135,11 +135,11 @@ namespace mikoto::asset {
         return static_cast<core::u32>( mKind ) + ( IsStreamed() ? static_cast<core::u32>( TextureKind::eCount ) : 0u );
     }
 
-    auto Texture::GetResource() const -> core::Ref<renderer::rhi::ITexture> {
+    auto Texture::GetResource() const -> core::Ref<rhi::ITexture> {
         return mResource;
     }
 
-    auto Texture::GetFormat() const -> renderer::rhi::Format {
+    auto Texture::GetFormat() const -> rhi::Format {
         return mResource->GetFormat();
     }
 
@@ -151,7 +151,7 @@ namespace mikoto::asset {
         return IsStreamed() ? mWholeSize.y : mResource->GetHeight();
     }
 
-    auto Texture::GetTextureUsage() const -> renderer::rhi::TextureUsageFlags {
+    auto Texture::GetTextureUsage() const -> rhi::TextureUsageFlags {
         return mResource->GetTextureUsage();
     }
 
@@ -159,11 +159,11 @@ namespace mikoto::asset {
         return mReference.GetPath();
     }
 
-    auto Texture::GetDimension() const -> renderer::rhi::TextureDimension {
+    auto Texture::GetDimension() const -> rhi::TextureDimension {
         return mResource->GetDimension();
     }
 
-    auto Texture::GetSampleCount() const -> renderer::rhi::Multisampling {
+    auto Texture::GetSampleCount() const -> rhi::Multisampling {
         return mResource->GetSampleCount();
     }
 

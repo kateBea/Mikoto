@@ -16,7 +16,7 @@
 #include <EASTL/sort.h>
 
 #include <Material/Graph/MaterialNodeLibrary.hh>
-#include <Renderer/Core/LightUnits.hh>
+#include <Graphics/Core/Light.hh>
 
 namespace mikoto::material::graph {
     using T = ValueType;
@@ -366,7 +366,7 @@ namespace mikoto::material::graph {
         for ( core::usize pin{ kOpenPbrSurfaceFixedPins }; pin < kOpenPbrSurfacePins.size(); ++pin ) {
             if ( kOpenPbrSurfacePins[pin].mName == kOpenPbrEmissionLuminancePin ) {
                 auto &luminance{ extra[pin - kOpenPbrSurfaceFixedPins] };
-                luminance = builder.Emit( IROp::eMultiply, eastl::array{ luminance, builder.Constant( Value::Float( renderer::kPhotometricScale ) ) } );
+                luminance = builder.Emit( IROp::eMultiply, eastl::array{ luminance, builder.Constant( Value::Float( graphics::kPhotometricScale ) ) } );
             }
         }
 

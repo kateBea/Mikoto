@@ -13,7 +13,7 @@
 // limitations under the License.
 
 // The OpenPBR material record shared by every renderer: raster passes and the path tracer read
-// this layout ( PackedMaterial ), mirrored by Renderer/Core/MeshMaterialInfo.hh. Field order is
+// this layout ( PackedMaterial ), mirrored by Graphics/Core/MeshMaterialInfo.hh. Field order is
 // the CPU order; only texture indices differ per renderer ( each fills its own descriptors ).
 // Field names follow OpenPBR's parameters: https://academysoftwarefoundation.github.io/OpenPBR/
 

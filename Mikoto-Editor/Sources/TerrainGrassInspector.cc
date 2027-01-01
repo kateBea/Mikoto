@@ -89,7 +89,7 @@ namespace mikoto::editor {
             changed |= imgui::widget::ToggleSwitch( "##GrassOcclusion", grass.mOcclusionEnabled );
             DrawTerrainRow( MKT_LOC( "terrain_grass_layer" ).c_str() );
             if ( ImGui::BeginCombo( "##GrassLayer", surface.mLayers[grass.mLayer].mName.c_str() ) ) {
-                for ( core::u32 layer{}; layer < renderer::kTerrainSurfaceLayerCount; ++layer ) {
+                for ( core::u32 layer{}; layer < graphics::kTerrainSurfaceLayerCount; ++layer ) {
                     ImGui::PushID( core::as<int>( layer ) );
                     if ( ImGui::Selectable( surface.mLayers[layer].mName.c_str(), grass.mLayer == layer ) ) {
                         grass.mLayer = layer;
@@ -110,7 +110,7 @@ namespace mikoto::editor {
             DrawTerrainRow( MKT_LOC( "terrain_grass_clump" ).c_str() );
             changed |= DrawFloatProperty( "##GrassClumpSize", &grass.mClumpSize, { .2f, 20.0f }, "%.3f", false );
             DrawTerrainRow( MKT_LOC( "terrain_grass_distance" ).c_str() );
-            changed |= DrawFloatProperty( "##GrassViewDistance", &grass.mViewDistance, { 5.0f, renderer::kMaxGrassViewDistance }, "%.3f", false );
+            changed |= DrawFloatProperty( "##GrassViewDistance", &grass.mViewDistance, { 5.0f, graphics::kMaxGrassViewDistance }, "%.3f", false );
             DrawTerrainRow( MKT_LOC( "terrain_grass_lod" ).c_str() );
             changed |= DrawFloatProperty( "##GrassLodDistance", &grass.mLodDistance, { 1.0f, grass.mViewDistance }, "%.3f", false );
             DrawTerrainRow( MKT_LOC( "terrain_grass_slope" ).c_str() );
@@ -154,7 +154,7 @@ namespace mikoto::editor {
             DrawTerrainRow( MKT_LOC( "terrain_grass_flutter" ).c_str() );
             changed |= DrawFloatProperty( "##GrassWindFlutter", &grass.mWindFlutter, { 0.0f, 1.0f }, "%.3f", false );
             DrawTerrainRow( MKT_LOC( "terrain_grass_wind_distance" ).c_str() );
-            changed |= DrawFloatProperty( "##GrassWindDistance", &grass.mWindDistance, { 1.0f, renderer::kMaxGrassViewDistance }, "%.3f", false );
+            changed |= DrawFloatProperty( "##GrassWindDistance", &grass.mWindDistance, { 1.0f, graphics::kMaxGrassViewDistance }, "%.3f", false );
             DrawTerrainRow( MKT_LOC( "terrain_grass_translucency" ).c_str() );
             changed |= DrawFloatProperty( "##GrassTranslucency", &grass.mTranslucency, { 0.0f, 1.0f }, "%.3f", false );
             DrawTerrainRow( MKT_LOC( "terrain_grass_translucency_power" ).c_str() );

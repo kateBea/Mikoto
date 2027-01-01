@@ -25,11 +25,11 @@
 #include <Application/RendererTools.hh>
 #include <Application/RendererTopics.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 namespace mikoto::editor {
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     static constexpr u32 kMaxHistoryFrames{ 63 };
     static constexpr SettingCountRange kSmoothingPasses{ .mMinimum = 2, .mMaximum = 8 };
@@ -62,7 +62,7 @@ namespace mikoto::editor {
     static auto DrawDlss( SettingsForm &form, const RendererTopicContext &context ) -> void {
         auto &denoiser{ context.mSettings.mDenoiser };
         const auto &standard{ context.mStandard.mDenoiser };
-        const auto input{ GetDiagnostics( context.mRenderer ).GetTraceDimensions() };
+        const auto input{ ReadStatistics( context.mRenderer ).mTraceSize };
         const auto output{ rhi::GetRenderDimensions( context.mRenderer.GetRenderResolution() ) };
 
         form.Heading( "denoiser_dlss" );
@@ -135,7 +135,7 @@ namespace mikoto::editor {
     auto DrawDenoisingTopic( SettingsForm &form, RendererTopicContext &context ) -> void {
         auto &denoiser{ context.mSettings.mDenoiser };
         const auto &standard{ context.mStandard.mDenoiser };
-        const bool isActive{ GetDiagnostics( context.mRenderer ).IsDenoiserActive() };
+        const bool isActive{ ReadStatistics( context.mRenderer ).mIsDenoiserActive };
 
         form.Switch( "renderer_enabled", denoiser.mEnabled, standard.mEnabled );
         form.List( "denoiser_backend", denoiser.mBackend, standard.mBackend, "denoiser_backends", "denoiser_backend_help" );

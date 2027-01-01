@@ -22,7 +22,7 @@
 //
 // ACES 2.0 is too large to evaluate per pixel ( its JMh gamut mapping and tone scale ): OpenColorIO
 // bakes its SDR and HDR output transforms into 3D LUTs that also encode ( ToneMapping/Aces2Luts.bin,
-// TonemapModule ), sampled through a log2 shaper. Operator ids match renderer::ToneMapper.
+// TonemapModule ), sampled through a log2 shaper. Operator ids match graphics::ToneMapper.
 
 #pragma once
 
@@ -38,14 +38,14 @@ const static int kToneMapKhronosNeutral = 4;
 const static int kToneMapAgX = 5;
 const static int kToneMapGranTurismo = 6;
 
-// DisplayOutput.mEncoding, mirroring renderer::DisplayEncoding.
+// DisplayOutput.mEncoding, mirroring graphics::DisplayEncoding.
 static const uint kDisplayEncodingSrgb = 0;
 static const uint kDisplayEncodingPq = 1;
 
 // A LUT index that names no texture: ACES then falls back to AgX.
 static const uint kInvalidToneMapLut = 0xffffffffu;
 
-// Mirrors renderer::DisplayOutput ( TonemapModule ).
+// Mirrors graphics::DisplayOutput ( TonemapModule ).
 struct DisplayOutput {
     uint mEncoding;
     float mPaperWhite;// nits of display-referred 1.0 in HDR10

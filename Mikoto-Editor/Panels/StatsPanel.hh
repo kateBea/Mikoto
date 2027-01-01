@@ -37,7 +37,7 @@
 
 #include <Panels/Panel.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 
 namespace mikoto::editor {
     struct EditorState;
@@ -121,7 +121,7 @@ namespace mikoto::editor {
             bool mIsOverBudget{};
 
             asset::ResidencyStatistics mTextures{};
-            renderer::VirtualGeometryStatistics mClusters{};
+            graphics::VirtualGeometryStatistics mClusters{};
             core::u64 mRayClusterBytes{};
             core::u64 mRayClusterLimit{};
         };
@@ -148,9 +148,9 @@ namespace mikoto::editor {
             core::usize mPlayingAudio{};
 
             // The renderer's last raster frame.
-            renderer::DecalDiagnostics mDecalBinning{};
-            renderer::ClusterListStatistics mLightGrid{};
-            renderer::SurfaceStatistics mSurfaces{};
+            graphics::DecalDiagnostics mDecalBinning{};
+            graphics::ClusterListStatistics mLightGrid{};
+            graphics::SurfaceStatistics mSurfaces{};
         };
 
         /** How the engine's heap changes, by kind of allocation. */

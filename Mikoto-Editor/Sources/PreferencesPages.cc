@@ -36,10 +36,11 @@
 
 #include <Platform/ActionManager.hh>
 
-#include <Renderer/Core/FrameDebugger.hh>
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/Rhi/Utility.hh>
+#include <Graphics/Core/FrameDebugger.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Core/SceneRenderer.hh>
+
+#include <Rhi/Utility.hh>
 
 #include <Scripting/Game/GameSettings.hh>
 
@@ -353,26 +354,26 @@ namespace mikoto::editor {
     /** A graphics API that the editor can run with here, as app-config.toml names it. */
     struct GraphicsApiChoice {
         cstr mName{};
-        renderer::rhi::GraphicsAPI mApi{};
+        rhi::GraphicsAPI mApi{};
     };
 
     static constexpr eastl::array kGraphicsApis{
-        GraphicsApiChoice{ "vulkan", renderer::rhi::GraphicsAPI::eVulkan },
+        GraphicsApiChoice{ "vulkan", rhi::GraphicsAPI::eVulkan },
 #if defined( MIKOTO_PLATFORM_WINDOWS )
-        GraphicsApiChoice{ "d3d12", renderer::rhi::GraphicsAPI::eD3D12 },
-        GraphicsApiChoice{ "d3d11", renderer::rhi::GraphicsAPI::eD3D11 },
+        GraphicsApiChoice{ "d3d12", rhi::GraphicsAPI::eD3D12 },
+        GraphicsApiChoice{ "d3d11", rhi::GraphicsAPI::eD3D11 },
 #endif
-        GraphicsApiChoice{ "opengl", renderer::rhi::GraphicsAPI::eOpenGL },
-        GraphicsApiChoice{ "opengles", renderer::rhi::GraphicsAPI::eOpenGLES },
+        GraphicsApiChoice{ "opengl", rhi::GraphicsAPI::eOpenGL },
+        GraphicsApiChoice{ "opengles", rhi::GraphicsAPI::eOpenGLES },
     };
 
     // app-config.toml may name an API that doesn't exist.
-    MKT_NODISCARD static auto GetApiName( const renderer::rhi::GraphicsAPI api ) -> cstr {
-        const auto *name{ renderer::rhi::GetGraphicsApiName( api ) };
+    MKT_NODISCARD static auto GetApiName( const rhi::GraphicsAPI api ) -> cstr {
+        const auto *name{ rhi::GetGraphicsApiName( api ) };
         return name ? name : "-";
     }
 
-    auto PreferencesPanel::DrawGraphicsApis( const renderer::rhi::GraphicsAPI picked ) -> bool {
+    auto PreferencesPanel::DrawGraphicsApis( const rhi::GraphicsAPI picked ) -> bool {
         if ( !imgui::widget::BeginDropdown( "##Value", GetApiName( picked ) ) ) {
             return false;
         }
@@ -390,9 +391,9 @@ namespace mikoto::editor {
         return hasChanged;
     }
 
-    auto PreferencesPanel::DrawApiRestart( SettingsForm &form, const renderer::rhi::GraphicsAPI wanted ) -> bool {
+    auto PreferencesPanel::DrawApiRestart( SettingsForm &form, const rhi::GraphicsAPI wanted ) -> bool {
         // The device is made once, when the editor starts.
-        const auto running{ renderer::RenderSystem::Get()->GetActiveGraphicsApi() };
+        const auto running{ graphics::RenderSystem::Get()->GetActiveGraphicsApi() };
 
         if ( !form.IsDrawing() || wanted == running ) {
             return false;
@@ -409,14 +410,14 @@ namespace mikoto::editor {
         return true;
     }
 
-    MKT_NODISCARD static auto GetQualityName( const renderer::RenderQuality quality ) -> eastl::string {
+    MKT_NODISCARD static auto GetQualityName( const graphics::RenderQuality quality ) -> eastl::string {
         static constexpr eastl::array<cstr, 5> kKeys{ "quality_low", "quality_medium", "quality_high", "quality_ultra", "quality_custom" };
         return MKT_LOC( kKeys[static_cast<usize>( quality )] );
     }
 
     // Custom is what comes out of other settings, so it can't be picked.
-    static auto DrawQualities( renderer::RenderQuality &quality ) -> bool {
-        using renderer::RenderQuality;
+    static auto DrawQualities( graphics::RenderQuality &quality ) -> bool {
+        using graphics::RenderQuality;
 
         if ( !imgui::widget::BeginDropdown( "##Value", GetQualityName( quality ).c_str() ) ) {
             return false;
@@ -437,7 +438,7 @@ namespace mikoto::editor {
 
     auto PreferencesPanel::DrawRendering( SettingsForm &form ) -> void {
         const auto configured{ core::CVarRegistry::Get()->GetValue<eastl::string>( "renderer.api", kGraphicsApis.front().mName ) };
-        const auto picked{ renderer::rhi::InferAPI( mGraphicsApi.empty() ? configured : mGraphicsApi ) };
+        const auto picked{ rhi::InferAPI( mGraphicsApi.empty() ? configured : mGraphicsApi ) };
 
         // The open project's own comes first, as whoever looks for one of the two should see both. It belongs to the
         // project's Renderer page, which finds it in a search and brings back its standard value.
@@ -446,14 +447,14 @@ namespace mikoto::editor {
         }
 
         if ( mState->mHasProject && mState->mEditorRenderer ) {
-            using renderer::RenderQuality;
+            using graphics::RenderQuality;
             auto quality{ mState->mEditorRenderer->GetQuality().GetPreset( scripting::GameSettings::IsRayTracingSupported() ) };
 
             // The project's settings, which the Renderer panel shows one by one.
             if ( form.Row( "renderer_quality", quality == RenderQuality::eMedium, "preferences_quality_help",
                      [&quality] { return DrawQualities( quality ); }, [&quality] { quality = RenderQuality::eMedium; } ) ) {
                 auto settings{ mState->mEditorRenderer->GetSettings() };
-                settings.mQuality = renderer::QualityDescription::GetPresetDescription( quality );
+                settings.mQuality = graphics::QualityDescription::GetPresetDescription( quality );
                 ApplyRendererSettings( *mState, settings );
             }
         }
@@ -468,7 +469,7 @@ namespace mikoto::editor {
             form.Note( string::Format( fmt::runtime( MKT_LOC( "preferences_project_uses_api" ).c_str() ), GetApiName( *api ) ) );
         }
         else if ( DrawApiRestart( form, picked ) && commands.mRestart ) {
-            commands.mRestart( renderer::FrameDebuggerType::eNone, {} );
+            commands.mRestart( graphics::FrameDebuggerType::eNone, {} );
         }
 
         form.List( "preferences_project_api", mState->mProjectApiAnswer, ProjectApiAnswer::eAsk, "preferences_project_api_options", "preferences_project_api_help" );

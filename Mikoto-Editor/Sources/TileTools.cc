@@ -247,7 +247,7 @@ namespace mikoto::editor {
         return corners;
     }
 
-    auto GetSheetTexture( const scene::SpriteSheet &sheet ) -> renderer::rhi::TextureHandle {
+    auto GetSheetTexture( const scene::SpriteSheet &sheet ) -> rhi::TextureHandle {
         return sheet.GetTexture( sheet.GetLook() );
     }
 

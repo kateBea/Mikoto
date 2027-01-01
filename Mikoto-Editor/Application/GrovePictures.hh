@@ -23,7 +23,7 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Renderer/Core/ImpostorBaker.hh>
+#include <Graphics/Modules/ImpostorModule.hh>
 
 #include <Scene/FarGroves.hh>
 
@@ -35,7 +35,7 @@ namespace mikoto::editor {
 
     /**
      * Photographs whole groves of a partitioned scene, one after the other: far away each shows as one card
-     * ( renderer::FarGroveWorld ). The editor stays usable meanwhile.
+     * ( graphics::FarGroveWorld ). The editor stays usable meanwhile.
      */
     class GrovePictures final {
     public:
@@ -44,7 +44,7 @@ namespace mikoto::editor {
         auto Cancel() -> void;
 
         /** Hands @p baker the next grove when it has nothing to do; ends when another world is open. */
-        auto Update( const scene::World *world, renderer::ImpostorBaker &baker ) -> void;
+        auto Update( const scene::World *world, graphics::ImpostorBaker &baker ) -> void;
 
         MKT_NODISCARD auto IsRunning() const -> bool;
         MKT_NODISCARD auto GetCount() const -> core::usize;

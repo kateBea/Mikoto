@@ -245,6 +245,8 @@ namespace mikoto::scene {
 
     private:
         // [Internal usage]
+        /** The one place that says that the actor moved. On the main thread only. */
+        auto MarkMoved() -> void;
         auto RecomputeLocalTransform() -> void;
 
         static auto NextWorldRevision() -> core::u64;

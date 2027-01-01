@@ -50,7 +50,7 @@ namespace mikoto::editor {
         return mIsLow;
     }
 
-    auto SystemWatch::Update( Notifications &notifications, const renderer::rhi::IGpuDevice *device, const filesystem::Path &project ) -> void {
+    auto SystemWatch::Update( Notifications &notifications, const rhi::IGpuDevice *device, const filesystem::Path &project ) -> void {
         const auto now{ ImGui::GetTime() };
 
         if ( now < mNextLook ) {
@@ -87,7 +87,7 @@ namespace mikoto::editor {
         } );
     }
 
-    auto SystemWatch::CheckGraphicsMemory( Notifications &notifications, const renderer::rhi::IGpuDevice &device ) -> void {
+    auto SystemWatch::CheckGraphicsMemory( Notifications &notifications, const rhi::IGpuDevice &device ) -> void {
         const auto process{ device.GetProcessMemoryUsage() };
         const auto total{ static_cast<f64>( device.GetMemoryTotal() ) };
         const auto used{ static_cast<f64>( process.mLocalBytes ) };

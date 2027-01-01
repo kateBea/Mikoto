@@ -79,7 +79,7 @@ namespace mikoto::physics {
         return shape;
     }
 
-    auto PhysicsSceneBridge::ReadHeightSamples( const asset::Heightmap *heights, const renderer::TerrainHoleMap *holes, const uint2 size, const u32 count ) -> eastl::vector<f32> {
+    auto PhysicsSceneBridge::ReadHeightSamples( const asset::Heightmap *heights, const graphics::TerrainHoleMap *holes, const uint2 size, const u32 count ) -> eastl::vector<f32> {
         // HeightFieldShapeTest: a square grid, with no-collision samples padding a rectangle.
         eastl::vector<f32> samples( static_cast<usize>( count ) * count, kHeightFieldNoCollision );
         const bool isSameGrid{ heights && heights->GetWidth() == size.x && heights->GetHeight() == size.y };

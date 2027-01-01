@@ -42,8 +42,8 @@
 #include <Assets/TextureFile.hh>
 #include <Assets/Utility.hh>
 
-#include <Renderer/Core/MeshRenderData.hh>
-#include <Renderer/VirtualGeometry/VirtualMeshBuilder.hh>
+#include <Graphics/Core/MeshRenderData.hh>
+#include <Graphics/Modules/VirtualMesh.hh>
 
 #include <Threading/MemoryBudget.hh>
 
@@ -164,7 +164,7 @@ namespace mikoto::asset {
     struct FileLevels {
         eastl::vector<eastl::vector<VertexDescription_Std430Alignment>> mVertices{};
         eastl::vector<eastl::vector<core::u32>> mIndices{};
-        eastl::vector<renderer::MeshLevelSource> mLevels{};
+        eastl::vector<graphics::MeshLevelSource> mLevels{};
     };
 
     static auto GatherFileLevels( const ModelDataDescription& data, const IMeshGeometrySource* geometry, const core::usize node ) -> FileLevels {
@@ -204,7 +204,7 @@ namespace mikoto::asset {
                 }
             }
 
-            levels.mLevels.push_back( renderer::MeshLevelSource{
+            levels.mLevels.push_back( graphics::MeshLevelSource{
                 .mVertices = { vertices.data(), vertices.size() },
                 .mIndices = { indices.data(), indices.size() },
             } );
@@ -214,13 +214,13 @@ namespace mikoto::asset {
     }
 
     // What a material's base color cuts out, with a bit per texel.
-    static auto ReadCutout( const material::SurfaceMaterialDescription& material, const Path& source ) -> renderer::VirtualMeshCutout {
+    static auto ReadCutout( const material::SurfaceMaterialDescription& material, const Path& source ) -> graphics::VirtualMeshCutout {
         static constexpr core::usize kChannels{ 4 };
         static constexpr core::usize kAlpha{ 3 };
         static constexpr core::f32 kByteScale{ 1.0f / 255.0f };
         static constexpr core::u32 kMostCutoutTexels{ 2'048 };
 
-        renderer::VirtualMeshCutout cutout{ .mIsCutout = material.mAlphaMode != material::AlphaMode::eOpaque };
+        graphics::VirtualMeshCutout cutout{ .mIsCutout = material.mAlphaMode != material::AlphaMode::eOpaque };
         const auto binding{ eastl::find_if( material.mTextureBindings.begin(), material.mTextureBindings.end(), []( const auto& entry ) { return entry.second.mMapType == material::MapType::eBaseColor; } ) };
 
         if ( material.mAlphaMode != material::AlphaMode::eMask || binding == material.mTextureBindings.end() ) {
@@ -278,16 +278,16 @@ namespace mikoto::asset {
         return cutout;
     }
 
-    static auto GetClusterSource( const MeshNodeDescription& mesh ) -> renderer::VirtualMeshGeometry {
-        return renderer::GetVirtualGeometry( eastl::span<const VertexDescription_Std430Alignment>{ mesh.mVertices.data(), mesh.mVertices.size() }, { mesh.mIndices.data(), mesh.mIndices.size() } );
+    static auto GetClusterSource( const MeshNodeDescription& mesh ) -> graphics::VirtualMeshGeometry {
+        return graphics::GetVirtualGeometry( eastl::span<const VertexDescription_Std430Alignment>{ mesh.mVertices.data(), mesh.mVertices.size() }, { mesh.mIndices.data(), mesh.mIndices.size() } );
     }
 
     // Clusters from building blocks, and the node becomes the ordinary version of them. Where that isn't possible, the
     // blocks join the node like all others.
-    static auto CookBlocks( MeshNodeDescription& node, eastl::vector<MeshBlock>& blocks, const renderer::VirtualMeshCutout& cutout, const core::usize ordinaryTriangles ) -> core::Ref<renderer::VirtualMesh> {
+    static auto CookBlocks( MeshNodeDescription& node, eastl::vector<MeshBlock>& blocks, const graphics::VirtualMeshCutout& cutout, const core::usize ordinaryTriangles ) -> core::Ref<graphics::VirtualMesh> {
         MKT_BEGIN_PROFILER();
 
-        eastl::vector<renderer::VirtualBlock> sources{};
+        eastl::vector<graphics::VirtualBlock> sources{};
         OptimizeMesh( node );
 
         for ( auto& block: blocks ) {
@@ -295,7 +295,7 @@ namespace mikoto::asset {
             sources.push_back( { .mGeometry = GetClusterSource( block.mMesh ), .mPlaces = block.mPlaces } );
         }
 
-        if ( auto assembly{ renderer::BuildVirtualAssembly( GetClusterSource( node ), sources, cutout, ordinaryTriangles ) }; assembly.mMesh ) {
+        if ( auto assembly{ graphics::BuildVirtualAssembly( GetClusterSource( node ), sources, cutout, ordinaryTriangles ) }; assembly.mMesh ) {
             node.mVertices = eastl::move( assembly.mVertices );
             node.mIndices = eastl::move( assembly.mIndices );
             return assembly.mMesh;
@@ -311,7 +311,7 @@ namespace mikoto::asset {
     }
 
     auto EstimateClusterBytes( const MeshGeometrySize &size ) -> core::u64 {
-        if ( size.mTriangles < renderer::kVirtualFewestTriangles ) {
+        if ( size.mTriangles < graphics::kVirtualFewestTriangles ) {
             return 0;
         }
 
@@ -348,22 +348,22 @@ namespace mikoto::asset {
         auto ReadCutouts() -> void;
         auto PrepareNodes() -> void;
         auto CookMesh( core::usize index ) -> void;
-        auto Finish( core::usize index, const renderer::VirtualMeshGeometry& full, core::Ref<renderer::VirtualMesh> clusters ) -> void;
+        auto Finish( core::usize index, const graphics::VirtualMeshGeometry& full, core::Ref<graphics::VirtualMesh> clusters ) -> void;
 
         MKT_NODISCARD auto IsStandIn( core::usize index ) const -> bool;
-        MKT_NODISCARD auto GetCutout( core::usize index ) const -> renderer::VirtualMeshCutout;
+        MKT_NODISCARD auto GetCutout( core::usize index ) const -> graphics::VirtualMeshCutout;
         MKT_NODISCARD auto HasClusters( core::usize index ) const -> bool;
         MKT_NODISCARD auto GetSize( core::usize index ) const -> MeshGeometrySize;
         MKT_NODISCARD auto GetWorkBytes( core::usize index ) const -> core::u64;
-        MKT_NODISCARD auto CreateRenderData( core::usize index, const MeshNodeDescription& mesh, const FileLevels& levels ) const -> core::Ref<renderer::MeshRenderData>;
+        MKT_NODISCARD auto CreateRenderData( core::usize index, const MeshNodeDescription& mesh, const FileLevels& levels ) const -> core::Ref<graphics::MeshRenderData>;
 
     private:
         CookedModel& mModel;
         eastl::vector<MeshNodeDescription>& mNodes;
         MeshCookDescription mDescription{};
 
-        eastl::vector<renderer::VirtualMeshCutout> mCutouts{};              /**< by material */
-        eastl::vector<core::Ref<renderer::VirtualMesh>> mAssemblies{};      /**< by node, made of blocks */
+        eastl::vector<graphics::VirtualMeshCutout> mCutouts{};              /**< by material */
+        eastl::vector<core::Ref<graphics::VirtualMesh>> mAssemblies{};      /**< by node, made of blocks */
         eastl::vector<core::ubyte> mIsUsed{};                               /**< by node: some node draws its mesh */
         eastl::vector<core::ubyte> mIsSkinned{};
         eastl::vector<core::ubyte> mIsPosed{}; /**< a skeleton places its vertices, so they are needed later */
@@ -375,9 +375,9 @@ namespace mikoto::asset {
           mDescription{ eastl::move( description ) } {
     }
 
-    auto MeshCooker::GetCutout( const core::usize index ) const -> renderer::VirtualMeshCutout {
+    auto MeshCooker::GetCutout( const core::usize index ) const -> graphics::VirtualMeshCutout {
         const auto material{ mNodes[index].MaterialIndex };
-        return material < mCutouts.size() ? mCutouts[material] : renderer::VirtualMeshCutout{};
+        return material < mCutouts.size() ? mCutouts[material] : graphics::VirtualMeshCutout{};
     }
 
     auto MeshCooker::GetSize( const core::usize index ) const -> MeshGeometrySize {
@@ -400,7 +400,7 @@ namespace mikoto::asset {
     }
 
     auto MeshCooker::IsStandIn( const core::usize index ) const -> bool {
-        return HasClusters( index ) && mDescription.mStandIn.mIsUsed && GetSize( index ).mTriangles >= renderer::kVirtualFewestTriangles;
+        return HasClusters( index ) && mDescription.mStandIn.mIsUsed && GetSize( index ).mTriangles >= graphics::kVirtualFewestTriangles;
     }
 
     auto MeshCooker::GetWorkBytes( const core::usize index ) const -> core::u64 {
@@ -428,7 +428,7 @@ namespace mikoto::asset {
         mIsPosed.resize( mNodes.size() );
 
         if ( mDescription.mGeometry == nullptr ) {
-            const auto ordinaryTriangles{ mDescription.mStandIn.mIsUsed ? core::usize{ mDescription.mStandIn.mTriangles } : renderer::kOrdinaryTriangles };
+            const auto ordinaryTriangles{ mDescription.mStandIn.mIsUsed ? core::usize{ mDescription.mStandIn.mTriangles } : graphics::kOrdinaryTriangles };
             RunImportJobs( mNodes.size(), [&]( const core::usize index ) {
                 auto& mesh{ mNodes[index] };
 
@@ -457,20 +457,20 @@ namespace mikoto::asset {
         }
     }
 
-    auto MeshCooker::CreateRenderData( const core::usize index, const MeshNodeDescription& mesh, const FileLevels& levels ) const -> core::Ref<renderer::MeshRenderData> {
+    auto MeshCooker::CreateRenderData( const core::usize index, const MeshNodeDescription& mesh, const FileLevels& levels ) const -> core::Ref<graphics::MeshRenderData> {
         const auto& materials{ mModel.mData.mMaterials };
         const auto material{ mNodes[index].MaterialIndex };
         const bool isCutout{ material < materials.size() && materials[material].mAlphaMode != material::AlphaMode::eOpaque };
-        return core::Ref<renderer::MeshRenderData>::New(
+        return core::Ref<graphics::MeshRenderData>::New(
             eastl::span<const VertexDescription_Std430Alignment>{ mesh.mVertices.data(), mesh.mVertices.size() },
             eastl::span<const core::u32>{ mesh.mIndices.data(), mesh.mIndices.size() }, mIsSkinned[index] != 0,
-            isCutout ? renderer::MeshKind::eCards : renderer::MeshKind::eSolid,
-            eastl::span<const renderer::MeshLevelSource>{ levels.mLevels.data(), levels.mLevels.size() },
-            eastl::span<const renderer::MorphTarget>{ mesh.mMorphTargets.data(), mesh.mMorphTargets.size() } );
+            isCutout ? graphics::MeshKind::eCards : graphics::MeshKind::eSolid,
+            eastl::span<const graphics::MeshLevelSource>{ levels.mLevels.data(), levels.mLevels.size() },
+            eastl::span<const graphics::MorphTarget>{ mesh.mMorphTargets.data(), mesh.mMorphTargets.size() } );
     }
 
     // Where the clusters go, and what the ordinary mesh has to know about the full one.
-    auto MeshCooker::Finish( const core::usize index, const renderer::VirtualMeshGeometry& full, core::Ref<renderer::VirtualMesh> clusters ) -> void {
+    auto MeshCooker::Finish( const core::usize index, const graphics::VirtualMeshGeometry& full, core::Ref<graphics::VirtualMesh> clusters ) -> void {
         core::float3 low{ full.mPositions.Get( 0 ) };
         core::float3 high{ low };
 
@@ -502,9 +502,9 @@ namespace mikoto::asset {
             lists.mJoints1 = {};
             lists.mWeights1 = {};
             MergeVertices( lists );
-            const auto full{ renderer::GetVirtualGeometry( lists ) };
+            const auto full{ graphics::GetVirtualGeometry( lists ) };
 
-            if ( auto built{ renderer::BuildVirtualMesh( full, GetCutout( index ), mDescription.mStandIn.mTriangles ) }; built.mMesh && !built.mIndices.empty() ) {
+            if ( auto built{ graphics::BuildVirtualMesh( full, GetCutout( index ), mDescription.mStandIn.mTriangles ) }; built.mMesh && !built.mIndices.empty() ) {
                 MeshNodeDescription standIn{ .mName = node.mName, .mIndices = eastl::move( built.mIndices ), .mVertices = eastl::move( built.mVertices ) };
                 OptimizeMesh( standIn );
                 mModel.mRenderData[index] = CreateRenderData( index, standIn, {} );
@@ -532,10 +532,10 @@ namespace mikoto::asset {
         }
 
         const auto full{ GetClusterSource( node ) };
-        renderer::BuiltVirtualMesh built{ .mMesh = mAssemblies[index] };
+        graphics::BuiltVirtualMesh built{ .mMesh = mAssemblies[index] };
 
         if ( HasClusters( index ) && !built.mMesh ) {
-            built = renderer::BuildVirtualMesh( full, GetCutout( index ), IsStandIn( index ) ? mDescription.mStandIn.mTriangles : 0 );
+            built = graphics::BuildVirtualMesh( full, GetCutout( index ), IsStandIn( index ) ? mDescription.mStandIn.mTriangles : 0 );
         }
 
         if ( built.mIndices.empty() ) {

@@ -14,7 +14,7 @@
 
 #include <Core/Platform.hh>
 
-// Games for phones bring every shader along ( renderer::WriteGameShaders ), so nothing here is ever asked to compile.
+// Games for phones bring every shader along ( graphics::WriteGameShaders ), so nothing here is ever asked to compile.
 #if defined( MIKOTO_PLATFORM_ANDROID )
 
 #include <Core/Exception.hh>

@@ -315,7 +315,7 @@ namespace mikoto::scene {
             mHasUniformScale = other.mHasUniformScale;
             GeometryChangeSource::operator=( other );
             // A clean source can be copied into a different scene or parent.
-            mTransformDirty = true;
+            MarkMoved();
         }
 
         return *this;
@@ -386,12 +386,21 @@ namespace mikoto::scene {
         RecomputeLocalTransform();
     }
 
+    // New and copied components start marked, since no world knows them yet. Adding one to a world has it
+    // look at every transform.
+    auto TransformComponent::MarkMoved() -> void {
+        if ( !mTransformDirty ) {
+            mTransformDirty = true;
+            NotifyMoved();
+        }
+    }
+
     auto TransformComponent::RecomputeLocalTransform() -> void {
         const auto transform{ math::RecomputeTransform( core::float3{ mTranslation }, mScale, mRotation ) };
 
         if ( mTransform != transform ) {
             mTransform = transform;
-            mTransformDirty = true;
+            MarkMoved();
         }
     }
 
@@ -405,7 +414,7 @@ namespace mikoto::scene {
         core::float3 translation{ mTranslation };
         math::Decompose( mTransform, translation, mRotation, mScale );
         mTranslation = translation;
-        mTransformDirty = true;
+        MarkMoved();
     }
 
     auto TransformComponent::SetLocalPose( const core::double3 &translation, const core::float3x3 &basis ) -> void {
@@ -422,7 +431,7 @@ namespace mikoto::scene {
 
         if ( mTranslation != translation ) {
             mTranslation = translation;
-            mTransformDirty = true;
+            MarkMoved();
         }
     }
 
@@ -437,7 +446,7 @@ namespace mikoto::scene {
         // Translation must preserve the exact imported/gizmo basis, including
         // negative scale and shear under a nonuniformly scaled parent.
         mTransform[3] = core::float4{ core::float3{ value }, 1.0f };
-        mTransformDirty = true;
+        MarkMoved();
     }
 
     auto TransformComponent::SetRotation( const core::float3 &value ) -> void {
@@ -455,7 +464,7 @@ namespace mikoto::scene {
         }
 
         mRotation = value;
-        mTransformDirty = true;
+        MarkMoved();
     }
 
     auto TransformComponent::SetRotation( const core::quat &quaternion ) -> void {

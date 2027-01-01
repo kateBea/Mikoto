@@ -22,7 +22,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/Text/Font.hh>
+#include <Graphics/Modules/Font.hh>
 
 namespace mikoto::text {
 
@@ -48,7 +48,7 @@ namespace mikoto::text {
         /** Colour glyphs, premultiplied RGBA8. */
         TexelData mColor{};
 
-        eastl::vector<renderer::FontGlyph> mGlyphs{};
+        eastl::vector<graphics::FontGlyph> mGlyphs{};
     };
 
     /** An emoji to draw into the atlas. */
@@ -59,7 +59,7 @@ namespace mikoto::text {
 
     /**
      * Turns the outlines of characters into Slug's curves and bands. Characters the font lacks are left
-     * out; renderer::kMissingGlyph asks for the box a font shows in their place.
+     * out; graphics::kMissingGlyph asks for the box a font shows in their place.
      */
     MKT_NODISCARD auto GenerateOutlineGlyphs( FontFace &face, eastl::span<const core::u32> codepoints ) -> GlyphPageData;
 

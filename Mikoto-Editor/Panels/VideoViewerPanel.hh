@@ -21,8 +21,9 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Graphics/Core/SceneRenderer.hh>
+
+#include <Rhi/GpuDevice.hh>
 
 #include <Scene/SceneCamera.hh>
 #include <Scene/World.hh>
@@ -41,7 +42,7 @@ namespace mikoto::editor {
     /** What the Video Viewer panel is made with. */
     struct VideoViewerPanelCreateInfo {
         EditorState *mState{};
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
         eastl::string mGroup{ "Video" };
         bool mIsToggleable{ true };
     };
@@ -88,10 +89,10 @@ namespace mikoto::editor {
 
     private:
         EditorState *mState{};
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
 
         eastl::unique_ptr<scene::World> mWorld{};
-        eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
+        eastl::unique_ptr<graphics::ISceneRenderer> mRenderer{};
         scene::SceneCamera mCamera{};
         entt::entity mScreen{ entt::null };
 

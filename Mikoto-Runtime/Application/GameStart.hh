@@ -28,7 +28,7 @@
 
 #include <Project/Project.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 
 namespace mikoto::scene {
     class World;
@@ -46,11 +46,11 @@ namespace mikoto::runtime {
     /** What to show of the renderer's work, for looking into a game. */
     struct DebugStart {
         bool mShowsPerformance{};
-        eastl::optional<renderer::FinalImageType> mView{};
+        eastl::optional<graphics::FinalImageType> mView{};
     };
 
     /** The render output that goes by this name on the command line. */
-    MKT_NODISCARD auto FindDebugView( eastl::string_view name ) -> eastl::optional<renderer::FinalImageType>;
+    MKT_NODISCARD auto FindDebugView( eastl::string_view name ) -> eastl::optional<graphics::FinalImageType>;
 
     /** Every name FindDebugView knows, with commas between them. */
     MKT_NODISCARD auto GetDebugViewNames() -> eastl::string;

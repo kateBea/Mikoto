@@ -22,7 +22,7 @@
 static const uint kStagePoint = 0;    // clears the counts, too
 static const uint kStageHistogram = 1;
 
-// Matches renderer::LightMeterReading: nits, lux, then the counts.
+// Matches graphics::LightMeterReading: nits, lux, then the counts.
 static const uint kBins = 96;
 static const uint kFirstBinOffset = 2 * sizeof( uint );
 static const float kFirstEv = -6.0;

@@ -24,7 +24,7 @@
 
 namespace mikoto::core {
 
-    /** A type's name without "class " and namespaces: "class mikoto::renderer::RenderSystem" is RenderSystem. */
+    /** A type's name without "class " and namespaces: "class mikoto::graphics::RenderSystem" is RenderSystem. */
     MKT_NODISCARD auto GetShortTypeName( core::cstr name ) -> eastl::string_view;
 
     /** The name that memory of a service or system is listed under: "Scene" and PhysicsWorldSystem give "Scene/Physics". */

@@ -29,11 +29,10 @@
 #include <Material/PostProcessMaterial.hh>
 #include <Material/ScreenEffect.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/UserShaders/UserShader.hh>
-#include <Renderer/UserShaders/UserShaderResources.hh>
-#include <Renderer/UserShaders/UserShaderWorld.hh>
+#include <Graphics/Core/SceneRenderer.hh>
+#include <Graphics/Modules/UserShaderWorld.hh>
+
+#include <Rhi/GpuDevice.hh>
 
 #include <Scene/SceneCamera.hh>
 #include <Scene/World.hh>
@@ -72,15 +71,15 @@ namespace mikoto::editor {
      */
     class ShaderPreview final {
     public:
-        ShaderPreview( renderer::rhi::IGpuDevice *device, EditorState &state );
+        ShaderPreview( rhi::IGpuDevice *device, EditorState &state );
 
         /** The scene seen through the material's effect. */
         MKT_NODISCARD auto RenderMaterial( const material::MaterialHandle &material, const ShaderPreviewSettings &settings, core::f32 timeStep, core::uint2 size )
-            -> renderer::rhi::TextureHandle;
+            -> rhi::TextureHandle;
 
         /** The shader with @p values for its parameters. What keeps it from showing anything is in GetProblem. */
-        MKT_NODISCARD auto RenderShader( const renderer::UserShaderHandle &shader, const material::ScreenEffectSettings &values, const ShaderPreviewSettings &settings,
-            core::f32 timeStep, core::uint2 size ) -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto RenderShader( const graphics::UserShaderHandle &shader, const material::ScreenEffectSettings &values, const ShaderPreviewSettings &settings,
+            core::f32 timeStep, core::uint2 size ) -> rhi::TextureHandle;
 
         /** Starts over: buffers and textures are empty again. */
         auto Restart() -> void;
@@ -95,8 +94,8 @@ namespace mikoto::editor {
         // What a script would give the shader, by parameter.
         struct Resource {
             eastl::string mName{};
-            eastl::shared_ptr<renderer::UserBuffer> mBuffer{};
-            eastl::shared_ptr<renderer::UserTexture> mTexture{};
+            eastl::shared_ptr<graphics::UserBuffer> mBuffer{};
+            eastl::shared_ptr<graphics::UserTexture> mTexture{};
         };
 
     private:
@@ -105,18 +104,18 @@ namespace mikoto::editor {
         auto CreateResources( const shaders::ShaderParameterLayout &layout ) -> void;
         auto SetValues( const material::ScreenEffectSettings &values, const shaders::ShaderParameterLayout &layout ) -> void;
 
-        auto Draw( const renderer::UserShaderHandle &shader, const ShaderPreviewSettings &settings ) -> void;
-        auto Dispatch( const renderer::UserShaderHandle &shader, const ShaderPreviewSettings &settings ) -> void;
+        auto Draw( const graphics::UserShaderHandle &shader, const ShaderPreviewSettings &settings ) -> void;
+        auto Dispatch( const graphics::UserShaderHandle &shader, const ShaderPreviewSettings &settings ) -> void;
 
         // The pass that shows the texture of a compute shader.
-        auto ShowPicture( const eastl::shared_ptr<renderer::UserTexture> &picture ) -> void;
+        auto ShowPicture( const eastl::shared_ptr<graphics::UserTexture> &picture ) -> void;
         auto HidePicture() -> void;
 
-        MKT_NODISCARD auto Render( const ShaderPreviewSettings &settings, core::f32 timeStep, core::uint2 size ) -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto Render( const ShaderPreviewSettings &settings, core::f32 timeStep, core::uint2 size ) -> rhi::TextureHandle;
 
     private:
         eastl::unique_ptr<scene::World> mWorld{};
-        eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
+        eastl::unique_ptr<graphics::ISceneRenderer> mRenderer{};
         scene::SceneCamera mCamera{};
         core::f64 mTime{};
 
@@ -125,12 +124,12 @@ namespace mikoto::editor {
         core::Ref<material::PostProcessMaterial> mShown{};
 
         // Of the shader that is shown.
-        renderer::UserShaderHandle mShader{};
+        graphics::UserShaderHandle mShader{};
         core::u32 mRevision{};
-        renderer::UserShaderParameters mParameters{};
+        graphics::UserShaderParameters mParameters{};
         eastl::vector<Resource> mResources{};
-        eastl::shared_ptr<renderer::UserMesh> mMesh{};
-        eastl::shared_ptr<renderer::UserPass> mPicturePass{};
+        eastl::shared_ptr<graphics::UserMesh> mMesh{};
+        eastl::shared_ptr<graphics::UserPass> mPicturePass{};
         eastl::string mProblem{};
     };
 }// namespace mikoto::editor

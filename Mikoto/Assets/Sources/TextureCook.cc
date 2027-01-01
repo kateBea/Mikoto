@@ -539,17 +539,17 @@ namespace mikoto::asset {
         return CompressImage( GenerateImageMipChain( source ), description.mQuality, description.mBlocks );
     }
 
-    auto CanReadBlocks( const renderer::rhi::IGpuDevice &device, const ImageFormat format ) -> bool {
+    auto CanReadBlocks( const rhi::IGpuDevice &device, const ImageFormat format ) -> bool {
         return format == ImageFormat::eCompressed_ASTC ? device.SupportsASTCTextureCompression() : device.SupportsBCTextureCompression();
     }
 
-    auto PrepareImageForUpload( const ImageHandle &image, renderer::rhi::IGpuDevice &device ) -> ImageHandle {
+    auto PrepareImageForUpload( const ImageHandle &image, rhi::IGpuDevice &device ) -> ImageHandle {
         if ( !image ) {
             return image;
         }
 
         // Direct3D 12 wants whole blocks in the first level.
-        const bool isDirect3D{ device.IsGraphicsApi( renderer::rhi::GraphicsAPI::eD3D12 ) };
+        const bool isDirect3D{ device.IsGraphicsApi( rhi::GraphicsAPI::eD3D12 ) };
         const bool hasPartialBlocks{ image->mWidth % kBlockSide != 0 || image->mHeight % kBlockSide != 0 };
 
         if ( IsBlockCompressed( image->mFormat ) && ( !CanReadBlocks( device, image->mFormat ) || ( isDirect3D && hasPartialBlocks ) ) ) {

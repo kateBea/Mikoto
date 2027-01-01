@@ -24,7 +24,7 @@
 
 #include <MediaPlayer/Video/VideoRecorder.hh>
 
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/Texture.hh>
 
 namespace mikoto::scripting {
 
@@ -42,7 +42,7 @@ namespace mikoto::scripting {
         static auto Stop() -> void;
 
         /** The game's image of this frame, from whoever draws it. */
-        static auto Submit( const renderer::rhi::TextureHandle &image ) -> void;
+        static auto Submit( const rhi::TextureHandle &image ) -> void;
 
         MKT_NODISCARD static auto IsSupported() -> bool;
         MKT_NODISCARD static auto IsRecording() -> bool;

@@ -40,21 +40,21 @@ namespace mikoto::editor {
     static constexpr f32 kByteScale{ 255.0f };
 
     // A render's NaN or infinite samples are compared as black, so they show as errors.
-    MKT_NODISCARD static auto Sanitize( const renderer::ReferenceImage &image, u32 &nonFinite ) -> eastl::vector<f32> {
+    MKT_NODISCARD static auto Sanitize( const graphics::ReferenceImage &image, u32 &nonFinite ) -> eastl::vector<f32> {
         eastl::vector<f32> rgb{ image.mRgb };
         nonFinite = 0;
 
-        for ( usize pixel{}; pixel < rgb.size(); pixel += renderer::kReferenceChannels ) {
+        for ( usize pixel{}; pixel < rgb.size(); pixel += graphics::kReferenceChannels ) {
             bool finite{ true };
 
-            for ( u32 channel{}; channel < renderer::kReferenceChannels; ++channel ) {
+            for ( u32 channel{}; channel < graphics::kReferenceChannels; ++channel ) {
                 finite &= std::isfinite( rgb[pixel + channel] );
             }
 
             if ( !finite ) {
                 ++nonFinite;
 
-                for ( u32 channel{}; channel < renderer::kReferenceChannels; ++channel ) {
+                for ( u32 channel{}; channel < graphics::kReferenceChannels; ++channel ) {
                     rgb[pixel + channel] = 0.0f;
                 }
             }
@@ -63,11 +63,11 @@ namespace mikoto::editor {
         return rgb;
     }
 
-    MKT_NODISCARD static auto IsSameSize( const renderer::ReferenceImage &left, const renderer::ReferenceImage &right ) -> bool {
+    MKT_NODISCARD static auto IsSameSize( const graphics::ReferenceImage &left, const graphics::ReferenceImage &right ) -> bool {
         return left.mWidth == right.mWidth && left.mHeight == right.mHeight && left.mRgb.size() == right.mRgb.size() && !left.mRgb.empty();
     }
 
-    auto ComputeRelativeMse( const renderer::ReferenceImage &reference, const renderer::ReferenceImage &test ) -> f32 {
+    auto ComputeRelativeMse( const graphics::ReferenceImage &reference, const graphics::ReferenceImage &test ) -> f32 {
         if ( !IsSameSize( reference, test ) ) {
             return std::numeric_limits<f32>::infinity();
         }
@@ -88,7 +88,7 @@ namespace mikoto::editor {
         return count ? static_cast<f32>( sum / static_cast<f64>( count ) ) : 0.0f;
     }
 
-    auto CompareImages( const renderer::ReferenceImage &reference, const renderer::ReferenceImage &test ) -> ImageComparison {
+    auto CompareImages( const graphics::ReferenceImage &reference, const graphics::ReferenceImage &test ) -> ImageComparison {
         MKT_BEGIN_PROFILER();
 
         if ( !IsSameSize( reference, test ) ) {

@@ -17,7 +17,7 @@ file(GLOB SOURCE_FILES CONFIGURE_DEPENDS Sources/*.cc)
 
 # When the renderer is disabled, Platform compiles only those five sources for event dispatch, 
 # input actions, and native OS utilities. When the renderer is enabled, the filter is skipped.
-if(NOT MIKOTO_MODULE_RENDERER)
+if(NOT MIKOTO_MODULE_GRAPHICS)
     list(FILTER SOURCE_FILES INCLUDE REGEX "/(Utility|Event|EventSystem|CoreEvents|ActionManager)\\.cc$")
 endif()
 

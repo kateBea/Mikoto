@@ -28,7 +28,7 @@ namespace mikoto::editor {
     // A dragged spline moves the ground this often, in seconds.
     static constexpr f32 kRefreshPeriod{ 0.15f };
 
-    auto GetTerrainPath( scene::World &scene, scene::Actor &terrain, const u64 spline ) -> renderer::TerrainPath {
+    auto GetTerrainPath( scene::World &scene, scene::Actor &terrain, const u64 spline ) -> graphics::TerrainPath {
         auto *actor{ scene.FindByID( spline ) };
 
         if ( !actor || !actor->HasComponent<scene::SplineComponent>() ) {
@@ -38,7 +38,7 @@ namespace mikoto::editor {
         const auto spacing{ terrain.GetComponent<scene::LandscapeComponent>().GetWorldDescription().mVertexSpacing };
         const auto toTerrain{ glm::inverse( terrain.GetComponent<scene::TransformComponent>().GetWorldTransform() ) *
                               actor->GetComponent<scene::TransformComponent>().GetWorldTransform() };
-        renderer::TerrainPath path{};
+        graphics::TerrainPath path{};
 
         for ( const auto &point: actor->GetComponent<scene::SplineComponent>().Sample( spacing * kPathStep ) ) {
             path.push_back( {
@@ -57,7 +57,7 @@ namespace mikoto::editor {
         f32 height{ ground ? ground->Sample( uv ) : 0.0f };
 
         for ( const auto &layer: layers ) {
-            if ( layer.mKind == renderer::TerrainEditLayerKind::eSculpt && layer.mIsVisible && layer.mHeights ) {
+            if ( layer.mKind == graphics::TerrainEditLayerKind::eSculpt && layer.mIsVisible && layer.mHeights ) {
                 height += layer.mHeights->Sample( uv ) * layer.mOpacity;
             }
         }
@@ -85,10 +85,10 @@ namespace mikoto::editor {
                 continue;
             }
 
-            renderer::TerrainPath points{};
+            graphics::TerrainPath points{};
 
             for ( const auto &layer: terrain->GetComponent<scene::LandscapeComponent>().GetEditLayers() ) {
-                if ( layer.mKind == renderer::TerrainEditLayerKind::ePath ) {
+                if ( layer.mKind == graphics::TerrainEditLayerKind::ePath ) {
                     const auto path{ GetTerrainPath( scene, *terrain, layer.mSpline ) };
                     points.insert( points.end(), path.begin(), path.end() );
                 }

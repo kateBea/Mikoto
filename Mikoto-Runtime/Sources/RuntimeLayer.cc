@@ -19,8 +19,8 @@
 
 #include <Platform/InputSystem.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Gui/CanvasInput.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Modules/CanvasStream.hh>
 
 #include <Scene/GameView.hh>
 #include <Scene/SceneManager.hh>
@@ -43,8 +43,8 @@
 namespace mikoto::runtime {
     using namespace core;
     using namespace scene;
-    using namespace renderer;
-    using namespace renderer::rhi;
+    using namespace graphics;
+    using namespace rhi;
 
     RuntimeLayer::RuntimeLayer( platform::IWindow* window, project::Project& project, const NetworkStart &network, const DebugStart &debug )
         : mName{ "Game" },
@@ -68,7 +68,7 @@ namespace mikoto::runtime {
 
         mRenderer = ISceneRenderer::Create()
             .SetName( "Game view" )
-            .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
+            .SetDevice( graphics::RenderSystem::Get()->GetGpuDevice() )
             .SetQuality( mProject->GetSceneRendererSettings().mQuality )
             .Build();
         ApplyRendererSettings();
@@ -149,7 +149,7 @@ namespace mikoto::runtime {
         scripting::ScriptingService::Get()->SetInputFocus( !ui.mKeyboard, inside && !ui.mPointer );
         scripting::ScriptingService::Get()->SetGameView( uv, { core::as<core::f32>( mWindow->GetWidth() ), core::as<core::f32>( mWindow->GetHeight() ) } );
 
-        renderer::UpdateCanvasInput( *mScene, mCamera, uv, down, down && !mPointerDown && !scripting::GameControls::IsRebinding(), !down && mPointerDown, inside && !ui.mPointer );
+        graphics::UpdateCanvasInput( *mScene, mCamera, uv, down, down && !mPointerDown && !scripting::GameControls::IsRebinding(), !down && mPointerDown, inside && !ui.mPointer );
         scripting::UpdateGameTouch( *mScene, mCamera, {
             .mSize = { core::as<core::f32>( mWindow->GetWidth() ), core::as<core::f32>( mWindow->GetHeight() ) },
             .mPointer = uv,
@@ -173,7 +173,7 @@ namespace mikoto::runtime {
         scripting::GameSaves::CapturePicture( *mRenderer );
         mRenderer->PrepareView( { .mWorld = mScene, .mCamera = &mCamera, .mUiTarget = ui::kScreenTarget } );
         mRenderer->Render();
-        renderer::RenderSystem::Get()->SetPresentTarget( mRenderer->GetFinalImage() );
+        graphics::RenderSystem::Get()->SetPresentTarget( mRenderer->GetFinalImage() );
         scripting::GameRecorder::Submit( mRenderer->GetFinalImage() );
 
         // A settings menu's changes reach the renderer the frame after.
@@ -201,7 +201,7 @@ namespace mikoto::runtime {
         scripting::ScriptingService::Get()->SetInputFocus( false, false );
 
         if ( mScene ) {
-            renderer::CancelCanvasInput( *mScene );
+            graphics::CancelCanvasInput( *mScene );
         }
 
         scripting::CancelGameTouch();
@@ -225,7 +225,7 @@ namespace mikoto::runtime {
             mScene->SetState( scene::WorldState::eIdle );
         }
 
-        if ( auto* render{ renderer::RenderSystem::GetPtr() } ) {
+        if ( auto* render{ graphics::RenderSystem::GetPtr() } ) {
             if ( auto device{ render->GetGpuDevice() } ) {
                 device->WaitIdle();
             }

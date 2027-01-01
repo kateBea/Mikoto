@@ -19,9 +19,11 @@
 
 #include <Core/Types.hh>
 
-#include <Renderer/CompatibilityRenderer/CompatibilityFeature.hh>
-#include <Renderer/Core/FrameGraphTypes.hh>
-#include <Renderer/Rhi/Texture.hh>
+#include <FrameGraph/FGTypes.hh>
+
+#include <Graphics/Compatibility/CompatibilityFrameModule.hh>
+
+#include <Rhi/Texture.hh>
 
 namespace mikoto::particles {
     class ParticleEmitterInstance;
@@ -42,28 +44,28 @@ namespace mikoto::particles {
      * Draws particles in the compatibility renderer, where the processor moves all of them: what ParticleSimulationModule's
      * passes do on the GPU Device is done here before they are uploaded. Their material graphs are left out.
      */
-    class CompatibilityParticleModule final : public renderer::ICompatibilityFeature {
+    class CompatibilityParticleModule final : public graphics::ICompatibilityFeature {
     public:
         /** What the frame graph calls its passes. */
         static constexpr core::cstr kPassGroup{ "Particles" };
 
-        auto Register( renderer::FrameGraph &graph ) -> void override;
-        auto DeclareReads( renderer::FGTask &task ) const -> void override;
-        auto Prepare( renderer::FrameGraph &graph, const scene::World *world, const scene::Camera *camera ) -> void override;
-        auto Draw( renderer::RasterContext &context, const renderer::CompatibilitySceneInputs &scene ) const -> void override;
+        auto Register( graphics::FrameGraph &graph ) -> void override;
+        auto DeclareReads( graphics::FGTask &task ) const -> void override;
+        auto Prepare( graphics::FrameGraph &graph, const scene::World *world, const scene::Camera *camera ) -> void override;
+        auto Draw( graphics::RasterContext &context, const graphics::CompatibilitySceneInputs &scene ) const -> void override;
 
     private:
         // [Internal types]
         struct Entry {
             CompatibilityParticle mParticle{};
-            renderer::rhi::TextureHandle mTexture{};
+            rhi::TextureHandle mTexture{};
             core::f32 mDepth{}; // along the view
             bool mIsAdditive{};
         };
 
         // Particles that follow each other with the same picture.
         struct Batch {
-            renderer::rhi::TextureHandle mTexture{};
+            rhi::TextureHandle mTexture{};
             core::u32 mFirst{};
             core::u32 mCount{};
             bool mIsAdditive{};
@@ -83,9 +85,9 @@ namespace mikoto::particles {
         core::float4 mRight{};
         core::float4 mUp{};
 
-        renderer::FGBufferHandle mBuffer{};
-        renderer::FGPipelineHandle mAlphaPipeline{};
-        renderer::FGPipelineHandle mAdditivePipeline{};
+        graphics::FGBufferHandle mBuffer{};
+        graphics::FGPipelineHandle mAlphaPipeline{};
+        graphics::FGPipelineHandle mAdditivePipeline{};
     };
 }// namespace mikoto::particles
 

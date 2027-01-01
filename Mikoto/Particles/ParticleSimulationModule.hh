@@ -23,16 +23,16 @@
 
 #include <Material/ColorGradient.hh>
 
-#include <Renderer/Core/FrameGraph.hh>
-#include <Renderer/Core/MaterialGraphPayload.hh>
-#include <Renderer/Core/ViewFeature.hh>
+#include <FrameGraph/FrameGraph.hh>
+#include <Graphics/Core/MeshRenderData.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 #include <Particles/ParticleEmitter.hh>
 #include <Particles/ParticleGpu.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/World.hh>
 
-namespace mikoto::renderer {
+namespace mikoto::graphics {
     class WorldRenderState;
 }
 
@@ -61,38 +61,38 @@ namespace mikoto::particles {
     /** What one view needs to draw the particles that the world simulated. */
     struct ParticleSimulationInfo {
         // Billboards gathered this frame.
-        renderer::FGBufferHandle mRecords{};
-        renderer::FGBufferHandle mSprites{};
-        renderer::FGBufferHandle mSlotSprites{};
-        renderer::FGBufferHandle mLights{}; /**< light from six sides per record ( ParticleLight_Comp ) */
+        graphics::FGBufferHandle mRecords{};
+        graphics::FGBufferHandle mSprites{};
+        graphics::FGBufferHandle mSlotSprites{};
+        graphics::FGBufferHandle mLights{}; /**< light from six sides per record ( ParticleLight_Comp ) */
 
         // Draw order: alpha by depth, then additive.
-        renderer::FGBufferHandle mAlphaKeys{};
-        renderer::FGBufferHandle mAdditive{};
+        graphics::FGBufferHandle mAlphaKeys{};
+        graphics::FGBufferHandle mAdditive{};
 
-        renderer::FGBufferHandle mArguments{};
-        renderer::FGBufferHandle mAppearanceBuffer{};
+        graphics::FGBufferHandle mArguments{};
+        graphics::FGBufferHandle mAppearanceBuffer{};
 
         /** The world's GPU simulation, or this view's placeholders when there is none. */
-        renderer::FGBufferHandle mPool{};
-        renderer::FGBufferHandle mAliveLists{};
-        renderer::FGBufferHandle mCounters{};
-        renderer::FGBufferHandle mCollisionFrame{};
-        renderer::FGBufferHandle mCollisionDepth{};
+        graphics::FGBufferHandle mPool{};
+        graphics::FGBufferHandle mAliveLists{};
+        graphics::FGBufferHandle mCounters{};
+        graphics::FGBufferHandle mCollisionFrame{};
+        graphics::FGBufferHandle mCollisionDepth{};
 
         // Compute.
-        renderer::FGPipelineHandle mGatherPipeline{};
-        renderer::FGPipelineHandle mSortPipeline{};
-        renderer::FGPipelineHandle mCollisionPipeline{};
-        renderer::FGPipelineHandle mLightPipeline{};
+        graphics::FGPipelineHandle mGatherPipeline{};
+        graphics::FGPipelineHandle mSortPipeline{};
+        graphics::FGPipelineHandle mCollisionPipeline{};
+        graphics::FGPipelineHandle mLightPipeline{};
 
         // Draws.
-        renderer::FGPipelineHandle mAlphaPipeline{};
-        renderer::FGPipelineHandle mAdditivePipeline{};
-        renderer::FGPipelineHandle mTransparencyPipeline{}; /**< order-independent alpha billboards */
-        renderer::FGPipelineHandle mGridPipeline{};        /**< the transparency grid's occupancy and splat */
+        graphics::FGPipelineHandle mAlphaPipeline{};
+        graphics::FGPipelineHandle mAdditivePipeline{};
+        graphics::FGPipelineHandle mTransparencyPipeline{}; /**< order-independent alpha billboards */
+        graphics::FGPipelineHandle mGridPipeline{};        /**< the transparency grid's occupancy and splat */
 
-        renderer::FGSamplerHandle mSampler{};
+        graphics::FGSamplerHandle mSampler{};
 
         /** Gather, sort and collision passes are registered ( RegisterPreparation ). */
         bool mPrepared{};
@@ -104,44 +104,42 @@ namespace mikoto::particles {
      * gathers both into billboard records, sorts the alpha ones by depth, draws, and copies
      * its depth for GPU collisions when it is the view that drives them.
      */
-    class ParticleSimulationModule final : public renderer::IViewFeature {
+    class ParticleSimulationModule final : public graphics::IViewFeature {
     public:
         /** What the frame graph calls its passes. */
         static constexpr core::cstr kPassGroup{ "Particles" };
 
-        explicit ParticleSimulationModule( renderer::rhi::RenderResolution resolution );
+        explicit ParticleSimulationModule( rhi::RenderResolution resolution );
+
+        auto Prepare( const graphics::ViewFrame &frame ) -> void override;
 
         /** Adds the world's GPU simulation to the world graph once the scene has a GPU emitter. */
         auto PrepareWorldGraph() -> void override;
 
-        auto SetScene( const scene::World *scene ) -> void override;
-        auto SetCamera( const scene::Camera *camera ) -> void override;
-        auto SetEnvironmentScale( core::f32 scale ) -> void override;
-
         /** Sorted: alpha then additive billboards over the scene. Order-independent: alpha
          * billboards into the transparency targets; RegisterAdditivePass draws the rest. */
-        auto RegisterRenderPass( renderer::FrameGraph &graph ) -> void;
+        auto RegisterRenderPass( graphics::FrameGraph &graph ) -> void;
 
         /** Gather, sort and collision: once per graph, before the first pass that draws. */
-        auto RegisterPreparation( renderer::FrameGraph &graph ) -> void;
+        auto RegisterPreparation( graphics::FrameGraph &graph ) -> void;
 
         /** Order-independent only: additive billboards after the transparency resolve. */
-        auto RegisterAdditivePass( renderer::FrameGraph &graph ) -> void;
+        auto RegisterAdditivePass( graphics::FrameGraph &graph ) -> void;
 
         /** Billboards of emitters that stay sharp, over the depth of field's result. */
-        auto RegisterAfterDepthOfField( renderer::FrameGraph &graph ) -> void;
+        auto RegisterAfterDepthOfField( graphics::FrameGraph &graph ) -> void;
 
         /** After the world graph prepared: counts this frame's particles, which decides the passes that run. */
-        auto PrepareFrame( renderer::FrameGraph &graph ) -> void override;
+        auto PrepareFrame( graphics::FrameGraph &graph ) -> void override;
 
-        auto RegisterSimulationPasses( renderer::FrameGraph &graph ) -> void;
+        auto RegisterSimulationPasses( graphics::FrameGraph &graph ) -> void;
 
         /** Alpha billboards in the order-independent transparency grid ( occupancy or splat stage ). */
-        auto RegisterTransparency( renderer::FrameGraph &graph, core::u32 stage ) -> void;
+        auto RegisterTransparency( graphics::FrameGraph &graph, core::u32 stage ) -> void;
 
         /** Simulation passes, the transparency grid's billboards, the draw and the additive
          * billboards after the transparency resolve, each at its pipeline stage. */
-        auto RegisterPasses( renderer::FrameGraph &graph, renderer::ViewFeatureStage stage, core::u32 transparencyStage ) -> void override;
+        auto RegisterPasses( graphics::FrameGraph &graph, graphics::ViewFeatureStage stage, core::u32 transparencyStage ) -> void override;
 
         MKT_NODISCARD auto GetVisibleCount() const -> core::u32;
         MKT_NODISCARD auto GetDroppedCount() const -> core::u32;
@@ -151,26 +149,26 @@ namespace mikoto::particles {
 
     private:
         // [Internal usage]
-        auto RegisterSortPasses( renderer::FrameGraph &graph ) -> void;
-        auto RegisterGatherPasses( renderer::FrameGraph &graph ) -> void;
-        auto RegisterCollisionPasses( renderer::FrameGraph &graph ) -> void;
-        auto RegisterLightPass( renderer::FrameGraph &graph ) -> void;
+        auto RegisterSortPasses( graphics::FrameGraph &graph ) -> void;
+        auto RegisterGatherPasses( graphics::FrameGraph &graph ) -> void;
+        auto RegisterCollisionPasses( graphics::FrameGraph &graph ) -> void;
+        auto RegisterLightPass( graphics::FrameGraph &graph ) -> void;
 
-        auto GatherParticles( renderer::TransferContext &context ) -> void;
-        auto UploadAppearance( renderer::TransferContext &context, renderer::FGBufferHandle buffer ) -> void;
-        auto AddSprite( renderer::TransferContext &context, const ParticleEmitterInstance &instance ) -> core::u32;
-        auto GetDescriptor( renderer::TransferContext &context, const renderer::rhi::TextureHandle &texture ) -> core::u32;
+        auto GatherParticles( graphics::TransferContext &context ) -> void;
+        auto UploadAppearance( graphics::TransferContext &context, graphics::FGBufferHandle buffer ) -> void;
+        auto AddSprite( graphics::TransferContext &context, const ParticleEmitterInstance &instance ) -> core::u32;
+        auto GetDescriptor( graphics::TransferContext &context, const rhi::TextureHandle &texture ) -> core::u32;
 
-        auto ImportWorld( renderer::FrameGraph &graph, ParticleGpuStorage storage ) -> renderer::FGBufferHandle;
-        auto BeginScenePass( renderer::RasterContext &context, const core::Blackboard &blackboard, renderer::FGTextureHandle color ) const -> void;
-        auto DrawBillboards( renderer::RasterContext &context, const core::Blackboard &blackboard, renderer::FGPipelineHandle pipeline,
+        auto ImportWorld( graphics::FrameGraph &graph, ParticleGpuStorage storage ) -> graphics::FGBufferHandle;
+        auto BeginScenePass( graphics::RasterContext &context, const core::Blackboard &blackboard, graphics::FGTextureHandle color ) const -> void;
+        auto DrawBillboards( graphics::RasterContext &context, const core::Blackboard &blackboard, graphics::FGPipelineHandle pipeline,
             bool alpha, core::u32 stage ) const -> void;
 
     private:
-        renderer::rhi::RenderResolution mResolution{ renderer::rhi::RenderResolution::e1080P };
+        rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
         const scene::World *mScene{};
         const scene::Camera *mCamera{};
-        renderer::WorldRenderState *mWorldState{};
+        graphics::WorldRenderState *mWorldState{};
         ParticleGpuWorld *mGpuWorld{};
 
         // CPU particles as raw records, and what each emitter instance shares.
@@ -185,9 +183,10 @@ namespace mikoto::particles {
         bool mDrawsAfterDepthOfField{};
         bool mHasSixWayLight{}; // this frame
         core::f32 mEnvironmentScale{};
+        core::u64 mFrameIndex{};
 
         // One material graph binding per sprite record.
-        renderer::MaterialGraphPayload mGraphPayload{};
+        graphics::MaterialGraphPayload mGraphPayload{};
         eastl::vector<material::MaterialGraphBinding> mGraphBindings{};
 
         // GPU particles this view reads at most ( the world's live bound ), and the sort size.
@@ -196,7 +195,7 @@ namespace mikoto::particles {
         bool mPublishCollision{};
 
         // Stand-ins for the world's storages while it has no GPU simulation.
-        eastl::array<eastl::shared_ptr<renderer::FGSharedBufferStorage>, kParticleGpuStorageCount> mPlaceholders{};
+        eastl::array<eastl::shared_ptr<graphics::FGSharedBufferStorage>, kParticleGpuStorageCount> mPlaceholders{};
     };
 
 }// namespace mikoto::particles

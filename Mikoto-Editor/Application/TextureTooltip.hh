@@ -16,15 +16,15 @@
 #ifndef MIKOTO_EDITOR_APPLICATION_TEXTURE_TOOLTIP_HH
 #define MIKOTO_EDITOR_APPLICATION_TEXTURE_TOOLTIP_HH
 
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/Texture.hh>
 
 namespace mikoto::editor {
 
     /** A table of a texture's size, format, mips and memory. */
-    auto DrawTextureProperties( const renderer::rhi::ITexture &texture ) -> void;
+    auto DrawTextureProperties( const rhi::ITexture &texture ) -> void;
 
     /** While the mouse rests on the last item: the texture enlarged, with its properties; without one, how to load it. */
-    auto ShowTextureHoverTooltip( const renderer::rhi::TextureHandle &texture ) -> void;
+    auto ShowTextureHoverTooltip( const rhi::TextureHandle &texture ) -> void;
 
 }// namespace mikoto::editor
 

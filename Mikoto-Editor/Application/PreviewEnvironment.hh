@@ -21,7 +21,7 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/Texture.hh>
 
 namespace mikoto::editor {
     /** Loads preview lighting off the UI thread; jobs never capture a panel. */
@@ -29,7 +29,7 @@ namespace mikoto::editor {
     public:
         auto Request( const filesystem::Path &path ) -> void;
         /** Returns a completed texture once. A new request replaces only the mailbox. */
-        auto Poll( renderer::rhi::TextureHandle &texture ) -> bool;
+        auto Poll( rhi::TextureHandle &texture ) -> bool;
         auto Poll( asset::AssetHandle<asset::Texture> &texture ) -> bool;
 
         MKT_NODISCARD auto IsRequested() const -> bool;

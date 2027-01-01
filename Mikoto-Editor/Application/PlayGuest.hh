@@ -23,7 +23,7 @@
 
 #include <Networking/NetworkTransport.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 
 #include <Scene/SceneCamera.hh>
 #include <Scene/World.hh>
@@ -48,7 +48,7 @@ namespace mikoto::editor {
         scene::SceneCamera mCamera{};
         bool mHasCamera{};
 
-        eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
+        eastl::unique_ptr<graphics::ISceneRenderer> mRenderer{};
         core::float2 mSize{ 1920.0f, 1080.0f };
         bool mIsRequested{}; /**< the Game panel shows it this frame */
     };

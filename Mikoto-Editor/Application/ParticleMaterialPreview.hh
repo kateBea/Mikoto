@@ -18,8 +18,8 @@
 #include <Material/PostProcessMaterial.hh>
 #include <Material/SkyboxMaterial.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/Core/ThumbnailRenderer.hh>
+#include <Graphics/Core/SceneRenderer.hh>
+#include <Graphics/Core/ThumbnailRenderer.hh>
 
 #include <Scene/World.hh>
 #include <Scene/SceneCamera.hh>
@@ -29,26 +29,26 @@ namespace mikoto::editor {
     /** Isolate preview emitters and playback from the scene being edited. */
     class ParticleMaterialPreview final {
     public:
-        ParticleMaterialPreview( renderer::rhi::IGpuDevice* device, const asset::ModelHandle& ground );
+        ParticleMaterialPreview( rhi::IGpuDevice* device, const asset::ModelHandle& ground );
 
         MKT_NODISCARD auto Render(
             const particles::ParticleMaterialHandle& material,
-            const renderer::ThumbnailPreviewSettings& settings,
+            const graphics::ThumbnailPreviewSettings& settings,
             const asset::AssetHandle<asset::Texture>& environment,
             core::f32 timeStep,
             core::u32 width,
-            core::u32 height ) -> renderer::rhi::TextureHandle;
+            core::u32 height ) -> rhi::TextureHandle;
 
         ~ParticleMaterialPreview();
 
     private:
         eastl::unique_ptr<scene::World> mScene{};
-        eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
+        eastl::unique_ptr<graphics::ISceneRenderer> mRenderer{};
 
         scene::SceneCamera mCamera{};
 
         particles::ParticleMaterialHandle mMaterial{};
-        renderer::rhi::TextureHandle mEnvironment{};
+        rhi::TextureHandle mEnvironment{};
         core::Ref<material::SkyboxMaterial> mSkybox{};
         core::Ref<material::PostProcessMaterial> mPostProcess{};
 

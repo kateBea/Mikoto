@@ -34,7 +34,7 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/Texture.hh>
 
 namespace mikoto::yaml {
     class Emitter;

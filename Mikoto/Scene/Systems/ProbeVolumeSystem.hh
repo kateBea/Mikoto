@@ -22,7 +22,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/ProbeVolumes/ProbeVolumeWorld.hh>
+#include <Graphics/Modules/ProbeVolumes.hh>
 
 #include <Scene/WorldSystem.hh>
 
@@ -49,7 +49,7 @@ namespace mikoto::scene {
         };
 
         /** Where things are, for the bake: probes stand closer there. */
-        static auto Bake( World &world, core::u64 volume, const renderer::ProbeVolumeDescription &description, renderer::ProbeVolumeFile file ) -> void;
+        static auto Bake( World &world, core::u64 volume, const graphics::ProbeVolumeDescription &description, graphics::ProbeVolumeFile file ) -> void;
 
     private:
         ankerl::unordered_dense::map<core::u64, VolumeState> mVolumes{};

@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <Renderer/Rhi/Utility.hh>
+#include <Rhi/Utility.hh>
 
 #include <Core/Core.hh>
 #include <Engine/Layer.hh>
@@ -27,9 +27,10 @@
 #include <Assets/Image.hh>
 #include <Assets/Utility.hh>
 
-#include <Renderer/Rhi/Types.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
+
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Types.hh>
 
 #include <ImGui/Utility.hh>
 #include <ImGui/ImGuiService.hh>
@@ -41,63 +42,63 @@ namespace mikoto::editor {
     using namespace mikoto::core;
     using namespace mikoto::asset;
     using namespace mikoto::scene;
-    using namespace mikoto::renderer;
-    using namespace mikoto::renderer::rhi;
+    using namespace mikoto::graphics;
+    using namespace mikoto::rhi;
     using namespace mikoto::filesystem;
 
     EditorHelloTriangleLayer::EditorHelloTriangleLayer( platform::IWindow *window )
         : mName{ "EditorHelloTriangleLayer" }, mWindow{ window } {
         MKT_BEGIN_PROFILER();
-        mDevice = renderer::RenderSystem::Get()->GetGpuDevice();
+        mDevice = graphics::RenderSystem::Get()->GetGpuDevice();
     }
 
     auto EditorHelloTriangleLayer::OnCreate() -> void {
         MKT_BEGIN_PROFILER();
         // Create color attachment
-        auto colorDesc{ renderer::rhi::TextureCreateDescription{}
+        auto colorDesc{ rhi::TextureCreateDescription{}
             .SetWidth( core::as<core::i32>( 1920 ) )
             .SetHeight( core::as<core::i32>( 1080 ) )
-            .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-            .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-            .SetFormat( renderer::rhi::Format::eBGRA8_UNORM ) };
+            .SetDimensions( rhi::TextureDimension::eTexture2D )
+            .SetMultisampling( rhi::Multisampling::eMsaaX1 )
+            .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource )
+            .SetFormat( rhi::Format::eBGRA8_UNORM ) };
         mColorImage = mDevice->CreateTexture( colorDesc );
         mColorImage->SetDebugName( "HelloTriangleLayer Color image" );
 
         // Create depth attachment
-        auto depthDesc{ renderer::rhi::TextureCreateDescription{}
+        auto depthDesc{ rhi::TextureCreateDescription{}
             .SetWidth( core::as<core::i32>( 1920 ) )
             .SetHeight( core::as<core::i32>( 1080 ) )
-            .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-            .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::DepthTarget )
-            .SetFormat( renderer::rhi::Format::eD32 ) };
+            .SetDimensions( rhi::TextureDimension::eTexture2D )
+            .SetMultisampling( rhi::Multisampling::eMsaaX1 )
+            .SetUsage( rhi::TextureUsageFlagsBits::DepthTarget )
+            .SetFormat( rhi::Format::eD32 ) };
         mDepthImage = mDevice->CreateTexture( depthDesc );
         mDepthImage->SetDebugName( "HelloTriangleLayer Depth image" );
 
         // Create shaders
-        mVertexShader = renderer::RenderSystem::Get().GetShaderLibrary()->LoadShader( "HelloWorld_Vert.slang", renderer::rhi::ShaderType::eVertex );
+        mVertexShader = graphics::RenderSystem::Get().GetShaderLibrary()->LoadShader( "HelloWorld_Vert.slang", rhi::ShaderType::eVertex );
 
-        mPixelShader = renderer::RenderSystem::Get().GetShaderLibrary()->LoadShader( "HelloWorld_Frag.slang", renderer::rhi::ShaderType::ePixel );
+        mPixelShader = graphics::RenderSystem::Get().GetShaderLibrary()->LoadShader( "HelloWorld_Frag.slang", rhi::ShaderType::ePixel );
 
         // Create pipeline
 
-        auto graphicsPipelineDescription{ renderer::rhi::GraphicsPipelineDescription{}
+        auto graphicsPipelineDescription{ rhi::GraphicsPipelineDescription{}
             .AddShader( mPixelShader )
             .AddShader( mVertexShader )
 
-            .SetDepthFormat( renderer::rhi::Format::eD32 )
-            .AddColorFormat( renderer::rhi::Format::eBGRA8_UNORM )
+            .SetDepthFormat( rhi::Format::eD32 )
+            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
 
 
-            .SetPolygonMode( renderer::rhi::PolygonMode::eFill )
-            .SetWindingOrder( renderer::rhi::WindingOrder::eCounterClockwise )
-            .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList ) };
+            .SetPolygonMode( rhi::PolygonMode::eFill )
+            .SetWindingOrder( rhi::WindingOrder::eCounterClockwise )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList ) };
         mPipeline = mDevice->CreatePipeline( graphicsPipelineDescription );
         mPipeline->SetDebugName( "HelloTriangleLayer Pipeline" );
 
         // Create the command list
-        mCommandList = mDevice->CreateCommandList( renderer::rhi::QueueType::eGraphics );
+        mCommandList = mDevice->CreateCommandList( rhi::QueueType::eGraphics );
         mCommandList->SetDebugName( "HelloTriangleLayer CommandList" );
     }
 
@@ -121,63 +122,63 @@ namespace mikoto::editor {
         mCommandList->Open( { .mScopeName = "EditorHelloTriangleLayer Render" } );
 
         // Set graphics state
-        auto graphicsState{ renderer::rhi::RenderPassDescription{}
-            .SetRenderArea( renderer::rhi::Rect{ 1920, 1080 } )
+        auto graphicsState{ rhi::RenderPassDescription{}
+            .SetRenderArea( rhi::Rect{ 1920, 1080 } )
             .AddDepthTarget( mDepthImage )
-            .AddRenderTarget( mColorImage, renderer::rhi::Color{ 1.0f, 0.2f, 0.4f, 1.0f } ) };
+            .AddRenderTarget( mColorImage, rhi::Color{ 1.0f, 0.2f, 0.4f, 1.0f } ) };
         // Both targets are cleared, so discard their previous contents while
         // waiting for any earlier recording that used the same storage.
-        mCommandList->SetBarrier( renderer::rhi::BarrierDescription{}
-            .AddTexture( renderer::rhi::TextureBarrierDescription{}
+        mCommandList->SetBarrier( rhi::BarrierDescription{}
+            .AddTexture( rhi::TextureBarrierDescription{}
                 .SetTexture( mColorImage.GetPtr() )
-                .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
-                .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::None )
-                .SetBeforeLayout( renderer::rhi::TextureLayoutBits::Unknown )
-                .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::RenderTarget )
-                .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::ColorAttachmentWrite )
-                .SetAfterLayout( renderer::rhi::TextureLayoutBits::RenderTarget ) )
-            .AddTexture( renderer::rhi::TextureBarrierDescription{}
+                .SetBeforeStage( rhi::PipelineStageFlagsBits::AllCommands )
+                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::None )
+                .SetBeforeLayout( rhi::TextureLayoutBits::Unknown )
+                .SetAfterStage( rhi::PipelineStageFlagsBits::RenderTarget )
+                .SetAfterAccess( rhi::BarrierAccessFlagsBits::ColorAttachmentWrite )
+                .SetAfterLayout( rhi::TextureLayoutBits::RenderTarget ) )
+            .AddTexture( rhi::TextureBarrierDescription{}
                 .SetTexture( mDepthImage.GetPtr() )
-                .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
-                .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::None )
-                .SetBeforeLayout( renderer::rhi::TextureLayoutBits::Unknown )
-                .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::EarlyFragmentTests | renderer::rhi::PipelineStageFlagsBits::LateFragmentTests )
-                .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::DepthStencilWrite )
-                .SetAfterLayout( renderer::rhi::TextureLayoutBits::DepthStencil ) ) );
+                .SetBeforeStage( rhi::PipelineStageFlagsBits::AllCommands )
+                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::None )
+                .SetBeforeLayout( rhi::TextureLayoutBits::Unknown )
+                .SetAfterStage( rhi::PipelineStageFlagsBits::EarlyFragmentTests | rhi::PipelineStageFlagsBits::LateFragmentTests )
+                .SetAfterAccess( rhi::BarrierAccessFlagsBits::DepthStencilWrite )
+                .SetAfterLayout( rhi::TextureLayoutBits::DepthStencil ) ) );
         mCommandList->BeginRenderPass( graphicsState );
 
         mCommandList->BindPipeline( mPipeline.GetPtr() );
 
-        mCommandList->SetViewportState( renderer::rhi::ViewportState{}
+        mCommandList->SetViewportState( rhi::ViewportState{}
             .AddViewportAndScissorRect( Viewport( 1920, 1080 ) ) );
 
-        constexpr auto drawArguments{ renderer::rhi::DrawArguments{}
+        constexpr auto drawArguments{ rhi::DrawArguments{}
             .SetInstanceCount( 1 )
             .SetVertexCount( 3 ) };
         mCommandList->Draw( drawArguments );
 
         mCommandList->EndRenderPass();
 
-        mCommandList->SetBarrier( renderer::rhi::BarrierDescription{}
-            .AddTexture( renderer::rhi::GetTextureBarrier(
+        mCommandList->SetBarrier( rhi::BarrierDescription{}
+            .AddTexture( rhi::GetTextureBarrier(
                 mColorImage.GetPtr(),
                 mCommandList->GetTextureUsage( mColorImage.GetPtr() ).value_or(
-                    renderer::rhi::ResourceUsage{
-                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
-                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::MemoryRead | renderer::rhi::BarrierAccessFlagsBits::MemoryWrite,
-                        .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
+                    rhi::ResourceUsage{
+                        .mStages = rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = rhi::BarrierAccessFlagsBits::MemoryRead | rhi::BarrierAccessFlagsBits::MemoryWrite,
+                        .mLayout = rhi::TextureLayoutBits::ShaderResource,
                     } ),
-                renderer::rhi::ResourceUsage{
-                    .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
-                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::ShaderSampledRead,
-                    .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
+                rhi::ResourceUsage{
+                    .mStages = rhi::PipelineStageFlagsBits::AllCommands,
+                    .mAccess = rhi::BarrierAccessFlagsBits::ShaderSampledRead,
+                    .mLayout = rhi::TextureLayoutBits::ShaderResource,
                 } ) ) );
 
         mCommandList->Close();
 
-        auto submitInfo{ renderer::rhi::SubmitInfo{}
+        auto submitInfo{ rhi::SubmitInfo{}
             .AddCommandList( mCommandList ) };
-        renderer::RenderSystem::Get()->BatchSubmission( eastl::move( submitInfo ), renderer::rhi::QueueType::eGraphics );
+        graphics::RenderSystem::Get()->BatchSubmission( eastl::move( submitInfo ), rhi::QueueType::eGraphics );
 
         if ( mIsImguiWindowActive ) {
             DisplayImGuiWindow();

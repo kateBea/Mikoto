@@ -31,7 +31,7 @@
 #include <Assets/AssetTexture.hh>
 #include <Assets/TextureUploader.hh>
 
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Rhi/GpuDevice.hh>
 
 #include <Ui/UiTypes.hh>
 
@@ -39,11 +39,11 @@ namespace mikoto::ui {
 
     /** RmlUi's drawing, recorded rather than drawn: while a target's context renders, every call
      * lands in that target's draw list, which the frame graph's UI pass uploads and replays
-     * ( renderer::GameUiReplay ): triangles, clip masks, layers and the filters between them.
+     * ( graphics::GameUiReplay ): triangles, clip masks, layers and the filters between them.
      */
     class RmlRenderInterface final : public Rml::RenderInterface {
     public:
-        explicit RmlRenderInterface( renderer::rhi::IGpuDevice *device );
+        explicit RmlRenderInterface( rhi::IGpuDevice *device );
 
         /** Calls until EndTarget record into this list ( cleared first ). */
         auto BeginTarget( UiDrawList &list, core::uint2 size ) -> void;
@@ -98,7 +98,7 @@ namespace mikoto::ui {
         };
 
         struct Texture {
-            renderer::rhi::TextureHandle mTexture{};
+            rhi::TextureHandle mTexture{};
             asset::AssetHandle<asset::Texture> mAsset{};// keeps images from the asset registry loaded
             core::u32 mFlags{};
             eastl::shared_ptr<UiSavedLayer> mSavedLayer{};
@@ -114,7 +114,7 @@ namespace mikoto::ui {
         };
 
         struct ReleasedTexture {
-            renderer::rhi::TextureHandle mTexture{};
+            rhi::TextureHandle mTexture{};
             asset::AssetHandle<asset::Texture> mAsset{};
             core::u64 mFrame{};
         };
@@ -138,7 +138,7 @@ namespace mikoto::ui {
         MKT_NODISCARD static auto Allocate( eastl::vector<T> &slots, eastl::vector<core::u32> &free ) -> core::u32;
 
     private:
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
         eastl::unique_ptr<asset::TextureUploader> mUploads{};
 
         // Handles are slot + 1, so 0 stays RmlUi's "none".

@@ -29,14 +29,15 @@
 
 #include <Logging/Logger.hh>
 
-#include <Renderer/Core/CommandContext.hh>
-#include <Renderer/Core/RenderContext.hh>
-#include <Renderer/Core/RenderSystem.hh>
+#include <FrameGraph/CommandContext.hh>
+
+#include <Graphics/Core/RenderContext.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 namespace mikoto::imgui {
 
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     static constexpr const char *kUploadPass{ "ImGui_Upload" };
     static constexpr const char *kDrawPass{ "ImGui_Draw" };
@@ -312,7 +313,7 @@ namespace mikoto::imgui {
 
     auto ImGuiRenderer::BuildGraph() -> void {
         MKT_BEGIN_PROFILER();
-        mGraph = FrameGraph::Create( mDevice, RenderSystem::Get()->GetShaderLibrary() );
+        mGraph = RenderSystem::Get()->CreateFrameGraph();
         auto &graph{ *mGraph };
         graph.SetGpuProfiler( RenderSystem::Get()->GetContext()->GetGpuProfiler(), mGpuView );
         const bool isBindless{ graph.IsBindless() };
@@ -366,31 +367,29 @@ namespace mikoto::imgui {
             Upload( context );
         } ) );
 
-        graph.AddTask( draw.KeepAlive().Executes( [this]( RasterContext &context ) {
+        // The windows' images are the frame's own: ImGui opens, closes and resizes them.
+        const auto targets{ graph.ImportTextures( "ImGui_Windows", [this] {
+            eastl::vector<FGFrameTexture> images{};
+
+            for ( const auto &view: mViews ) {
+                images.push_back( { .mTexture = view.mTarget } );
+            }
+
+            return images;
+        } ) };
+
+        graph.AddTask( draw.ColorAttachment( targets ).KeepAlive().Executes( [this]( RasterContext &context ) {
             for ( const auto &view: mViews ) {
                 DrawView( context, view );
             }
         } ) );
 
-        // The windows' images are the frame's own: ImGui opens, closes and resizes them.
-        graph.SetFrameResourceSetup( kDrawPass, [this]( FGNodeBuilder &builder, Blackboard & ) {
-            for ( auto &view: mViews ) {
-                view.mImport = builder.ImportTexture( view.mTarget );
-                builder.UseResource( view.mImport, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            }
-        } );
-
         // Leaves them ready to be presented, or shown in a panel.
         graph.AddTask( FGTask::General( kFinishPass, kPassGroup )
+            .Reads( FGPipelineStage::ePixelShader, targets )
             .KeepAlive()
             .Executes( []( GeneralContext & ) {
             } ) );
-
-        graph.SetFrameResourceSetup( kFinishPass, [this]( FGNodeBuilder &builder, Blackboard & ) {
-            for ( const auto &view: mViews ) {
-                builder.UseResource( view.mImport, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-            }
-        } );
 
         graph.Compile();
     }
@@ -590,7 +589,7 @@ namespace mikoto::imgui {
         CollectGeometry();
 
         if ( !mViews.empty() ) {
-            mGraph->Execute();
+            mGraph->Execute( RenderSystem::Get()->GetFrameIndex() );
         }
 
         mImages.clear();
@@ -661,7 +660,7 @@ namespace mikoto::imgui {
 
         context.BeginRender( RenderBeginDescription{}
             .SetRenderArea( rhi::Rect{ static_cast<i32>( targetSize.x ), static_cast<i32>( targetSize.y ) } )
-            .AddRenderTarget( view.mImport, rhi::Color{ float4{ background.x, background.y, background.z, 1.0f } } ) );
+            .AddRenderTarget( context.Find( view.mTarget ), rhi::Color{ float4{ background.x, background.y, background.z, 1.0f } } ) );
 
         const auto begin{ [&] {
             context.Bind( mPipeline );

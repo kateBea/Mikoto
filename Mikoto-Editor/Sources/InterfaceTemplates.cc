@@ -30,7 +30,7 @@
 #include <Core/Exception.hh>
 #include <Core/String.hh>
 
-#include <Renderer/Gui/Canvas.hh>
+#include <Graphics/Modules/Canvas.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/Component.hh>
@@ -42,13 +42,13 @@
 
 namespace mikoto::editor {
     using namespace mikoto::core;
-    using renderer::Canvas;
-    using renderer::CanvasCommand;
-    using renderer::CanvasCommandType;
-    using renderer::CanvasElementId;
-    using renderer::CanvasLayoutMode;
-    using renderer::CanvasRectTransform;
-    using renderer::rhi::Color;
+    using graphics::Canvas;
+    using graphics::CanvasCommand;
+    using graphics::CanvasCommandType;
+    using graphics::CanvasElementId;
+    using graphics::CanvasLayoutMode;
+    using graphics::CanvasRectTransform;
+    using rhi::Color;
 
     // Games find the menu by this name, and the script its elements by theirs: they are the same in all languages.
     static constexpr cstr kMenuName{ "Controls menu" };
@@ -217,7 +217,7 @@ namespace mikoto::editor {
 
         auto &capture{ actor.AddComponent<scene::TextureRenderComponent>() };
         capture.SetCameraEntityID( actor.GetComponent<scene::TagComponent>().GetGuid() );
-        capture.SetResolution( renderer::rhi::RenderResolution::eSquare512 );
+        capture.SetResolution( rhi::RenderResolution::eSquare512 );
         capture.SetFrameRate( kMapFrameRate );
         ( void )BehaviourInspector::AddScript( actor, script );
     }

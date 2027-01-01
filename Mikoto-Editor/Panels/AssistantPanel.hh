@@ -37,7 +37,7 @@
 
 #include <Panels/Panel.hh>
 
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/Texture.hh>
 
 namespace mikoto::editor {
     struct EditorState;
@@ -214,7 +214,7 @@ namespace mikoto::editor {
         core::u64 mNamesRevision{};
         core::f64 mNamesTime{};
 
-        renderer::rhi::TextureHandle mLogo{};
+        rhi::TextureHandle mLogo{};
         std::string mConnectStatus{};
         bool mShowSidebar{ true };
         bool mShowConnect{};

@@ -43,7 +43,7 @@ namespace mikoto::scripting {
 
     /**
      * Hands a playing game its fingers: scripts read them ( Input.GetTouch ), and the sticks and buttons of its canvases
-     * are held by them ( renderer::UpdateCanvasFingers ). Without a finger the mouse takes their place, so that they can
+     * are held by them ( graphics::UpdateCanvasFingers ). Without a finger the mouse takes their place, so that they can
      * be tried on a computer. Call it once a frame, after the canvases had the pointer.
      */
     auto UpdateGameTouch( scene::World &world, const scene::Camera &camera, const GameTouchArea &area ) -> void;

@@ -39,8 +39,9 @@
 
 #include <Assets/Utility.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/Rhi/Types.hh>
+#include <Graphics/Core/SceneRenderer.hh>
+
+#include <Rhi/Types.hh>
 
 #include <Scene/World.hh>
 #include <Scene/Camera.hh>
@@ -76,7 +77,7 @@ namespace mikoto::project {
         auto SetPhysicsStepRate( core::u32 stepsPerSecond ) -> void;
 
         /** What the project and its exported game run with. Empty leaves it to the editor's preferences, and a game to Vulkan. */
-        auto SetGraphicsApi( eastl::optional<renderer::rhi::GraphicsAPI> api ) -> void;
+        auto SetGraphicsApi( eastl::optional<rhi::GraphicsAPI> api ) -> void;
 
         /** The input actions scripts and the game UI read ( Project Settings ). */
         auto SetInputActions( platform::InputActionMap actions ) -> void;
@@ -105,7 +106,7 @@ namespace mikoto::project {
          * root, relative to itself or absolute on another volume; the cache's place is never saved. */
         auto SetDirectories( const filesystem::Path &assets, const filesystem::Path &cache ) -> void;
 
-        auto SetSceneRendererSettings( renderer::SceneRenderSettings settings ) -> void;
+        auto SetSceneRendererSettings( graphics::SceneRenderSettings settings ) -> void;
 
         auto SetMainCamera( const scene::Camera *camera ) -> void;
 
@@ -134,10 +135,10 @@ namespace mikoto::project {
         MKT_NODISCARD auto GetCompressTextures() const -> bool;
         MKT_NODISCARD auto GetName() const -> eastl::string_view;
         MKT_NODISCARD auto GetPhysicsStepRate() const -> core::u32;
-        MKT_NODISCARD auto GetGraphicsApi() const -> eastl::optional<renderer::rhi::GraphicsAPI>;
+        MKT_NODISCARD auto GetGraphicsApi() const -> eastl::optional<rhi::GraphicsAPI>;
 
         /** The same from a project's file, without opening the project. Throws if the file can't be read. */
-        MKT_NODISCARD static auto ReadGraphicsApi( const filesystem::Path &file ) -> eastl::optional<renderer::rhi::GraphicsAPI>;
+        MKT_NODISCARD static auto ReadGraphicsApi( const filesystem::Path &file ) -> eastl::optional<rhi::GraphicsAPI>;
 
         MKT_NODISCARD auto GetScriptProjectPath() const -> filesystem::Path;
         MKT_NODISCARD auto EnsureScriptProject( const filesystem::Path& scriptCore ) const -> filesystem::Path;
@@ -146,17 +147,17 @@ namespace mikoto::project {
         MKT_NODISCARD auto GetScenePath() const -> const filesystem::Path&;
         MKT_NODISCARD auto GetCacheDirectory() const -> const filesystem::Path&;
         MKT_NODISCARD auto GetAssetsDirectory() const -> const filesystem::Path&;
-        MKT_NODISCARD auto GetSceneRendererSettings() const -> const renderer::SceneRenderSettings&;
+        MKT_NODISCARD auto GetSceneRendererSettings() const -> const graphics::SceneRenderSettings&;
 
         /**
          * The editor camera's settings and the renderer settings, written as the project file
          * writes them, as text. For editor undo: snapshots compare as text and ApplyEditorSettings
          * restores one. The camera's pose and orbit distance follow navigation and are left out.
          */
-        MKT_NODISCARD static auto CaptureEditorSettings( const scene::SceneCamera &camera, const renderer::SceneRenderSettings &settings ) -> eastl::string;
+        MKT_NODISCARD static auto CaptureEditorSettings( const scene::SceneCamera &camera, const graphics::SceneRenderSettings &settings ) -> eastl::string;
 
         /** Applies a project file's camera and renderer settings, for undo. */
-        static auto ApplyEditorSettings( eastl::string_view text, scene::SceneCamera &camera, renderer::SceneRenderSettings &settings ) -> void;
+        static auto ApplyEditorSettings( eastl::string_view text, scene::SceneCamera &camera, graphics::SceneRenderSettings &settings ) -> void;
 
     private:
         eastl::string mName{};
@@ -167,7 +168,7 @@ namespace mikoto::project {
         filesystem::Path mCacheDirectory{};// what can be rebuilt ( CacheDirectories )
 
         bool mCompressTextures{ true };
-        eastl::optional<renderer::rhi::GraphicsAPI> mGraphicsApi{};
+        eastl::optional<rhi::GraphicsAPI> mGraphicsApi{};
 
         core::u32 mPhysicsStepRate{ physics::kDefaultFixedStepRate };// Fixed simulation steps per second
         platform::InputActionMap mInputActions{ platform::InputActionMap::CreateDefault() };
@@ -177,7 +178,7 @@ namespace mikoto::project {
         ExportSettings mExportSettings{};
 
         const scene::Camera* mMainCamera{};
-        renderer::SceneRenderSettings mSceneRendererSettings{};
+        graphics::SceneRenderSettings mSceneRendererSettings{};
 
         mutable Revision mSerializedRevision{};
         mutable eastl::string mSerializedCameraSettings{};

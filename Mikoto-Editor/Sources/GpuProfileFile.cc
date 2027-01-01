@@ -29,7 +29,7 @@
 
 namespace mikoto::editor {
     using namespace core;
-    using namespace renderer;
+    using namespace graphics;
 
     static constexpr int kFileVersion{ 1 };
 

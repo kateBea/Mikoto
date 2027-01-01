@@ -28,9 +28,10 @@
 
 #include <Material/OpenPbrTables.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Texture.hh>
+#include <Graphics/Core/SceneRenderer.hh>
+
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Texture.hh>
 
 #include <Scene/SceneCamera.hh>
 
@@ -45,7 +46,7 @@ namespace mikoto::editor {
     /** What the Reference Render panel is made with. */
     struct ReferenceRenderPanelCreateInfo {
         EditorState *mState{};
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
         eastl::string mGroup{ "Rendering" };
         bool mIsToggleable{ true };
     };
@@ -101,21 +102,21 @@ namespace mikoto::editor {
         auto StopRender() -> void;
         auto PollComparison() -> void;
         auto StartRender( RenderMode mode ) -> void;
-        auto OnCaptured( renderer::ReferenceImage image ) -> void;
+        auto OnCaptured( graphics::ReferenceImage image ) -> void;
 
         auto LoadGolden() -> void;
         auto SaveGolden() -> void;
         auto ExportPbrt() -> void;
 
         MKT_NODISCARD auto GetGoldenPath() const -> filesystem::Path;
-        MKT_NODISCARD auto GetResolution() const -> renderer::rhi::RenderResolution;
+        MKT_NODISCARD auto GetResolution() const -> rhi::RenderResolution;
 
     private:
         EditorState *mState{};
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
 
-        eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
-        renderer::rhi::RenderResolution mRendererResolution{};
+        eastl::unique_ptr<graphics::ISceneRenderer> mRenderer{};
+        rhi::RenderResolution mRendererResolution{};
         scene::SceneCamera mCamera{};
 
         // Settings
@@ -133,18 +134,18 @@ namespace mikoto::editor {
         core::u32 mCaptureSamples{};
         core::u32 mNextCheckpoint{};
 
-        eastl::optional<renderer::ReferenceImage> mGolden{};
+        eastl::optional<graphics::ReferenceImage> mGolden{};
         GoldenInfo mGoldenInfo{};
         eastl::string mGoldenError{};
 
-        eastl::optional<renderer::ReferenceImage> mRender{};
+        eastl::optional<graphics::ReferenceImage> mRender{};
         GoldenInfo mRenderInfo{};
         eastl::vector<ConvergencePoint> mConvergence{};
 
         std::future<ImageComparison> mPendingComparison{};
         eastl::optional<ImageComparison> mComparison{};
         eastl::string mComparisonError{};
-        renderer::rhi::TextureHandle mErrorMap{};
+        rhi::TextureHandle mErrorMap{};
 
         // OpenPBR's tables, read when their plot is first opened.
         eastl::optional<material::OpenPbrTables> mTables{};

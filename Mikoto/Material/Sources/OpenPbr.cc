@@ -17,7 +17,7 @@
 
 #include <Material/OpenPbr.hh>
 
-#include <Renderer/Core/LightUnits.hh>
+#include <Graphics/Core/Light.hh>
 
 namespace mikoto::material {
 
@@ -292,7 +292,7 @@ namespace mikoto::material {
     }
 
     auto GetOpenPbrEmissionRadiance( const OpenPbrParameters &parameters ) -> float3 {
-        return parameters.mEmission.mColor * renderer::LuminanceToShader( parameters.mEmission.mLuminance );
+        return parameters.mEmission.mColor * graphics::LuminanceToShader( parameters.mEmission.mLuminance );
     }
 
     auto SetOpenPbrEmissionRadiance( OpenPbrParameters &parameters, const float3 &radiance ) -> void {
@@ -304,7 +304,7 @@ namespace mikoto::material {
             parameters.mEmission.mColor = value / brightest;
         }
 
-        parameters.mEmission.mLuminance = renderer::ShaderToLuminance( brightest );
+        parameters.mEmission.mLuminance = graphics::ShaderToLuminance( brightest );
     }
 
     auto IsPaintedEmission( const GltfPbrInputs &gltf ) -> bool {

@@ -41,7 +41,7 @@ namespace mikoto::scripting::api {
     static auto EditQuality( Change &&change ) -> void {
         Edit( [&]( GameSettingsValues &values ) {
             change( values );
-            values.mPreset = renderer::RenderQuality::eCustom;
+            values.mPreset = graphics::RenderQuality::eCustom;
         } );
     }
 
@@ -116,7 +116,7 @@ namespace mikoto::scripting::api {
     }
 
     auto GameSettings::SetQualityPreset( QualityPreset value ) -> void {
-        Settings::Set( Settings::WithPreset( Settings::Get(), Convert<renderer::RenderQuality>( value ) ) );
+        Settings::Set( Settings::WithPreset( Settings::Get(), Convert<graphics::RenderQuality>( value ) ) );
     }
 
     auto GameSettings::GetShadowQuality() -> ShadowQuality {

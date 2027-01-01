@@ -31,13 +31,12 @@
 
 #include <Engine/RuntimeConsole.hh>
 
-#include <Renderer/Core/MeshRenderData.hh>
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Core/WorldRenderState.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/UserShaders/UserShader.hh>
-#include <Renderer/UserShaders/UserShaderResources.hh>
-#include <Renderer/UserShaders/UserShaderWorld.hh>
+#include <Graphics/Core/MeshRenderData.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Core/WorldRenderState.hh>
+#include <Graphics/Modules/UserShaderWorld.hh>
+
+#include <Rhi/GpuDevice.hh>
 
 #include <Scene/World.hh>
 
@@ -49,7 +48,7 @@
 
 namespace mikoto::scripting::api {
 
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     static constexpr eastl::string_view kConsoleCategory{ "Script" };
     static constexpr core::i32 kMaxTextureSize{ 16'384 };
@@ -1025,7 +1024,7 @@ namespace mikoto::scripting::api {
 namespace mikoto::scripting {
 
     auto ScriptGraphics::BeginUpdate( scene::World &world ) -> void {
-        if ( auto *shaders{ world.GetRenderState()->FindExtension<renderer::UserShaderWorld>() } ) {
+        if ( auto *shaders{ world.GetRenderState()->FindExtension<graphics::UserShaderWorld>() } ) {
             shaders->BeginUpdate( ScriptContext::GetClock().mElapsed, world.GetTime().mDelta );
         }
     }
@@ -1044,7 +1043,7 @@ namespace mikoto::scripting {
             }
         }
 
-        if ( auto *shaders{ world.GetRenderState()->FindExtension<renderer::UserShaderWorld>() } ) {
+        if ( auto *shaders{ world.GetRenderState()->FindExtension<graphics::UserShaderWorld>() } ) {
             shaders->Clear();
         }
 

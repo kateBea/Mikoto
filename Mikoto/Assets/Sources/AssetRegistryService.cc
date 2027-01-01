@@ -55,9 +55,9 @@
 #include <Audio/AudioDevice.hh>
 #include <Audio/AudioService.hh>
 
-#include <Renderer/Rhi/Types.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Core/RenderSystem.hh>
+#include <Rhi/Types.hh>
+#include <Rhi/GpuDevice.hh>
+#include <Graphics/Core/RenderSystem.hh>
 #include <Particles/ParticleEmitter.hh>
 
 namespace mikoto::asset {
@@ -68,8 +68,8 @@ namespace mikoto::asset {
     using namespace mikoto::core;
     using namespace mikoto::audio;
     using namespace mikoto::material;
-    using namespace mikoto::renderer;
-    using namespace mikoto::renderer::rhi;
+    using namespace mikoto::graphics;
+    using namespace mikoto::rhi;
 
     MKT_NODISCARD static auto GetMetadataPath( const filesystem::Path& source ) -> filesystem::Path {
         return filesystem::CacheDirectories::GetEntry( filesystem::CacheKind::eMetadata, source, ".mktmeta" );
@@ -188,7 +188,7 @@ namespace mikoto::asset {
         SetTextureCompressionWorkerCount( mTextureCompressionWorkerCount );
         MKT_CORE_LOGGER_INFO( "Texture compression workers: {}", GetTextureCompressionWorkerCount() );
 
-        mGpuDevice = renderer::RenderSystem::Get()->GetGpuDevice();
+        mGpuDevice = graphics::RenderSystem::Get()->GetGpuDevice();
         mAudioDevice = audio::AudioService::Get()->GetDevice();
 
         // Model importer library
@@ -222,7 +222,7 @@ namespace mikoto::asset {
             mStreamingSystem->Initialize();
         }
 
-        mResidencySystem = eastl::make_unique<ResidencySystem>( *mGpuDevice, renderer::RenderSystem::Get()->GetMemoryShares() );
+        mResidencySystem = eastl::make_unique<ResidencySystem>( *mGpuDevice, graphics::RenderSystem::Get()->GetMemoryShares() );
         mTextureRefiner.Initialize();
 
         // Material graph compiler
@@ -322,7 +322,7 @@ namespace mikoto::asset {
         if ( mIsInitialized ) {
             mStreamingSystem->Update();
             mResidencySystem->Update( mStreamingSystem->GetRegistry<Texture>() );
-            mStreamingSystem->SetGpuMemoryShort( renderer::RenderSystem::Get()->GetMemoryShares().IsShort() );
+            mStreamingSystem->SetGpuMemoryShort( graphics::RenderSystem::Get()->GetMemoryShares().IsShort() );
         }
     }
 
@@ -452,7 +452,7 @@ namespace mikoto::asset {
         return mIsTextureCompressionEnabled.load();
     }
 
-    auto AssetRegistryService::GetDummyTexture() -> renderer::rhi::TextureHandle {
+    auto AssetRegistryService::GetDummyTexture() -> rhi::TextureHandle {
         MKT_BEGIN_PROFILER();
         return mFallbackTexture;
     }
@@ -802,7 +802,7 @@ namespace mikoto::asset {
         mStreamingSystem->GetRegistry<ScriptSource>().Invalidate( filesystem::Path{ path.GetAbsolute() } );
     }
 
-    static auto FillTexture( renderer::rhi::IGpuDevice& device, const renderer::rhi::TextureHandle& texture, const Image& image ) -> void {
+    static auto FillTexture( rhi::IGpuDevice& device, const rhi::TextureHandle& texture, const Image& image ) -> void {
         TextureUploader uploads{ device };
         uploads.Write( texture, image );
 
@@ -810,7 +810,7 @@ namespace mikoto::asset {
         uploads.Finish();
     }
 
-    auto AssetRegistryService::CreateTextureResource( const TextureLoadDescription& description ) -> renderer::rhi::TextureHandle {
+    auto AssetRegistryService::CreateTextureResource( const TextureLoadDescription& description ) -> rhi::TextureHandle {
         const filesystem::Path path{ description.mPath.GetAbsolute() };
         const auto source{ LoadTextureImage( path, description.mKind, IsTextureCompressionEnabled() ) };
 
@@ -821,13 +821,13 @@ namespace mikoto::asset {
         const auto image{ PrepareImageForUpload( source, *mGpuDevice ) };
 
         if ( image.IsEmpty() ) {
-            return renderer::rhi::TextureHandle::CreateEmpty();
+            return rhi::TextureHandle::CreateEmpty();
         }
 
         const auto textureDescription{ DescribeTexture( *image )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) };
+            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource ) };
 
-        renderer::rhi::TextureHandle texture{ mGpuDevice->CreateTexture( textureDescription ) };
+        rhi::TextureHandle texture{ mGpuDevice->CreateTexture( textureDescription ) };
 
         if ( !texture.IsEmpty() ) {
             FillTexture( *mGpuDevice, texture, *image );
@@ -866,7 +866,7 @@ namespace mikoto::asset {
         }
 
         // OpenGL takes whole textures only.
-        if ( !cooked || renderer::rhi::IsOpenGL( mGpuDevice->GetGraphicsApi() ) || ( IsBlockCompressed( cooked->mFile.GetFormat() ) && !CanReadBlocks( *mGpuDevice, cooked->mFile.GetFormat() ) ) ) {
+        if ( !cooked || rhi::IsOpenGL( mGpuDevice->GetGraphicsApi() ) || ( IsBlockCompressed( cooked->mFile.GetFormat() ) && !CanReadBlocks( *mGpuDevice, cooked->mFile.GetFormat() ) ) ) {
             return {};
         }
 
@@ -905,7 +905,7 @@ namespace mikoto::asset {
         image->mKind = description.mKind;
 
         auto resource{ mGpuDevice->CreateTexture( DescribeTexture( *image )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) ) };
+            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource ) ) };
 
         if ( !resource ) {
             return {};
@@ -920,7 +920,7 @@ namespace mikoto::asset {
         return texture;
     }
 
-    auto AssetRegistryService::LoadTexture( const filesystem::Path& uri, renderer::rhi::TextureDimension dimension ) -> renderer::rhi::TextureHandle {
+    auto AssetRegistryService::LoadTexture( const filesystem::Path& uri, rhi::TextureDimension dimension ) -> rhi::TextureHandle {
         MKT_BEGIN_PROFILER();
         auto desc{ TextureLoadDescription{}
             .SetPath( uri )
@@ -929,22 +929,22 @@ namespace mikoto::asset {
         return LoadTexture( desc );
     }
 
-    auto AssetRegistryService::LoadTexture( const TextureLoadDescription& description ) -> renderer::rhi::TextureHandle {
+    auto AssetRegistryService::LoadTexture( const TextureLoadDescription& description ) -> rhi::TextureHandle {
         MKT_BEGIN_PROFILER_NAMED();
         const memory::AllocationScope memoryOwner{ "Assets/Textures" };
 
         if ( description.mPath.IsEmpty() ) {
-            return renderer::rhi::TextureHandle::CreateEmpty();
+            return rhi::TextureHandle::CreateEmpty();
         }
 
         const filesystem::Path& path{ description.mPath.GetAbsolute() };
 
-        if ( description.mDimension == renderer::rhi::TextureDimension::eTexture2D ) {
+        if ( description.mDimension == rhi::TextureDimension::eTexture2D ) {
             RegisterMetadata( path, AssetType::eTexture );
             return CreateTextureResource( description );
         }
 
-        return renderer::rhi::TextureHandle::CreateEmpty();
+        return rhi::TextureHandle::CreateEmpty();
     }
 
     auto AssetRegistryService::LoadAudio( const asset::AudioLoadDescription& description ) -> audio::AudioHandle {
@@ -972,7 +972,7 @@ namespace mikoto::asset {
         return audio;
     }
 
-    auto AssetRegistryService::LoadFont( const filesystem::Path& uri ) -> renderer::FontHandle {
+    auto AssetRegistryService::LoadFont( const filesystem::Path& uri ) -> graphics::FontHandle {
         MKT_BEGIN_PROFILER_NAMED();
 
         const asset::FontLoadDescription fontLoadDescription{
@@ -983,11 +983,11 @@ namespace mikoto::asset {
         return LoadFont( fontLoadDescription );
     }
 
-    auto AssetRegistryService::LoadFont( const asset::FontLoadDescription& description ) -> renderer::FontHandle {
+    auto AssetRegistryService::LoadFont( const asset::FontLoadDescription& description ) -> graphics::FontHandle {
         MKT_BEGIN_PROFILER_NAMED();
 
         if ( description.mFile.IsEmpty() ) {
-            return renderer::FontHandle::CreateEmpty();
+            return graphics::FontHandle::CreateEmpty();
         }
 
         const filesystem::Path path{ description.mFile->GetPath().GetAbsolute() };
@@ -1000,7 +1000,7 @@ namespace mikoto::asset {
             .SetSize( description.mSize ) };
         fontDesc.mColorFont = description.mColorFont;
 
-        renderer::FontHandle fontHandle{ mFontFactory->LoadFont( fontDesc ) };
+        graphics::FontHandle fontHandle{ mFontFactory->LoadFont( fontDesc ) };
 
         if ( !fontHandle.IsEmpty() ) {
             filesystem::FileWatcherService::Get()->Watch( path,
@@ -1042,7 +1042,7 @@ namespace mikoto::asset {
         MKT_BEGIN_PROFILER();
 
         // Load the checkerboard
-        mFallbackTexture = LoadNow<Texture>( kDummyTexturePath, renderer::rhi::TextureDimension::eTexture2D ).GetResource();
+        mFallbackTexture = LoadNow<Texture>( kDummyTexturePath, rhi::TextureDimension::eTexture2D ).GetResource();
     }
 
     auto AssetRegistryService::LoadScript( const ScriptLoadDescription& description ) -> core::Ref<ScriptSource> {

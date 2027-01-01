@@ -30,7 +30,7 @@
 #include <Material/Material.hh>
 #include <Material/PostProcessMaterial.hh>
 
-#include <Renderer/Rhi/Types.hh>
+#include <Rhi/Types.hh>
 
 namespace mikoto::material {
     auto PostProcessMaterial::ApplyGraph() -> void {
@@ -59,8 +59,8 @@ namespace mikoto::material {
     }
 
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
-    using namespace mikoto::renderer::rhi;
+    using namespace mikoto::graphics;
+    using namespace mikoto::rhi;
 
 
     static auto WriteColor( const core::float4& color ) -> yaml::Node {
@@ -321,7 +321,7 @@ namespace mikoto::material {
         return mFilmGrainEnabled;
     }
 
-    auto PostProcessMaterial::SetBloomSettings( renderer::BloomSettings settings ) -> void {
+    auto PostProcessMaterial::SetBloomSettings( graphics::BloomSettings settings ) -> void {
         mBloom = settings;
     }
 
@@ -329,11 +329,11 @@ namespace mikoto::material {
         return mBloom.mEnabled;
     }
 
-    auto PostProcessMaterial::GetBloomSettings() const -> const renderer::BloomSettings& {
+    auto PostProcessMaterial::GetBloomSettings() const -> const graphics::BloomSettings& {
         return mBloom;
     }
 
-    auto PostProcessMaterial::SetChromaticAberrationSettings( const renderer::ChromaticAberrationSettings settings ) -> void {
+    auto PostProcessMaterial::SetChromaticAberrationSettings( const graphics::ChromaticAberrationSettings settings ) -> void {
         mChromaticAberration = settings.Clamped();
     }
 
@@ -341,7 +341,7 @@ namespace mikoto::material {
         return mChromaticAberration.IsActive();
     }
 
-    auto PostProcessMaterial::GetChromaticAberrationSettings() const -> const renderer::ChromaticAberrationSettings& {
+    auto PostProcessMaterial::GetChromaticAberrationSettings() const -> const graphics::ChromaticAberrationSettings& {
         return mChromaticAberration;
     }
 
@@ -424,10 +424,10 @@ namespace mikoto::material {
         // Older assets default to disabled effects.
         if ( const auto bloom{ node["Bloom"] } ) {
             // Materials made before there was a choice were made to glow.
-            static constexpr auto kGlow{ static_cast<core::u32>( renderer::BloomMethod::eGlow ) };
+            static constexpr auto kGlow{ static_cast<core::u32>( graphics::BloomMethod::eGlow ) };
 
-            const renderer::BloomLook look{
-                .mMethod = static_cast<renderer::BloomMethod>( glm::min( bloom["Method"].as<core::u32>( kGlow ), kGlow ) ),
+            const graphics::BloomLook look{
+                .mMethod = static_cast<graphics::BloomMethod>( glm::min( bloom["Method"].as<core::u32>( kGlow ), kGlow ) ),
                 .mSpread = bloom["Spread"].as<core::f32>( mBloom.mSpread ),
                 .mThreshold = bloom["StopsOverWhite"].as<core::f32>( mBloom.mThreshold ),
                 .mIntensity = bloom["Intensity"].as<core::f32>( mBloom.mIntensity ),
@@ -435,11 +435,11 @@ namespace mikoto::material {
                 .mRadius = bloom["Radius"].as<core::f32>( mBloom.mRadius ),
             };
 
-            SetBloomSettings( renderer::BloomSettings{ look, bloom["Enabled"].as<bool>( mBloom.mEnabled ) } );
+            SetBloomSettings( graphics::BloomSettings{ look, bloom["Enabled"].as<bool>( mBloom.mEnabled ) } );
         }
 
         if ( const auto chromaticAberration{ node["ChromaticAberration"] } ) {
-            SetChromaticAberrationSettings( renderer::ChromaticAberrationSettings{
+            SetChromaticAberrationSettings( graphics::ChromaticAberrationSettings{
                 .mEnabled = chromaticAberration["Enabled"].as<bool>( mChromaticAberration.mEnabled ),
                 .mIntensity = chromaticAberration["Intensity"].as<core::f32>( mChromaticAberration.mIntensity ),
                 .mStartOffset = chromaticAberration["StartOffset"].as<core::f32>( mChromaticAberration.mStartOffset ),

@@ -30,8 +30,8 @@
 
 #include <Assets/AssetModel.hh>
 
-#include <Renderer/Rhi/Types.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Types.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/SceneCamera.hh>
@@ -68,8 +68,8 @@ namespace mikoto::editor {
 
         /** One mesh of the model on the GPU Device. */
         struct MeshBuffers {
-            renderer::rhi::BufferHandle mVertices{};
-            renderer::rhi::BufferHandle mIndices{};
+            rhi::BufferHandle mVertices{};
+            rhi::BufferHandle mIndices{};
             core::u32 mVertexCount{};
             core::u32 mIndexCount{};
         };
@@ -82,7 +82,7 @@ namespace mikoto::editor {
     private:
         eastl::string mName{};
 
-        renderer::rhi::IGpuDevice* mDevice{};
+        rhi::IGpuDevice* mDevice{};
 
         asset::ModelHandle mModelHandle{};
         eastl::vector<MeshBuffers> mMeshes{};
@@ -94,26 +94,26 @@ namespace mikoto::editor {
         core::float3 mRotation{ 0.0f };// degrees
         core::float3 mPivot{ 0.0, 0.1, 0.0f };
         ConstantBuffer mCameraProps{};
-        renderer::rhi::BufferHandle mConstantBuffer{};
+        rhi::BufferHandle mConstantBuffer{};
 
-        renderer::rhi::TextureHandle mColorImage{};
-        renderer::rhi::TextureHandle mDepthImage{};
-        renderer::rhi::TextureHandle mSimpleTexture{};
-        renderer::rhi::SamplerHandle mSamplerState{};
+        rhi::TextureHandle mColorImage{};
+        rhi::TextureHandle mDepthImage{};
+        rhi::TextureHandle mSimpleTexture{};
+        rhi::SamplerHandle mSamplerState{};
 
-        renderer::rhi::InputLayoutHandle mVertexInputLayout{};
+        rhi::InputLayoutHandle mVertexInputLayout{};
 
-        renderer::rhi::ShaderModuleHandle mVertexShader{};
-        renderer::rhi::ShaderModuleHandle mPixelShader{};
+        rhi::ShaderModuleHandle mVertexShader{};
+        rhi::ShaderModuleHandle mPixelShader{};
 
-        renderer::rhi::CommandListHandle mCommandList{};
+        rhi::CommandListHandle mCommandList{};
 
-        renderer::rhi::PipelineHandle mPipeline{};
-        renderer::rhi::BindingTableHandle mBindingSetHandle{};
-        renderer::rhi::BindingLayoutHandle mBindlessLayout{};
-        renderer::rhi::DescriptorTableHandle mDescriptorTable{};
-        renderer::rhi::BindingLayoutHandle mBindingLayoutHandle{};
-        renderer::rhi::PipelineLayoutHandle mPipelineLayoutHandle{};
+        rhi::PipelineHandle mPipeline{};
+        rhi::BindingTableHandle mBindingSetHandle{};
+        rhi::BindingLayoutHandle mBindlessLayout{};
+        rhi::DescriptorTableHandle mDescriptorTable{};
+        rhi::BindingLayoutHandle mBindingLayoutHandle{};
+        rhi::PipelineLayoutHandle mPipelineLayoutHandle{};
 
         platform::IWindow* mWindow{};
     };

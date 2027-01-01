@@ -22,7 +22,7 @@
 
 #include <Engine/Layer.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 
 #include <Scene/SceneCamera.hh>
 
@@ -65,7 +65,7 @@ namespace mikoto::runtime {
         DebugStart mDebug{};
         scene::World* mScene{};
         scene::SceneCamera mCamera{};
-        eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
+        eastl::unique_ptr<graphics::ISceneRenderer> mRenderer{};
         bool mPointerDown{};
 
         // The GameSettings revision the renderer last took.

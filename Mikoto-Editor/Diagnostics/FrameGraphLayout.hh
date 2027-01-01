@@ -24,7 +24,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/Core/FrameGraphSnapshot.hh>
+#include <FrameGraph/FrameGraph.hh>
 
 namespace mikoto::editor {
 
@@ -82,13 +82,13 @@ namespace mikoto::editor {
     /** The same for a box each time the graph is laid out. A group and a pass may share a name. */
     MKT_NODISCARD auto GetBoxKey( const FrameGraphBox &box ) -> eastl::string;
 
-    MKT_NODISCARD auto LayOutFrameGraph( const renderer::FrameGraphSnapshot &graph, const FrameGraphView &view ) -> FrameGraphLayout;
+    MKT_NODISCARD auto LayOutFrameGraph( const graphics::FrameGraphSnapshot &graph, const FrameGraphView &view ) -> FrameGraphLayout;
 
     /** The passes that this one can't do without, itself included. */
-    MKT_NODISCARD auto FindSources( const renderer::FrameGraphSnapshot &graph, core::u32 pass ) -> eastl::vector<bool>;
+    MKT_NODISCARD auto FindSources( const graphics::FrameGraphSnapshot &graph, core::u32 pass ) -> eastl::vector<bool>;
 
     /** The graph as Graphviz text, with the resources that lead from one pass to the next. */
-    MKT_NODISCARD auto ToDot( const renderer::FrameGraphSnapshot &graph ) -> eastl::string;
+    MKT_NODISCARD auto ToDot( const graphics::FrameGraphSnapshot &graph ) -> eastl::string;
 }// namespace mikoto::editor
 
 #endif// MIKOTO_EDITOR_DIAGNOSTICS_FRAME_GRAPH_LAYOUT_HH

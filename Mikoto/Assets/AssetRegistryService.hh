@@ -66,10 +66,11 @@
 #include <Audio/AudioClip.hh>
 #include <Audio/AudioDevice.hh>
 
-#include <Renderer/Text/Font.hh>
-#include <Renderer/Rhi/Types.hh>
-#include <Renderer/Rhi/Texture.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Graphics/Modules/Font.hh>
+
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Texture.hh>
+#include <Rhi/Types.hh>
 
 namespace mikoto::asset {
 
@@ -218,7 +219,7 @@ namespace mikoto::asset {
         /** Whether TextureLoadDescription::mIsStreamed does anything: it takes cooked files, Vulkan or D3D12. */
         MKT_NODISCARD auto CanStreamTextures() const -> bool;
 
-        MKT_NODISCARD auto GetDummyTexture() -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto GetDummyTexture() -> rhi::TextureHandle;
 
         /** Loads on the calling thread and returns the result. */
         template<AssetClass T, typename... Args>
@@ -322,7 +323,7 @@ namespace mikoto::asset {
         }
 
         template<AssetClass T>
-        MKT_NODISCARD auto MakeDescription( const filesystem::Path &path, renderer::rhi::TextureDimension dimension ) -> typename T::Description {
+        MKT_NODISCARD auto MakeDescription( const filesystem::Path &path, rhi::TextureDimension dimension ) -> typename T::Description {
             auto description{ MakeDescription<T>( path ) };
             description.mDimension = dimension;
             return description;
@@ -382,17 +383,17 @@ namespace mikoto::asset {
         MKT_NODISCARD auto LoadModel( const ModelLoadDescription &description ) -> ModelHandle;
         MKT_NODISCARD auto LoadScript( const ScriptLoadDescription &description ) -> core::Ref<ScriptSource>;
 
-        MKT_NODISCARD auto LoadTexture( const TextureLoadDescription &description ) -> renderer::rhi::TextureHandle;
-        MKT_NODISCARD auto LoadTexture( const filesystem::Path &uri, renderer::rhi::TextureDimension dimension ) -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto LoadTexture( const TextureLoadDescription &description ) -> rhi::TextureHandle;
+        MKT_NODISCARD auto LoadTexture( const filesystem::Path &uri, rhi::TextureDimension dimension ) -> rhi::TextureHandle;
 
         MKT_NODISCARD auto LoadAudio( const asset::AudioLoadDescription &description ) -> audio::AudioHandle;
 
-        MKT_NODISCARD auto LoadFont( const filesystem::Path &uri ) -> renderer::FontHandle;
-        MKT_NODISCARD auto LoadFont( const asset::FontLoadDescription &description ) -> renderer::FontHandle;
+        MKT_NODISCARD auto LoadFont( const filesystem::Path &uri ) -> graphics::FontHandle;
+        MKT_NODISCARD auto LoadFont( const asset::FontLoadDescription &description ) -> graphics::FontHandle;
 
         MKT_NODISCARD auto LoadMaterial( const filesystem::Path &uri ) -> material::MaterialHandle;
         MKT_NODISCARD auto RegisterMetadata( const filesystem::Path &path, AssetType type ) -> AssetID;
-        MKT_NODISCARD auto CreateTextureResource( const TextureLoadDescription& description ) -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto CreateTextureResource( const TextureLoadDescription& description ) -> rhi::TextureHandle;
 
         /** A texture that starts small; empty when its file has nothing to stream. */
         MKT_NODISCARD auto CreateStreamedTexture( const TextureLoadDescription& description ) -> core::Ref<Texture>;
@@ -435,7 +436,7 @@ namespace mikoto::asset {
 
         // Devices
         audio::AudioDevice* mAudioDevice{ nullptr };
-        renderer::rhi::IGpuDevice* mGpuDevice{ nullptr };
+        rhi::IGpuDevice* mGpuDevice{ nullptr };
 
         // Asset factories
         eastl::unique_ptr<MeshFactory> mMeshFactory{};
@@ -456,7 +457,7 @@ namespace mikoto::asset {
         ankerl::unordered_dense::map<eastl::string, eastl::unique_ptr<MaterialFunctionEntry>> mMaterialFunctions{};
 
         // Place holder texture
-        renderer::rhi::TextureHandle mFallbackTexture{};
+        rhi::TextureHandle mFallbackTexture{};
 
         std::mutex mWithoutPicturesMutex{};
         eastl::vector<filesystem::Path> mWithoutPictures{};

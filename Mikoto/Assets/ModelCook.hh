@@ -31,7 +31,7 @@
 #include <Assets/AssetModel.hh>
 #include <Assets/Importer.hh>
 
-#include <Renderer/Core/MeshRenderData.hh>
+#include <Graphics/Core/MeshRenderData.hh>
 
 namespace mikoto::asset {
 
@@ -50,7 +50,7 @@ namespace mikoto::asset {
         ModelDataDescription mData{};
 
         /** One entry per mesh node; set for nodes that own their geometry, empty for aliases and lights. */
-        eastl::vector<core::Ref<renderer::MeshRenderData>> mRenderData{};
+        eastl::vector<core::Ref<graphics::MeshRenderData>> mRenderData{};
     };
 
     /**
@@ -66,7 +66,7 @@ namespace mikoto::asset {
         auto operator=( const ModelPagesWriter& ) -> ModelPagesWriter& = delete;
 
         /** Moves the mesh's pages to the file. Fails when the drive is full. */
-        auto Append( renderer::VirtualMesh& mesh ) -> void;
+        auto Append( graphics::VirtualMesh& mesh ) -> void;
 
         /** The file takes the place of an earlier one; without any mesh there is none. Without this call nothing is left behind. */
         MKT_NODISCARD auto Finish() -> bool;

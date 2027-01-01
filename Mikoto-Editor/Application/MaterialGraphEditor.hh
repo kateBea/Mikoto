@@ -24,7 +24,7 @@
 #include <Material/Material.hh>
 #include <Material/Graph/MaterialGraphState.hh>
 
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/Texture.hh>
 
 #include <ImGui/GraphEditor.hh>
 #include <ImGui/TextEditor.hh>

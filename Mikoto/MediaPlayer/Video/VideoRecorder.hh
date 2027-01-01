@@ -28,9 +28,10 @@
 
 #include <MediaPlayer/Video/VideoFileWriter.hh>
 
-#include <Renderer/Core/FrameGraph.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/VideoEncoder.hh>
+#include <FrameGraph/FrameGraph.hh>
+
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/VideoEncoder.hh>
 
 namespace mikoto::mediaplayer {
 
@@ -66,12 +67,12 @@ namespace mikoto::mediaplayer {
     public:
         /** @throws core::RuntimeException Without an encoder for this size on the GPU, or when the
          * file cannot be created. */
-        VideoRecorder( renderer::rhi::IGpuDevice &device, const VideoRecordDescription &description );
+        VideoRecorder( rhi::IGpuDevice &device, const VideoRecordDescription &description );
 
         /** Records the image that shows from @p time, in seconds since the start. Images that come
          * faster than the frame rate are skipped.
          * @param image Ready to be sampled, with sRGB-encoded colour, as views leave theirs. */
-        auto Submit( renderer::rhi::TextureHandle image, core::f64 time ) -> void;
+        auto Submit( rhi::TextureHandle image, core::f64 time ) -> void;
 
         /** Adds interleaved stereo samples after the ones before. */
         auto SubmitSound( eastl::span<const core::f32> samples ) -> void;
@@ -80,7 +81,7 @@ namespace mikoto::mediaplayer {
         auto Finish( core::f64 time ) -> void;
 
         /** Whether recording is supported at all: the device was made with an encode queue. */
-        MKT_NODISCARD static auto IsSupported( renderer::rhi::IGpuDevice &device ) -> bool;
+        MKT_NODISCARD static auto IsSupported( rhi::IGpuDevice &device ) -> bool;
 
         MKT_NODISCARD auto GetFile() const -> const filesystem::Path &;
 
@@ -94,7 +95,7 @@ namespace mikoto::mediaplayer {
 
         // An image on its way through the GPU.
         struct Slot {
-            renderer::rhi::VideoSurfaceHandle mPicture{};
+            rhi::VideoSurfaceHandle mPicture{};
             core::f64 mTime{};
             bool mIsEncoded{};
         };
@@ -102,7 +103,7 @@ namespace mikoto::mediaplayer {
     private:
         // [Internal usage]
         auto BuildGraph() -> void;
-        auto Convert( renderer::ComputeContext &context ) -> void;
+        auto Convert( graphics::ComputeContext &context ) -> void;
 
         /** Writes the slots the GPU is done with, in the order they came. */
         auto WriteEncoded() -> void;
@@ -113,25 +114,24 @@ namespace mikoto::mediaplayer {
         auto Attempt( Work &&work ) -> void;
 
     private:
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
         VideoRecordDescription mDescription{};
 
-        renderer::rhi::VideoEncoderHandle mEncoder{};
+        rhi::VideoEncoderHandle mEncoder{};
         eastl::unique_ptr<VideoFileWriter> mWriter{};
-        eastl::unique_ptr<renderer::FrameGraph> mGraph{};
+        eastl::unique_ptr<graphics::FrameGraph> mGraph{};
 
-        renderer::FGPipelineHandle mPipeline{};
-        renderer::FGSamplerHandle mSampler{};
-        renderer::FGTextureHandle mLuma{};
-        renderer::FGTextureHandle mChroma{};
+        graphics::FGPipelineHandle mPipeline{};
+        graphics::FGSamplerHandle mSampler{};
+        graphics::FGTextureHandle mLuma{};
+        graphics::FGTextureHandle mChroma{};
 
         eastl::vector<Slot> mSlots{};
         eastl::deque<core::u32> mFreeSlots{};
         eastl::deque<core::u32> mBusySlots{};// oldest first
 
         // The image being recorded, and what stands for it in the graph.
-        renderer::rhi::TextureHandle mImage{};
-        renderer::FGTextureHandle mImport{};
+        rhi::TextureHandle mImage{};
         core::u32 mSlot{};
 
         core::i64 mLastFrame{ -1 };

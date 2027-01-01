@@ -72,7 +72,7 @@ namespace mikoto::particles {
         MKT_NODISCARD auto GetColor() const -> const core::float4 &;
         MKT_NODISCARD auto GetTexturePath() const -> filesystem::Path;
         MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
-        MKT_NODISCARD auto GetTexture() const -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto GetTexture() const -> rhi::TextureHandle;
         MKT_NODISCARD auto GetColorGradient() const -> const material::ColorGradientSettings &;
 
         MKT_NODISCARD auto GetName() const -> const eastl::string & override;

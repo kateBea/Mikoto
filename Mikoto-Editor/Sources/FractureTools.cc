@@ -26,7 +26,7 @@
 #include <Core/Exception.hh>
 #include <Core/String.hh>
 
-#include <Renderer/Core/MeshRenderData.hh>
+#include <Graphics/Core/MeshRenderData.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/Component.hh>
@@ -145,7 +145,7 @@ namespace mikoto::editor {
 
         for ( const auto entity: scene::DestructibleSystem::CollectMeshes( world, actor.Get(), includesChildren ) ) {
             const auto *node{ registry.get<scene::MeshComponent>( entity ).GetMesh() };
-            const auto data{ node ? node->GetRenderData() : renderer::MeshRenderDataHandle{} };
+            const auto data{ node ? node->GetRenderData() : graphics::MeshRenderDataHandle{} };
 
             if ( !data || data->GetIndices().empty() ) {
                 continue;
@@ -154,9 +154,9 @@ namespace mikoto::editor {
             const auto toOwner{ entity == actor.Get() ? float4x4{ 1.0f } : float4x4{ toActor * registry.get<scene::TransformComponent>( entity ).GetWorldTransform() } };
             const float3x3 toOwnerNormal{ glm::transpose( glm::inverse( float3x3{ toOwner } ) ) };
             const auto attributes{ data->GetAttributes() };
-            const auto read{ [&]( const renderer::MeshStream stream, const u32 vertex, auto &value ) {
+            const auto read{ [&]( const graphics::MeshStream stream, const u32 vertex, auto &value ) {
                 const auto index{ static_cast<usize>( stream ) };
-                const auto offset{ data->GetOffsets()[index] + u64{ vertex } * renderer::kMeshStreamStrides[index] };
+                const auto offset{ data->GetOffsets()[index] + u64{ vertex } * graphics::kMeshStreamStrides[index] };
 
                 if ( offset + sizeof( value ) <= attributes.size() ) {
                     std::memcpy( &value, attributes.data() + offset, sizeof( value ) );
@@ -170,9 +170,9 @@ namespace mikoto::editor {
 
             for ( u32 vertex{}; vertex < data->GetVertexCount(); ++vertex ) {
                 auto &target{ source.mVertices[vertex] };
-                read( renderer::MeshStream::Position, vertex, target.mPosition );
-                read( renderer::MeshStream::Normal, vertex, target.mNormal );
-                read( renderer::MeshStream::UV0, vertex, target.mUv );
+                read( graphics::MeshStream::Position, vertex, target.mPosition );
+                read( graphics::MeshStream::Normal, vertex, target.mNormal );
+                read( graphics::MeshStream::UV0, vertex, target.mUv );
 
                 const auto normal{ toOwnerNormal * target.mNormal };
                 const f32 length{ glm::length( normal ) };

@@ -49,7 +49,7 @@ namespace mikoto::editor {
         auto StartGuests( const filesystem::Path &snapshot ) -> void;
         auto JoinGuest( PlayGuest &guest, core::u32 index ) -> void;
         auto StopGuests() -> void;
-        auto RenderGuests( renderer::SceneRenderSettings settings ) -> void;
+        auto RenderGuests( graphics::SceneRenderSettings settings ) -> void;
 
         /** Shows the game, and after it the view from before. */
         auto ShowGame() -> void;

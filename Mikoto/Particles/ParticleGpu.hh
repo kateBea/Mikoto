@@ -44,8 +44,8 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/Core/FrameGraphTypes.hh>
-#include <Renderer/Core/WorldRenderExtension.hh>
+#include <FrameGraph/FGResources.hh>
+#include <Graphics/Core/WorldRenderGraph.hh>
 #include <Particles/ParticleMeshSampling.hh>
 #include <Particles/ParticleModules.hh>
 #include <Particles/ParticleTypes.hh>
@@ -54,7 +54,7 @@ namespace mikoto::scene {
     class World;
 }
 
-namespace mikoto::renderer {
+namespace mikoto::graphics {
     class FrameGraph;
     class FGResourcePreparationContext;
     class WorldRenderState;
@@ -204,14 +204,14 @@ namespace mikoto::particles {
 
     /** The simulation's buffers and pipelines in the world's frame graph. */
     struct ParticleGpuWorldInfo {
-        eastl::array<renderer::FGBufferHandle, kParticleGpuStorageCount> mBuffers{};
-        renderer::FGBufferHandle mStatisticsReadback{};
+        eastl::array<graphics::FGBufferHandle, kParticleGpuStorageCount> mBuffers{};
+        graphics::FGBufferHandle mStatisticsReadback{};
 
-        renderer::FGPipelineHandle mFramePipeline{};
-        renderer::FGPipelineHandle mSimulatePipeline{};
-        renderer::FGPipelineHandle mSpawnPipeline{};
+        graphics::FGPipelineHandle mFramePipeline{};
+        graphics::FGPipelineHandle mSimulatePipeline{};
+        graphics::FGPipelineHandle mSpawnPipeline{};
 
-        MKT_NODISCARD auto Get( ParticleGpuStorage storage ) const -> renderer::FGBufferHandle {
+        MKT_NODISCARD auto Get( ParticleGpuStorage storage ) const -> graphics::FGBufferHandle {
             return mBuffers[static_cast<core::u32>( storage )];
         }
     };
@@ -220,24 +220,24 @@ namespace mikoto::particles {
     MKT_NODISCARD auto GetParticleGpuStorageName( ParticleGpuStorage storage ) -> core::cstr;
 
     /** A world's particles on the GPU Device, simulated once a frame before any view draws them. */
-    class ParticleGpuWorld final : public renderer::IWorldRenderExtension, public core::INonCopyable, public core::INonMoveable {
+    class ParticleGpuWorld final : public graphics::IWorldRenderExtension, public core::INonCopyable, public core::INonMoveable {
     public:
         /** What the frame graph calls its passes. */
         static constexpr core::cstr kPassGroup{ "Particles" };
 
-        /** Its key among the world's render extensions ( renderer::WorldRenderState::GetExtension ). */
+        /** Its key among the world's render extensions ( graphics::WorldRenderState::GetExtension ). */
         static constexpr char kExtensionKey{};
 
-        explicit ParticleGpuWorld( renderer::WorldRenderState &state );
+        explicit ParticleGpuWorld( graphics::WorldRenderState &state );
         explicit ParticleGpuWorld( const scene::World *world );
 
         /** The pool starts empty again at the next frame ( world reset ). */
         auto Invalidate() -> void override;
 
         /** World graph work ( "Particles" ). */
-        auto RegisterWorldGraph( renderer::FrameGraph &graph ) -> void;
+        auto RegisterWorldGraph( graphics::FrameGraph &graph ) -> void;
 
-        auto Prepare( renderer::FGResourcePreparationContext &context, core::Blackboard &blackboard ) -> void;
+        auto Prepare( graphics::FGResourcePreparationContext &context, core::Blackboard &blackboard ) -> void;
 
         /** Emitter slots in use this frame, including slots draining their last particles. */
         MKT_NODISCARD auto GetSlotCount() const -> core::u32;
@@ -255,7 +255,7 @@ namespace mikoto::particles {
         MKT_NODISCARD auto GetStatistics( core::u64 instanceID ) const -> ParticleGpuStatistics;
 
         /** For views. */
-        MKT_NODISCARD auto GetStorage( ParticleGpuStorage storage ) const -> const eastl::shared_ptr<renderer::FGSharedBufferStorage> &;
+        MKT_NODISCARD auto GetStorage( ParticleGpuStorage storage ) const -> const eastl::shared_ptr<graphics::FGSharedBufferStorage> &;
 
     private:
         // [Internal types]
@@ -290,12 +290,12 @@ namespace mikoto::particles {
 
         // Packs the tables this frame's records use, unless they are already on the GPU, points the
         // records at them and sizes the buffers.
-        auto PackMeshes( renderer::FGResourcePreparationContext &context, const ParticleGpuWorldInfo &info ) -> void;
+        auto PackMeshes( graphics::FGResourcePreparationContext &context, const ParticleGpuWorldInfo &info ) -> void;
         auto PackTable( const ParticleMeshTable &table ) -> void;
 
     private:
         const scene::World *mWorld{};
-        eastl::array<eastl::shared_ptr<renderer::FGSharedBufferStorage>, kParticleGpuStorageCount> mStorages{};
+        eastl::array<eastl::shared_ptr<graphics::FGSharedBufferStorage>, kParticleGpuStorageCount> mStorages{};
 
         eastl::vector<Slot> mSlots{};
         eastl::hash_map<core::u64, core::u32> mSlotByInstance{};

@@ -878,7 +878,7 @@ namespace mikoto::physics {
         const bool changed{ !state.mHeightSamples || state.mHeightRevision != collider.GetRevision() || state.mLandscapeRevision != revision ||
                             state.mHeightAssetID != collider.GetHeightmap().GetID() || ( landscape && ( state.mHeightmap != map || state.mHoleMap != holes ) ) };
         const bool sameGround{ landscape && state.mHeightmap == map && state.mHoleMap == holes };
-        renderer::WorldDescription terrain{};
+        graphics::WorldDescription terrain{};
         core::u32 width{}, height{};
 
         if ( landscape ) {

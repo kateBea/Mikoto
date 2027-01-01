@@ -31,9 +31,9 @@
 
 #include <Material/TextMaterial.hh>
 
-#include <Renderer/Rhi/Types.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Core/ThumbnailRenderer.hh>
+#include <Rhi/Types.hh>
+#include <Rhi/GpuDevice.hh>
+#include <Graphics/Core/ThumbnailRenderer.hh>
 #include <Particles/ParticleEmitter.hh>
 
 namespace mikoto::editor {
@@ -54,7 +54,7 @@ namespace mikoto::editor {
 
     /** Thumbnail info */
     struct Thumbnail {
-        renderer::rhi::TextureHandle mThumbnail{};
+        rhi::TextureHandle mThumbnail{};
         bool mAnimationSource{};
     };
 
@@ -62,8 +62,8 @@ namespace mikoto::editor {
     class ThumbnailCache {
     public:
         explicit ThumbnailCache(
-                renderer::ThumbnailRenderer *renderer,
-                renderer::rhi::IGpuDevice *device );
+                graphics::ThumbnailRenderer *renderer,
+                rhi::IGpuDevice *device );
 
         auto UploadReady() -> void;
         auto CreateThumbnailAsync( const filesystem::Path &path ) -> void;
@@ -80,8 +80,8 @@ namespace mikoto::editor {
     private:
         eastl::shared_ptr<CacheState> mState;
 
-        renderer::rhi::IGpuDevice *mDevice{};
-        renderer::ThumbnailRenderer *mThumbnailRenderer{};
+        rhi::IGpuDevice *mDevice{};
+        graphics::ThumbnailRenderer *mThumbnailRenderer{};
     };
 
 }// namespace mikoto::editor

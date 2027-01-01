@@ -49,11 +49,12 @@
 
 #include <Physics/PhysicsSceneBridge.hh>
 
-#include <Renderer/Core/RenderContext.hh>
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Core/WorldRenderState.hh>
-#include <Renderer/ReflectionProbes/ReflectionProbeWorld.hh>
-#include <Renderer/Rhi/Utility.hh>
+#include <Graphics/Core/RenderContext.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Core/WorldRenderState.hh>
+#include <Graphics/Modules/ReflectionProbeWorld.hh>
+
+#include <Rhi/Utility.hh>
 
 #include <Scene/Components/AudioRuntime.hh>
 #include <Scene/Components/DecalComponent.hh>
@@ -62,7 +63,7 @@
 
 namespace mikoto::editor {
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     static constexpr f32 kMillisecondsPerSecond{ 1000.0f };
     static constexpr eastl::array<i32, 9> kFrameRates{ 30, 60, 120, 144, 165, 180, 210, 240, 260 };
@@ -296,7 +297,7 @@ namespace mikoto::editor {
         mStreaming.mRayClusterLimit = shares.GetLimit( MemoryUser::eRayClusters );
 
         if ( const auto *measured{ mState ? GetMeasuredRenderer( *mState ) : nullptr } ) {
-            mStreaming.mClusters = GetDiagnostics( *measured ).GetClusterStatistics();
+            mStreaming.mClusters = ReadStatistics( *measured ).mClusters;
         }
     }
 
@@ -305,12 +306,12 @@ namespace mikoto::editor {
 
         if ( const auto *measured{ mState ? GetMeasuredRenderer( *mState ) : nullptr } ) {
             const auto &renderer{ *measured };
-            const auto &diagnostics{ GetDiagnostics( renderer ) };
+            const auto statistics{ ReadStatistics( renderer ) };
             const auto dimensions{ rhi::InferDimensions( renderer.GetRenderResolution() ) };
             mScene.mResolution = { as<u32>( dimensions.first ), as<u32>( dimensions.second ) };
-            mScene.mDecalBinning = diagnostics.GetDecalDiagnostics();
-            mScene.mLightGrid = diagnostics.GetLightGridStatistics();
-            mScene.mSurfaces = diagnostics.GetSurfaceStatistics();
+            mScene.mDecalBinning = statistics.mDecals;
+            mScene.mLightGrid = statistics.mLightGrid;
+            mScene.mSurfaces = statistics.mSurfaces;
         }
 
         if ( !mState || !mState->mActiveScene ) {
@@ -896,7 +897,7 @@ namespace mikoto::editor {
             }
         } };
 
-        for ( const auto &row: GetDiagnostics( *measured ).GetStatisticsRows() ) {
+        for ( const auto &row: measured->GetDiagnostics()->GetRows() ) {
             switch ( row.mStyle ) {
                 case Style::eTitle:
                 case Style::eHeading:

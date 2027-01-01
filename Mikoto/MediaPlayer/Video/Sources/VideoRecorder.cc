@@ -24,13 +24,14 @@
 
 #include <MediaPlayer/Video/VideoRecorder.hh>
 
-#include <Renderer/Core/CommandContext.hh>
-#include <Renderer/Core/RenderSystem.hh>
+#include <FrameGraph/CommandContext.hh>
+
+#include <Graphics/Core/RenderSystem.hh>
 
 namespace mikoto::mediaplayer {
 
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     static constexpr const char *kConvertPass{ "Record_Convert" };
     static constexpr const char *kWritePass{ "Record_WritePicture" };
@@ -121,7 +122,7 @@ namespace mikoto::mediaplayer {
     }
 
     auto VideoRecorder::BuildGraph() -> void {
-        mGraph = FrameGraph::Create( mDevice, RenderSystem::Get()->GetShaderLibrary() );
+        mGraph = RenderSystem::Get()->CreateFrameGraph();
         auto &graph{ *mGraph };
 
         // As large as the encoder's pictures, which are whole macroblocks.
@@ -142,40 +143,36 @@ namespace mikoto::mediaplayer {
             .SetName( "Record_Sampler" )
             .SetFilter( rhi::SamplerFilter::eLinear )
             .SetWrap( rhi::SamplerWrapMode::eClampToEdge ) );
-        mPipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "Record_Convert" )
-            .SetPipelineType( rhi::PipelineType::eCompute )
-            .PushShader( "VideoEncode_Comp.slang", FGStageType::eCompute ) );
+        mPipeline = graph.CreateCompute( "Record_Convert", "VideoEncode_Comp.slang" );
+
+        const auto source{ graph.ImportTextures( "Record_Source", [this]() -> eastl::vector<FGFrameTexture> {
+            return { { .mTexture = mImage, .mInitialUsage = kSampledUsage } };
+        } ) };
+        const auto picture{ graph.ImportTextures( "Record_Picture", [this]() -> eastl::vector<FGFrameTexture> {
+            return { { .mTexture = mSlots[mSlot].mPicture->GetImage() } };
+        } ) };
 
         graph.AddTask( FGTask::Compute( kConvertPass )
+            .Reads( source )
             .Writes( mLuma )
             .Writes( mChroma )
             .Executes( [this]( ComputeContext &context ) {
                 Convert( context );
             } ) );
-        graph.SetFrameResourceSetup( kConvertPass, [this]( FGNodeBuilder &builder, Blackboard & ) {
-            mImport = builder.ImportTexture( mImage, kSampledUsage );
-            builder.UseResource( mImport, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-        } );
 
         // The picture goes from pass to pass, each on its queue. The last one declares a write so
         // that it comes after the encoder.
-        const auto usePicture{ [this]( FGPipelineStage stage, FGResourceAccess access ) {
-            return [this, stage, access]( FGNodeBuilder &builder, Blackboard & ) {
-                builder.UseResource( builder.ImportTexture( mSlots[mSlot].mPicture->GetImage() ), stage, access );
-            };
-        } };
-
         graph.AddTask( FGTask::Transfer( kWritePass )
             .Reads( mLuma )
             .Reads( mChroma )
+            .CopyDestination( picture )
             .KeepAlive()
             .Executes( [this]( TransferContext &context ) {
                 context.WriteVideoPicture( mSlots[mSlot].mPicture, mLuma, mChroma );
             } ) );
-        graph.SetFrameResourceSetup( kWritePass, usePicture( FGPipelineStage::eCopy, FGResourceAccess::eWrite ) );
 
         graph.AddTask( FGTask::VideoEncode( kEncodePass )
+            .Uses( FGPipelineStage::eVideoEncodeSource, picture, FGResourceAccess::eRead )
             .Executes( [this]( VideoEncodeContext &context ) {
                 context.EncodeVideo( rhi::VideoEncodeDescription{
                     .mEncoder = mEncoder,
@@ -183,14 +180,13 @@ namespace mikoto::mediaplayer {
                     .mSlot = mSlot,
                 } );
             } ) );
-        graph.SetFrameResourceSetup( kEncodePass, usePicture( FGPipelineStage::eVideoEncodeSource, FGResourceAccess::eRead ) );
 
         graph.AddTask( FGTask::Transfer( kReadPass )
+            .CopyDestination( picture )
             .KeepAlive()
             .Executes( [this]( TransferContext &context ) {
                 context.ReadVideoPicture( mEncoder, mSlot );
             } ) );
-        graph.SetFrameResourceSetup( kReadPass, usePicture( FGPipelineStage::eCopy, FGResourceAccess::eWrite ) );
 
         graph.Compile();
     }
@@ -202,7 +198,7 @@ namespace mikoto::mediaplayer {
         context.Bind( mPipeline );
         context.SetParameters( ConversionParameters{
             .mInverseSize = 1.0f / float2{ mDescription.mSize },
-            .mSource = context.GetSRV( mImport ),
+            .mSource = context.GetSRV( context.Find( mImage ) ),
             .mLuma = context.GetUAV( mLuma ),
             .mChroma = context.GetUAV( mChroma ),
             .mSampler = context.GetSampler( mSampler ),
@@ -235,10 +231,10 @@ namespace mikoto::mediaplayer {
             mSlots[mSlot].mIsEncoded = false;
 
             // Runs once the GPU has finished this submission.
-            mGraph->RegisterReadback( [this, slot = mSlot]( Blackboard &, const FGResourceManager & ) {
+            mGraph->RegisterReadback( [this, slot = mSlot]( Blackboard &, const FGResources & ) {
                 mSlots[slot].mIsEncoded = true;
             } );
-            mGraph->Execute();
+            mGraph->Execute( RenderSystem::Get()->GetFrameIndex() );
         } );
     }
 

@@ -23,8 +23,8 @@
 
 #include <MediaPlayer/Types.hh>
 
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Texture.hh>
 
 namespace mikoto::mediaplayer {
 
@@ -51,11 +51,11 @@ namespace mikoto::mediaplayer {
     /** One frame to compose. */
     struct PictureFrame {
         /** RGB, or the luma plane. */
-        renderer::rhi::TextureHandle mColor{};
+        rhi::TextureHandle mColor{};
 
         /** Only decoded video has these: the chroma plane, and the image both planes are views of. */
-        renderer::rhi::TextureHandle mChroma{};
-        renderer::rhi::TextureHandle mStorage{};
+        rhi::TextureHandle mChroma{};
+        rhi::TextureHandle mStorage{};
 
         /** Different for every frame, and never zero. */
         core::u64 mGeneration{};
@@ -108,7 +108,7 @@ namespace mikoto::mediaplayer {
         static constexpr core::u32 kMaxMipCount{ 10 };
 
     public:
-        explicit ScreenPicture( renderer::rhi::IGpuDevice &device );
+        explicit ScreenPicture( rhi::IGpuDevice &device );
 
         auto SetSource( const PictureSource &source ) -> void;
         /** The frame to show; an empty one keeps the last picture. */
@@ -122,7 +122,7 @@ namespace mikoto::mediaplayer {
 
         /** The picture, gamma-2.2 encoded like any colour map ( RGBA8, or RGBA16F for HDR video ), with
          * its mip chain. Empty until the source is known. */
-        MKT_NODISCARD auto GetTexture() const -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto GetTexture() const -> rhi::TextureHandle;
 
         /** Changes with the frame, the settings and the texture. */
         MKT_NODISCARD auto GetRevision() const -> core::u64;
@@ -150,13 +150,13 @@ namespace mikoto::mediaplayer {
         MKT_NODISCARD auto GetShownSize() const -> core::float2;
 
     private:
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
 
         PictureSource mSource{};
         PictureFrame mFrame{};
         VideoPictureSettings mSettings{};
 
-        renderer::rhi::TextureHandle mTexture{};
+        rhi::TextureHandle mTexture{};
 
         core::u64 mRevision{};
         core::u64 mComposedGeneration{};

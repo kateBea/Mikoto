@@ -69,7 +69,7 @@
 
 #include <Material/SurfaceMaterial.hh>
 
-#include <Renderer/Core/LightUnits.hh>
+#include <Graphics/Core/Light.hh>
 
 #include <Animation/Utility.hh>
 #include <Animation/SkinningBuilder.hh>
@@ -94,9 +94,9 @@ namespace mikoto::asset {
     using namespace mikoto::asset;
     using namespace mikoto::core;
     using namespace mikoto::animation;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
     using namespace mikoto::material;
-    using namespace mikoto::renderer::rhi;
+    using namespace mikoto::rhi;
 
     MKT_NODISCARD static auto GetLocalTransform( const fastgltf::Node &node ) -> core::float4x4 {
         if ( const auto* matrix{ std::get_if<fastgltf::math::nmat4x4>( &node.transform ) } ) {
@@ -915,7 +915,7 @@ namespace mikoto::asset {
 
     private:
         // [Internal usage]
-        MKT_NODISCARD auto ReadMorphTargets( const GltfPrimitive& source, const GltfReader& reader, core::usize vertexCount ) const -> eastl::vector<renderer::MorphTarget>;
+        MKT_NODISCARD auto ReadMorphTargets( const GltfPrimitive& source, const GltfReader& reader, core::usize vertexCount ) const -> eastl::vector<graphics::MorphTarget>;
 
     private:
         eastl::shared_ptr<const GltfDocument> mDocument{};
@@ -958,11 +958,11 @@ namespace mikoto::asset {
         };
     }
 
-    auto GltfGeometrySource::ReadMorphTargets( const GltfPrimitive& source, const GltfReader& reader, const core::usize vertexCount ) const -> eastl::vector<renderer::MorphTarget> {
+    auto GltfGeometrySource::ReadMorphTargets( const GltfPrimitive& source, const GltfReader& reader, const core::usize vertexCount ) const -> eastl::vector<graphics::MorphTarget> {
         const auto& model{ mDocument->GetAsset() };
         const auto& mesh{ model.meshes.at( source.mMesh ) };
         const auto& targets{ source.mPrimitive->targets };
-        eastl::vector<renderer::MorphTarget> morphs( targets.size() );
+        eastl::vector<graphics::MorphTarget> morphs( targets.size() );
 
         for ( core::usize index{}; index < targets.size(); ++index ) {
             const auto load{ [&]( const std::string_view name ) -> eastl::vector<core::float3> {
@@ -982,7 +982,7 @@ namespace mikoto::asset {
             morph.mWeight = index < mesh.weights.size() ? static_cast<core::f32>( mesh.weights[index] ) : 0.0f;
 
             for ( core::u32 vertex{}; vertex < vertexCount; ++vertex ) {
-                const renderer::MorphDelta delta{
+                const graphics::MorphDelta delta{
                     .mVertex = vertex,
                     .mPosition = positions.empty() ? core::float3{} : positions[vertex],
                     .mNormal = normals.empty() ? core::float3{} : normals[vertex],
@@ -1122,13 +1122,13 @@ namespace mikoto::asset {
 
             switch ( light.type ) {
                 case fastgltf::LightType::Directional:
-                    node.mLightType = renderer::LightType::eDirectional;
+                    node.mLightType = graphics::LightType::eDirectional;
                     break;
                 case fastgltf::LightType::Point:
-                    node.mLightType = renderer::LightType::ePoint;
+                    node.mLightType = graphics::LightType::ePoint;
                     break;
                 case fastgltf::LightType::Spot:
-                    node.mLightType = renderer::LightType::eSpot;
+                    node.mLightType = graphics::LightType::eSpot;
                     break;
             }
         }
@@ -1322,7 +1322,7 @@ namespace mikoto::asset {
     }
 
     // A glTF emissive colour of one at strength one is radiance one in the shaders: 10,000 nits.
-    static constexpr core::f32 kGltfEmissionNitsPerUnit{ renderer::ShaderToLuminance( 1.0f ) };
+    static constexpr core::f32 kGltfEmissionNitsPerUnit{ graphics::ShaderToLuminance( 1.0f ) };
 
     static auto LoadMaterials( const fastgltf::Asset& model, const eastl::vector<filesystem::Path>& imagePaths,
         ModelDataDescription& modelData ) -> void {
@@ -1946,7 +1946,7 @@ namespace mikoto::asset {
         return size;
     }
 
-    GLTFImporter::GLTFImporter( renderer::rhi::IGpuDevice* device )
+    GLTFImporter::GLTFImporter( rhi::IGpuDevice* device )
         : ModelImporter{ device } {
     }
 

@@ -154,8 +154,8 @@ namespace mikoto::editor {
 
     /** The scene settings the Lighting, Renderer and World Partition panels edit. */
     struct SceneSettings {
-        renderer::AtmosphereSettings mAtmosphere{};
-        renderer::ToneMapper mToneMapping{};
+        graphics::AtmosphereSettings mAtmosphere{};
+        graphics::ToneMapper mToneMapping{};
         scene::WorldPartitionSettings mPartition{};
         physics::PhysicsSceneSettings mPhysics{};
 

@@ -19,10 +19,10 @@
 #include <EASTL/span.h>
 #include <EASTL/vector.h>
 
-#include <Renderer/Rhi/CommandList.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Texture.hh>
-#include <Renderer/Rhi/VideoDecoder.hh>
+#include <Rhi/CommandList.hh>
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Texture.hh>
+#include <Rhi/VideoDecoder.hh>
 
 #include <MediaPlayer/Types.hh>
 #include <MediaPlayer/Video/ScreenPicture.hh>
@@ -33,7 +33,7 @@ namespace mikoto::mediaplayer {
 
     /** A decoded picture, waiting for its time. */
     struct DecodedVideoFrame final : public core::ReferenceCounted<DecodedVideoFrame> {
-        renderer::rhi::VideoSurfaceHandle mSurface{};
+        rhi::VideoSurfaceHandle mSurface{};
         Timestamp mPresentationTime{};
         core::u64 mGeneration{};
         core::u32 mSlot{};
@@ -42,7 +42,7 @@ namespace mikoto::mediaplayer {
 
     /** A picture for the decoder. */
     struct VideoDecodeWork {
-        renderer::rhi::VideoDecodeDescription mDescription{};
+        rhi::VideoDecodeDescription mDescription{};
         core::Ref<DecodedVideoFrame> mFrame{};
     };
 
@@ -60,13 +60,13 @@ namespace mikoto::mediaplayer {
          * @param device Device that owns the decoder, its surfaces and the RGB texture.
          * @param bitstreams Optional cache that shares one bitstream per clip between players.
          */
-        VideoPlayer( renderer::rhi::IGpuDevice &device, VideoPlaybackHandle playback, VideoBitstreamCache *bitstreams = nullptr );
+        VideoPlayer( rhi::IGpuDevice &device, VideoPlaybackHandle playback, VideoBitstreamCache *bitstreams = nullptr );
 
         /** Creates the decoder from the first picture, schedules decodes and picks the frame to show. */
         auto Prepare() -> void;
 
         /** Records the pending decodes into a video-decode command list and marks them recorded. */
-        auto RecordDecode( renderer::rhi::ICommandList &commands ) -> void;
+        auto RecordDecode( rhi::ICommandList &commands ) -> void;
         /** Drops decodes recorded by any consumer; pending ones remain. */
         auto ClearRecordedDecodeWork() -> void;
 
@@ -84,7 +84,7 @@ namespace mikoto::mediaplayer {
     private:
         // [Internal types]
         struct ReferenceSlot {
-            renderer::rhi::VideoReferencePicture mPicture{};
+            rhi::VideoReferencePicture mPicture{};
             bool mUsed{};
         };
 
@@ -97,12 +97,12 @@ namespace mikoto::mediaplayer {
         MKT_NODISCARD auto IsLate( const H264Picture &picture ) const -> bool;
 
     private:
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
         VideoBitstreamCache *mBitstreams{};
 
         // What plays, and its decoder.
         VideoPlaybackHandle mPlayback{};
-        renderer::rhi::VideoDecoderHandle mDecoder{};
+        rhi::VideoDecoderHandle mDecoder{};
         core::Ref<VideoBitstream> mBitstream{};
 
         ScreenPictureHandle mPicture{};

@@ -29,7 +29,7 @@
 
 #include <Material/Material.hh>
 
-#include <Renderer/Text/Font.hh>
+#include <Graphics/Modules/Font.hh>
 
 #include <Scene/WorldSystem.hh>
 
@@ -58,7 +58,7 @@ namespace mikoto::scene {
     private:
         // [Internal types]
         struct LetterKey {
-            const renderer::Font *mFont{};
+            const graphics::Font *mFont{};
             core::u32 mGlyph{};
 
             // In ems.
@@ -75,7 +75,7 @@ namespace mikoto::scene {
         // Where a letter's mesh is: nodes of a model made for all the letters a text was first to need.
         struct LetterMesh {
             asset::ModelHandle mModel{};
-            renderer::FontHandle mFont{};// keeps the key's font alive
+            graphics::FontHandle mFont{};// keeps the key's font alive
             core::i32 mFront{ -1 };
             core::i32 mSides{ -1 };
             core::u32 mUsers{};
@@ -84,7 +84,7 @@ namespace mikoto::scene {
         // What the parts of a text were made from.
         struct Source {
             eastl::string mContents{};
-            renderer::FontHandle mFont{};
+            graphics::FontHandle mFont{};
             text::LayoutOptions mLayout{};
             core::f32 mDepth{};
             core::f32 mBevel{};

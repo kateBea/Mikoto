@@ -24,7 +24,7 @@
 
 #include <Physics/PhysicsDebugRenderer.hh>
 
-#include <Renderer/Core/CameraLens.hh>
+#include <Graphics/Modules/CameraLens.hh>
 
 #include <Scene/Camera.hh>
 
@@ -49,7 +49,7 @@ namespace mikoto::editor {
      * @param minimum The view's top left corner on the screen.
      * @param maximum Its bottom right corner, or where the panel below begins.
      */
-    auto DrawFocusReadout( const eastl::optional<renderer::FocusReading> &focus, const scene::DepthOfFieldSettings &lens, const eastl::optional<FocusPoint> &point,
+    auto DrawFocusReadout( const eastl::optional<graphics::FocusReading> &focus, const scene::DepthOfFieldSettings &lens, const eastl::optional<FocusPoint> &point,
         const ImVec2 &minimum, const ImVec2 &maximum ) -> core::f32;
 
     /**

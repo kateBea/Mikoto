@@ -88,7 +88,7 @@ namespace mikoto::editor {
     }
 
     // Loads the texture a reference names, and gives a plain one until it's there.
-    static auto GetPreview( asset::AssetHandle<asset::Texture> &request, const asset::AssetRef<asset::Texture> &reference ) -> renderer::rhi::TextureHandle {
+    static auto GetPreview( asset::AssetHandle<asset::Texture> &request, const asset::AssetRef<asset::Texture> &reference ) -> rhi::TextureHandle {
         if ( request.GetRef().GetID() != reference.GetID() ) {
             request = reference.GetPath().IsEmpty() ? asset::AssetHandle<asset::Texture>{} : asset::AssetRegistryService::Get()->Load<asset::Texture>( reference );
         }
@@ -97,12 +97,12 @@ namespace mikoto::editor {
         return loaded ? loaded->GetResource() : asset::AssetRegistryService::Get()->GetDummyTexture();
     }
 
-    static auto DrawLayerCards( const renderer::TerrainSurfaceSettings &surface, core::u32 &selectedLayer, TerrainLayerPreviews &previews ) -> void {
+    static auto DrawLayerCards( const graphics::TerrainSurfaceSettings &surface, core::u32 &selectedLayer, TerrainLayerPreviews &previews ) -> void {
         const core::f32 size{ ImGui::GetFontSize() * kLayerCardSize };
         const core::f32 spacing{ ImGui::GetStyle().ItemSpacing.x };
         const auto columns{ glm::max( 1u, static_cast<core::u32>( ( ImGui::GetContentRegionAvail().x + spacing ) / ( size + spacing ) ) ) };
 
-        for ( core::u32 index{}; index < renderer::kTerrainSurfaceLayerCount; ++index ) {
+        for ( core::u32 index{}; index < graphics::kTerrainSurfaceLayerCount; ++index ) {
             const auto &layer{ surface.mLayers[index] };
             const auto texture{ GetPreview( previews.mCards[index], layer.mAlbedo ) };
             const bool isSelected{ index == selectedLayer };
@@ -143,8 +143,8 @@ namespace mikoto::editor {
     auto DrawTerrainBasicConfiguration( scene::LandscapeComponent &landscape, eastl::string &error ) -> void {
         ImGui::SeparatorText( MKT_LOC( "terrain_basic_configuration" ).c_str() );
         auto world{ landscape.GetWorldDescription() };
-        const auto accept{ [&]( const renderer::WorldDescription &requested, auto apply ) {
-            if ( renderer::IsTerrainDescriptionValid( requested ) ) {
+        const auto accept{ [&]( const graphics::WorldDescription &requested, auto apply ) {
+            if ( graphics::IsTerrainDescriptionValid( requested ) ) {
                 apply();
                 error.clear();
             }
@@ -237,7 +237,7 @@ namespace mikoto::editor {
     }
 
     auto DrawTerrainSurfaceLayers( scene::LandscapeComponent &landscape, core::u32 &selectedLayer, TerrainLayerPreviews &previews ) -> void {
-        selectedLayer = glm::min( selectedLayer, renderer::kTerrainSurfaceLayerCount - 1 );
+        selectedLayer = glm::min( selectedLayer, graphics::kTerrainSurfaceLayerCount - 1 );
         auto surface{ landscape.GetSurfaceSettings() };
         bool changed{};
 
@@ -288,7 +288,7 @@ namespace mikoto::editor {
                 changed |= DrawFloatProperty( "##TerrainLayerSlope", &layer.mSlopeInfluence, { 0.0f, 1.0f }, "%.3f", true );
             }
 
-            changed |= DrawTerrainNumber( "terrain_layer_relief", layer.mRelief, { 0.0f, renderer::kLargestTerrainRelief }, "%.3f m", "terrain_layer_relief_help" );
+            changed |= DrawTerrainNumber( "terrain_layer_relief", layer.mRelief, { 0.0f, graphics::kLargestTerrainRelief }, "%.3f m", "terrain_layer_relief_help" );
 
             DrawTerrainRow( MKT_LOC( "terrain_layer_blend" ).c_str() );
             changed |= DrawFloatProperty( "##TerrainBlendWidth", &surface.mBlendWidth, { .001f, .5f }, "%.3f", true );
@@ -329,7 +329,7 @@ namespace mikoto::editor {
                 auto &request{ previews.mTextures[slot] };
                 const auto preview{ GetPreview( request, reference ) };
                 const auto edit{ DrawTextureSlot( {
-                    .mTexture = reference.GetPath().IsEmpty() ? renderer::rhi::TextureHandle{} : preview,
+                    .mTexture = reference.GetPath().IsEmpty() ? rhi::TextureHandle{} : preview,
                     .mPath = reference.GetPath(),
                 } ) };
 

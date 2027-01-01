@@ -16,7 +16,7 @@ if(WIN32)
     target_link_libraries(Mikoto PUBLIC dwmapi ole32 shell32 user32)
 endif()
 
-if(NOT MIKOTO_MODULE_RENDERER)
+if(NOT MIKOTO_MODULE_GRAPHICS)
     return()
 endif()
 

@@ -46,13 +46,13 @@
 namespace mikoto::editor {
     using namespace mikoto::core;
     using imgui::ThemeColor;
-    using renderer::Canvas;
-    using renderer::CanvasCommand;
-    using renderer::CanvasCommandType;
-    using renderer::CanvasElementId;
-    using renderer::CanvasLayoutMode;
-    using renderer::CanvasRect;
-    using renderer::CanvasResolvedElement;
+    using graphics::Canvas;
+    using graphics::CanvasCommand;
+    using graphics::CanvasCommandType;
+    using graphics::CanvasElementId;
+    using graphics::CanvasLayoutMode;
+    using graphics::CanvasRect;
+    using graphics::CanvasResolvedElement;
 
     static constexpr ImVec2 kFirstSize{ 1000.0f, 640.0f };
 
@@ -137,7 +137,7 @@ namespace mikoto::editor {
     }
 
     // An element's box in its parent, with its scale. One that is turned has no straight edges to snap.
-    static auto FindBox( const renderer::CanvasRectTransform &transform, const float2 &parentSize ) -> eastl::optional<CanvasRect> {
+    static auto FindBox( const graphics::CanvasRectTransform &transform, const float2 &parentSize ) -> eastl::optional<CanvasRect> {
         if ( transform.mRotation != 0.0f ) {
             return eastl::nullopt;
         }
@@ -238,7 +238,7 @@ namespace mikoto::editor {
             // Into the middle of what is seen.
             const auto middle{ glm::clamp( ToCanvas( { mCorner.x + mSize.x * 0.5f, mCorner.y + mSize.y * 0.5f } ), float2{ 0.0f }, mRootSize ) };
 
-            if ( const auto added{ DrawAddCanvasElementMenu( canvas, renderer::kInvalidCanvasElement, glm::round( middle ) ) } ) {
+            if ( const auto added{ DrawAddCanvasElementMenu( canvas, graphics::kInvalidCanvasElement, glm::round( middle ) ) } ) {
                 SelectCanvasElement( *mState, added );
             }
 
@@ -562,13 +562,13 @@ namespace mikoto::editor {
         }
 
         if ( ImGui::IsKeyPressed( ImGuiKey_Escape, false ) ) {
-            SelectCanvasElement( *mState, renderer::kInvalidCanvasElement );
+            SelectCanvasElement( *mState, graphics::kInvalidCanvasElement );
             return;
         }
 
         if ( ImGui::IsKeyPressed( ImGuiKey_Delete, false ) ) {
             canvas.RemoveElement( mState->mCanvasElement );
-            SelectCanvasElement( *mState, renderer::kInvalidCanvasElement );
+            SelectCanvasElement( *mState, graphics::kInvalidCanvasElement );
             return;
         }
 
@@ -600,12 +600,12 @@ namespace mikoto::editor {
 
         if ( const auto *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_IMAGE" ) }; payload && payload->DataSize > 1 ) {
             const filesystem::Path path{ static_cast<cstr>( payload->Data ) };
-            const auto added{ AddCanvasElement( canvas, CanvasCommandType::eSprite, renderer::kInvalidCanvasElement, {} ) };
+            const auto added{ AddCanvasElement( canvas, CanvasCommandType::eSprite, graphics::kInvalidCanvasElement, {} ) };
             auto &element{ *canvas.FindElement( added ) };
             element.mName = eastl::string{ path.GetStem() };
             element.mRounding = 0.0f;
             element.mTransform.mUniformResize = true;
-            element.SetTexture( asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) );
+            element.SetTexture( asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, rhi::TextureDimension::eTexture2D ) );
 
             // Its own size, or as much of it as the canvas has room for.
             if ( const auto texture{ element.GetTexture() } ) {
@@ -864,7 +864,7 @@ namespace mikoto::editor {
         draw->AddRectFilled( mCorner, end, ImGui::ColorConvertFloat4ToU32( { kSurroundings.r, kSurroundings.g, kSurroundings.b, kSurroundings.a } ) );
 
         if ( !mRenderer ) {
-            mRenderer = eastl::make_unique<renderer::CanvasRenderer>( "CanvasEditor" );
+            mRenderer = eastl::make_unique<graphics::CanvasRenderer>( "CanvasEditor" );
             mRenderer->Initialize();
         }
 
@@ -913,7 +913,7 @@ namespace mikoto::editor {
             else if ( element.mType == CanvasCommandType::eRect ) {
                 draw->AddPolyline( corners.data(), static_cast<int>( corners.size() ), color, ImDrawFlags_Closed, element.mThickness * mZoom );
             }
-            else if ( const auto texture{ element.mType == CanvasCommandType::eSprite ? element.GetTexture() : renderer::rhi::TextureHandle{} } ) {
+            else if ( const auto texture{ element.mType == CanvasCommandType::eSprite ? element.GetTexture() : rhi::TextureHandle{} } ) {
                 draw->AddImageQuad( imgui::ImGuiService::Get()->GetTextureID( texture ), corners[0], corners[1], corners[2], corners[3], { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f }, color );
             }
             else if ( element.mType == CanvasCommandType::eStick ) {
@@ -1085,7 +1085,7 @@ namespace mikoto::editor {
             }
         }
 
-        return renderer::kInvalidCanvasElement;
+        return graphics::kInvalidCanvasElement;
     }
 
     auto CanvasEditorPanel::GetRotationHandle( const CanvasResolvedElement &element ) const -> ImVec2 {

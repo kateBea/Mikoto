@@ -30,6 +30,7 @@
 
 #include <Scene/Components/AudioRuntime.hh>
 #include <Scene/SceneManager.hh>
+#include <Scene/SpriteSheet.hh>
 #include <Scene/Systems/SceneSystems.hh>
 
 namespace mikoto::scene {
@@ -53,6 +54,9 @@ namespace mikoto::scene {
 
         mScenes.clear();
         mRetiredScenes.clear();
+
+        // Sheets are kept for all worlds, and hold textures of the GPU Device, which goes after this.
+        SpriteSheet::Clear();
 
         UnregisterSceneSystems();
 

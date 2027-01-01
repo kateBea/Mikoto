@@ -41,7 +41,7 @@ namespace mikoto::editor {
     struct TerrainLayerPreviews {
         // Albedo, normal and height of the chosen layer.
         eastl::array<asset::AssetHandle<asset::Texture>, 3> mTextures{};
-        eastl::array<asset::AssetHandle<asset::Texture>, renderer::kTerrainSurfaceLayerCount> mCards{};
+        eastl::array<asset::AssetHandle<asset::Texture>, graphics::kTerrainSurfaceLayerCount> mCards{};
     };
 
     /** Edits the existing grid description and shows its resulting dimensions and vertex counts. */

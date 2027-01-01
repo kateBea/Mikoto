@@ -32,7 +32,7 @@
 
 #include <Platform/Utility.hh>
 
-#include <Renderer/Rhi/Types.hh>
+#include <Rhi/Types.hh>
 
 #include <Text/LocalizationService.hh>
 
@@ -184,11 +184,11 @@ namespace mikoto::editor {
         MKT_NODISCARD static auto GetStandardLanguage() -> text::ISOLanguage;
 
         MKT_NODISCARD static auto DrawLanguages() -> bool;
-        MKT_NODISCARD auto DrawGraphicsApis( renderer::rhi::GraphicsAPI picked ) -> bool;
+        MKT_NODISCARD auto DrawGraphicsApis( rhi::GraphicsAPI picked ) -> bool;
 
         /** Offers to start again while the editor doesn't run with @p wanted.
          * @returns Whether to do so now. */
-        MKT_NODISCARD auto DrawApiRestart( SettingsForm &form, renderer::rhi::GraphicsAPI wanted ) -> bool;
+        MKT_NODISCARD auto DrawApiRestart( SettingsForm &form, rhi::GraphicsAPI wanted ) -> bool;
 
         MKT_NODISCARD auto DrawFonts( core::usize &index ) -> bool;
         MKT_NODISCARD auto DrawAssistantTools() -> bool;

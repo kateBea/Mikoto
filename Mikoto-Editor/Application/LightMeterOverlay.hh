@@ -20,7 +20,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/Core/LightMeter.hh>
+#include <Graphics/Modules/CameraLens.hh>
 
 namespace mikoto::editor {
 
@@ -31,7 +31,7 @@ namespace mikoto::editor {
      * @param point The meter's point on the screen.
      * @return The top of the panel, above which another one fits.
      */
-    auto DrawLightMeter( const renderer::LightMeterReading &reading, const ImVec2 &minimum, const ImVec2 &maximum, const ImVec2 &point ) -> core::f32;
+    auto DrawLightMeter( const graphics::LightMeterReading &reading, const ImVec2 &minimum, const ImVec2 &maximum, const ImVec2 &point ) -> core::f32;
 
 }// namespace mikoto::editor
 

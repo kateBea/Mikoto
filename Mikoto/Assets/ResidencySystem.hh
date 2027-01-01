@@ -30,8 +30,9 @@
 #include <Assets/AssetLoadRegistry.hh>
 #include <Assets/TextureUploader.hh>
 
-#include <Renderer/Core/MemoryShares.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Graphics/Core/MemoryShares.hh>
+
+#include <Rhi/GpuDevice.hh>
 
 namespace mikoto::asset {
 
@@ -70,7 +71,7 @@ namespace mikoto::asset {
         static constexpr core::u32 kFirstSize{ 256 };
 
     public:
-        ResidencySystem( renderer::rhi::IGpuDevice &device, renderer::MemoryShares &shares );
+        ResidencySystem( rhi::IGpuDevice &device, graphics::MemoryShares &shares );
 
         /** Waits for the loads that already run. */
         auto Shutdown() -> void;
@@ -100,7 +101,7 @@ namespace mikoto::asset {
         /** A texture that starts at another level, made on a worker. Empty when that failed. */
         struct Arrival {
             core::Ref<Texture> mTexture{};
-            renderer::rhi::TextureHandle mResource{};
+            rhi::TextureHandle mResource{};
             core::u32 mFirstLevel{};
             eastl::unique_ptr<TextureUploader> mUploader{}; /**< until the GPU Device has the texels */
         };
@@ -151,8 +152,8 @@ namespace mikoto::asset {
         MKT_NODISCARD auto GetWantedBytes( const eastl::vector<core::Ref<Texture>> &textures, core::u32 largestSize ) const -> core::usize;
 
     private:
-        renderer::rhi::IGpuDevice *mDevice{};
-        renderer::MemoryShares *mShares{};
+        rhi::IGpuDevice *mDevice{};
+        graphics::MemoryShares *mShares{};
         ResidencySettings mSettings{};
         ResidencyStatistics mStatistics{};
 

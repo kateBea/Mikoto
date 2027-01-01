@@ -88,10 +88,10 @@
 #include <Physics/RayCast.hh>
 
 #include <Assets/SmokeClip.hh>
-#include <Renderer/Core/WorldRenderState.hh>
-#include <Renderer/Smoke/SmokeWorld.hh>
-#include <Renderer/Core/AudioListenerView.hh>
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/WorldRenderState.hh>
+#include <Graphics/Modules/Smoke.hh>
+#include <Graphics/Core/AudioListenerView.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/Actor.hh>
@@ -106,8 +106,8 @@ namespace mikoto::editor {
     using namespace mikoto::core;
     using namespace mikoto::scene;
     using namespace mikoto::imgui;
-    using namespace mikoto::renderer;
-    using namespace mikoto::renderer::rhi;
+    using namespace mikoto::graphics;
+    using namespace mikoto::rhi;
 
     struct OrientationMarker {
         core::float3 mAxis{};
@@ -170,8 +170,8 @@ namespace mikoto::editor {
     static constexpr core::f32 kLineNameRounding{ 3.0f };
     static constexpr ImVec2 kLineNamePadding{ 5.0f, 2.0f };
 
-    // In the order of renderer::AudioListenerArrowType.
-    static constexpr eastl::array<core::cstr, static_cast<core::usize>( renderer::AudioListenerArrowType::eCount )> kListenerArrowKeys{
+    // In the order of graphics::AudioListenerArrowType.
+    static constexpr eastl::array<core::cstr, static_cast<core::usize>( graphics::AudioListenerArrowType::eCount )> kListenerArrowKeys{
         "audio_listener_arrow_forward",
         "audio_listener_arrow_up",
         "audio_listener_arrow_right",
@@ -517,7 +517,7 @@ namespace mikoto::editor {
             mLightMeterPoint = core::float2{ ( mouse.x - mViewport.mX ) / mViewport.mWidth, ( mouse.y - mViewport.mY ) / mViewport.mHeight };
         }
 
-        EditRendererSettings( *mEditorState->mEditorRenderer, [this]( renderer::SceneRenderSettings &settings ) {
+        EditRendererSettings( *mEditorState->mEditorRenderer, [this]( graphics::SceneRenderSettings &settings ) {
             settings.mView.mInfoOverlay = mEditorState->mShowRendererInfo;
             settings.mView.mInfoOverlayCorner = mEditorState->mRendererInfoCorner;
             settings.mView.mGpuOverlay = mEditorState->mGpuOverlay;
@@ -527,7 +527,7 @@ namespace mikoto::editor {
 
         DrawReadouts();
 
-        if ( mEditorState->mShowRendererInfo && mEditorState->mEditorRenderer->GetType() == renderer::SceneRendererType::eCompatibility ) {
+        if ( mEditorState->mShowRendererInfo && mEditorState->mEditorRenderer->GetType() == graphics::SceneRendererType::eCompatibility ) {
             DrawPerformanceOverlay( false );
         }
 
@@ -728,7 +728,7 @@ namespace mikoto::editor {
         mGizmoMode = mode;
     }
 
-    auto ViewportPanel::SetTexture( renderer::rhi::TextureHandle texture ) -> void {
+    auto ViewportPanel::SetTexture( rhi::TextureHandle texture ) -> void {
         mColorImage = texture;
     }
 
@@ -787,7 +787,7 @@ namespace mikoto::editor {
             ImGui::Text( "%.1f FPS (%.1f ms)", ImGui::GetIO().Framerate, 1000.0f / ImGui::GetIO().Framerate );
 
             if ( !showOnlyFps && mEditorState->mEditorRenderer ) {
-                const auto statistics{ GetDiagnostics( *mEditorState->mEditorRenderer ).GetStatistics() };
+                const auto statistics{ ReadStatistics( *mEditorState->mEditorRenderer ).mGraph };
                 const auto &commands{ statistics.mCommands };
                 ImGui::Text( "GPU: %.*s", core::as<int>( statistics.mGraphicsDeviceName.size() ), statistics.mGraphicsDeviceName.data() );
 
@@ -1181,7 +1181,7 @@ namespace mikoto::editor {
 
             // A clip's box comes from its file.
             if ( actor && actor->HasComponent<scene::SmokeComponent>() ) {
-                const auto *smokes{ scene->GetRenderState()->FindExtension<renderer::SmokeWorld>() };
+                const auto *smokes{ scene->GetRenderState()->FindExtension<graphics::SmokeWorld>() };
                 const auto *volume{ smokes ? smokes->Find( id ) : nullptr };
                 const auto size{ volume && volume->GetBytes() != 0 ? core::float3{ volume->GetBricks() * asset::kSmokeBrickSide } * volume->GetVoxelSize()
                                                                   : actor->GetComponent<scene::SmokeComponent>().mSize };
@@ -1609,7 +1609,7 @@ namespace mikoto::editor {
             path.mPoints.push_back( { .mPosition = point } );
         }
 
-        path.mCanGrow = path.mPoints.size() < renderer::kMaxCloudPathPoints;
+        path.mCanGrow = path.mPoints.size() < graphics::kMaxCloudPathPoints;
         return path;
     }
 
@@ -1713,7 +1713,7 @@ namespace mikoto::editor {
             const auto toLocal{ glm::inverse( toWorld ) };
             core::float3 hit{};
 
-            if ( path.mIsSpline && renderer::IntersectTerrain( world, landscape.GetHeightmap(), core::float3{ toLocal * core::float4{ origin, 1.0f } },
+            if ( path.mIsSpline && graphics::IntersectTerrain( world, landscape.GetHeightmap(), core::float3{ toLocal * core::float4{ origin, 1.0f } },
                      core::float3{ toLocal * core::float4{ direction, 0.0f } }, hit ) ) {
                 hit.y = GetHeightBelowPaths( landscape, ( core::float2{ hit.x, hit.z } - world.mOrigin ) / world.GetWorldSize() );
                 return core::float3{ toWorld * core::float4{ hit, 1.0f } };
@@ -2301,7 +2301,7 @@ namespace mikoto::editor {
     // Clicks closer than this to each other are on the same spot, in points.
     static constexpr core::f32 kPickStackDistance{ 4.0f };
 
-    auto ViewportPanel::RequestStackedPick( const renderer::ReadPixelViewportInfo &viewport ) -> bool {
+    auto ViewportPanel::RequestStackedPick( const graphics::ReadPixelViewportInfo &viewport ) -> bool {
         const auto *camera{ mEditorState->mActiveCamera };
         const auto view{ camera ? camera->GetViewProjection() : core::float4x4{ 1.0f } };
         const core::float2 moved{ viewport.mX - mPickStackViewport.mX, viewport.mY - mPickStackViewport.mY };
@@ -2671,7 +2671,7 @@ namespace mikoto::editor {
         const auto size{ isStamp ? pattern.mSize : core::int2{ 1, 1 } };
         const auto corner{ GetPatternCorner( cell, size ) };
 
-        if ( const auto texture{ !pattern.mCells.empty() ? GetSheetTexture( *sheet ) : renderer::rhi::TextureHandle{} } ) {
+        if ( const auto texture{ !pattern.mCells.empty() ? GetSheetTexture( *sheet ) : rhi::TextureHandle{} } ) {
             const auto getPoint{ [&]( const float2 &corner ) {
                 const auto clip{ getClip( corner ) };
                 return ImVec2{ mViewport.mX + ( clip.x / clip.w * 0.5f + 0.5f ) * mViewport.mWidth, mViewport.mY + ( 0.5f - clip.y / clip.w * 0.5f ) * mViewport.mHeight };
@@ -2810,7 +2810,7 @@ namespace mikoto::editor {
             const auto toLocal{ glm::inverse( toWorld ) };
             float3 position{};
 
-            if ( !renderer::IntersectTerrain( landscape.GetWorldDescription(), landscape.GetHeightmap(), float3{ toLocal * float4{ origin, 1.0f } },
+            if ( !graphics::IntersectTerrain( landscape.GetWorldDescription(), landscape.GetHeightmap(), float3{ toLocal * float4{ origin, 1.0f } },
                      float3{ toLocal * float4{ direction, 0.0f } }, position ) ) {
                 continue;
             }
@@ -2876,7 +2876,7 @@ namespace mikoto::editor {
             }
         } };
 
-        if ( tool.GetTool() == renderer::TerrainTool::eRamp ) {
+        if ( tool.GetTool() == graphics::TerrainTool::eRamp ) {
             const auto start{ gesture.IsActive() ? gesture.GetStart() : position };
             const f32 half{ tool.mSettings.mRampWidth * 0.5f };
             drawRing( start, half, 1.0f );
@@ -2898,9 +2898,9 @@ namespace mikoto::editor {
 
         // A mask stays where it was put while the mouse turns it.
         const bool isPlaced{ gesture.IsActive() && tool.PlacesMask() };
-        const auto dab{ isPlaced ? gesture.GetPlacement() : renderer::TerrainDab{ .mTool = tool.GetTool(), .mPosition = position } };
+        const auto dab{ isPlaced ? gesture.GetPlacement() : graphics::TerrainDab{ .mTool = tool.GetTool(), .mPosition = position } };
 
-        if ( brush.mShape == renderer::TerrainBrushShape::eAlpha ) {
+        if ( brush.mShape == graphics::TerrainBrushShape::eAlpha ) {
             const f32 turn{ glm::radians( brush.mRotation + dab.mRotation ) };
             const auto getCorner{ [&]( const u32 corner ) {
                 const f32 angle{ turn + glm::quarter_pi<f32>() + glm::half_pi<f32>() * static_cast<f32>( corner ) };
@@ -2917,13 +2917,13 @@ namespace mikoto::editor {
         }
 
         // The mask itself lies on the ground before it's used; a placed one is the ground.
-        if ( brush.mShape != renderer::TerrainBrushShape::eCircle && brush.mMask && !gesture.IsActive() ) {
-            const f32 reach{ brush.mRadius * ( brush.mShape == renderer::TerrainBrushShape::eAlpha ? glm::root_two<f32>() : 1.0f ) };
+        if ( brush.mShape != graphics::TerrainBrushShape::eCircle && brush.mMask && !gesture.IsActive() ) {
+            const f32 reach{ brush.mRadius * ( brush.mShape == graphics::TerrainBrushShape::eAlpha ? glm::root_two<f32>() : 1.0f ) };
             const f32 cell{ 2.0f * reach / static_cast<f32>( kTerrainMaskCells ) };
 
             for ( u32 index{}; index < kTerrainMaskCells * kTerrainMaskCells; ++index ) {
                 const float2 corner{ dab.mPosition - reach + cell * float2{ index % kTerrainMaskCells, index / kTerrainMaskCells } };
-                const f32 influence{ renderer::GetTerrainInfluence( corner + cell * 0.5f, dab, brush ) };
+                const f32 influence{ graphics::GetTerrainInfluence( corner + cell * 0.5f, dab, brush ) };
 
                 if ( influence <= kFaintestMask ) {
                     continue;
@@ -2959,10 +2959,10 @@ namespace mikoto::editor {
         const f32 height{ Toolbar::kItemHeight * scale };
         const f32 inset{ Toolbar::kInset * scale };
         const f32 gap{ 4.0f * scale };
-        const bool usesBrush{ tool.GetTool() != renderer::TerrainTool::eRamp };
-        const bool usesShape{ usesBrush && tool.GetTool() != renderer::TerrainTool::eCopy };
-        const bool usesFalloff{ usesShape && tool.mBrush.mShape != renderer::TerrainBrushShape::eAlpha };
-        const bool usesStrength{ !tool.PlacesMask() && tool.GetTool() != renderer::TerrainTool::eCopy && tool.GetTool() != renderer::TerrainTool::eVisibility };
+        const bool usesBrush{ tool.GetTool() != graphics::TerrainTool::eRamp };
+        const bool usesShape{ usesBrush && tool.GetTool() != graphics::TerrainTool::eCopy };
+        const bool usesFalloff{ usesShape && tool.mBrush.mShape != graphics::TerrainBrushShape::eAlpha };
+        const bool usesStrength{ !tool.PlacesMask() && tool.GetTool() != graphics::TerrainTool::eCopy && tool.GetTool() != graphics::TerrainTool::eVisibility };
 
         const f32 choiceWidth{ kTerrainChoiceWidth * scale };
         const f32 numberWidth{ kTerrainNumberWidth * scale };
@@ -3015,29 +3015,29 @@ namespace mikoto::editor {
             mPickingBlockedByOverlay |= ImGui::IsItemActive();
         } };
 
-        if ( const auto picked{ drawChoice( "##TerrainTool", "terrain_toolbar_tool", GetTerrainToolOption( tool.GetTool() ), static_cast<u32>( renderer::TerrainTool::eCount ),
-                 []( const u32 index ) { return GetTerrainToolOption( static_cast<renderer::TerrainTool>( index ) ); } ) } ) {
-            const auto next{ static_cast<renderer::TerrainTool>( *picked ) };
+        if ( const auto picked{ drawChoice( "##TerrainTool", "terrain_toolbar_tool", GetTerrainToolOption( tool.GetTool() ), static_cast<u32>( graphics::TerrainTool::eCount ),
+                 []( const u32 index ) { return GetTerrainToolOption( static_cast<graphics::TerrainTool>( index ) ); } ) } ) {
+            const auto next{ static_cast<graphics::TerrainTool>( *picked ) };
             ReleaseTerrainStroke();
-            tool.mMode = next == renderer::TerrainTool::ePaint ? TerrainEditMode::ePaint : TerrainEditMode::eSculpt;
-            tool.mSculptTool = next == renderer::TerrainTool::ePaint ? tool.mSculptTool : next;
+            tool.mMode = next == graphics::TerrainTool::ePaint ? TerrainEditMode::ePaint : TerrainEditMode::eSculpt;
+            tool.mSculptTool = next == graphics::TerrainTool::ePaint ? tool.mSculptTool : next;
         }
 
         if ( usesShape ) {
             ImGui::SameLine();
 
-            if ( const auto picked{ drawChoice( "##TerrainShape", "terrain_toolbar_brush", GetTerrainShapeOption( tool.mBrush.mShape ), static_cast<u32>( renderer::TerrainBrushShape::eCount ),
-                     []( const u32 index ) { return GetTerrainShapeOption( static_cast<renderer::TerrainBrushShape>( index ) ); } ) } ) {
-                tool.mBrush.mShape = static_cast<renderer::TerrainBrushShape>( *picked );
+            if ( const auto picked{ drawChoice( "##TerrainShape", "terrain_toolbar_brush", GetTerrainShapeOption( tool.mBrush.mShape ), static_cast<u32>( graphics::TerrainBrushShape::eCount ),
+                     []( const u32 index ) { return GetTerrainShapeOption( static_cast<graphics::TerrainBrushShape>( index ) ); } ) } ) {
+                tool.mBrush.mShape = static_cast<graphics::TerrainBrushShape>( *picked );
             }
         }
 
         if ( usesFalloff ) {
             ImGui::SameLine();
 
-            if ( const auto picked{ drawChoice( "##TerrainFalloff", "terrain_toolbar_falloff", GetTerrainFalloffOption( tool.mBrush.mFalloffShape ), static_cast<u32>( renderer::TerrainFalloff::eCount ),
-                     []( const u32 index ) { return GetTerrainFalloffOption( static_cast<renderer::TerrainFalloff>( index ) ); } ) } ) {
-                tool.mBrush.mFalloffShape = static_cast<renderer::TerrainFalloff>( *picked );
+            if ( const auto picked{ drawChoice( "##TerrainFalloff", "terrain_toolbar_falloff", GetTerrainFalloffOption( tool.mBrush.mFalloffShape ), static_cast<u32>( graphics::TerrainFalloff::eCount ),
+                     []( const u32 index ) { return GetTerrainFalloffOption( static_cast<graphics::TerrainFalloff>( index ) ); } ) } ) {
+                tool.mBrush.mFalloffShape = static_cast<graphics::TerrainFalloff>( *picked );
             }
         }
 
@@ -3234,7 +3234,7 @@ namespace mikoto::editor {
             }
             else if ( ImGui::IsMouseReleased( ImGuiMouseButton_Left ) ) {
                 mBoxActive = false;
-                const renderer::ReadPixelViewportInfo info{ mBoxEnd.x, mBoxEnd.y,
+                const graphics::ReadPixelViewportInfo info{ mBoxEnd.x, mBoxEnd.y,
                     mViewport.mX, mViewport.mY, mViewport.mWidth, mViewport.mHeight };
 
                 if ( mBoxDragged || mBoxAppend ? GetPicking( *mEditorState->mEditorRenderer ).RequestPick( info ) : RequestStackedPick( info ) ) {
@@ -3288,7 +3288,7 @@ namespace mikoto::editor {
                 mAnimationDropPath = filesystem::Path{ static_cast<const char *>( drop->Data ) };
                 mAnimationDropWorld = scene::WorldHandle{ mEditorState->mActiveScene };
                 const auto mouse{ ImGui::GetMousePos() };
-                mAnimationDropViewport = renderer::ReadPixelViewportInfo{
+                mAnimationDropViewport = graphics::ReadPixelViewportInfo{
                     .mX = mouse.x,
                     .mY = mouse.y,
                     .mViewportX = mViewport.mX,
@@ -3326,7 +3326,7 @@ namespace mikoto::editor {
 
                     if ( payload->IsDelivery() || !mTexturePickPending ) {
                         const auto mouse{ ImGui::GetMousePos() };
-                        const renderer::ReadPixelViewportInfo info{ mouse.x, mouse.y, mViewport.mX, mViewport.mY, mViewport.mWidth, mViewport.mHeight };
+                        const graphics::ReadPixelViewportInfo info{ mouse.x, mouse.y, mViewport.mX, mViewport.mY, mViewport.mWidth, mViewport.mHeight };
                         if ( payload->IsDelivery() ) {
                             GetPicking( *mEditorState->mEditorRenderer ).CancelPick();
                         }
@@ -3428,7 +3428,7 @@ namespace mikoto::editor {
             if ( ImGui::Button( mTextureImported ? "Apply" : "Import and apply", buttonSize ) ) {
                 mTextureError.clear();
                 mTextureRequest = asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::AssetRef<asset::Texture>{ mTextureDropPath },
-                    asset::TextureLoadDescription{ .mPath = mTextureDropPath, .mDimension = renderer::rhi::TextureDimension::eTexture2D } );
+                    asset::TextureLoadDescription{ .mPath = mTextureDropPath, .mDimension = rhi::TextureDimension::eTexture2D } );
             }
 
             ImGui::EndDisabled();
@@ -3451,7 +3451,7 @@ namespace mikoto::editor {
                 if ( mTextureDropScene != scene || !scene ) {
                     mTextureError = "The target scene changed.";
                 }
-                else if ( texture->GetResource()->GetDimension() != renderer::rhi::TextureDimension::eTexture2D ) {
+                else if ( texture->GetResource()->GetDimension() != rhi::TextureDimension::eTexture2D ) {
                     mTextureError = "Only flat 2D textures and equirectangular panoramas are supported.";
                 }
                 else if ( mTextureUsage == 1 && texture->GetWidth() != texture->GetHeight() * 2 ) {
@@ -3823,7 +3823,7 @@ namespace mikoto::editor {
             return;
         }
 
-        if ( GetPicking( *mEditorState->mEditorRenderer ).RequestPick( renderer::ReadPixelViewportInfo{
+        if ( GetPicking( *mEditorState->mEditorRenderer ).RequestPick( graphics::ReadPixelViewportInfo{
                  .mX = mouse.x,
                  .mY = mouse.y,
                  .mViewportX = mViewport.mX,
@@ -4172,7 +4172,7 @@ namespace mikoto::editor {
             .mIcon = ICON_MD_BUG_REPORT,
             .mTooltip = MKT_LOC( "viewport_tool_physics" ),
             .mClick = [sceneRenderer] {
-                EditRendererSettings( *sceneRenderer, []( renderer::SceneRenderSettings &settings ) {
+                EditRendererSettings( *sceneRenderer, []( graphics::SceneRenderSettings &settings ) {
                     settings.mView.mPhysicsDebug.mEnabled = !settings.mView.mPhysicsDebug.mEnabled;
                 } );
             },
@@ -5161,7 +5161,7 @@ namespace mikoto::editor {
         ( void )form.Switch( "viewport_show_audio_listener_names", view.mShowAudioListenerNames, standard.mShowAudioListenerNames, "viewport_show_audio_listener_names_help" );
         ( void )form.Switch( "viewport_show_navigation", view.mShowNavigation, standard.mShowNavigation, "viewport_show_navigation_help" );
         ( void )form.Switch( "viewport_renderer_info", mEditorState->mShowRendererInfo, false );
-        ( void )form.List( "viewport_gpu_overlay", mEditorState->mGpuOverlay, renderer::GpuOverlayDetail::eOff, "viewport_gpu_overlay_options", "viewport_gpu_overlay_help" );
+        ( void )form.List( "viewport_gpu_overlay", mEditorState->mGpuOverlay, graphics::GpuOverlayDetail::eOff, "viewport_gpu_overlay_options", "viewport_gpu_overlay_help" );
         ( void )form.Slider( "viewport_line_width", view.mLineWidth, standard.mLineWidth, kLineRange );
     }
 
@@ -5285,7 +5285,7 @@ namespace mikoto::editor {
         auto *draw{ ImGui::GetWindowDrawList() };
         draw->PushClipRect( { mViewport.mX, mViewport.mY }, { mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight }, true );
 
-        for ( const auto &listener: renderer::GetAudioListenerViews( *scene, settings.mShowAudioListeners, mEditorState->mSelectedEntityID ) ) {
+        for ( const auto &listener: graphics::GetAudioListenerViews( *scene, settings.mShowAudioListeners, mEditorState->mSelectedEntityID ) ) {
             const auto origin{ GetScreenPosition( listener.mPosition ) };
 
             const auto drawName = [&]( const core::float3 &end, const eastl::string &name, const ImU32 color ) {
@@ -5297,7 +5297,7 @@ namespace mikoto::editor {
             for ( const auto &arrow: listener.mArrows ) {
                 const auto name{ MKT_LOC( kListenerArrowKeys[static_cast<core::usize>( arrow.mType )] ) };
                 const auto color{ ImGui::ColorConvertFloat4ToU32( { arrow.mColor.r, arrow.mColor.g, arrow.mColor.b, arrow.mColor.a } ) };
-                const bool isVelocity{ arrow.mType == renderer::AudioListenerArrowType::eVelocity };
+                const bool isVelocity{ arrow.mType == graphics::AudioListenerArrowType::eVelocity };
                 drawName( listener.mPosition + arrow.mVector, isVelocity ? string::Format( "{} {:.1f} m/s", name, listener.mSpeed ) : string::Format( "{}", name ), color );
             }
 
@@ -5337,12 +5337,12 @@ namespace mikoto::editor {
         const ImVec2 minimum{ mViewport.mX, mViewport.mY };
         const ImVec2 end{ mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight };
         const auto &renderer{ *mEditorState->mEditorRenderer };
-        const auto &diagnostics{ GetDiagnostics( renderer ) };
+        const auto statistics{ ReadStatistics( renderer ) };
         const auto view{ renderer.GetSettings().mView };
         const auto *camera{ mEditorState->mActiveCamera };
         auto bottom{ end.y };
 
-        if ( const auto reading{ diagnostics.GetLightMeterReading() }; reading && mLightMeterPoint ) {
+        if ( const auto reading{ statistics.mLightMeter }; reading && mLightMeterPoint ) {
             bottom = DrawLightMeter( *reading, minimum, end,
                 { minimum.x + mLightMeterPoint->x * mViewport.mWidth, minimum.y + mLightMeterPoint->y * mViewport.mHeight } );
         }
@@ -5351,8 +5351,8 @@ namespace mikoto::editor {
             return;
         }
 
-        if ( view.mFinalImage == renderer::FinalImageType::eDepthOfField ) {
-            bottom = DrawFocusReadout( diagnostics.GetFocus(), camera->GetDepthOfFieldSettings(), FindFocusPoint(), minimum, { end.x, bottom } );
+        if ( view.mFinalImage == graphics::FinalImageType::eDepthOfField ) {
+            bottom = DrawFocusReadout( statistics.mFocus, camera->GetDepthOfFieldSettings(), FindFocusPoint(), minimum, { end.x, bottom } );
         }
 
         if ( mEditorState->mActiveScene ) {
@@ -5442,7 +5442,7 @@ namespace mikoto::editor {
         // The selected actor and all below it.
         eastl::vector<core::u64> selected{};
 
-        if ( settings.mShowSelectedWireframe && settings.mArmatureDebugMode != renderer::ArmatureDebugMode::eArmatureOnly && mEditorState->mSelectedEntityID != 0 ) {
+        if ( settings.mShowSelectedWireframe && settings.mArmatureDebugMode != graphics::ArmatureDebugMode::eArmatureOnly && mEditorState->mSelectedEntityID != 0 ) {
             selected.push_back( mEditorState->mSelectedEntityID );
         }
 

@@ -34,10 +34,11 @@
 
 #include <Platform/Window.hh>
 
-#include <Renderer/Core/FrameGraph.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Texture.hh>
-#include <Renderer/Rhi/Types.hh>
+#include <FrameGraph/FrameGraph.hh>
+
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Texture.hh>
+#include <Rhi/Types.hh>
 
 namespace mikoto::imgui {
 
@@ -67,15 +68,15 @@ namespace mikoto::imgui {
 
     /** Where a custom drawing may draw, in pixels of the window's image. */
     struct DrawArea {
-        renderer::rhi::Rect mClip{};
+        rhi::Rect mClip{};
         core::float2 mTargetSize{};
     };
 
-    using DrawTask = eastl::function<void( renderer::RasterContext &, const DrawArea & )>;
+    using DrawTask = eastl::function<void( graphics::RasterContext &, const DrawArea & )>;
 
     /** Where the interface is drawn, and with which device. */
     struct ImGuiRendererCreateInfo {
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
     };
 
     /** One of ImGui's windows, which its SDL backend opens and closes. */
@@ -87,10 +88,10 @@ namespace mikoto::imgui {
         /** Stops presenting to it. Needed before the SDL window goes. */
         auto Close() -> void;
 
-        auto SetTarget( renderer::rhi::TextureHandle target ) -> void;
+        auto SetTarget( rhi::TextureHandle target ) -> void;
 
         /** The image drawn for this window. */
-        MKT_NODISCARD auto GetTarget() const -> const renderer::rhi::TextureHandle &;
+        MKT_NODISCARD auto GetTarget() const -> const rhi::TextureHandle &;
 
         MKT_NODISCARD auto IsClosed() const -> bool;
         MKT_NODISCARD auto CanPresent() const -> bool;
@@ -117,7 +118,7 @@ namespace mikoto::imgui {
     private:
         SDL_Window *mWindow{};// null once closed
         SDL_GLContext mContext{};// null on the other APIs
-        renderer::rhi::TextureHandle mTarget{};
+        rhi::TextureHandle mTarget{};
         bool mIsRegistered{};// with the RenderContext
     };
 
@@ -143,10 +144,10 @@ namespace mikoto::imgui {
         auto AddDrawTask( ImDrawList &list, DrawTask task ) -> void;
 
         /** The name ImGui knows a texture by until the next Render. The texture is ready to be sampled then. */
-        MKT_NODISCARD auto GetTextureID( const renderer::rhi::TextureHandle &texture, const ImageOptions &options = {} ) -> ImTextureID;
+        MKT_NODISCARD auto GetTextureID( const rhi::TextureHandle &texture, const ImageOptions &options = {} ) -> ImTextureID;
 
         /** The main window's finished image. */
-        MKT_NODISCARD auto GetImage() const -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto GetImage() const -> rhi::TextureHandle;
 
         /** GPU time of the last measured frame's drawing; zero when unsupported. */
         MKT_NODISCARD auto GetGpuMilliseconds() const -> core::f64;
@@ -157,48 +158,47 @@ namespace mikoto::imgui {
     private:
         // [Internal types]
         struct Image {
-            renderer::rhi::TextureHandle mTexture{};
+            rhi::TextureHandle mTexture{};
             ImageOptions mOptions{};
         };
 
         // A window to draw, with its place in the shared buffers.
         struct View {
             const ImDrawData *mData{};
-            renderer::rhi::TextureHandle mTarget{};
-            renderer::FGTextureHandle mImport{};
+            rhi::TextureHandle mTarget{};
             core::u32 mFirstIndex{};
         };
 
     private:
         // [Internal usage]
         auto BuildGraph() -> void;
-        auto DescribePipeline() const -> renderer::FGPipelineDescription;
+        auto DescribePipeline() const -> graphics::FGPipelineDescription;
 
         auto UpdateAtlas( const ImDrawData &data ) -> void;
-        auto AddView( const ImDrawData *data, renderer::rhi::TextureHandle target ) -> void;
+        auto AddView( const ImDrawData *data, rhi::TextureHandle target ) -> void;
         auto CollectGeometry() -> void;
         auto CollectWindows() -> void;
 
-        auto Upload( renderer::TransferContext &context ) -> void;
-        auto DrawView( renderer::RasterContext &context, const View &view ) -> void;
-        auto DrawCommand( renderer::RasterContext &context, const View &view, const Image &image, const renderer::rhi::Rect &clip, core::u32 count, core::u32 firstIndex ) -> void;
+        auto Upload( graphics::TransferContext &context ) -> void;
+        auto DrawView( graphics::RasterContext &context, const View &view ) -> void;
+        auto DrawCommand( graphics::RasterContext &context, const View &view, const Image &image, const rhi::Rect &clip, core::u32 count, core::u32 firstIndex ) -> void;
 
         // Gives ImGui's new windows theirs and drops the closed ones.
         auto UpdateWindows() -> void;
 
-        MKT_NODISCARD auto CreateTarget( core::u32 width, core::u32 height ) const -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto CreateTarget( core::u32 width, core::u32 height ) const -> rhi::TextureHandle;
         MKT_NODISCARD auto FindImage( const ImDrawCmd &command ) const -> Image;
-        MKT_NODISCARD static auto GetPixelClip( const ImDrawData &data, const ImDrawCmd &command, const core::float2 &targetSize ) -> renderer::rhi::Rect;
+        MKT_NODISCARD static auto GetPixelClip( const ImDrawData &data, const ImDrawCmd &command, const core::float2 &targetSize ) -> rhi::Rect;
 
     private:
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
         asset::TextureUploader mUploads;
         core::u32 mGpuView{};
 
         eastl::unique_ptr<CurveFontLoader> mFonts{};
-        eastl::unique_ptr<renderer::FrameGraph> mGraph{};
+        eastl::unique_ptr<graphics::FrameGraph> mGraph{};
 
-        renderer::rhi::TextureHandle mTarget{};
+        rhi::TextureHandle mTarget{};
         eastl::vector<eastl::unique_ptr<ViewportWindow>> mWindows{};
 
         // This frame's content.
@@ -210,16 +210,16 @@ namespace mikoto::imgui {
         eastl::vector<core::u32> mPageTextures{};
 
         // ImGui's own textures, by their number.
-        ankerl::unordered_dense::map<core::i32, renderer::rhi::TextureHandle> mAtlas{};
+        ankerl::unordered_dense::map<core::i32, rhi::TextureHandle> mAtlas{};
         core::u64 mUploadedFonts{};// the loader's revision in mGlyphBuffer
 
-        renderer::FGBufferHandle mVertexBuffer{};
-        renderer::FGBufferHandle mIndexBuffer{};
-        renderer::FGBufferHandle mGlyphBuffer{};
-        renderer::FGBufferHandle mPageBuffer{};
-        renderer::FGPipelineHandle mPipeline{};
-        renderer::FGSamplerHandle mLinearSampler{};
-        renderer::FGSamplerHandle mPointSampler{};
+        graphics::FGBufferHandle mVertexBuffer{};
+        graphics::FGBufferHandle mIndexBuffer{};
+        graphics::FGBufferHandle mGlyphBuffer{};
+        graphics::FGBufferHandle mPageBuffer{};
+        graphics::FGPipelineHandle mPipeline{};
+        graphics::FGSamplerHandle mLinearSampler{};
+        graphics::FGSamplerHandle mPointSampler{};
     };
 }// namespace mikoto::imgui
 

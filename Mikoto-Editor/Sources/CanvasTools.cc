@@ -40,12 +40,12 @@
 
 namespace mikoto::editor {
     using namespace mikoto::core;
-    using renderer::Canvas;
-    using renderer::CanvasCommand;
-    using renderer::CanvasCommandType;
-    using renderer::CanvasElementId;
-    using renderer::CanvasLayoutMode;
-    using renderer::CanvasRectTransform;
+    using graphics::Canvas;
+    using graphics::CanvasCommand;
+    using graphics::CanvasCommandType;
+    using graphics::CanvasElementId;
+    using graphics::CanvasLayoutMode;
+    using graphics::CanvasRectTransform;
 
     static constexpr eastl::array<CanvasElementLook, 11> kLooks{ {
         { ICON_MD_RECTANGLE, "inspector_panel" },
@@ -108,8 +108,8 @@ namespace mikoto::editor {
 
         // Under the left thumb.
         if ( type == CanvasCommandType::eStick ) {
-            element.mColor = renderer::rhi::Color{ kStickColor };
-            element.mGamepadControl = static_cast<i32>( renderer::CanvasStickSide::eLeft );
+            element.mColor = rhi::Color{ kStickColor };
+            element.mGamepadControl = static_cast<i32>( graphics::CanvasStickSide::eLeft );
             element.mTransform = {
                 .mAnchorMin = { 0.0f, 1.0f },
                 .mAnchorMax = { 0.0f, 1.0f },
@@ -138,7 +138,7 @@ namespace mikoto::editor {
 
         if ( imgui::widget::BeginDropdown( PropertyLabel( MKT_LOC( "canvas_gamepad_control" ) ).c_str(), isKnown ? choices[picked] : nothing.c_str() ) ) {
             if ( ImGui::Selectable( nothing.c_str(), !isKnown ) ) {
-                element.mGamepadControl = renderer::kNoGamepadControl;
+                element.mGamepadControl = graphics::kNoGamepadControl;
             }
 
             for ( usize index{}; index < choices.size(); ++index ) {
@@ -185,11 +185,11 @@ namespace mikoto::editor {
         const auto *source{ canvas.FindElement( id ) };
 
         if ( !source ) {
-            return renderer::kInvalidCanvasElement;
+            return graphics::kInvalidCanvasElement;
         }
 
         auto copy{ *source };
-        copy.mId = renderer::kInvalidCanvasElement;
+        copy.mId = graphics::kInvalidCanvasElement;
         auto &transform{ copy.mTransform };
 
         if ( transform.mLayoutMode == CanvasLayoutMode::eStretched ) {
@@ -214,7 +214,7 @@ namespace mikoto::editor {
 
     auto DuplicateCanvasElement( Canvas &canvas, const CanvasElementId id ) -> CanvasElementId {
         const auto *source{ canvas.FindElement( id ) };
-        return source ? CopyInto( canvas, id, source->mParentId, kCopyOffset ) : renderer::kInvalidCanvasElement;
+        return source ? CopyInto( canvas, id, source->mParentId, kCopyOffset ) : graphics::kInvalidCanvasElement;
     }
 
     auto PlaceCanvasElement( Canvas &canvas, const CanvasElementId id, const CanvasElementId parent, const CanvasElementId next ) -> void {
@@ -238,7 +238,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto SetCanvasRectangle( CanvasRectTransform &transform, const renderer::CanvasRect &rectangle, const float2 &parentSize ) -> void {
+    auto SetCanvasRectangle( CanvasRectTransform &transform, const graphics::CanvasRect &rectangle, const float2 &parentSize ) -> void {
         const auto low{ parentSize * transform.mAnchorMin };
         const auto high{ parentSize * transform.mAnchorMax };
 

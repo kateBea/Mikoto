@@ -23,7 +23,7 @@
 
 #include <Physics/PhysicsSceneBridge.hh>
 #include <Physics/RayCast.hh>
-#include <Renderer/Core/MeshRenderData.hh>
+#include <Graphics/Core/MeshRenderData.hh>
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
 
@@ -119,7 +119,7 @@ namespace mikoto::editor {
             }
 
             const auto attributes{ data->GetAttributes() };
-            const auto offset{ data->GetOffsets()[static_cast<core::usize>( renderer::MeshStream::Position )] };
+            const auto offset{ data->GetOffsets()[static_cast<core::usize>( graphics::MeshStream::Position )] };
             const auto indices{ data->GetIndices() };
             const auto vertexCount{ data->GetVertexCount() };
 
@@ -200,7 +200,7 @@ namespace mikoto::editor {
             }
 
             const auto attributes{ data->GetAttributes() };
-            const auto offset{ data->GetOffsets()[static_cast<core::usize>( renderer::MeshStream::Position )] };
+            const auto offset{ data->GetOffsets()[static_cast<core::usize>( graphics::MeshStream::Position )] };
             const auto vertexCount{ data->GetVertexCount() };
 
             if ( offset + static_cast<core::u64>( vertexCount ) * sizeof( core::float3 ) > attributes.size() ) {

@@ -57,7 +57,7 @@
 #include <Assets/TextureFile.hh>
 #include <Assets/Utility.hh>
 
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Rhi/GpuDevice.hh>
 
 // Refs: https://github.com/dfranx/DDS
 
@@ -290,8 +290,8 @@ namespace mikoto::asset {
         return result;
     }
 
-    auto GetTextureFormat( ImageFormat format, TextureKind kind ) -> renderer::rhi::Format {
-        using renderer::rhi::Format;
+    auto GetTextureFormat( ImageFormat format, TextureKind kind ) -> rhi::Format {
+        using rhi::Format;
         const bool isColor{ kind == TextureKind::eColor };
 
         switch ( format ) {
@@ -314,14 +314,14 @@ namespace mikoto::asset {
         }
     }
 
-    auto DescribeTexture( const Image& image ) -> renderer::rhi::TextureCreateDescription {
-        return renderer::rhi::TextureCreateDescription{}
+    auto DescribeTexture( const Image& image ) -> rhi::TextureCreateDescription {
+        return rhi::TextureCreateDescription{}
             .SetWidth( image.mWidth )
             .SetHeight( image.mHeight )
             .SetMipCount( image.mMipCount )
-            .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
+            .SetDimensions( rhi::TextureDimension::eTexture2D )
             .SetFormat( GetTextureFormat( image.mFormat, image.mKind ) )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::CopyDest );
+            .SetUsage( rhi::TextureUsageFlagsBits::CopyDest );
     }
 
     auto WriteImageCompressed( const filesystem::Path& path, const ImageHandle& image, eastl::string_view stamp ) -> void {

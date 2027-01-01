@@ -27,8 +27,9 @@
 
 #include <Panels/Panel.hh>
 
-#include <Renderer/Core/TerrainGeneration.hh>
-#include <Renderer/Rhi/Texture.hh>
+#include <Graphics/Modules/TerrainMaps.hh>
+
+#include <Rhi/Texture.hh>
 
 #include <Scene/World.hh>
 
@@ -98,7 +99,7 @@ namespace mikoto::editor {
         eastl::string mEditError{};
 
         eastl::shared_ptr<const asset::Heightmap> mPreviewSource{};
-        renderer::rhi::TextureHandle mHeightmapPreview{};
+        rhi::TextureHandle mHeightmapPreview{};
         eastl::string mPreviewError{};
 
         eastl::string mMapSaveMessage{};

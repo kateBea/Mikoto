@@ -33,14 +33,14 @@
 #include <Assets/ModelCook.hh>
 #include <Assets/ModelImportProgress.hh>
 
-#include <Renderer/Rhi/Types.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Types.hh>
 
 namespace mikoto::asset {
 
     /** Settings of the mesh factory. */
     struct MeshFactoryCreateInfo {
-        renderer::rhi::IGpuDevice* mDevice{ nullptr };
+        rhi::IGpuDevice* mDevice{ nullptr };
     };
 
     /** Makes models from files or from vertices. */
@@ -72,7 +72,7 @@ namespace mikoto::asset {
         auto ConstructModel( CookedModel& model, const filesystem::Path& source, const ImportConfiguration& options, bool loadTextures ) -> ModelHandle;
 
     private:
-        renderer::rhi::IGpuDevice* mDevice{ nullptr };
+        rhi::IGpuDevice* mDevice{ nullptr };
 
         eastl::unique_ptr<ModelImporter> mAssimpImporter{};
         eastl::unique_ptr<ModelImporter> mGltfImporter{};

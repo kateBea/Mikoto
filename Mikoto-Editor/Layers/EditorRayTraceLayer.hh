@@ -21,7 +21,7 @@
 
 #include <Platform/Window.hh>
 
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Rhi/GpuDevice.hh>
 
 namespace mikoto::editor {
     /** A test layer that traces rays with the RHI alone. */
@@ -46,24 +46,24 @@ namespace mikoto::editor {
         eastl::string mName{};
 
         platform::IWindow* mWindow{};
-        renderer::rhi::IGpuDevice* mDevice{};
+        rhi::IGpuDevice* mDevice{};
 
         // Geometry and its acceleration structures.
-        renderer::rhi::BufferHandle mVertices{};
-        renderer::rhi::BufferHandle mIndices{};
-        renderer::rhi::AccelStructureHandle mBottomLevel{};
-        renderer::rhi::AccelStructureHandle mTopLevel{};
+        rhi::BufferHandle mVertices{};
+        rhi::BufferHandle mIndices{};
+        rhi::AccelStructureHandle mBottomLevel{};
+        rhi::AccelStructureHandle mTopLevel{};
 
         // Pipeline and bindings.
-        renderer::rhi::RayTracingPipelineHandle mPipeline{};
-        renderer::rhi::ShaderTableHandle mShaderTable{};
-        renderer::rhi::BindingLayoutHandle mGeometryLayout{};
-        renderer::rhi::BindingTableHandle mGeometryBindings{};
-        renderer::rhi::DescriptorTableHandle mSceneTable{};
-        renderer::rhi::DescriptorTableIndex mSceneIndex{ renderer::rhi::kInvalidBindingItemIndex };
+        rhi::RayTracingPipelineHandle mPipeline{};
+        rhi::ShaderTableHandle mShaderTable{};
+        rhi::BindingLayoutHandle mGeometryLayout{};
+        rhi::BindingTableHandle mGeometryBindings{};
+        rhi::DescriptorTableHandle mSceneTable{};
+        rhi::DescriptorTableIndex mSceneIndex{ rhi::kInvalidBindingItemIndex };
 
-        renderer::rhi::CommandListHandle mCommands{};
-        renderer::rhi::TextureHandle mOutput{};
+        rhi::CommandListHandle mCommands{};
+        rhi::TextureHandle mOutput{};
         eastl::string mError{};
 
         // What to rebuild, and what the picture shows.

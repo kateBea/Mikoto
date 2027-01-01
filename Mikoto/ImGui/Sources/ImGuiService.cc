@@ -45,7 +45,7 @@
 #include <Filesystem/Path.hh>
 #include <Filesystem/FileService.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 #include <Text/LocalizationService.hh>
 
@@ -61,8 +61,8 @@ namespace mikoto::imgui {
     using namespace mikoto::core;
     using namespace mikoto::platform;
     using namespace mikoto::filesystem;
-    using namespace mikoto::renderer;
-    using namespace mikoto::renderer::rhi;
+    using namespace mikoto::graphics;
+    using namespace mikoto::rhi;
 
     // Inside the font folder.
     // Inter comes with the engine in all weights. Its variable file, the one people install, has only one here.
@@ -277,7 +277,7 @@ namespace mikoto::imgui {
         mRenderer->AddDrawTask( list, eastl::move( task ) );
     }
 
-    auto ImGuiService::GetTextureID( const renderer::rhi::TextureHandle &texture, const ImageOptions &options ) -> ImTextureID {
+    auto ImGuiService::GetTextureID( const rhi::TextureHandle &texture, const ImageOptions &options ) -> ImTextureID {
         return mRenderer->GetTextureID( texture, options );
     }
 
@@ -528,7 +528,7 @@ namespace mikoto::imgui {
         ImGuizmo::BeginFrame();
     }
 
-    auto ImGuiService::GetFinalComposition() const -> renderer::rhi::TextureHandle {
+    auto ImGuiService::GetFinalComposition() const -> rhi::TextureHandle {
         MKT_BEGIN_PROFILER();
         return mRenderer->GetImage();
     }

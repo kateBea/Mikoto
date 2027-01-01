@@ -1,0 +1,378 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <EASTL/numeric_limits.h>
+
+#include <Core/Core.hh>
+#include <Core/Types.hh>
+#include <Core/Profiler.hh>
+
+#include <Logging/Assert.hh>
+
+#include <Rhi/Vulkan/VulkanBuffer.hh>
+#include <Rhi/Vulkan/VulkanDevice.hh>
+#include <Rhi/Vulkan/VulkanHelpers.hh>
+
+namespace mikoto::rhi::vulkan {
+
+    using namespace mikoto::core;
+    using namespace mikoto::memory;
+
+    Buffer::operator VkBuffer() const {
+        MKT_BEGIN_PROFILER();
+        return mAllocation.mBuffer;
+    }
+
+    Buffer::Buffer( const rhi::BufferCreateDescription& createInfo, const VkVideoProfileInfoKHR* videoProfile )
+        : mElementCount{ createInfo.mElementCount },
+          mElementSize{ createInfo.mElementSize },
+          mDataType{ createInfo.mDataType },
+          mUsage{ createInfo.mUsageFlags },
+          mIsVolatile{ createInfo.mIsVolatile },
+          mMaxVersions{ createInfo.mMaxVersions },
+          mFormat{ createInfo.mFormat },
+          mVideoProfile{ videoProfile } {
+        mHeapType = createInfo.mHeapType;
+        mResourceType = createInfo.mResourceType;
+        mAllocation.mAllocationCreateInfo.priority = 1.0f;
+        mAllocation.mAllocationCreateInfo.usage = VMA_MEMORY_USAGE_AUTO;
+
+        mAllocation.mBufferCreateInfo = initializers::BufferCreateInfo();
+
+        // Perf. Warn: vkBindBufferMemory(): Trying to bind VkBuffer 0x2780000000278 to a memory block which is
+        // fully consumed by the buffer. The required size of the allocation is 2880, but smaller buffers like
+        // this should be sub-allocated from larger memory blocks. (Current threshold is 1048576 bytes)
+        mAllocation.mBufferCreateInfo.size = mElementCount == 0 ? mElementSize : mElementCount * mElementSize;
+
+        switch ( mHeapType ) {
+            case rhi::HeapType::eDeviceLocal: {
+                mAllocation.mAllocationCreateInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+
+                constexpr VkDeviceSize threshold{ MKT_MIBIBYTES( 64 ) };
+
+                if ( mAllocation.mBufferCreateInfo.size >= threshold ) {
+                    mAllocation.mAllocationCreateInfo.flags |= VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
+                }
+
+                break;
+            }
+
+            case rhi::HeapType::eUpload:
+                mAllocation.mBufferCreateInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+
+                mAllocation.mAllocationCreateInfo.usage = VMA_MEMORY_USAGE_AUTO;
+
+                mAllocation.mAllocationCreateInfo.flags =
+                    VMA_ALLOCATION_CREATE_MAPPED_BIT |
+                    VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
+
+                // Staging buffers. In shared memory they would sit in blocks of up to 256 MB, one of which stays when they go.
+                if ( constexpr VkDeviceSize threshold{ MKT_MIBIBYTES( 32 ) }; mAllocation.mBufferCreateInfo.size >= threshold ) {
+                    mAllocation.mAllocationCreateInfo.flags |= VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
+                }
+
+                break;
+            case rhi::HeapType::eReadback:
+                mAllocation.mBufferCreateInfo.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+
+                mAllocation.mAllocationCreateInfo.usage = VMA_MEMORY_USAGE_AUTO;
+
+                mAllocation.mAllocationCreateInfo.flags =
+                    VMA_ALLOCATION_CREATE_MAPPED_BIT |
+                    VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT;
+                break;
+        }
+
+        // https://gpuopen-librariesandsdks.github.io/VulkanMemoryAllocator/html/enabling_buffer_device_address.html
+        // The library automatically adds VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT* to allocated memory blocks wherever it might be needed
+        mAllocation.mBufferCreateInfo.usage |= VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+
+        // https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdBuildAccelerationStructuresKHR.html
+        if ( mUsage.Has( rhi::BufferUsageFlagsBits::AccelStructureBuildInput ) ) {
+            mAllocation.mBufferCreateInfo.usage |= VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
+
+            // TLAS instance arrays require a 16-byte aligned device address.
+            mAllocation.mAllocationCreateInfo.minAlignment = 16;
+        }
+
+        if ( mUsage.Has( rhi::BufferUsageFlagsBits::AccelStructureStorage ) ) {
+            mAllocation.mBufferCreateInfo.usage |= VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR;
+        }
+
+        if ( mUsage.Has( rhi::BufferUsageFlagsBits::AccelStructureScratch ) ) {
+            mAllocation.mBufferCreateInfo.usage |= VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+        }
+
+        // https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdBuildMicromapsEXT.html
+        if ( mUsage.Has( rhi::BufferUsageFlagsBits::MicromapBuildInput ) ) {
+            mAllocation.mBufferCreateInfo.usage |= VK_BUFFER_USAGE_MICROMAP_BUILD_INPUT_READ_ONLY_BIT_EXT;
+        }
+
+        if ( mUsage.Has( rhi::BufferUsageFlagsBits::MicromapStorage ) ) {
+            mAllocation.mBufferCreateInfo.usage |= VK_BUFFER_USAGE_MICROMAP_STORAGE_BIT_EXT;
+        }
+
+        if ( mUsage.Has( rhi::BufferUsageFlagsBits::ShaderBindingTable ) ) {
+            mAllocation.mBufferCreateInfo.usage |= VK_BUFFER_USAGE_SHADER_BINDING_TABLE_BIT_KHR;
+        }
+
+        if ( mUsage.Has( BufferUsageFlagsBits::VideoDecodeSource ) ) {
+            mAllocation.mBufferCreateInfo.usage |= VK_BUFFER_USAGE_VIDEO_DECODE_SRC_BIT_KHR;
+        }
+
+        if ( mUsage.Has( BufferUsageFlagsBits::VideoEncodeDestination ) ) {
+            mAllocation.mBufferCreateInfo.usage |= VK_BUFFER_USAGE_VIDEO_ENCODE_DST_BIT_KHR;
+        }
+
+        if ( mUsage.Has( rhi::BufferUsageFlagsBits::Vertex ) ) {
+            mAllocation.mBufferCreateInfo.usage |=
+                VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+        }
+
+        if ( mUsage.Has( rhi::BufferUsageFlagsBits::Index ) ) {
+            mAllocation.mBufferCreateInfo.usage |=
+                VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
+        }
+
+        if ( mUsage.Has( rhi::BufferUsageFlagsBits::Structured ) ) {
+            mAllocation.mBufferCreateInfo.usage |=
+                VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+        }
+
+        if ( mUsage.Has( rhi::BufferUsageFlagsBits::Constant ) ) {
+            mAllocation.mBufferCreateInfo.usage |=
+                VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
+        }
+
+        if ( mUsage.Has( rhi::BufferUsageFlagsBits::IndirectDraw ) ) {
+            // Mark as storage because it can be used to read and write from compute shaders
+            mAllocation.mBufferCreateInfo.usage |=
+                VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
+        }
+
+        // Explicit copy flags (this is what you were missing)
+        if ( mUsage.Has( rhi::BufferUsageFlagsBits::CopySource ) ) {
+            mAllocation.mBufferCreateInfo.usage |=
+                VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+        }
+
+        if ( mUsage.Has( rhi::BufferUsageFlagsBits::CopyDest ) ) {
+            mAllocation.mBufferCreateInfo.usage |=
+                VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+        }
+
+        // Look into VkUpdateBuffer when buffer is less than 64kb
+    }
+
+    auto Buffer::GetShaderDeviceAddress() -> rhi::DeviceAddress {
+        return GetGpuDeviceAddress();
+    }
+
+    auto Buffer::GetGpuDeviceAddress() -> rhi::DeviceAddress {
+        MKT_BEGIN_PROFILER();
+        Device* device{ core::checked_cast<Device*>( mDevice ) };
+
+        if ( !device ) {
+            return rhi::IBuffer::kNullDeviceAddress;
+        }
+
+        VkBufferDeviceAddressInfo addressInfo{};
+        addressInfo.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
+        addressInfo.pNext = nullptr;
+        addressInfo.buffer = mAllocation.mBuffer;
+        return core::as<rhi::DeviceAddress>( vkGetBufferDeviceAddress( device->GetDevice(), MKT_ADDRESSOF( addressInfo ) ) );
+    }
+
+    auto Buffer::InvalidateHostReads() -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( mHeapType == rhi::HeapType::eReadback ) {
+            core::checked_cast<Device*>( mDevice )->GetAllocator()->InvalidateBuffer( mAllocation );
+        }
+    }
+
+    auto Buffer::FlushHostWrites( core::usize offset, core::usize size ) -> void {
+        MKT_BEGIN_PROFILER();
+        core::checked_cast<Device*>( mDevice )->GetAllocator()->FlushBuffer( mAllocation, offset, size );
+    }
+
+    Buffer::~Buffer() {
+        MKT_BEGIN_PROFILER();
+
+        if ( mAllocation.mAllocation ) {
+            Destroy();
+        }
+    }
+
+    auto Buffer::Destroy() -> void {
+        MKT_BEGIN_PROFILER();
+        auto* allocator{ core::checked_cast<Device*>( mDevice )->GetAllocator() };
+
+        if ( mAllocation.mBuffer != VK_NULL_HANDLE ) {
+            if ( mAllocation.mAllocationInfo.pMappedData && !( mAllocation.mAllocationCreateInfo.flags & VMA_ALLOCATION_CREATE_MAPPED_BIT ) ) {
+                allocator->UnmapBuffer( mAllocation );
+            }
+        }
+
+        allocator->FreeBuffer( mAllocation );
+        mAllocation = {};
+        mMemoryRecord.Clear();
+
+        mIsAllocated = false;
+    }
+
+    auto Buffer::Initialize() -> void {
+        MKT_BEGIN_PROFILER();
+        MKT_ASSERT( mAllocation.mBufferCreateInfo.usage != MKT_VK_FLAGS_NONE, "Buffer usage must be specified" );
+        MKT_ASSERT( mAllocation.mBufferCreateInfo.size != 0, "Buffer size must be different than 0" );
+
+        auto profiles{ initializers::VideoProfileListInfoKHR() };
+
+        // Video buffers must declare their codec profile when VMA creates the native buffer.
+        // https://docs.vulkan.org/refpages/latest/refpages/source/VkBufferCreateInfo.html#VUID-VkBufferCreateInfo-usage-04813
+        if ( mVideoProfile ) {
+            profiles.profileCount = 1;
+            profiles.pProfiles = mVideoProfile;
+            mAllocation.mBufferCreateInfo.pNext = &profiles;
+        }
+
+        auto* allocator{ core::checked_cast<Device*>( mDevice )->GetAllocator() };
+        MKT_VK_CHECK( allocator->AllocateBuffer( mAllocation ) );
+
+        // Neither outlives this call.
+        mAllocation.mBufferCreateInfo.pNext = nullptr;
+        mVideoProfile = nullptr;
+
+        allocator->SetAllocationName( mAllocation.mAllocation, mDebugName.c_str() );
+
+        if ( mHeapType == rhi::HeapType::eDeviceLocal ) {
+            mMemoryRecord.Set( mDebugName, mAllocation.mAllocationInfo.size );
+        }
+
+        mIsAllocated = true;
+    }
+
+    auto Buffer::GetNativeHandle( rhi::ObjectType type ) -> rhi::Object {
+        MKT_BEGIN_PROFILER();
+
+        switch ( type ) {
+            case rhi::ObjectType::Vk_Buffer:
+                return rhi::Object( mAllocation.mBuffer );
+            default:;
+        }
+
+        return rhi::Object( nullptr );
+    }
+
+    auto Buffer::GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object {
+        MKT_BEGIN_PROFILER();
+
+        switch ( type ) {
+            case rhi::ObjectType::Vk_Buffer:
+                return rhi::Object( mAllocation.mBuffer );
+            default:;
+        }
+
+        return rhi::Object( nullptr );
+    }
+
+    auto Buffer::IsMapped() const -> bool {
+        MKT_BEGIN_PROFILER();
+        return mAllocation.mAllocationInfo.pMappedData != nullptr;
+    }
+
+    auto Buffer::GetMappedAddress() -> void* {
+        MKT_BEGIN_PROFILER();
+        return mAllocation.mAllocationInfo.pMappedData;
+    }
+
+    auto Buffer::GetMappedAddress() const -> const void* {
+        MKT_BEGIN_PROFILER();
+        return mAllocation.mAllocationInfo.pMappedData;
+    }
+
+    auto Buffer::PersistentMap() -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( mAllocation.mBuffer == VK_NULL_HANDLE || mAllocation.mAllocationInfo.pMappedData != nullptr ) {
+            return;
+        }
+
+        auto allocator{ core::checked_cast<Device*>( mDevice )->GetAllocator() };
+        allocator->MapBuffer( mAllocation );
+    }
+
+    auto Buffer::PersistentUnmap() -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( mAllocation.mBuffer == VK_NULL_HANDLE || mAllocation.mAllocationInfo.pMappedData == nullptr ) {
+            return;
+        }
+
+        // Publish upload writes even when VMA keeps the allocation persistently mapped.
+        // https://gpuopen-librariesandsdks.github.io/VulkanMemoryAllocator/html/memory_mapping.html
+        if ( mHeapType == HeapType::eUpload ) {
+            FlushHostWrites( 0, GetSizeBytes() );
+        }
+
+        if ( mAllocation.mAllocationCreateInfo.flags & VMA_ALLOCATION_CREATE_MAPPED_BIT ) {
+            return;
+        }
+
+        auto allocator{ core::checked_cast<Device*>( mDevice )->GetAllocator() };
+        allocator->UnmapBuffer( mAllocation );
+
+        mAllocation.mAllocationInfo.pMappedData = nullptr;
+    }
+
+    auto Buffer::SetDebugName( eastl::string_view name ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( name.empty() || !mDevice ) {
+            return;
+        }
+
+        mDebugName = name;
+
+        auto* device{ core::checked_cast<Device*>( mDevice ) };
+        device->SetDebugName( VK_OBJECT_TYPE_BUFFER, core::rc_cast<core::u64>( mAllocation.mBuffer ), mDebugName );
+
+        if ( mAllocation.mAllocation ) {
+            auto* allocator{ core::checked_cast<Device*>( mDevice )->GetAllocator() };
+            allocator->SetAllocationName( mAllocation.mAllocation, mDebugName.c_str() );
+        }
+
+        mMemoryRecord.SetName( mDebugName );
+    }
+
+    auto Buffer::GetUsage() const -> rhi::BufferUsageFlags {
+        return mUsage;
+    }
+
+    auto Buffer::GetDataType() const -> rhi::BufferDataType {
+        return mDataType;
+    }
+
+    auto Buffer::GetSizeBytes() const -> core::usize {
+        return mElementCount == 0 ? mElementSize : mElementCount * mElementSize;
+    }
+
+    auto Buffer::GetFormat() const -> rhi::Format {
+        return mFormat;
+    }
+
+    auto Buffer::GetCount() const -> core::usize {
+        return mElementCount == 0 ? rhi::InferElementCount( mFormat, mElementSize ) : mElementCount;
+    }
+}

@@ -23,7 +23,7 @@
 
 #include <Physics/PhysicsWorldDescription.hh>
 
-#include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
+#include <Graphics/Modules/AirModule.hh>
 
 #include <Scene/World.hh>
 
@@ -32,13 +32,13 @@ namespace mikoto::scene {
     /** Writes the GameMode and GameState keys, each only when the scene names one. */
     auto SerializeGameRules( yaml::Emitter &output, const SceneGameRules &rules ) -> void;
 
-    auto SerializeAtmosphere( yaml::Emitter &output, const renderer::AtmosphereSettings &settings ) -> void;
+    auto SerializeAtmosphere( yaml::Emitter &output, const graphics::AtmosphereSettings &settings ) -> void;
     auto SerializePhysicsSettings( yaml::Emitter &output, const physics::PhysicsSceneSettings &settings ) -> void;
 
     /** From the document itself, which holds both keys. */
     MKT_NODISCARD auto DeserializeGameRules( const yaml::Node &document ) -> SceneGameRules;
 
-    MKT_NODISCARD auto DeserializeAtmosphere( const yaml::Node &node ) -> renderer::AtmosphereSettings;
+    MKT_NODISCARD auto DeserializeAtmosphere( const yaml::Node &node ) -> graphics::AtmosphereSettings;
     MKT_NODISCARD auto DeserializePhysicsSettings( const yaml::Node &node ) -> physics::PhysicsSceneSettings;
 }// namespace mikoto::scene
 

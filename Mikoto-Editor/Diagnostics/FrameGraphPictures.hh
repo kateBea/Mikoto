@@ -27,17 +27,18 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/Core/FrameGraphSnapshot.hh>
-#include <Renderer/Rhi/Buffer.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Pipeline.hh>
-#include <Renderer/Rhi/Texture.hh>
+#include <FrameGraph/FrameGraph.hh>
+
+#include <Rhi/Buffer.hh>
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Pipeline.hh>
+#include <Rhi/Texture.hh>
 
 namespace mikoto::editor {
 
     /** Where a picture is: a part of an image, from 0 to 1. */
     struct FrameGraphPicture {
-        renderer::rhi::TextureHandle mImage{};
+        rhi::TextureHandle mImage{};
         core::float2 mStart{};
         core::float2 mEnd{ 1.0f };
         core::f32 mAspect{ 1.0f }; /**< width by height */
@@ -76,7 +77,7 @@ namespace mikoto::editor {
      *
      * Where shaders can't index resources ( Direct3D 11, OpenGL ) nothing shares memory, and the images show as they are.
      */
-    class FrameGraphPictures final : public renderer::IFrameGraphObserver {
+    class FrameGraphPictures final : public graphics::IFrameGraphObserver {
     public:
         static constexpr core::u32 kSheetSide{ 2048 };      /**< Of the image with all small pictures. */
         static constexpr core::usize kSheetPictures{ 112 }; /**< As many fit into it. */
@@ -85,11 +86,11 @@ namespace mikoto::editor {
         ~FrameGraphPictures() override;
 
         /** Before anything is asked for, in every frame. A held graph keeps the pictures it has. */
-        auto Begin( const renderer::FrameGraph *graph, bool isHeld ) -> void;
+        auto Begin( const graphics::FrameGraph *graph, bool isHeld ) -> void;
 
         /** Both have to be asked for in every frame that shows them, and are empty until they were taken once. */
-        MKT_NODISCARD auto GetSmall( eastl::string_view pass, const renderer::FGSnapshotResource &texture ) -> eastl::optional<FrameGraphPicture>;
-        MKT_NODISCARD auto GetLarge( eastl::string_view pass, const renderer::FGSnapshotResource &texture, const FrameGraphPictureOptions &options )
+        MKT_NODISCARD auto GetSmall( eastl::string_view pass, const graphics::FGSnapshotResource &texture ) -> eastl::optional<FrameGraphPicture>;
+        MKT_NODISCARD auto GetLarge( eastl::string_view pass, const graphics::FGSnapshotResource &texture, const FrameGraphPictureOptions &options )
             -> eastl::optional<FrameGraphPicture>;
 
         /** Gives up the small pictures, so that there is room for as many others. */
@@ -106,9 +107,9 @@ namespace mikoto::editor {
         /** The RGBA8 pixels of that copy once they have arrived, and nothing before. */
         MKT_NODISCARD auto TakeSheet() -> eastl::vector<core::u8>;
 
-        MKT_NODISCARD auto Wants( eastl::string_view pass, renderer::FGResourceHandle texture ) const -> bool override;
-        auto OnWritten( renderer::rhi::ICommandList *commands, eastl::string_view pass, renderer::FGResourceHandle texture,
-            const renderer::rhi::TextureHandle &image ) -> void override;
+        MKT_NODISCARD auto Wants( eastl::string_view pass, graphics::FGResourceHandle texture ) const -> bool override;
+        auto OnWritten( rhi::ICommandList *commands, eastl::string_view pass, graphics::FGResourceHandle texture,
+            const rhi::TextureHandle &image ) -> void override;
 
     private:
         // [Internal types]
@@ -116,7 +117,7 @@ namespace mikoto::editor {
         /** An image as one pass left it: several may write the same one. */
         struct Picture {
             eastl::string mPass{};
-            renderer::FGResourceHandle mTexture{};
+            graphics::FGResourceHandle mTexture{};
 
             core::u64 mWanted{}; /**< The last frame that asked for it. */
             core::u64 mTaken{};  /**< Zero before the first time. */
@@ -124,19 +125,19 @@ namespace mikoto::editor {
             bool mIsDue{};
 
             core::uint2 mSize{};                 /**< In the image that holds it. */
-            renderer::rhi::TextureHandle mWhole{}; /**< Where images show as they are. */
+            rhi::TextureHandle mWhole{}; /**< Where images show as they are. */
         };
 
         // Bytes that the GPU Device writes, and the same for the processor, once for each frame that may be on its way.
         struct Findings {
-            renderer::rhi::BufferHandle mBuffer{};
-            renderer::rhi::BufferHandle mReadback{};
+            rhi::BufferHandle mBuffer{};
+            rhi::BufferHandle mReadback{};
             core::u64 mCount{};
         };
 
         // The image with all small pictures on its way to the processor.
         struct Sheet {
-            renderer::rhi::BufferHandle mReadback{};
+            rhi::BufferHandle mReadback{};
             bool mIsWanted{};
             core::u64 mCopied{}; /**< The frame of the copy, or zero without one. */
         };
@@ -147,27 +148,27 @@ namespace mikoto::editor {
         auto ReadFindings() -> void;
 
         /** Draws @p image into a part of @p target. */
-        auto Take( renderer::rhi::ICommandList *commands, renderer::rhi::ITexture &image, renderer::rhi::ITexture &target, core::uint2 offset, core::uint2 size,
+        auto Take( rhi::ICommandList *commands, rhi::ITexture &image, rhi::ITexture &target, core::uint2 offset, core::uint2 size,
             const FrameGraphPictureOptions &options, bool hasFindings ) -> void;
 
-        auto CopySheet( renderer::rhi::ICommandList *commands ) -> void;
+        auto CopySheet( rhi::ICommandList *commands ) -> void;
 
         MKT_NODISCARD auto GetOffset( const Picture &picture ) const -> core::uint2;
 
     private:
-        renderer::rhi::IGpuDevice *mDevice{};
-        const renderer::FrameGraph *mGraph{};
+        rhi::IGpuDevice *mDevice{};
+        const graphics::FrameGraph *mGraph{};
         core::u64 mFrame{ 1 };
         bool mIsHeld{};
         bool mIsDirect{};
 
         // The shader is compiled aside, the first time.
-        std::future<renderer::rhi::PipelineHandle> mCompiling{};
-        renderer::rhi::PipelineHandle mPipeline{};
-        renderer::rhi::SamplerHandle mSampler{};
+        std::future<rhi::PipelineHandle> mCompiling{};
+        rhi::PipelineHandle mPipeline{};
+        rhi::SamplerHandle mSampler{};
 
-        renderer::rhi::TextureHandle mSmallImage{};
-        renderer::rhi::TextureHandle mLargeImage{};
+        rhi::TextureHandle mSmallImage{};
+        rhi::TextureHandle mLargeImage{};
         eastl::vector<Picture> mSmall{}; /**< By their place in the image. */
         Picture mLarge{};
         FrameGraphPictureOptions mOptions{};

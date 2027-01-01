@@ -15,7 +15,7 @@
 #ifndef MIKOTO_PANELS_PARTICLE_SIMULATION_PANEL_HH
 #define MIKOTO_PANELS_PARTICLE_SIMULATION_PANEL_HH
 
-#include <Renderer/Core/SceneRenderer.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 #include <Particles/ParticleEmitter.hh>
 #include <Particles/ParticleEmitterPreset.hh>
 
@@ -100,7 +100,7 @@ namespace mikoto::editor {
         EditorState* mEditorState{};
 
         eastl::unique_ptr<scene::World> mScene{};
-        eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
+        eastl::unique_ptr<graphics::ISceneRenderer> mRenderer{};
         scene::SceneCamera mCamera{};
         entt::entity mSimulator{ entt::null };
         entt::entity mGround{ entt::null };

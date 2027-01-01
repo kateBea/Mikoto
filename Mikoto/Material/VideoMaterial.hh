@@ -59,7 +59,7 @@ namespace mikoto::material {
      * VideoMaterial holds one as its authored settings.
      * Mapping, colour and the CRT look are applied once per decoded frame when the player
      * converts it to RGB ( GetPicture ); brightness, the output mode, the pixel grid and the
-     * viewing-angle falloff are applied where the surface is shaded ( renderer::ApplyVideoMaterial ).
+     * viewing-angle falloff are applied where the surface is shaded ( graphics::ApplyVideoMaterial ).
      */
     struct VideoMaterialDescription {
         VideoOutputMode mMode{ VideoOutputMode::eEmissive };

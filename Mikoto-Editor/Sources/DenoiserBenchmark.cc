@@ -16,9 +16,10 @@
 
 #include <Core/String.hh>
 
-#include <Renderer/Core/GpuProfileSummary.hh>
-#include <Renderer/Core/RenderContext.hh>
-#include <Renderer/Core/RenderSystem.hh>
+#include <FrameGraph/GpuProfileSummary.hh>
+
+#include <Graphics/Core/RenderContext.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 #include <Text/LocalizationService.hh>
 
@@ -28,7 +29,7 @@
 
 namespace mikoto::editor {
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     static constexpr u32 kSampleCounts[]{ 1, 4, 16, 64 };
     static constexpr DenoiserComparison kDenoisers[]{ DenoiserComparison::eNoisy, DenoiserComparison::eNrd, DenoiserComparison::eOidn, DenoiserComparison::eDlss };
@@ -184,12 +185,12 @@ namespace mikoto::editor {
         auto &capture{ *renderer.GetCapture() };
         GetProfiler().Request( GpuDetail::ePasses );
 
-        const bool isReady{ !renderer.IsPreparing() && ( trial.mDenoiser == DenoiserComparison::eNoisy || GetDiagnostics( renderer ).IsDenoiserActive() ) };
+        const bool isReady{ !renderer.IsPreparing() && ( trial.mDenoiser == DenoiserComparison::eNoisy || ReadStatistics( renderer ).mIsDenoiserActive ) };
 
         if ( isReady ) {
             ++mFrames;
         }
-        else if ( ++mWaitedFrames > kPatienceFrames || !GetDiagnostics( renderer ).GetRayTracingError().empty() ) {
+        else if ( ++mWaitedFrames > kPatienceFrames || !ReadStatistics( renderer ).mRayTracingError.empty() ) {
             EndTrial( renderer, false );
             return;
         }

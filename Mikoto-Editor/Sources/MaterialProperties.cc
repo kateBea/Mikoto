@@ -42,7 +42,7 @@
 #include <Material/SurfaceMaterial.hh>
 #include <Material/VolumeMaterial.hh>
 
-#include <Renderer/Clouds/CloudDensityBaker.hh>
+#include <Graphics/Modules/Clouds.hh>
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
@@ -552,14 +552,14 @@ namespace mikoto::editor {
     }
 
 
-    auto DrawBloomRows( SettingsForm &form, bool &isEnabled, renderer::BloomLook &settings, const renderer::BloomSettings &standard ) -> void {
+    auto DrawBloomRows( SettingsForm &form, bool &isEnabled, graphics::BloomLook &settings, const graphics::BloomSettings &standard ) -> void {
         static constexpr core::f32 kPercent{ 100.0f };
 
         form.Switch( "renderer_enabled", isEnabled, standard.mEnabled );
         const SettingsForm::Enabled glowing{ form, isEnabled };
         form.List( "bloom_method", settings.mMethod, standard.mMethod, "bloom_methods", "bloom_method_help" );
 
-        if ( settings.mMethod == renderer::BloomMethod::eLens ) {
+        if ( settings.mMethod == graphics::BloomMethod::eLens ) {
             auto percent{ settings.mSpread * kPercent };
 
             if ( form.Slider( "bloom_spread", percent, standard.mSpread * kPercent, { .mMaximum = 30.0f, .mFormat = "%.1f %%" }, "bloom_spread_help" ) ) {
@@ -598,11 +598,11 @@ namespace mikoto::editor {
 
         ImGui::SameLine();
         if ( ImGui::SmallButton( imgui::widget::LocalizedLabel( "renderer_defaults", "ChromaticAberrationDefaults" ).c_str() ) ) {
-            settings = renderer::ChromaticAberrationSettings{ .mEnabled = settings.mEnabled };
+            settings = graphics::ChromaticAberrationSettings{ .mEnabled = settings.mEnabled };
             changed = true;
         }
 
-        using renderer::ChromaticAberrationSettings;
+        using graphics::ChromaticAberrationSettings;
         ImGui::BeginDisabled( !settings.mEnabled );
 
         if ( ImGui::BeginTable( "##Parameters", 2, ImGuiTableFlags_SizingStretchSame ) ) {
@@ -637,11 +637,11 @@ namespace mikoto::editor {
         return changed;
     }
 
-    static auto ReadCloudGeometry( const renderer::CloudAuthoringLayer &layer ) -> renderer::CloudLayerGrid {
+    static auto ReadCloudGeometry( const graphics::CloudAuthoringLayer &layer ) -> graphics::CloudLayerGrid {
         const filesystem::Path path{ layer.mAssetPath };
         eastl::vector<core::float3> positions{};
         eastl::vector<core::u32> indices{};
-        const bool points{ layer.mSource == renderer::CloudLayerSource::ePointCloud };
+        const bool points{ layer.mSource == graphics::CloudLayerSource::ePointCloud };
         if ( points && path.IsExtension( ".xyz" ) ) {
             std::ifstream file{ path.GetPathTyped<std::filesystem::path>() };
             if ( !file ) {
@@ -701,11 +701,11 @@ namespace mikoto::editor {
         if ( !points && indices.empty() ) {
             MKT_THROW_RUNTIME_ERROR( "Mesh cloud sources require closed triangle geometry." );
         }
-        return renderer::CloudDensityBaker::Voxelize( positions, indices, core::uint3{ layer.mFluid.mResolution },
+        return graphics::CloudDensityBaker::Voxelize( positions, indices, core::uint3{ layer.mFluid.mResolution },
             layer.mPointRadius, layer.mFluid.mDetailType, layer.mFluid.mProfileDepth );
     }
 
-    static auto DrawCloudImportOptions( renderer::CloudVolumeImportSettings &settings,
+    static auto DrawCloudImportOptions( graphics::CloudVolumeImportSettings &settings,
         const eastl::vector<eastl::string> &grids, bool slices ) -> bool {
         bool changed{};
         i32 resolution{ as<i32>( settings.mMaxResolution ) };
@@ -716,7 +716,7 @@ namespace mikoto::editor {
         if ( slices ) {
             i32 layout{ as<i32>( settings.mSliceLayout ) };
             if ( ImGui::Combo( PropertyLabel( "Slice channels" ).c_str(), &layout, "Profile / type / density (RGB)\0Distance / profile / type / density (RGBA)\0" ) ) {
-                settings.mSliceLayout = as<renderer::CloudSliceLayout>( layout );
+                settings.mSliceLayout = as<graphics::CloudSliceLayout>( layout );
                 changed = true;
             }
         }
@@ -774,7 +774,7 @@ namespace mikoto::editor {
             ImGui::SameLine();
             ImGui::SetNextItemWidth( ImGui::GetContentRegionAvail().x );
             if ( ImGui::Combo( "##CloudForm", &form, MKT_LOC( "cloud_form_options" ).c_str() ) ) {
-                settings.mCloudForm = as<renderer::CloudForm>( form );
+                settings.mCloudForm = as<graphics::CloudForm>( form );
                 changed = true;
             }
             ImGui::AlignTextToFramePadding();
@@ -832,10 +832,10 @@ namespace mikoto::editor {
                     MKT_CORE_LOGGER_ERROR( "Cloud export: {}", error.what() );
                 }
             }
-            static std::future<renderer::CloudImportedVolume> volumeImport{};
+            static std::future<graphics::CloudImportedVolume> volumeImport{};
             static core::Ref<VolumeMaterial> importTarget{};
             static filesystem::Path importPath{};
-            static renderer::CloudVolumeImportSettings importSettings{};
+            static graphics::CloudVolumeImportSettings importSettings{};
             static eastl::vector<eastl::string> gridNames{};
             if ( volumeImport.valid() && importTarget.GetPtr() == &material &&
                  volumeImport.wait_for( std::chrono::seconds{ 0 } ) == std::future_status::ready ) {
@@ -861,7 +861,7 @@ namespace mikoto::editor {
                     gridNames.clear();
                     if ( path.IsExtension( ".vdb" ) ) {
                         try {
-                            gridNames = renderer::CloudVolumeIO::ListVdbGrids( path );
+                            gridNames = graphics::CloudVolumeIO::ListVdbGrids( path );
                         } catch ( const std::exception &error ) {
                             MKT_CORE_LOGGER_ERROR( "{}", error.what() );
                         }
@@ -875,17 +875,17 @@ namespace mikoto::editor {
                     importTarget = core::Ref<VolumeMaterial>{ &material };
                     volumeImport = std::async( std::launch::async, [path = importPath, options = importSettings]() {
                         if ( path.IsExtension( ".vdb" ) ) {
-                            return renderer::CloudVolumeIO::ImportVdb( path, options );
+                            return graphics::CloudVolumeIO::ImportVdb( path, options );
                         }
                         if ( path.IsExtension( ".tga" ) ) {
-                            return renderer::CloudVolumeIO::ImportSlices( path, options );
+                            return graphics::CloudVolumeIO::ImportSlices( path, options );
                         }
                         auto source{ core::Ref<VolumeMaterial>::New() };
                         source->ImportDensityGrid( path );
-                        renderer::CloudImportedVolume result{};
+                        graphics::CloudImportedVolume result{};
                         result.mDensityMultiplier = source->GetSettings().mDensity;
                         result.mGrid.mDimensions = source->GetGridDimensions();
-                        result.mGrid.mVoxels = source->GetCloudGrid().empty() ? renderer::CloudDensityBaker::BuildVolume(
+                        result.mGrid.mVoxels = source->GetCloudGrid().empty() ? graphics::CloudDensityBaker::BuildVolume(
                                                                                     source->GetGridDimensions(), source->GetDensityGrid() )
                                                                               : source->GetCloudGrid();
                         return result;
@@ -901,12 +901,12 @@ namespace mikoto::editor {
                 const auto path{ filesystem::SaveFileDialog( "cloud.vdb", { { "OpenVDB volume", "vdb" } } ) };
                 if ( !path.IsEmpty() ) {
                     try {
-                        renderer::CloudImportedVolume output{};
+                        graphics::CloudImportedVolume output{};
                         output.mGrid = { material.GetGridDimensions(), material.GetCloudGrid() };
                         output.mWorldMaximum = material.GetCloudAuthoring().mDomainAspect;
                         output.mDensityMultiplier = settings.mDensity;
                         volumeExport = std::async( std::launch::async, [path, snapshot = eastl::move( output )]() {
-                            renderer::CloudVolumeIO::ExportVdb( path, snapshot );
+                            graphics::CloudVolumeIO::ExportVdb( path, snapshot );
                         } );
                     } catch ( const std::exception &error ) {
                         MKT_CORE_LOGGER_ERROR( "Cloud export: {}", error.what() );
@@ -924,7 +924,7 @@ namespace mikoto::editor {
                 ImGui::TextDisabled( "%s", MKT_LOC( "volume_empty_grid" ).c_str() );
             }
         }
-        static std::future<renderer::CloudDensityBake> cloudBake{};
+        static std::future<graphics::CloudDensityBake> cloudBake{};
         static core::Ref<VolumeMaterial> cloudBakeTarget{};
         if ( cloudBake.valid() && cloudBakeTarget.GetPtr() == &material &&
              cloudBake.wait_for( std::chrono::seconds{ 0 } ) == std::future_status::ready ) {
@@ -947,7 +947,7 @@ namespace mikoto::editor {
             ImGui::TextWrapped( "Grow fluid shapes, assemble transformed layers, cut holes and bake a cloudscape. Save the material to retain the recipe and baked fields." );
             ImGui::BeginDisabled( cloudBake.valid() );
             if ( ImGui::Button( "Cumulus sky recipe" ) ) {
-                recipe = renderer::CloudDensityBaker::CreateCumulusSkyRecipe();
+                recipe = graphics::CloudDensityBaker::CreateCumulusSkyRecipe();
                 recipeChanged = true;
                 selection = 0;
             }
@@ -1007,11 +1007,11 @@ namespace mikoto::editor {
                 recipeChanged |= DrawSwitchProperty( "Layer enabled", layer.mEnabled );
                 i32 source{ as<i32>( layer.mSource ) }, operation{ as<i32>( layer.mOperation ) };
                 if ( ImGui::Combo( PropertyLabel( "Source" ).c_str(), &source, "Fluid simulation\0Ellipsoid\0Box\0Imported grid\0Closed mesh\0Point cloud\0" ) ) {
-                    layer.mSource = as<renderer::CloudLayerSource>( source );
+                    layer.mSource = as<graphics::CloudLayerSource>( source );
                     recipeChanged = true;
                 }
                 if ( ImGui::Combo( PropertyLabel( "Operation" ).c_str(), &operation, "Union\0Subtract\0Intersect\0Replace\0" ) ) {
-                    layer.mOperation = as<renderer::CloudLayerOperation>( operation );
+                    layer.mOperation = as<graphics::CloudLayerOperation>( operation );
                     recipeChanged = true;
                 }
                 recipeChanged |= DrawFloatVectorProperty( "Offset", &layer.mOffset.x, 3, { -2, 2 }, "%.3f", true );
@@ -1020,20 +1020,20 @@ namespace mikoto::editor {
                 recipeChanged |= DrawFloatProperty( "Opacity", &layer.mOpacity, { 0, 1 }, "%.3f", true );
                 recipeChanged |= DrawFloatProperty( "Erosion / cutout", &layer.mErosion, { 0, 1 }, "%.3f", true );
                 recipeChanged |= DrawFloatProperty( "Edge softness", &layer.mSoftness, { .001f, 1 }, "%.3f", true );
-                if ( layer.mSource == renderer::CloudLayerSource::eGrid || layer.mSource == renderer::CloudLayerSource::eMesh ||
-                     layer.mSource == renderer::CloudLayerSource::ePointCloud ) {
-                    const char *hint{ layer.mSource == renderer::CloudLayerSource::eMesh ? "Choose a closed, watertight mesh." : layer.mSource == renderer::CloudLayerSource::ePointCloud ? "Choose a point cloud (.xyz or mesh vertices)."
+                if ( layer.mSource == graphics::CloudLayerSource::eGrid || layer.mSource == graphics::CloudLayerSource::eMesh ||
+                     layer.mSource == graphics::CloudLayerSource::ePointCloud ) {
+                    const char *hint{ layer.mSource == graphics::CloudLayerSource::eMesh ? "Choose a closed, watertight mesh." : layer.mSource == graphics::CloudLayerSource::ePointCloud ? "Choose a point cloud (.xyz or mesh vertices)."
                                                                                                                                                                                           : "Choose a VDB, numbered TGA slice, .mktvol grid or baked volume material." };
                     ImGui::TextWrapped( "%s", layer.mAssetPath.empty() ? hint : layer.mAssetPath.c_str() );
                     if ( ImGui::Button( "Choose cloud source..." ) ) {
-                        const auto path{ layer.mSource == renderer::CloudLayerSource::eGrid ? filesystem::OpenFileDialog( { { "Cloud grid / material", "vdb;tga;mktvol;mktmtl" } } ) : filesystem::OpenFileDialog( { { "Geometry / points", "gltf;glb;fbx;obj;ply;xyz" } } ) };
+                        const auto path{ layer.mSource == graphics::CloudLayerSource::eGrid ? filesystem::OpenFileDialog( { { "Cloud grid / material", "vdb;tga;mktvol;mktmtl" } } ) : filesystem::OpenFileDialog( { { "Geometry / points", "gltf;glb;fbx;obj;ply;xyz" } } ) };
                         if ( !path.IsEmpty() ) {
                             layer.mAssetPath = path.ToAbsolute().GetC_Str();
                             recipeChanged = true;
                         }
                     }
                 }
-                if ( layer.mSource == renderer::CloudLayerSource::eGrid && !layer.mAssetPath.empty() ) {
+                if ( layer.mSource == graphics::CloudLayerSource::eGrid && !layer.mAssetPath.empty() ) {
                     const filesystem::Path path{ layer.mAssetPath };
                     static eastl::string inspectedPath{};
                     static eastl::vector<eastl::string> inspectedGrids{};
@@ -1041,7 +1041,7 @@ namespace mikoto::editor {
                         inspectedPath = layer.mAssetPath;
                         inspectedGrids.clear();
                         try {
-                            inspectedGrids = renderer::CloudVolumeIO::ListVdbGrids( path );
+                            inspectedGrids = graphics::CloudVolumeIO::ListVdbGrids( path );
                         } catch ( const std::exception &error ) {
                             MKT_CORE_LOGGER_ERROR( "{}", error.what() );
                         }
@@ -1050,24 +1050,24 @@ namespace mikoto::editor {
                         recipeChanged |= DrawCloudImportOptions( layer.mImport, inspectedGrids, path.IsExtension( ".tga" ) );
                     }
                 }
-                if ( layer.mSource == renderer::CloudLayerSource::eMesh || layer.mSource == renderer::CloudLayerSource::ePointCloud ) {
+                if ( layer.mSource == graphics::CloudLayerSource::eMesh || layer.mSource == graphics::CloudLayerSource::ePointCloud ) {
                     i32 resolution{ as<i32>( layer.mFluid.mResolution ) };
                     if ( imgui::widget::CircleInt( "Source voxels", &resolution, 16, 256 ) ) {
                         layer.mFluid.mResolution = as<u32>( resolution );
                         recipeChanged = true;
                     }
-                    if ( layer.mSource == renderer::CloudLayerSource::ePointCloud ) {
+                    if ( layer.mSource == graphics::CloudLayerSource::ePointCloud ) {
                         recipeChanged |= DrawFloatProperty( "Point radius", &layer.mPointRadius, { .001f, .5f }, "%.3f", true );
                     }
                 }
                 auto &fluid{ layer.mFluid };
-                if ( layer.mSource != renderer::CloudLayerSource::eGrid ) {
+                if ( layer.mSource != graphics::CloudLayerSource::eGrid ) {
                     recipeChanged |= DrawFloatProperty( "Wispy / billowy", &fluid.mDetailType, { 0, 1 }, "%.2f", true );
                 }
-                if ( layer.mSource == renderer::CloudLayerSource::eFluid ) {
+                if ( layer.mSource == graphics::CloudLayerSource::eFluid ) {
                     i32 form{ as<i32>( fluid.mCloudForm ) };
                     if ( ImGui::Combo( PropertyLabel( "Cloud form" ).c_str(), &form, MKT_LOC( "cloud_form_options" ).c_str() ) ) {
-                        fluid.mCloudForm = as<renderer::CloudForm>( form );
+                        fluid.mCloudForm = as<graphics::CloudForm>( form );
                         recipeChanged = true;
                     }
                     i32 cells{ as<i32>( fluid.mResolution ) }, steps{ as<i32>( fluid.mSteps ) }, pressure{ as<i32>( fluid.mPressureIterations ) };
@@ -1106,17 +1106,17 @@ namespace mikoto::editor {
             if ( ImGui::Button( "Bake cloudscape" ) ) {
                 cloudBakeTarget = core::Ref<VolumeMaterial>{ &material };
                 cloudBake = std::async( std::launch::async, [recipe = eastl::move( recipe )]() {
-                    eastl::vector<renderer::CloudLayerGrid> grids( recipe.mLayers.size() );
+                    eastl::vector<graphics::CloudLayerGrid> grids( recipe.mLayers.size() );
                     for ( usize index{}; index < recipe.mLayers.size(); ++index ) {
                         const auto &layer{ recipe.mLayers[index] };
                         if ( !layer.mEnabled ) {
                             continue;
                         }
-                        if ( layer.mSource == renderer::CloudLayerSource::eMesh || layer.mSource == renderer::CloudLayerSource::ePointCloud ) {
+                        if ( layer.mSource == graphics::CloudLayerSource::eMesh || layer.mSource == graphics::CloudLayerSource::ePointCloud ) {
                             grids[index] = ReadCloudGeometry( layer );
                             continue;
                         }
-                        if ( layer.mSource != renderer::CloudLayerSource::eGrid ) {
+                        if ( layer.mSource != graphics::CloudLayerSource::eGrid ) {
                             continue;
                         }
                         auto source{ core::Ref<VolumeMaterial>::New() };
@@ -1128,9 +1128,9 @@ namespace mikoto::editor {
                             source->Deserialize( path );
                         }
                         grids[index].mDimensions = source->GetGridDimensions();
-                        grids[index].mVoxels = source->GetCloudGrid().empty() ? renderer::CloudDensityBaker::BuildVolume( source->GetGridDimensions(), source->GetDensityGrid(), layer.mFluid.mDetailType ) : source->GetCloudGrid();
+                        grids[index].mVoxels = source->GetCloudGrid().empty() ? graphics::CloudDensityBaker::BuildVolume( source->GetGridDimensions(), source->GetDensityGrid(), layer.mFluid.mDetailType ) : source->GetCloudGrid();
                     }
-                    return renderer::CloudDensityBaker::Compose( recipe, grids );
+                    return graphics::CloudDensityBaker::Compose( recipe, grids );
                 } );
             }
             ImGui::EndDisabled();

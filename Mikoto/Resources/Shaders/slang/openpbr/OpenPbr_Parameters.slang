@@ -13,7 +13,7 @@
 // limitations under the License.
 
 // OpenPBR's parameters at a surface point, resolved from the material record every renderer shares
-// ( base/MaterialParameters.slang, Renderer/Core/MeshMaterialInfo.hh ): factors times their texture
+// ( base/MaterialParameters.slang, Graphics/Core/MeshMaterialInfo.hh ): factors times their texture
 // roles, then the material graph's outputs. Raster and the path tracer resolve the same way and
 // differ only in how they sample textures ( IMaterialTextures ).
 // https://academysoftwarefoundation.github.io/OpenPBR/

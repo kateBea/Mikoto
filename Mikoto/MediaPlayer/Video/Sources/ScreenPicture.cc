@@ -23,7 +23,7 @@
 namespace mikoto::mediaplayer {
 
     using namespace mikoto::core;
-    using namespace mikoto::renderer::rhi;
+    using namespace mikoto::rhi;
 
     // VideoPresent_Comp's and VideoMip_Comp's thread group is kImageGroupWidth x kImageGroupHeight ( Base.slang ).
     static constexpr u32 kGroupSize{ 8 };

@@ -933,7 +933,7 @@ namespace mikoto::editor {
         } ) };
 
         if ( !edit.mPicked.IsEmpty() ) {
-            auto loaded{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( edit.mPicked, renderer::rhi::TextureDimension::eTexture2D ) };
+            auto loaded{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( edit.mPicked, rhi::TextureDimension::eTexture2D ) };
 
             if ( !loaded.IsReady() ) {
                 MKT_THROW_RUNTIME_ERROR( MKT_LOC( "material_editor_texture_could_not_be_loaded" ).c_str() );

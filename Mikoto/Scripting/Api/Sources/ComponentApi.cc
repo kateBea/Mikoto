@@ -90,7 +90,7 @@ namespace mikoto::scripting::api {
 
     // ---------------------------------------------------------------- Light
 
-    static auto RequireLight( scene::Actor &self ) -> renderer::LightObject & {
+    static auto RequireLight( scene::Actor &self ) -> graphics::LightObject & {
         if ( auto *light{ Require<scene::LightComponent>( self, "Light" ).GetActiveLight() } ) {
             return *light;
         }
@@ -120,9 +120,9 @@ namespace mikoto::scripting::api {
 
     auto Light::GetType( scene::Actor &self ) -> LightType {
         switch ( Require<scene::LightComponent>( self, "Light" ).GetActiveType() ) {
-            case renderer::LightType::eDirectional: return LightType::eDirectional;
-            case renderer::LightType::eSpot: return LightType::eSpot;
-            case renderer::LightType::eAreaLight: return LightType::eArea;
+            case graphics::LightType::eDirectional: return LightType::eDirectional;
+            case graphics::LightType::eSpot: return LightType::eSpot;
+            case graphics::LightType::eAreaLight: return LightType::eArea;
             default: return LightType::ePoint;
         }
     }
@@ -133,9 +133,9 @@ namespace mikoto::scripting::api {
         auto &component{ Require<scene::LightComponent>( self, "Light" ) };
 
         switch ( component.GetActiveType() ) {
-            case renderer::LightType::ePoint: return component.Get<renderer::PointLight>().GetRadius();
-            case renderer::LightType::eSpot: return component.Get<renderer::SpotLight>().GetRadius();
-            case renderer::LightType::eAreaLight: return component.Get<renderer::AreaLight>().GetRange();
+            case graphics::LightType::ePoint: return component.Get<graphics::PointLight>().GetRadius();
+            case graphics::LightType::eSpot: return component.Get<graphics::SpotLight>().GetRadius();
+            case graphics::LightType::eAreaLight: return component.Get<graphics::AreaLight>().GetRange();
             default: ThrowScriptError( "a directional light has no range" );
         }
     }
@@ -145,9 +145,9 @@ namespace mikoto::scripting::api {
         const auto range{ glm::max( RequireFinite( value ), 0.0f ) };
 
         switch ( component.GetActiveType() ) {
-            case renderer::LightType::ePoint: component.Get<renderer::PointLight>().SetRadius( range ); break;
-            case renderer::LightType::eSpot: component.Get<renderer::SpotLight>().SetRadius( range ); break;
-            case renderer::LightType::eAreaLight: component.Get<renderer::AreaLight>().SetRange( range ); break;
+            case graphics::LightType::ePoint: component.Get<graphics::PointLight>().SetRadius( range ); break;
+            case graphics::LightType::eSpot: component.Get<graphics::SpotLight>().SetRadius( range ); break;
+            case graphics::LightType::eAreaLight: component.Get<graphics::AreaLight>().SetRange( range ); break;
             default: ThrowScriptError( "a directional light has no range" );
         }
     }
@@ -156,8 +156,8 @@ namespace mikoto::scripting::api {
         auto &component{ Require<scene::LightComponent>( self, "Light" ) };
 
         switch ( component.GetActiveType() ) {
-            case renderer::LightType::eSpot: return component.Get<renderer::SpotLight>().GetDirection();
-            case renderer::LightType::eDirectional: return component.Get<renderer::DirectionalLight>().GetDirection();
+            case graphics::LightType::eSpot: return component.Get<graphics::SpotLight>().GetDirection();
+            case graphics::LightType::eDirectional: return component.Get<graphics::DirectionalLight>().GetDirection();
             default: ThrowScriptError( "only spot and directional lights have a direction" );
         }
     }
@@ -166,8 +166,8 @@ namespace mikoto::scripting::api {
         auto &component{ Require<scene::LightComponent>( self, "Light" ) };
 
         switch ( component.GetActiveType() ) {
-            case renderer::LightType::eSpot: component.Get<renderer::SpotLight>().SetDirection( RequireFinite( value ) ); break;
-            case renderer::LightType::eDirectional: component.Get<renderer::DirectionalLight>().SetDirection( RequireFinite( value ) ); break;
+            case graphics::LightType::eSpot: component.Get<graphics::SpotLight>().SetDirection( RequireFinite( value ) ); break;
+            case graphics::LightType::eDirectional: component.Get<graphics::DirectionalLight>().SetDirection( RequireFinite( value ) ); break;
             default: ThrowScriptError( "only spot and directional lights have a direction" );
         }
     }
@@ -1019,11 +1019,11 @@ namespace mikoto::scripting::api {
 
     // ---------------------------------------------------------------- Canvas
 
-    static auto RequireCanvas( scene::Actor &self ) -> renderer::Canvas & {
+    static auto RequireCanvas( scene::Actor &self ) -> graphics::Canvas & {
         return Require<scene::CanvasComponent>( self, "Canvas" ).GetCanvas();
     }
 
-    static auto RequireElement( renderer::Canvas &canvas, eastl::string_view name ) -> renderer::CanvasCommand & {
+    static auto RequireElement( graphics::Canvas &canvas, eastl::string_view name ) -> graphics::CanvasCommand & {
         auto *command{ canvas.FindElement( canvas.FindElement( name ) ) };
 
         if ( command == nullptr ) {
@@ -1097,10 +1097,10 @@ namespace mikoto::scripting::api {
     static constexpr core::f32 kOutlineThickness{ 2.0f };
     static constexpr core::f32 kMaximumFontSize{ 2048.0f };
 
-    static auto RequireChoice( renderer::Canvas &canvas, eastl::string_view name ) -> renderer::CanvasCommand & {
+    static auto RequireChoice( graphics::Canvas &canvas, eastl::string_view name ) -> graphics::CanvasCommand & {
         auto &command{ RequireElement( canvas, name ) };
 
-        if ( command.mType != renderer::CanvasCommandType::eDropdown && command.mType != renderer::CanvasCommandType::eList ) {
+        if ( command.mType != graphics::CanvasCommandType::eDropdown && command.mType != graphics::CanvasCommandType::eList ) {
             ThrowScriptError( "the element is not a dropdown or a list" );
         }
 
@@ -1141,7 +1141,7 @@ namespace mikoto::scripting::api {
         auto &canvas{ RequireCanvas( self ) };
         auto &command{ RequireElement( canvas, element ) };
 
-        if ( !renderer::IsCanvasControl( command.mType ) ) {
+        if ( !graphics::IsCanvasControl( command.mType ) ) {
             ThrowScriptError( "only buttons, toggles, sliders, dropdowns and lists take the focus" );
         }
 
@@ -1162,33 +1162,33 @@ namespace mikoto::scripting::api {
                              const core::float2 &size, eastl::string_view text ) -> void {
         auto &canvas{ RequireCanvas( self ) };
 
-        if ( name.empty() || canvas.FindElement( name ) != renderer::kInvalidCanvasElement ) {
+        if ( name.empty() || canvas.FindElement( name ) != graphics::kInvalidCanvasElement ) {
             ThrowScriptError( "a new element needs a name no other element of the canvas has" );
         }
 
         // The script enum lists the canvas's kinds in its order.
-        const auto kind{ static_cast<renderer::CanvasCommandType>( type ) };
-        const bool isStick{ kind == renderer::CanvasCommandType::eStick };
-        const bool control{ renderer::IsCanvasControl( kind ) || isStick };
-        const auto color{ control ? kControlColor : kind == renderer::CanvasCommandType::eQuad ? kPanelColor : kTextColor };
+        const auto kind{ static_cast<graphics::CanvasCommandType>( type ) };
+        const bool isStick{ kind == graphics::CanvasCommandType::eStick };
+        const bool control{ graphics::IsCanvasControl( kind ) || isStick };
+        const auto color{ control ? kControlColor : kind == graphics::CanvasCommandType::eQuad ? kPanelColor : kTextColor };
 
-        renderer::CanvasCommand command{};
+        graphics::CanvasCommand command{};
         command.mName = name;
         command.mType = kind;
         command.mText = text;
-        command.mColor = renderer::rhi::Color{ color };
-        command.mRounding = control || kind == renderer::CanvasCommandType::eQuad ? kControlRounding : 0.0f;
+        command.mColor = rhi::Color{ color };
+        command.mRounding = control || kind == graphics::CanvasCommandType::eQuad ? kControlRounding : 0.0f;
         command.mThickness = kOutlineThickness;
         command.mEnd = { RequireFinite( size ).x, 0.0f };
         // Panels and labels let clicks through to what is under them.
         command.mInteractable = control;
-        command.mTransform.mLayoutMode = renderer::CanvasLayoutMode::eAnchored;
+        command.mTransform.mLayoutMode = graphics::CanvasLayoutMode::eAnchored;
         command.mTransform.mPivot = { 0.0f, 0.0f };
         command.mTransform.mAnchoredPosition = RequireFinite( position );
         command.mTransform.mSizeDelta = glm::max( size, core::float2{ 0.0f } );
 
         if ( isStick ) {
-            command.mGamepadControl = static_cast<core::i32>( renderer::CanvasStickSide::eLeft );
+            command.mGamepadControl = static_cast<core::i32>( graphics::CanvasStickSide::eLeft );
         }
 
         ( void )canvas.AddElement( eastl::move( command ) );
@@ -1198,7 +1198,7 @@ namespace mikoto::scripting::api {
     auto Canvas::GetStick( scene::Actor &self, const eastl::string_view element ) -> core::float2 {
         const auto &command{ RequireElement( RequireCanvas( self ), element ) };
 
-        if ( command.mType != renderer::CanvasCommandType::eStick ) {
+        if ( command.mType != graphics::CanvasCommandType::eStick ) {
             ThrowScriptError( "the element is not a stick" );
         }
 
@@ -1213,7 +1213,7 @@ namespace mikoto::scripting::api {
     auto Canvas::SetParent( scene::Actor &self, eastl::string_view element, eastl::string_view parent ) -> void {
         auto &canvas{ RequireCanvas( self ) };
         const auto id{ RequireElement( canvas, element ).mId };
-        const auto parentId{ parent.empty() ? renderer::kInvalidCanvasElement : RequireElement( canvas, parent ).mId };
+        const auto parentId{ parent.empty() ? graphics::kInvalidCanvasElement : RequireElement( canvas, parent ).mId };
 
         if ( !canvas.SetParent( id, parentId ) ) {
             ThrowScriptError( "an element cannot go under itself or one of its children" );
@@ -1229,7 +1229,7 @@ namespace mikoto::scripting::api {
     }
 
     auto Canvas::SetColor( scene::Actor &self, eastl::string_view element, const core::float4 &color ) -> void {
-        RequireElement( RequireCanvas( self ), element ).mColor = renderer::rhi::Color{ RequireFinite( color ) };
+        RequireElement( RequireCanvas( self ), element ).mColor = rhi::Color{ RequireFinite( color ) };
     }
 
     auto Canvas::SetFontSize( scene::Actor &self, eastl::string_view element, core::f32 size ) -> void {
@@ -1239,14 +1239,14 @@ namespace mikoto::scripting::api {
     auto Canvas::SetPicture( scene::Actor &self, const eastl::string_view element, const eastl::string_view path ) -> void {
         auto &command{ RequireElement( RequireCanvas( self ), element ) };
 
-        if ( command.mType != renderer::CanvasCommandType::eSprite ) {
+        if ( command.mType != graphics::CanvasCommandType::eSprite ) {
             ThrowScriptError( "only an Image element shows a picture" );
         }
 
         const auto file{ path.empty() ? filesystem::Path{} : ProjectScripts::Resolve( path ) };
 
         if ( file.IsEmpty() ) {
-            command.SetTexture( renderer::rhi::TextureHandle{} );
+            command.SetTexture( rhi::TextureHandle{} );
         }
         else if ( GameSaves::IsPicture( file ) ) {
             command.SetTexture( GameSaves::LoadPicture( file ) );

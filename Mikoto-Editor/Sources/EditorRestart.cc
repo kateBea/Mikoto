@@ -33,7 +33,7 @@
 
 #include <Logging/Logger.hh>
 
-#include <Renderer/Rhi/Utility.hh>
+#include <Rhi/Utility.hh>
 
 #include <Application/EditorRestart.hh>
 
@@ -90,10 +90,10 @@ namespace mikoto::editor {
         return !sIsStartupProjectTaken && SDL_getenv( kProjectVariable ) != nullptr;
     }
 
-    auto GetStartupGraphicsApi() -> eastl::optional<renderer::rhi::GraphicsAPI> {
+    auto GetStartupGraphicsApi() -> eastl::optional<rhi::GraphicsAPI> {
         const auto *name{ SDL_getenv( kGraphicsApiVariable ) };
-        const auto api{ renderer::rhi::InferAPI( name ? name : "" ) };
-        return api == renderer::rhi::GraphicsAPI::eInvalid ? eastl::nullopt : eastl::optional<renderer::rhi::GraphicsAPI>{ api };
+        const auto api{ rhi::InferAPI( name ? name : "" ) };
+        return api == rhi::GraphicsAPI::eInvalid ? eastl::nullopt : eastl::optional<rhi::GraphicsAPI>{ api };
     }
 
     auto RunRequestedRestart() -> void {
@@ -110,8 +110,8 @@ namespace mikoto::editor {
         std::vector<std::string> arguments{ executable };
 
         // Nsight puts itself into programs that it starts.
-        if ( request->mDebugger == renderer::FrameDebuggerType::eNsight ) {
-            const auto launcher{ renderer::FindFrameDebugger( request->mDebugger ) };
+        if ( request->mDebugger == graphics::FrameDebuggerType::eNsight ) {
+            const auto launcher{ graphics::FindFrameDebugger( request->mDebugger ) };
             arguments = { ToUtf8( launcher.GetPathTyped<std::filesystem::path>() ), "--exe", executable, "--working-dir", folder };
         }
 
@@ -132,10 +132,10 @@ namespace mikoto::editor {
         }
 
         const auto project{ request->mProject.IsEmpty() ? std::string{} : ToUtf8( request->mProject.GetPathTyped<std::filesystem::path>() ) };
-        const auto *api{ request->mApi ? renderer::rhi::GetGraphicsApiKey( *request->mApi ) : nullptr };
+        const auto *api{ request->mApi ? rhi::GetGraphicsApiKey( *request->mApi ) : nullptr };
         ( void )SDL_SetEnvironmentVariable( environment.get(), kProjectVariable, project.c_str(), true );
         ( void )SDL_SetEnvironmentVariable( environment.get(), kGraphicsApiVariable, api ? api : "", true );
-        ( void )SDL_SetEnvironmentVariable( environment.get(), renderer::kFrameDebuggerVariable, renderer::GetFrameDebuggerKey( request->mDebugger ), true );
+        ( void )SDL_SetEnvironmentVariable( environment.get(), graphics::kFrameDebuggerVariable, graphics::GetFrameDebuggerKey( request->mDebugger ), true );
 
         SDL_SetPointerProperty( properties, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, pointers.data() );
         SDL_SetPointerProperty( properties, SDL_PROP_PROCESS_CREATE_ENVIRONMENT_POINTER, environment.get() );

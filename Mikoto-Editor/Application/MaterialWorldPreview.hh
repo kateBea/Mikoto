@@ -17,8 +17,8 @@
 
 #include <Assets/AssetFont.hh>
 #include <Material/Material.hh>
-#include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/Core/ThumbnailRenderer.hh>
+#include <Graphics/Core/SceneRenderer.hh>
+#include <Graphics/Core/ThumbnailRenderer.hh>
 #include <Scene/World.hh>
 #include <Scene/SceneCamera.hh>
 
@@ -26,21 +26,21 @@ namespace mikoto::editor {
     /** Lazy editor-owned view using the actual terrain, text and volume render paths. */
     class MaterialWorldPreview final {
     public:
-        explicit MaterialWorldPreview( renderer::rhi::IGpuDevice* device );
+        explicit MaterialWorldPreview( rhi::IGpuDevice* device );
 
         /** Renders the selected material in a small isolated world.
          * @return The current GPU image, or an empty reference while its font loads.
          */
         MKT_NODISCARD auto Render( material::MaterialHandle material,
-            const renderer::ThumbnailPreviewSettings& settings, core::f32 timeStep,
-            core::u32 width, core::u32 height ) -> renderer::rhi::TextureHandle;
+            const graphics::ThumbnailPreviewSettings& settings, core::f32 timeStep,
+            core::u32 width, core::u32 height ) -> rhi::TextureHandle;
 
         ~MaterialWorldPreview();
 
     private:
         // A small world of its own, drawn by its own renderer.
         eastl::unique_ptr<scene::World> mWorld{};
-        eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
+        eastl::unique_ptr<graphics::ISceneRenderer> mRenderer{};
         scene::SceneCamera mCamera{};
 
         material::MaterialHandle mMaterial{};

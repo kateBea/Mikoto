@@ -36,7 +36,7 @@
 
 #include <Panels/Panel.hh>
 
-#include <Renderer/UserShaders/UserShader.hh>
+#include <Graphics/Modules/UserShaderWorld.hh>
 
 namespace mikoto::editor {
     struct EditorState;
@@ -44,7 +44,7 @@ namespace mikoto::editor {
     /** What the Shader panel is made with. */
     struct ShaderPanelCreateInfo {
         EditorState *mState{};
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
 
         eastl::string mGroup{ "Other" };
         bool mIsToggleable{ true };
@@ -79,7 +79,7 @@ namespace mikoto::editor {
 
     private:
         EditorState *mState{};
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
 
         eastl::vector<filesystem::Path> mFiles{};
         core::f64 mLastSearch{ -1.0e6 };
@@ -87,7 +87,7 @@ namespace mikoto::editor {
 
         // The shader that is shown.
         filesystem::Path mPath{};
-        renderer::UserShaderHandle mShader{};
+        graphics::UserShaderHandle mShader{};
         core::u32 mRevision{};
         eastl::string mError{};
 

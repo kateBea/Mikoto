@@ -44,15 +44,16 @@
 
 #include <Physics/PhysicSystem.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Rhi/Utility.hh>
+#include <Graphics/Core/RenderSystem.hh>
+
+#include <Rhi/Utility.hh>
 
 #include <Scripting/ScriptingService.hh>
 #include <Scripting/Game/GameFlow.hh>
 
 namespace mikoto::runtime {
     using namespace core;
-    using namespace renderer;
+    using namespace graphics;
 
     // Ctrl+C, or the system asking a server to end.
     static std::atomic<bool> sStopRequested{};
@@ -88,7 +89,7 @@ namespace mikoto::runtime {
             return;
         }
 
-        MKT_CORE_LOGGER_INFO( "{} runs with {}.", mProject->GetName(), renderer::rhi::GetGraphicsApiName( renderer::RenderSystem::Get()->GetActiveGraphicsApi() ) );
+        MKT_CORE_LOGGER_INFO( "{} runs with {}.", mProject->GetName(), rhi::GetGraphicsApiName( graphics::RenderSystem::Get()->GetActiveGraphicsApi() ) );
         mGame = mLayers.PushLayer<RuntimeLayer>( mWindow, *mProject, mNetwork, mDebug );
         platform::SetBackgroundListener( [this]( const bool isInBackground ) { SetInBackground( isInBackground ); } );
     }
@@ -168,7 +169,7 @@ namespace mikoto::runtime {
         scripting::ScriptingService::Get()->SetPaused( false );
 
         const core::f32 timeStep{ eastl::min( core::as<core::f32>( core::TimeService::Get()->GetTimeStep() ), 0.1f ) };
-        auto* render{ renderer::RenderSystem::GetPtr() };
+        auto* render{ graphics::RenderSystem::GetPtr() };
 
         render->PrepareFrame();
         mLayers.OnUpdate( timeStep );

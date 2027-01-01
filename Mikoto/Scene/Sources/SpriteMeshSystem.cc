@@ -26,8 +26,8 @@
 
 #include <Core/Profiler.hh>
 
-#include <Renderer/Core/LightUnits.hh>
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/Light.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/SpriteOutline.hh>
@@ -67,7 +67,7 @@ namespace mikoto::scene {
         MKT_BEGIN_PROFILER();
 
         // A server shows nothing.
-        const auto *rendering{ renderer::RenderSystem::GetPtr() };
+        const auto *rendering{ graphics::RenderSystem::GetPtr() };
 
         if ( !rendering || !rendering->GetGpuDevice() ) {
             return;
@@ -151,7 +151,7 @@ namespace mikoto::scene {
             const auto &sheet{ slot.GetSheet() };
             const auto *frame{ sprite.mIsLit && sheet ? playback.GetFrame( sprite, *sheet ) : nullptr };
             const auto look{ sheet ? sprite.mLook.value_or( sheet->GetLook() ) : SpriteLook::eSmooth };
-            const auto texture{ frame ? sheet->GetTexture( look ) : renderer::rhi::TextureHandle{} };
+            const auto texture{ frame ? sheet->GetTexture( look ) : rhi::TextureHandle{} };
 
             if ( !texture ) {
                 continue;
@@ -208,7 +208,7 @@ namespace mikoto::scene {
         parameters.mBase.mColor = float3{ surface.mColor };
         parameters.mGeometry.mOpacity = surface.mColor.a;
         parameters.mEmission.mColor = float3{ surface.mFlash };
-        parameters.mEmission.mLuminance = renderer::ShaderToLuminance( surface.mFlash.a );
+        parameters.mEmission.mLuminance = graphics::ShaderToLuminance( surface.mFlash.a );
         material.SetOpenPbr( parameters );
 
         material.SetAlphaMode( surface.mColor.a < 1.0f ? material::AlphaMode::eBlend : material::AlphaMode::eMask );
@@ -315,7 +315,7 @@ namespace mikoto::scene {
         for ( const auto [entity, tilemap, slot]: registry.view<TilemapComponent, TilemapSheetSlot>().each() ) {
             const auto sheet{ tilemap.mIsLit ? slot.GetSheet() : nullptr };
             const auto look{ sheet ? tilemap.mLook.value_or( sheet->GetLook() ) : SpriteLook::eSmooth };
-            const auto texture{ sheet ? sheet->GetTexture( look ) : renderer::rhi::TextureHandle{} };
+            const auto texture{ sheet ? sheet->GetTexture( look ) : rhi::TextureHandle{} };
 
             if ( texture ) {
                 wanted[entity] = {

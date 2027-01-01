@@ -78,7 +78,7 @@ namespace mikoto::editor {
     using namespace mikoto::imgui;
     using namespace mikoto::core;
     using namespace mikoto::scene;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
 
     // The columns, from left to right. The components stay hidden until the headings' menu shows them.
@@ -1522,7 +1522,7 @@ namespace mikoto::editor {
             .mRoot = parent,
             .mName = MKT_LOC( "hierarchy_2d_light" ).c_str(),
             .mEntityType = scene::ActorType::eLight,
-            .mLightType = renderer::LightType::ePoint,
+            .mLightType = graphics::LightType::ePoint,
         } ) };
 
         if ( !actor ) {
@@ -1533,7 +1533,7 @@ namespace mikoto::editor {
         const auto place{ !parent && camera ? mEditorState->mActiveScene->GetOrigin() + double3{ camera->GetPosition() } : double3{} };
         actor->GetComponent<scene::TransformComponent>().SetTranslation( { place.x, place.y, kDistance } );
 
-        auto &light{ actor->GetComponent<scene::LightComponent>().Get<renderer::PointLight>() };
+        auto &light{ actor->GetComponent<scene::LightComponent>().Get<graphics::PointLight>() };
         light.SetRadius( kRadius );
         light.SetIsShadowCaster( true );
 
@@ -1581,15 +1581,15 @@ namespace mikoto::editor {
     auto HierarchyPanel::DrawLightMenu( scene::Actor *parent ) -> void {
         struct Light {
             cstr mNameKey{};
-            renderer::LightType mType{};
+            graphics::LightType mType{};
         };
 
         static constexpr eastl::array kLights{
-            Light{ "hierarchy_directional_light", renderer::LightType::eDirectional },
-            Light{ "hierarchy_point_light", renderer::LightType::ePoint },
-            Light{ "hierarchy_spot_light", renderer::LightType::eSpot },
-            Light{ "hierarchy_area_light", renderer::LightType::eAreaLight },
-            Light{ "hierarchy_sky_light", renderer::LightType::eSkyLight },
+            Light{ "hierarchy_directional_light", graphics::LightType::eDirectional },
+            Light{ "hierarchy_point_light", graphics::LightType::ePoint },
+            Light{ "hierarchy_spot_light", graphics::LightType::eSpot },
+            Light{ "hierarchy_area_light", graphics::LightType::eAreaLight },
+            Light{ "hierarchy_sky_light", graphics::LightType::eSkyLight },
         };
 
         if ( !widget::BeginMenu( widget::LocalizedLabel( "editor_layer_light" ).c_str() ) ) {

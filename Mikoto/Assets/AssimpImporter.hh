@@ -25,7 +25,7 @@ namespace mikoto::asset {
      */
     class AssimpImporter final : public ModelImporter {
     public:
-        explicit AssimpImporter( renderer::rhi::IGpuDevice* device );
+        explicit AssimpImporter( rhi::IGpuDevice* device );
 
         auto Import( const ModelLoadDescription& description, ImportedModel& out ) -> void override;
     };

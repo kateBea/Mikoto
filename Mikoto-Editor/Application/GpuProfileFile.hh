@@ -27,7 +27,7 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Renderer/Core/GpuProfileSummary.hh>
+#include <FrameGraph/GpuProfileSummary.hh>
 
 namespace mikoto::editor {
 
@@ -44,7 +44,7 @@ namespace mikoto::editor {
         core::float3 mCameraRotation{};
         eastl::string mSettings{}; /**< The renderer's settings and the camera's, as a project file has them. */
 
-        eastl::vector<renderer::GpuFrameCapture> mFrames{}; /**< Newest first. */
+        eastl::vector<graphics::GpuFrameCapture> mFrames{}; /**< Newest first. */
     };
 
     inline constexpr eastl::string_view kGpuProfileExtension{ "mktgpu" };
@@ -56,10 +56,10 @@ namespace mikoto::editor {
     MKT_NODISCARD auto LoadGpuProfile( const filesystem::Path &path ) -> eastl::optional<GpuProfileDocument>;
 
     /** A summary for tools: groups and passes with their times in milliseconds. */
-    MKT_NODISCARD auto DescribeGpuProfile( const renderer::GpuProfileSummary &summary ) -> nlohmann::json;
+    MKT_NODISCARD auto DescribeGpuProfile( const graphics::GpuProfileSummary &summary ) -> nlohmann::json;
 
     /** A summary as a Markdown table, to paste into a message. */
-    MKT_NODISCARD auto FormatGpuProfile( const renderer::GpuProfileSummary &summary ) -> eastl::string;
+    MKT_NODISCARD auto FormatGpuProfile( const graphics::GpuProfileSummary &summary ) -> eastl::string;
 
 }// namespace mikoto::editor
 

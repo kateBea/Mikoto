@@ -31,7 +31,7 @@
 
 #include <Assets/AssetRegistryService.hh>
 
-#include <Renderer/Rhi/Utility.hh>
+#include <Rhi/Utility.hh>
 
 #include <Ui/RmlInterfaces.hh>
 
@@ -65,7 +65,7 @@ namespace mikoto::ui {
         return static_cast<u32>( handle - 1 );
     }
 
-    RmlRenderInterface::RmlRenderInterface( renderer::rhi::IGpuDevice *device )
+    RmlRenderInterface::RmlRenderInterface( rhi::IGpuDevice *device )
         : mDevice{ device } {
         if ( mDevice ) {
             mUploads = eastl::make_unique<asset::TextureUploader>( *mDevice );
@@ -269,7 +269,7 @@ namespace mikoto::ui {
         MKT_BEGIN_PROFILER();
 
         const auto path{ RmlFileInterface::Resolve( source ) };
-        auto handle{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( filesystem::Path{ path.c_str() }, renderer::rhi::TextureDimension::eTexture2D ) };
+        auto handle{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( filesystem::Path{ path.c_str() }, rhi::TextureDimension::eTexture2D ) };
         const auto texture{ handle ? handle.Get() : Ref<asset::Texture>{} };
 
         if ( !texture || !texture->GetResource() ) {
@@ -280,7 +280,7 @@ namespace mikoto::ui {
         dimensions = Rml::Vector2i{ static_cast<int>( texture->GetWidth() ), static_cast<int>( texture->GetHeight() ) };
 
         // Images are straight alpha; sRGB ones sample as linear and are encoded back to display values.
-        const auto srgb{ renderer::rhi::GetFormatInfo( texture->GetFormat() ).mIsSRGB };
+        const auto srgb{ rhi::GetFormatInfo( texture->GetFormat() ).mIsSRGB };
 
         const auto slot{ Allocate( mTextures, mFreeTextures ) };
         mTextures[slot] = Texture{
@@ -300,13 +300,13 @@ namespace mikoto::ui {
         }
 
         // Font glyphs and baked decorators: RGBA8, already premultiplied, in display values.
-        auto texture{ mDevice->CreateTexture( renderer::rhi::TextureCreateDescription{}
+        auto texture{ mDevice->CreateTexture( rhi::TextureCreateDescription{}
                 .SetWidth( static_cast<u32>( dimensions.x ) )
                 .SetHeight( static_cast<u32>( dimensions.y ) )
-                .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-                .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
-                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource | renderer::rhi::TextureUsageFlagsBits::CopyDest )
-                .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) ) };
+                .SetDimensions( rhi::TextureDimension::eTexture2D )
+                .SetMultisampling( rhi::Multisampling::eMsaaX1 )
+                .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::CopyDest )
+                .SetFormat( rhi::Format::eRGBA8_UNORM ) ) };
 
         if ( !texture ) {
             return {};
@@ -569,13 +569,13 @@ namespace mikoto::ui {
 
         // Transparent until it is drawn. The format is the layers', so they can be copied to it.
         const eastl::vector<ubyte> transparent( usize{ size.x } * size.y * kLayerTexelBytes, ubyte{} );
-        auto texture{ mDevice->CreateTexture( renderer::rhi::TextureCreateDescription{}
+        auto texture{ mDevice->CreateTexture( rhi::TextureCreateDescription{}
                 .SetWidth( size.x )
                 .SetHeight( size.y )
-                .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-                .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
-                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource | renderer::rhi::TextureUsageFlagsBits::CopyDest )
-                .SetFormat( renderer::rhi::Format::eBGRA8_UNORM ) ) };
+                .SetDimensions( rhi::TextureDimension::eTexture2D )
+                .SetMultisampling( rhi::Multisampling::eMsaaX1 )
+                .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::CopyDest )
+                .SetFormat( rhi::Format::eBGRA8_UNORM ) ) };
 
         if ( !texture ) {
             return {};

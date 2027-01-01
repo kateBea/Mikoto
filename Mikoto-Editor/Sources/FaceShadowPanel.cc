@@ -44,7 +44,7 @@
 
 #include <Panels/FaceShadowPanel.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
@@ -56,7 +56,7 @@ namespace mikoto::editor {
     using namespace mikoto::core;
 
     using material::MapType;
-    using renderer::rhi::TextureHandle;
+    using rhi::TextureHandle;
 
     static constexpr ImVec2 kFirstSize{ 1180.0f, 780.0f };
     static constexpr cstr kTaskKey{ "FaceShadow" };
@@ -164,15 +164,15 @@ namespace mikoto::editor {
     }
 
     MKT_NODISCARD static auto MakeTexture( const eastl::vector<glm::u8vec4> &pixels, const uint2 &size, const eastl::string_view name ) -> TextureHandle {
-        auto &device{ *renderer::RenderSystem::Get()->GetGpuDevice() };
+        auto &device{ *graphics::RenderSystem::Get()->GetGpuDevice() };
         auto texture{ device.CreateTexture(
-            renderer::rhi::TextureCreateDescription{}
+            rhi::TextureCreateDescription{}
                 .SetName( name )
                 .SetWidth( size.x )
                 .SetHeight( size.y )
-                .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource | renderer::rhi::TextureUsageFlagsBits::CopyDest )
-                .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) ) };
+                .SetDimensions( rhi::TextureDimension::eTexture2D )
+                .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::CopyDest )
+                .SetFormat( rhi::Format::eRGBA8_UNORM ) ) };
 
         asset::TextureUploader uploads{ device };
         uploads.Write( texture, pixels.data(), pixels.size() * sizeof( glm::u8vec4 ) );
@@ -748,7 +748,7 @@ namespace mikoto::editor {
         }
 
         if ( !picked.IsEmpty() ) {
-            mReference = asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( picked, renderer::rhi::TextureDimension::eTexture2D );
+            mReference = asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( picked, rhi::TextureDimension::eTexture2D );
         }
 
         const auto reference{ mReference.GetIfReady() };

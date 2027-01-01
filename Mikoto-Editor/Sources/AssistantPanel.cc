@@ -43,9 +43,10 @@
 
 #include <Panels/AssistantPanel.hh>
 
-#include <Renderer/Core/FrameGraph.hh>
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Core/SceneRenderer.hh>
+#include <FrameGraph/FrameGraph.hh>
+
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 
 #include <Text/LocalizationService.hh>
 
@@ -212,14 +213,14 @@ namespace mikoto::editor {
         }
 
         mNamesTime = now;
-        auto *system{ renderer::RenderSystem::GetPtr() };
+        auto *system{ graphics::RenderSystem::GetPtr() };
 
         if ( !system ) {
             return;
         }
 
         core::u64 revision{};
-        system->GetFrameGraphs().ForEach( [&]( const renderer::FrameGraph &graph ) {
+        system->GetFrameGraphs().ForEach( [&]( const graphics::FrameGraph &graph ) {
             revision += graph.GetRevision();
         } );
 
@@ -229,7 +230,7 @@ namespace mikoto::editor {
 
         mNamesRevision = revision;
         mNames.clear();
-        system->GetFrameGraphs().ForEach( [&]( const renderer::FrameGraph &graph ) {
+        system->GetFrameGraphs().ForEach( [&]( const graphics::FrameGraph &graph ) {
             const auto snapshot{ graph.MakeSnapshot() };
 
             for ( const auto &pass: snapshot.mPasses ) {
@@ -243,7 +244,7 @@ namespace mikoto::editor {
 
             // An image is shown at the pass that writes it.
             for ( const auto &resource: snapshot.mResources ) {
-                if ( resource.mType == renderer::FGResourceType::eTexture && resource.mWriter != renderer::FGSnapshotResource::kNone && !mNames.contains( resource.mName ) ) {
+                if ( resource.mType == graphics::FGResourceType::eTexture && resource.mWriter != graphics::FGSnapshotResource::kNone && !mNames.contains( resource.mName ) ) {
                     mNames[resource.mName] = { .mKind = KnownName::Kind::eImage, .mPlace = snapshot.mPasses[resource.mWriter].mName };
                 }
             }

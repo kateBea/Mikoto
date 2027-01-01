@@ -1547,9 +1547,9 @@ namespace mikoto::editor {
 
         const float start{ ImGui::GetCursorPosY() };
         const auto asset{ preview.mRequest.GetIfReady() };
-        const auto resident{ asset ? asset->GetResource() : renderer::rhi::TextureHandle{} };
+        const auto resident{ asset ? asset->GetResource() : rhi::TextureHandle{} };
 
-        if ( resident && resident->GetDimension() == renderer::rhi::TextureDimension::eTexture2D ) {
+        if ( resident && resident->GetDimension() == rhi::TextureDimension::eTexture2D ) {
             const float ratio{ core::as<float>( resident->GetWidth() ) / glm::max( 1u, resident->GetHeight() ) };
             const ImVec2 size{ ratio >= 1.0f ? kPreviewExtent : kPreviewExtent * ratio, ratio >= 1.0f ? kPreviewExtent / ratio : kPreviewExtent };
             imgui::widget::Image( resident, size );

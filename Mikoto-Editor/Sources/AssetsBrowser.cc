@@ -32,7 +32,7 @@
 #include <Scene/Component.hh>
 #include <Threading/TaskService.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 #include <ImGui/Utility.hh>
 #include <ImGui/ImGuiWidget.hh>
@@ -50,8 +50,8 @@ namespace mikoto::editor {
     using namespace core;
     using namespace asset;
     using namespace filesystem;
-    using namespace renderer;
-    using namespace renderer::rhi;
+    using namespace graphics;
+    using namespace rhi;
 
     // Browser cards: a rounded panel with a subtle drop shadow cast straight down, as if lit from
     // above. The shadow is copies of the card's shape, each one a little lower and fainter, so it
@@ -738,7 +738,7 @@ namespace mikoto::editor {
         // through the same renderer used by the other preview consumers.
         if ( !mThumbnailCache && mEditorState->mThumbnailRenderer ) {
             mThumbnailCache = eastl::make_unique<ThumbnailCache>(
-                mEditorState->mThumbnailRenderer, renderer::RenderSystem::Get()->GetGpuDevice() );
+                mEditorState->mThumbnailRenderer, graphics::RenderSystem::Get()->GetGpuDevice() );
         }
 
         if ( mThumbnailCache ) {
@@ -827,7 +827,7 @@ namespace mikoto::editor {
                         const auto& modelPath{ prefab.mReference.GetPath() };
                         const auto modelName{ GetPrefabModelName( prefab ) };
                         const auto model{ prefab.mRequest.GetIfReady() };
-                        renderer::rhi::TextureHandle thumbnail{};
+                        rhi::TextureHandle thumbnail{};
 
                         // The card's height from its contents: the thumbnail, then the name and two or
                         // three detail lines ( see below ), each one line cut to the card's width. Drawn

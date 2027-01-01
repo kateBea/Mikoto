@@ -254,11 +254,11 @@ namespace mikoto::editor {
         }
 
         auto &component{ light->AddComponent<scene::LightComponent>() };
-        component.SetActiveType( renderer::LightType::eAreaLight );
+        component.SetActiveType( graphics::LightType::eAreaLight );
 
-        auto &area{ component.Get<renderer::AreaLight>() };
+        auto &area{ component.Get<graphics::AreaLight>() };
         const auto aspect{ material.mScreenAspect > 0.0f ? material.mScreenAspect : 1.0f };
-        area.SetShape( renderer::AreaLightShape::eRectangle );
+        area.SetShape( graphics::AreaLightShape::eRectangle );
         area.SetSize( aspect >= 1.0f ? float2{ kScreenSize, kScreenSize / aspect } : float2{ kScreenSize * aspect, kScreenSize } );
         area.SetIntensity( material.mLuminance );
         area.SetColor( float3{ 1.0f } );

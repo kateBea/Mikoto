@@ -20,7 +20,7 @@
 
 #include <Core/Profiler.hh>
 
-#include <Renderer/Core/MeshRenderData.hh>
+#include <Graphics/Core/MeshRenderData.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/SpriteSheet.hh>

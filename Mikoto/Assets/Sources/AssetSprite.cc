@@ -16,7 +16,7 @@
 
 #include <Assets/AssetSprite.hh>
 
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/Texture.hh>
 
 namespace mikoto::asset {
 
@@ -29,7 +29,7 @@ namespace mikoto::asset {
     }
 
     Sprite::~Sprite() = default;
-    auto Sprite::GetResource() const -> core::Ref<renderer::rhi::ITexture> {
+    auto Sprite::GetResource() const -> core::Ref<rhi::ITexture> {
         return mResource->GetResource();
     }
 

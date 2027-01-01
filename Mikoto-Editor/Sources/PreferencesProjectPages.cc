@@ -24,7 +24,7 @@
 
 #include <Physics/PhysicsStep.hh>
 
-#include <Renderer/Rhi/Utility.hh>
+#include <Rhi/Utility.hh>
 
 #include <Scene/World.hh>
 
@@ -68,7 +68,7 @@ namespace mikoto::editor {
             form.Note( MKT_LOC( "project_api_simpler_picture" ) );
         }
 
-        if ( api && renderer::rhi::IsGraphicsApiAvailable( *api ) && DrawApiRestart( form, *api ) && commands.mRestartWithProjectApi ) {
+        if ( api && rhi::IsGraphicsApiAvailable( *api ) && DrawApiRestart( form, *api ) && commands.mRestartWithProjectApi ) {
             commands.mRestartWithProjectApi();
         }
     }
@@ -299,7 +299,7 @@ namespace mikoto::editor {
         const SettingsForm::Enabled isReady{ form, false };
         const auto &commands{ mState->mCommands };
         const auto api{ mPlatformPreview == kWindows && commands.mGetProjectGraphicsApi ? commands.mGetProjectGraphicsApi() : eastl::nullopt };
-        form.Metric( "platform_graphics_api", renderer::rhi::GetGraphicsApiName( api.value_or( renderer::rhi::GraphicsAPI::eVulkan ) ) );
+        form.Metric( "platform_graphics_api", rhi::GetGraphicsApiName( api.value_or( rhi::GraphicsAPI::eVulkan ) ) );
         form.Metric( "platform_architecture", isAndroid ? "ARM64" : "x86_64" );
         usize build{ 1 };
         ( void )form.Segments( "platform_configuration", kBuilds, build );

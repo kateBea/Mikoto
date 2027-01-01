@@ -35,7 +35,7 @@
 
 namespace mikoto::scene {
 
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     static auto SerializeAudioSettings( const audio::SourceSettings &value ) -> yaml::Node {
         MKT_BEGIN_PROFILER();

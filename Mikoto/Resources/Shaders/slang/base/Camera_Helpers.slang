@@ -19,7 +19,7 @@
 
 #include "../openpbr/OpenPbr_Tables.slang"
 
-// CameraInfo.mShadowDebugView values, mirroring renderer::ShadowDebugView.
+// CameraInfo.mShadowDebugView values, mirroring graphics::ShadowDebugView.
 static const uint kShadowDebugViewOff = 0;
 static const uint kShadowDebugViewCascades = 1;
 

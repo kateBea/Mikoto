@@ -67,7 +67,7 @@ namespace mikoto::imgui::widget {
         draw.PathFillConcave( color );
     }
 
-    auto Image( const renderer::rhi::TextureHandle &texture, ImVec2 size, const ImageOptions &options ) -> void {
+    auto Image( const rhi::TextureHandle &texture, ImVec2 size, const ImageOptions &options ) -> void {
         if ( texture ) {
             ImGui::Image( ImGuiService::Get()->GetTextureID( texture, options ), size );
         }

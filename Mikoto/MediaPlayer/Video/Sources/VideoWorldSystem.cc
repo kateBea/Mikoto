@@ -20,7 +20,7 @@
 
 #include <glm/glm.hpp>
 
-#include <Renderer/Core/MeshRenderData.hh>
+#include <Graphics/Core/MeshRenderData.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/Components/VideoScreen.hh>
@@ -48,7 +48,7 @@ namespace mikoto::mediaplayer {
     static auto GetSoundPosition( entt::registry &registry, entt::entity entity, const core::float4x4 &world, const eastl::optional<core::float3> &listener ) -> core::float3 {
         const auto *mesh{ registry.try_get<scene::MeshComponent>( entity ) };
         const auto *node{ mesh ? mesh->GetMesh() : nullptr };
-        const auto data{ node ? node->GetRenderData() : core::RefConst<renderer::MeshRenderData>{} };
+        const auto data{ node ? node->GetRenderData() : core::RefConst<graphics::MeshRenderData>{} };
 
         if ( !listener || !data ) {
             return core::float3{ world[3] };

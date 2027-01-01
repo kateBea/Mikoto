@@ -25,7 +25,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Rhi/GpuDevice.hh>
 
 namespace mikoto::asset {
 
@@ -63,7 +63,7 @@ namespace mikoto::asset {
         MKT_NODISCARD auto GetIndices() const -> eastl::vector<core::u32>;
 
         /** The strands' picture on the GPU Device: brightness in rgb, coverage in a. Made on the first call, on the main thread. */
-        MKT_NODISCARD auto GetTexture( renderer::rhi::IGpuDevice &device ) const -> const renderer::rhi::TextureHandle &;
+        MKT_NODISCARD auto GetTexture( rhi::IGpuDevice &device ) const -> const rhi::TextureHandle &;
 
     public:
         core::u32 mPointsPerCard{};
@@ -80,7 +80,7 @@ namespace mikoto::asset {
     private:
         core::u32 mTextureSize{};
         ImageHandle mImage{};
-        mutable renderer::rhi::TextureHandle mTexture{};
+        mutable rhi::TextureHandle mTexture{};
     };
 
     using GroomCardsHandle = eastl::shared_ptr<const GroomCards>;

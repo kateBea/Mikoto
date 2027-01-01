@@ -27,15 +27,16 @@
 
 #include <Math/Math.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Rhi/CommandList.hh>
-#include <Renderer/Rhi/CommandQueue.hh>
-#include <Renderer/Rhi/DescriptorHeap.hh>
-#include <Renderer/Rhi/Utility.hh>
+#include <Graphics/Core/RenderSystem.hh>
+
+#include <Rhi/CommandList.hh>
+#include <Rhi/CommandQueue.hh>
+#include <Rhi/DescriptorHeap.hh>
+#include <Rhi/Utility.hh>
 
 namespace mikoto::editor {
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     static constexpr uint2 kSmallSize{ 256, 144 };
     static constexpr u32 kLargeImageSide{ 1024 };

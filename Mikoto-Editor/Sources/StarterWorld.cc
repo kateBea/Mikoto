@@ -179,13 +179,13 @@ namespace mikoto::editor {
         auto &camera{ cameraEntity->AddComponent<scene::CameraComponent>() };
         camera.SetMainCamera( true );
         camera.SetClearFlags( look.mClearFlags );
-        camera.SetClearColor( renderer::rhi::Color{ 0.16f, 0.19f, 0.24f, 1.0f } );
+        camera.SetClearColor( rhi::Color{ 0.16f, 0.19f, 0.24f, 1.0f } );
         camera.GetCamera().SetClipPlanes( kStarterNearPlane, kStarterFarPlane );
         cameraEntity->GetComponent<scene::TransformComponent>().SetTransform(
             glm::inverse( glm::lookAt( view.mEye, view.mTarget, core::float3{ 0.0f, 1.0f, 0.0f } ) ) );
 
         auto *sun{ world.CreateActor( "Sun" ) };
-        auto &light{ sun->AddComponent<scene::LightComponent>( renderer::LightType::eDirectional ).Get<renderer::DirectionalLight>() };
+        auto &light{ sun->AddComponent<scene::LightComponent>( graphics::LightType::eDirectional ).Get<graphics::DirectionalLight>() };
         light.SetDirection( kStarterSunDirection );
         light.SetColor( kStarterSunColor );
         light.SetIntensity( kStarterSunIlluminance );
@@ -331,7 +331,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto StarterWorldPreview::GetImage( renderer::rhi::IGpuDevice *device, asset::ModelHandle cube, const StarterTemplate type ) -> renderer::rhi::TextureHandle {
+    auto StarterWorldPreview::GetImage( rhi::IGpuDevice *device, asset::ModelHandle cube, const StarterTemplate type ) -> rhi::TextureHandle {
         constexpr core::u32 kPreviewWidth{ 640 };
         constexpr core::u32 kPreviewHeight{ 360 };
         if ( !mRenderer ) {
@@ -351,10 +351,10 @@ namespace mikoto::editor {
             }
             mCamera.SetViewportSize( kPreviewWidth, kPreviewHeight );
             SetStarterWorldCamera( mCamera, type );
-            auto previewRenderer{ renderer::ISceneRenderer::Create()
+            auto previewRenderer{ graphics::ISceneRenderer::Create()
                 .SetName( "Starter world preview" )
                 .SetDevice( device )
-                .SetQuality( GetPreviewQuality().SetAmbientOcclusion( renderer::AmbientOcclusionMethod::eCortao ) )
+                .SetQuality( GetPreviewQuality().SetAmbientOcclusion( graphics::AmbientOcclusionMethod::eCortao ) )
                 .Build() };
             previewRenderer->Initialize();
             mRenderer = eastl::move( previewRenderer );

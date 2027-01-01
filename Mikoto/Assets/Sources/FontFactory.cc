@@ -35,7 +35,7 @@
 namespace mikoto::asset {
 
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     static constexpr const char *kFontAssetExtension{ "mktfont" };
     static constexpr const char *kDefaultColorFont{ "Resources/Fonts/Emoji/NotoColorEmoji.ttf" };
@@ -176,7 +176,7 @@ namespace mikoto::asset {
         return entry->second;
     }
 
-    auto FontFactory::EnsureGlyphs( renderer::Font &font, eastl::span<const u32> codepoints ) -> void {
+    auto FontFactory::EnsureGlyphs( graphics::Font &font, eastl::span<const u32> codepoints ) -> void {
         MKT_BEGIN_PROFILER();
 
         const std::lock_guard lock{ mMutex };
@@ -203,7 +203,7 @@ namespace mikoto::asset {
         }
     }
 
-    auto FontFactory::AddOutlines( renderer::Font &font, eastl::span<const u32> codepoints ) -> void {
+    auto FontFactory::AddOutlines( graphics::Font &font, eastl::span<const u32> codepoints ) -> void {
         eastl::vector<u32> own{};
         eastl::vector<u32> foreign{};
 
@@ -224,7 +224,7 @@ namespace mikoto::asset {
         }
     }
 
-    auto FontFactory::AddFallbacks( renderer::Font &font, eastl::span<const u32> codepoints ) -> void {
+    auto FontFactory::AddFallbacks( graphics::Font &font, eastl::span<const u32> codepoints ) -> void {
         for ( const auto &path: font.mFallbackPaths ) {
             auto fallback{ GetFallbackFont( path ) };
 
@@ -259,7 +259,7 @@ namespace mikoto::asset {
         }
     }
 
-    auto FontFactory::AddColorGlyphs( renderer::Font &font, eastl::span<const u32> codepoints ) -> void {
+    auto FontFactory::AddColorGlyphs( graphics::Font &font, eastl::span<const u32> codepoints ) -> void {
         eastl::vector<text::ColorGlyphRequest> missing{};
         const auto request{ [&]( eastl::span<const u32> sequence ) {
             // Until it is drawn, and for good if the font can't draw it, the sequence has no glyph.
@@ -304,7 +304,7 @@ namespace mikoto::asset {
         }
     }
 
-    auto FontFactory::AddPage( renderer::Font &font, const text::GlyphPageData &page ) -> void {
+    auto FontFactory::AddPage( graphics::Font &font, const text::GlyphPageData &page ) -> void {
         if ( page.mGlyphs.empty() ) {
             return;
         }
@@ -355,7 +355,7 @@ namespace mikoto::asset {
         return texture;
     }
 
-    auto FontFactory::GetOutline( renderer::Font &font, u32 codepoint ) -> text::GlyphOutline {
+    auto FontFactory::GetOutline( graphics::Font &font, u32 codepoint ) -> text::GlyphOutline {
         const std::lock_guard lock{ mMutex };
 
         if ( font.mFace->GetGlyphIndex( codepoint ) != 0 || codepoint == kMissingGlyph ) {
@@ -371,7 +371,7 @@ namespace mikoto::asset {
         return {};
     }
 
-    auto FontFactory::DrawSample( renderer::Font &font, u32 pixelSize ) -> rhi::TextureHandle {
+    auto FontFactory::DrawSample( graphics::Font &font, u32 pixelSize ) -> rhi::TextureHandle {
         const std::lock_guard lock{ mMutex };
 
         // Drawing sets a size on the face, which the outlines don't use.

@@ -21,8 +21,8 @@
 #include <ImGui/ImGuiWidget.hh>
 #include <Text/LocalizationService.hh>
 
-#include <Renderer/Core/WorldRenderState.hh>
-#include <Renderer/ReflectionProbes/ReflectionProbeWorld.hh>
+#include <Graphics/Core/WorldRenderState.hh>
+#include <Graphics/Modules/ReflectionProbeWorld.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/Components/CoreComponents.hh>
@@ -77,10 +77,10 @@ namespace mikoto::editor {
     // scene's.
     static auto DrawBake( scene::World &world, scene::ReflectionProbeComponent &probe, core::u64 id ) -> void {
         const auto *probes{ world.GetRenderState()->FindReflectionProbes() };
-        const auto state{ probes ? probes->GetBakeState( id ) : renderer::ReflectionProbeBakeState::eMissing };
+        const auto state{ probes ? probes->GetBakeState( id ) : graphics::ReflectionProbeBakeState::eMissing };
         const bool saved{ !world.GetSourcePath().IsEmpty() };
 
-        ImGui::BeginDisabled( !saved || state == renderer::ReflectionProbeBakeState::eBaking );
+        ImGui::BeginDisabled( !saved || state == graphics::ReflectionProbeBakeState::eBaking );
 
         if ( ImGui::Button( string::Format( "{} {}", ICON_MD_SAVE, MKT_LOC( "reflection_probe_bake" ) ).c_str() ) ) {
             probe.RequestBake();
@@ -112,10 +112,10 @@ namespace mikoto::editor {
         }
 
         switch ( state ) {
-            case renderer::ReflectionProbeBakeState::eMissing: line( "reflection_probe_bake_missing", true ); break;
-            case renderer::ReflectionProbeBakeState::eOutOfDate: line( "reflection_probe_bake_out_of_date", true ); break;
-            case renderer::ReflectionProbeBakeState::eBaking: line( "reflection_probe_bake_running", false ); break;
-            case renderer::ReflectionProbeBakeState::eSaved: line( "reflection_probe_bake_saved", false ); break;
+            case graphics::ReflectionProbeBakeState::eMissing: line( "reflection_probe_bake_missing", true ); break;
+            case graphics::ReflectionProbeBakeState::eOutOfDate: line( "reflection_probe_bake_out_of_date", true ); break;
+            case graphics::ReflectionProbeBakeState::eBaking: line( "reflection_probe_bake_running", false ); break;
+            case graphics::ReflectionProbeBakeState::eSaved: line( "reflection_probe_bake_saved", false ); break;
         }
     }
 

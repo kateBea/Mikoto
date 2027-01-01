@@ -26,7 +26,7 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Renderer/Terrain/TerrainBrush.hh>
+#include <Graphics/Modules/TerrainEditing.hh>
 
 namespace mikoto::editor {
     struct EditorState;
@@ -41,13 +41,13 @@ namespace mikoto::editor {
     inline constexpr core::f32 kSmallestTerrainBrush{ 0.1f };
     inline constexpr core::f32 kLargestTerrainBrush{ 1000.0f };
 
-    MKT_NODISCARD auto GetTerrainToolOption( renderer::TerrainTool tool ) -> TerrainOption;
-    MKT_NODISCARD auto GetTerrainShapeOption( renderer::TerrainBrushShape shape ) -> TerrainOption;
-    MKT_NODISCARD auto GetTerrainFalloffOption( renderer::TerrainFalloff falloff ) -> TerrainOption;
+    MKT_NODISCARD auto GetTerrainToolOption( graphics::TerrainTool tool ) -> TerrainOption;
+    MKT_NODISCARD auto GetTerrainShapeOption( graphics::TerrainBrushShape shape ) -> TerrainOption;
+    MKT_NODISCARD auto GetTerrainFalloffOption( graphics::TerrainFalloff falloff ) -> TerrainOption;
 
     /** Every erosion setting, for the brushes and for erosion layers: the common ones, then the rare ones. */
-    auto DrawTerrainErosion( renderer::SlideErosionSettings &settings, bool isRare ) -> void;
-    auto DrawTerrainErosion( renderer::WaterErosionSettings &settings, bool isRare ) -> void;
+    auto DrawTerrainErosion( graphics::SlideErosionSettings &settings, bool isRare ) -> void;
+    auto DrawTerrainErosion( graphics::WaterErosionSettings &settings, bool isRare ) -> void;
 
     /** Edits what the terrain tools and their brush do. */
     class TerrainBrushInspector final {

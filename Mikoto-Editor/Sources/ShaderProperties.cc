@@ -30,8 +30,8 @@
 #include <ImGui/Theme.hh>
 #include <ImGui/Utility.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/UserShaders/UserShader.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Modules/UserShaderWorld.hh>
 
 #include <Text/LocalizationService.hh>
 
@@ -279,7 +279,7 @@ namespace mikoto::editor {
     }
 
     static auto DrawScreenEffect( material::PostProcessMaterial &material, EditorState &state ) -> bool {
-        auto *shaders{ renderer::RenderSystem::Get().GetUserShaders() };
+        auto *shaders{ graphics::RenderSystem::Get().GetUserShaders() };
 
         if ( !shaders ) {
             ImGui::TextWrapped( "%s", MKT_LOC( "shader_not_with_this_graphics_api" ).c_str() );
@@ -293,10 +293,10 @@ namespace mikoto::editor {
             const auto shader{ shaders->Load( settings.mShader ) };
             const auto &reflection{ shader->GetReflection() };
 
-            if ( shader->GetState() == renderer::UserShaderState::eCompiling ) {
+            if ( shader->GetState() == graphics::UserShaderState::eCompiling ) {
                 ImGui::TextDisabled( "%s", MKT_LOC( "shader_compiling" ).c_str() );
             }
-            else if ( shader->GetState() == renderer::UserShaderState::eFailed ) {
+            else if ( shader->GetState() == graphics::UserShaderState::eFailed ) {
                 const imgui::ImGuiScopedColor color{ ImGuiCol_Text, imgui::GetColor( imgui::ThemeColor::eError ) };
                 ImGui::TextWrapped( "%s", MKT_LOC( "shader_has_errors" ).c_str() );
             }

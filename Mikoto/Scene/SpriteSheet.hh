@@ -107,10 +107,10 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetLook() const -> SpriteLook;
 
         /** The image, loaded on first use; empty until it is ready. Pixels are never compressed, which would smear them. */
-        MKT_NODISCARD auto GetTexture( SpriteLook look ) const -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto GetTexture( SpriteLook look ) const -> rhi::TextureHandle;
 
         /** The normal map of the image: a picture beside it with the same name and `_n` behind it. Empty without one, or until it is ready. */
-        MKT_NODISCARD auto GetNormals() const -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto GetNormals() const -> rhi::TextureHandle;
 
         /** The outline of what is visible of one of its frames, from 0 to 1 over the frame and Y up. */
         MKT_NODISCARD auto GetOutline( const SpriteFrame &frame ) const -> eastl::span<const OutlineEdge>;
@@ -123,6 +123,9 @@ namespace mikoto::scene {
 
         /** Reads the sheets again whose files have changed, such as a drawing that was just saved. Looks once a second at most. */
         static auto RefreshChanged() -> void;
+
+        /** Lets go of all sheets that were read, and with them of their textures, which can't outlive the GPU Device. */
+        static auto Clear() -> void;
 
         /** Counts the sheets read, so that whoever keeps one knows when to ask again. */
         MKT_NODISCARD static auto GetRevision() -> core::u64;
@@ -150,7 +153,7 @@ namespace mikoto::scene {
 
         /** Reads the image, or draws the drawing again. @throws std::exception when it can't be read. */
         MKT_NODISCARD auto ReadPixels() const -> Pixels;
-        MKT_NODISCARD auto MakePixelTexture() const -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto MakePixelTexture() const -> rhi::TextureHandle;
         auto FindOutlines() const -> void;
 
     private:
@@ -164,7 +167,7 @@ namespace mikoto::scene {
 
         // Made here: images of drawings have no file, and pixel art stays uncompressed.
         mutable eastl::optional<Pixels> mPixels{};
-        mutable renderer::rhi::TextureHandle mPixelTexture{};
+        mutable rhi::TextureHandle mPixelTexture{};
         mutable bool mHasTriedPixels{};
 
         mutable asset::AssetHandle<asset::Texture> mNormals{};

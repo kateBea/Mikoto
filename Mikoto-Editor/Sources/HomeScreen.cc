@@ -304,7 +304,7 @@ namespace mikoto::editor {
         mIsLoaded = true;
     }
 
-    auto HomeScreen::GetPicture( const filesystem::Path &file ) -> renderer::rhi::TextureHandle {
+    auto HomeScreen::GetPicture( const filesystem::Path &file ) -> rhi::TextureHandle {
         const eastl::string key{ file.GetC_Str() };
 
         if ( const auto found{ mPictures.find( key ) }; found != mPictures.end() ) {
@@ -322,7 +322,7 @@ namespace mikoto::editor {
 
     // ---------------------------------------------------------------- window
 
-    auto HomeScreen::Draw( renderer::rhi::IGpuDevice *device, const ImVec2 position, const ImVec2 size, const bool hasWorkspace ) -> HomeAction {
+    auto HomeScreen::Draw( rhi::IGpuDevice *device, const ImVec2 position, const ImVec2 size, const bool hasWorkspace ) -> HomeAction {
         MKT_BEGIN_PROFILER();
 
         // Textures let go of during the last frame have been drawn for the last time.
@@ -679,7 +679,7 @@ namespace mikoto::editor {
     }
 
     // A large picture with text over its lower part.
-    static auto DrawHero( ImDrawList &draw, const ImVec2 &corner, const ImVec2 &size, const renderer::rhi::TextureHandle &picture, const eastl::string &title, const eastl::string &text,
+    static auto DrawHero( ImDrawList &draw, const ImVec2 &corner, const ImVec2 &size, const rhi::TextureHandle &picture, const eastl::string &title, const eastl::string &text,
         const f32 textWidth ) -> void {
         const auto unit{ GetUnit() };
         const auto rounding{ kRounding * unit };

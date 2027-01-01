@@ -14,7 +14,7 @@
 
 // A color for each stop around middle grey, as the monitors of film cameras have them: what looks
 // right is grey, middle grey itself is green, skin in full light is pink, what is about to lose its
-// detail is violet or red. Matches renderer::GetExposureColor.
+// detail is violet or red. Matches graphics::GetExposureColor.
 
 #pragma once
 

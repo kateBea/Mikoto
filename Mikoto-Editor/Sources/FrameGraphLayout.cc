@@ -25,7 +25,7 @@
 
 namespace mikoto::editor {
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     static constexpr u32 kNone{ FGSnapshotResource::kNone };
 

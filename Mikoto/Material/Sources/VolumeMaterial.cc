@@ -102,7 +102,7 @@ namespace mikoto::material {
     // counts must match 1..256-axis dimensions and values must be finite. Failed
     // imports retain the previous material. Runtime grids are self-contained; recipes
     // need their source assets to rebake.
-    static auto EncodeCloudVoxels( const eastl::vector<renderer::CloudVoxel> &values ) -> yaml::Binary {
+    static auto EncodeCloudVoxels( const eastl::vector<graphics::CloudVoxel> &values ) -> yaml::Binary {
         std::vector<unsigned char> bytes{};
         const auto write{ [&]( u32 value ) {
             for ( u32 shift{}; shift < 32; shift += 8 ) {
@@ -111,7 +111,7 @@ namespace mikoto::material {
         } };
         write( 0x31444c43u );// CLD1, little-endian IEEE float32 channels.
         write( static_cast<u32>( values.size() ) );
-        const auto empty{ []( const renderer::CloudVoxel &v ) {
+        const auto empty{ []( const graphics::CloudVoxel &v ) {
             return v.mProfile == 0 && v.mDetailType == 0 && v.mDensityScale == 0;
         } };
         for ( usize i{}; i < values.size(); ) {
@@ -140,7 +140,7 @@ namespace mikoto::material {
         return yaml::Binary{ std::move( bytes ) };
     }
 
-    static auto DecodeCloudVoxels( const yaml::Node &node, u64 count ) -> eastl::vector<renderer::CloudVoxel> {
+    static auto DecodeCloudVoxels( const yaml::Node &node, u64 count ) -> eastl::vector<graphics::CloudVoxel> {
         if ( !node.IsScalar() || node.Scalar().size() > ( count * 16 + 16 ) * 2 ) {
             MKT_THROW_RUNTIME_ERROR( "Cloud voxel encoding exceeds its declared grid budget." );
         }
@@ -168,7 +168,7 @@ namespace mikoto::material {
         for ( usize i{}; i < size - 4; ++i ) {
             checksum = ( checksum ^ bytes[i] ) * 16777619u;
         }
-        eastl::vector<renderer::CloudVoxel> result( static_cast<usize>( count ) );
+        eastl::vector<graphics::CloudVoxel> result( static_cast<usize>( count ) );
         usize written{};
         while ( written < count ) {
             const u32 token{ read() }, length{ token & 0x7fffffffu };
@@ -233,15 +233,15 @@ namespace mikoto::material {
     auto VolumeMaterial::GetDensityGrid() const -> const eastl::vector<f32> & {
         return mDensityGrid;
     }
-    auto VolumeMaterial::GetCloudGrid() const -> const eastl::vector<renderer::CloudVoxel> & {
+    auto VolumeMaterial::GetCloudGrid() const -> const eastl::vector<graphics::CloudVoxel> & {
         return mCloudGrid;
     }
 
-    auto VolumeMaterial::SetCloudAuthoring( const renderer::CloudAuthoringDescription &description ) -> void {
+    auto VolumeMaterial::SetCloudAuthoring( const graphics::CloudAuthoringDescription &description ) -> void {
         mCloudAuthoring = description;
     }
 
-    auto VolumeMaterial::GetCloudAuthoring() const -> const renderer::CloudAuthoringDescription & {
+    auto VolumeMaterial::GetCloudAuthoring() const -> const graphics::CloudAuthoringDescription & {
         return mCloudAuthoring;
     }
 
@@ -256,7 +256,7 @@ namespace mikoto::material {
             MKT_THROW_INVALID_ARGUMENT( "Unknown volume density model." );
         }
 
-        if ( as<u32>( settings.mCloudForm ) > as<u32>( renderer::CloudForm::eCirrus ) ) {
+        if ( as<u32>( settings.mCloudForm ) > as<u32>( graphics::CloudForm::eCirrus ) ) {
             MKT_THROW_INVALID_ARGUMENT( "Unknown cloud form." );
         }
 
@@ -303,7 +303,7 @@ namespace mikoto::material {
         mGridHash = VolumeGridHash( mDensityGrid.data(), mDensityGrid.size() * sizeof( f32 ) );
     }
 
-    auto VolumeMaterial::SetCloudGrid( glm::uvec3 dimensions, const eastl::vector<renderer::CloudVoxel> &values ) -> void {
+    auto VolumeMaterial::SetCloudGrid( glm::uvec3 dimensions, const eastl::vector<graphics::CloudVoxel> &values ) -> void {
         const u64 count{ u64( dimensions.x ) * dimensions.y * dimensions.z };
         if ( glm::any( glm::lessThan( dimensions, glm::uvec3{ 1 } ) ) ||
              glm::any( glm::greaterThan( dimensions, glm::uvec3{ 256 } ) ) || count != values.size() ) {
@@ -321,12 +321,12 @@ namespace mikoto::material {
             // General fog/media consumers retain a bounded scalar fallback.
             mDensityGrid[i] = voxel.mProfile * voxel.mDensityScale;
         }
-        mGridHash = VolumeGridHash( mCloudGrid.data(), mCloudGrid.size() * sizeof( renderer::CloudVoxel ) );
+        mGridHash = VolumeGridHash( mCloudGrid.data(), mCloudGrid.size() * sizeof( graphics::CloudVoxel ) );
     }
 
-    auto VolumeMaterial::ImportDensityGrid( const filesystem::Path &filename, const renderer::CloudVolumeImportSettings &options ) -> void {
+    auto VolumeMaterial::ImportDensityGrid( const filesystem::Path &filename, const graphics::CloudVolumeImportSettings &options ) -> void {
         if ( filename.IsExtension( ".vdb" ) || filename.IsExtension( ".tga" ) ) {
-            const auto imported{ filename.IsExtension( ".vdb" ) ? renderer::CloudVolumeIO::ImportVdb( filename, options ) : renderer::CloudVolumeIO::ImportSlices( filename, options ) };
+            const auto imported{ filename.IsExtension( ".vdb" ) ? graphics::CloudVolumeIO::ImportVdb( filename, options ) : graphics::CloudVolumeIO::ImportSlices( filename, options ) };
             SetCloudGrid( imported.mGrid.mDimensions, imported.mGrid.mVoxels );
             auto settings{ GetSettings() };
             settings.mDensityModel = VolumeDensityModel::eDensityGrid;
@@ -339,7 +339,7 @@ namespace mikoto::material {
 
     auto VolumeMaterial::ImportDensityGrid( const filesystem::Path &filename ) -> void {
         if ( filename.IsExtension( ".vdb" ) || filename.IsExtension( ".tga" ) ) {
-            ImportDensityGrid( filename, renderer::CloudVolumeImportSettings{} );
+            ImportDensityGrid( filename, graphics::CloudVolumeImportSettings{} );
             return;
         }
         const auto file{ filesystem::FileHandle::New( filename ) };
@@ -362,7 +362,7 @@ namespace mikoto::material {
             return;
         }
         if ( version == 2 ) {
-            eastl::vector<renderer::CloudVoxel> voxels{};
+            eastl::vector<graphics::CloudVoxel> voxels{};
             voxels.reserve( values.size() );
             for ( const auto &value: values ) {
                 if ( !value.IsSequence() || value.size() != 3 ) {
@@ -484,7 +484,7 @@ namespace mikoto::material {
         s.mCloudFormationScale = node["CloudFormationScale"].as<f32>( s.mCloudFormationScale );
         s.mCloudFormationVariation = node["CloudFormationVariation"].as<f32>( s.mCloudFormationVariation );
         s.mOctaves = node["Octaves"].as<u32>( s.mOctaves );
-        s.mCloudForm = as<renderer::CloudForm>( node["CloudForm"].as<u32>( as<u32>( s.mCloudForm ) ) );
+        s.mCloudForm = as<graphics::CloudForm>( node["CloudForm"].as<u32>( as<u32>( s.mCloudForm ) ) );
         s.mWeatherScale = node["WeatherScale"].as<f32>( s.mWeatherScale );
         s.mCoverageVariation = node["CoverageVariation"].as<f32>( s.mCoverageVariation );
         s.mCloudTypeVariation = node["CloudTypeVariation"].as<f32>( s.mCloudTypeVariation );
@@ -495,7 +495,7 @@ namespace mikoto::material {
         SetSettings( s );
 
         if ( const auto authoring{ node["CloudAuthoring"] } ) {
-            renderer::CloudAuthoringDescription recipe{};
+            graphics::CloudAuthoringDescription recipe{};
             recipe.mResolution = authoring["Resolution"].as<u32>( recipe.mResolution );
             if ( const auto size{ authoring["Dimensions"] } ) {
                 if ( !size.IsSequence() || size.size() != 3 ) {
@@ -510,10 +510,10 @@ namespace mikoto::material {
                 MKT_THROW_RUNTIME_ERROR( "Cloud authoring layer stack must contain at most 32 entries." );
             }
             for ( const auto &entry: layers ) {
-                renderer::CloudAuthoringLayer layer{};
+                graphics::CloudAuthoringLayer layer{};
                 layer.mEnabled = entry["Enabled"].as<bool>( true );
-                layer.mSource = as<renderer::CloudLayerSource>( entry["Source"].as<u32>( 0 ) );
-                layer.mOperation = as<renderer::CloudLayerOperation>( entry["Operation"].as<u32>( 0 ) );
+                layer.mSource = as<graphics::CloudLayerSource>( entry["Source"].as<u32>( 0 ) );
+                layer.mOperation = as<graphics::CloudLayerOperation>( entry["Operation"].as<u32>( 0 ) );
                 layer.mOffset = ReadVolumeVector( entry["Offset"], layer.mOffset );
                 layer.mScale = ReadVolumeVector( entry["Scale"], layer.mScale );
                 layer.mRotation = ReadVolumeVector( entry["Rotation"], layer.mRotation );
@@ -528,14 +528,14 @@ namespace mikoto::material {
                     layer.mImport.mMaxResolution = import["Resolution"].as<u32>( 256 );
                     layer.mImport.mDetailType = import["DetailType"].as<f32>( .75f );
                     layer.mImport.mProfileDepth = import["ProfileDepth"].as<f32>( .08f );
-                    layer.mImport.mSliceLayout = as<renderer::CloudSliceLayout>( import["SliceLayout"].as<u32>( 0 ) );
+                    layer.mImport.mSliceLayout = as<graphics::CloudSliceLayout>( import["SliceLayout"].as<u32>( 0 ) );
                 }
                 const auto asset{ entry["Asset"].as<std::string>( "" ) };
                 if ( !asset.empty() ) {
                     layer.mAssetPath = asset.c_str();
                 }
                 if ( const auto fluid{ entry["Fluid"] } ) {
-                    layer.mFluid.mCloudForm = as<renderer::CloudForm>( fluid["CloudForm"].as<u32>( as<u32>( layer.mFluid.mCloudForm ) ) );
+                    layer.mFluid.mCloudForm = as<graphics::CloudForm>( fluid["CloudForm"].as<u32>( as<u32>( layer.mFluid.mCloudForm ) ) );
                     layer.mFluid.mResolution = fluid["Resolution"].as<u32>( layer.mFluid.mResolution );
                     layer.mFluid.mSteps = fluid["Steps"].as<u32>( layer.mFluid.mSteps );
                     layer.mFluid.mSeed = fluid["Seed"].as<u32>( layer.mFluid.mSeed );
@@ -642,7 +642,7 @@ namespace mikoto::material {
                 candidate->SetCloudGrid( size, DecodeCloudVoxels( node["CloudVoxelData"], u64( size.x ) * size.y * size.z ) );
             }
             else if ( cloudGrid ) {
-                eastl::vector<renderer::CloudVoxel> voxels{};
+                eastl::vector<graphics::CloudVoxel> voxels{};
                 voxels.reserve( values.size() );
                 for ( const auto &value: values ) {
                     if ( !value.IsSequence() || value.size() != 3 ) {

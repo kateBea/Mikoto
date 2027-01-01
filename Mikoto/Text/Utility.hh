@@ -107,7 +107,7 @@ namespace mikoto::text {
      * @param top The top of the text, in pixels.
      * @param size The font size, in pixels.
      */
-    MKT_NODISCARD auto SnapToPixelRow( const renderer::Font& font, core::f32 top, core::f32 size ) -> core::f32;
+    MKT_NODISCARD auto SnapToPixelRow( const graphics::Font& font, core::f32 top, core::f32 size ) -> core::f32;
 
     /**
      * Extracts editable text placement from a model matrix.
@@ -169,7 +169,7 @@ namespace mikoto::text {
      * @param maxGlyphs Maximum number of emitted glyph quads.
      */
     template<typename Point>
-    auto LayoutTextInto( const renderer::Font& font, std::span<const Point> codepoints,
+    auto LayoutTextInto( const graphics::Font& font, std::span<const Point> codepoints,
                          const LayoutOptions& options, TextLayout& result, core::usize maxGlyphs = 65536 ) -> void {
         MKT_BEGIN_PROFILER();
         // Reuse glyph capacity, resetting all other layout state. Final GPU
@@ -224,7 +224,7 @@ namespace mikoto::text {
             if ( cp < 32 || cp == 0x7F ) {
                 continue;
             }
-            const renderer::FontGlyph* glyph{};
+            const graphics::FontGlyph* glyph{};
             if ( IsEmojiBase( cp ) ) {
                 eastl::array<core::u32, kMaxEmojiSequence> sequence{};
                 const auto available{ eastl::min( sequence.size(), codepoints.size() - i ) };
@@ -267,7 +267,7 @@ namespace mikoto::text {
                 continue;
             }
 
-            if ( previous && glyph->mImageType == renderer::GlyphImageType::eOutline ) {
+            if ( previous && glyph->mImageType == graphics::GlyphImageType::eOutline ) {
                 x += font.GetKerning( previous, cp ) * options.mSize;
             }
 
@@ -286,7 +286,7 @@ namespace mikoto::text {
                     size } );
             }
             x += glyph->mAdvance * options.mSize + options.mLetterSpacing;
-            previous = glyph->mImageType == renderer::GlyphImageType::eOutline ? cp : 0;
+            previous = glyph->mImageType == graphics::GlyphImageType::eOutline ? cp : 0;
             hasCharacter = true;
         }
         finishLine();
@@ -308,7 +308,7 @@ namespace mikoto::text {
      * @param maxGlyphs Maximum number of emitted glyph quads.
      * @returns Layout for the supplied text and options.
      */
-    auto LayoutText( const renderer::Font& font, std::span<const core::u32> codepoints, const LayoutOptions& options, core::usize maxGlyphs = 65536 ) -> TextLayout;
+    auto LayoutText( const graphics::Font& font, std::span<const core::u32> codepoints, const LayoutOptions& options, core::usize maxGlyphs = 65536 ) -> TextLayout;
 
     /**
      * Computes glyph placement, bounds and missing-glyph statistics.
@@ -318,7 +318,7 @@ namespace mikoto::text {
      * @param maxGlyphs Maximum number of emitted glyph quads.
      * @returns Layout for the supplied text and options.
      */
-    auto LayoutText( const renderer::Font& font, const UnicodeString& contents, const LayoutOptions& options, core::usize maxGlyphs = 65536 ) -> TextLayout;
+    auto LayoutText( const graphics::Font& font, const UnicodeString& contents, const LayoutOptions& options, core::usize maxGlyphs = 65536 ) -> TextLayout;
 
 }// namespace mikoto::text
 

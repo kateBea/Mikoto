@@ -31,8 +31,8 @@
 #include <Filesystem/FileSystem.hh>
 #include <Filesystem/Path.hh>
 
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Types.hh>
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Types.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/World.hh>
@@ -67,24 +67,24 @@ namespace mikoto::editor {
     /** A folder of icons. Each is loaded the first time it is asked for. */
     class IconSet final {
     public:
-        IconSet( renderer::rhi::IGpuDevice &device, const std::filesystem::path &folder );
+        IconSet( rhi::IGpuDevice &device, const std::filesystem::path &folder );
 
         /** The texture of "<name>.png". Empty when it can't be loaded, which is logged once. */
-        MKT_NODISCARD auto GetTexture( eastl::string_view name ) -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto GetTexture( eastl::string_view name ) -> rhi::TextureHandle;
 
         /** Uploads the icons that were asked for the first time, all at once. After drawing with them, each frame. */
         auto SubmitUploads() -> void;
 
     private:
-        MKT_NODISCARD auto LoadIcon( const filesystem::Path &path ) -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto LoadIcon( const filesystem::Path &path ) -> rhi::TextureHandle;
 
     private:
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
         asset::TextureUploader mUploads;
         std::filesystem::path mFolder{};
 
         // Textures, not ImGui's IDs of them: an ID that goes unused for some frames is given up.
-        ankerl::unordered_dense::map<eastl::string, renderer::rhi::TextureHandle> mTextures{};
+        ankerl::unordered_dense::map<eastl::string, rhi::TextureHandle> mTextures{};
     };
 }// namespace mikoto::editor
 

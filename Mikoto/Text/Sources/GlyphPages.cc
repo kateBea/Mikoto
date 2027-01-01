@@ -112,9 +112,9 @@ namespace mikoto::text {
         slughorn::Atlas atlas{};
 
         for ( const auto codepoint: codepoints ) {
-            const auto index{ codepoint == renderer::kMissingGlyph ? 0u : face.GetGlyphIndex( codepoint ) };
+            const auto index{ codepoint == graphics::kMissingGlyph ? 0u : face.GetGlyphIndex( codepoint ) };
 
-            if ( ( index == 0 && codepoint != renderer::kMissingGlyph ) || FT_Load_Glyph( source, index, FT_LOAD_NO_SCALE | FT_LOAD_NO_BITMAP ) != 0 ) {
+            if ( ( index == 0 && codepoint != graphics::kMissingGlyph ) || FT_Load_Glyph( source, index, FT_LOAD_NO_SCALE | FT_LOAD_NO_BITMAP ) != 0 ) {
                 continue;
             }
 
@@ -272,7 +272,7 @@ namespace mikoto::text {
 
             auto &glyph{ page.mGlyphs.emplace_back() };
             glyph.mKey = request.mGlyphKey;
-            glyph.mImageType = renderer::GlyphImageType::eColor;
+            glyph.mImageType = graphics::GlyphImageType::eColor;
             glyph.mAdvance = static_cast<f32>( slot.advance.x ) / ( kFixedPixel * em );
             glyph.mBounds = { lower / em, ( lower + size ) / em };
             glyph.mImageBounds = { corner, corner + size };

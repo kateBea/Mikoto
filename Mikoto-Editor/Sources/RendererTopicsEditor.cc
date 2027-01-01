@@ -21,16 +21,17 @@
 #include <Application/RenderOutputViews.hh>
 #include <Application/RendererTopics.hh>
 
-#include <Renderer/Core/OutlineSet.hh>
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
-#include <Renderer/Passes/CrashTest.hh>
-#include <Renderer/RayTracing/RayScenePartitions.hh>
-#include <Renderer/VirtualGeometry/VirtualRayGeometry.hh>
+#include <FrameGraph/RayScenePartitions.hh>
+
+#include <Graphics/Core/FrameDebugger.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Modules/OutlineSet.hh>
+#include <Graphics/Modules/RayTracingModule.hh>
+#include <Graphics/Modules/VirtualGeometryWorld.hh>
 
 namespace mikoto::editor {
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     static constexpr SettingRange kGridCell{
         .mMinimum = 0.01f,

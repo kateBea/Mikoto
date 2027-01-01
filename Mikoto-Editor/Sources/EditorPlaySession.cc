@@ -85,11 +85,12 @@
 #include <Platform/CoreEvents.hh>
 #include <Platform/InputSystem.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Core/WorldRenderState.hh>
-#include <Renderer/Gui/CanvasInput.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Utility.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Core/WorldRenderState.hh>
+#include <Graphics/Modules/CanvasStream.hh>
+
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Utility.hh>
 
 #include <Scene/GameView.hh>
 #include <Scene/Components/AudioRuntime.hh>
@@ -122,7 +123,7 @@ namespace mikoto::editor {
 
     // The game view shares the editor's quality settings but none of its view options or
     // diagnostics, except the renderer info and GPU overlays, which follow the editor's switches.
-    static auto GetGameViewSettings( renderer::SceneRenderSettings settings, const EditorState &state ) -> renderer::SceneRenderSettings {
+    static auto GetGameViewSettings( graphics::SceneRenderSettings settings, const EditorState &state ) -> graphics::SceneRenderSettings {
         settings.mVisualizeFrustum = false;
         settings.mVisualizeCascades = false;
 
@@ -142,8 +143,8 @@ namespace mikoto::editor {
     using namespace mikoto::core;
     using namespace mikoto::scene;
     using namespace mikoto::platform;
-    using namespace mikoto::renderer;
-    using namespace mikoto::renderer::rhi;
+    using namespace mikoto::graphics;
+    using namespace mikoto::rhi;
 
     MKT_NODISCARD static auto GetPlayerName( const core::u32 index ) -> eastl::string {
         return string::Format( "{} {}", MKT_LOC( "play_with_player" ), index + 1 );
@@ -212,7 +213,7 @@ namespace mikoto::editor {
             guest.mWorld->SetFocus( false );
             guest.mRenderer = ISceneRenderer::Create()
                 .SetName( GetPlayerName( index ) )
-                .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
+                .SetDevice( graphics::RenderSystem::Get()->GetGpuDevice() )
                 .SetQuality( mContext.mEditorRenderer->GetQuality() )
                 .SetFlags( kGameViewFlags )
                 .Build();
@@ -285,10 +286,10 @@ namespace mikoto::editor {
         return renderer.IsRenderAvailable();
     }
 
-    auto EditorPlaySession::RenderGuests( renderer::SceneRenderSettings settings ) -> void {
+    auto EditorPlaySession::RenderGuests( graphics::SceneRenderSettings settings ) -> void {
         // The numbers over the picture are the first view's.
         settings.mView.mInfoOverlay = false;
-        settings.mView.mGpuOverlay = renderer::GpuOverlayDetail::eOff;
+        settings.mView.mGpuOverlay = graphics::GpuOverlayDetail::eOff;
 
         for ( auto &guest: mContext.mEditorState->mPlayGuests ) {
             if ( !eastl::exchange( guest->mIsRequested, false ) || !guest->mHasCamera || !guest->mRenderer ) {

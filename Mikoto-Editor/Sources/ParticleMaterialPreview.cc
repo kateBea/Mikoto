@@ -31,13 +31,13 @@
 
 namespace mikoto::editor {
 
-    ParticleMaterialPreview::ParticleMaterialPreview( renderer::rhi::IGpuDevice *device, const asset::ModelHandle &ground ) {
+    ParticleMaterialPreview::ParticleMaterialPreview( rhi::IGpuDevice *device, const asset::ModelHandle &ground ) {
         mScene = eastl::make_unique<scene::World>( "Particle Material Preview" );
 
         auto *simulator{ mScene->CreateActor( "Preview emitter" ) };
         mSimulator = simulator->Get();
         simulator->AddComponent<particles::ParticleSimulatorComponent>();
-        simulator->GetComponent<scene::TransformComponent>().SetTranslation( { 0, renderer::kPreviewStageElevation, 0 } );
+        simulator->GetComponent<scene::TransformComponent>().SetTranslation( { 0, graphics::kPreviewStageElevation, 0 } );
 
         if ( ground ) {
             auto *entity{ mScene->CreateActor( scene::ActorCreateInfo{ .mName = "Preview ground", .mModel = ground } ) };
@@ -58,7 +58,7 @@ namespace mikoto::editor {
             // Normalize the imported cube and recenter it, as the particle editor does.
             // The receiving surface stays 1 cm below the raised emitter, above the grid.
             entity->GetComponent<scene::TransformComponent>().SetTransform(
-                glm::translate( core::float4x4{ 1 }, core::float3{ 0, renderer::kPreviewStageElevation - .06f, 0 } ) *
+                glm::translate( core::float4x4{ 1 }, core::float3{ 0, graphics::kPreviewStageElevation - .06f, 0 } ) *
                 glm::scale( core::float4x4{ 1 }, core::float3{ 10, .1f, 10 } / size ) *
                 glm::translate( core::float4x4{ 1 }, -( minimum + maximum ) * .5f ) );
 
@@ -86,14 +86,14 @@ namespace mikoto::editor {
 
         mCamera.SetViewportSize( 1280, 720 );
 
-        mRenderer = renderer::ISceneRenderer::Create()
+        mRenderer = graphics::ISceneRenderer::Create()
                         .SetName( "Particle Material Preview" )
                         .SetDevice( device )
                         .SetQuality( GetPreviewQuality() )
-                        .SetFlags( renderer::SceneRendererFlagsBits::EnableEditorOverlays )
+                        .SetFlags( graphics::SceneRendererFlagsBits::EnableEditorOverlays )
                         .Build();
 
-        EditRendererSettings( *mRenderer, []( renderer::SceneRenderSettings &settings ) {
+        EditRendererSettings( *mRenderer, []( graphics::SceneRenderSettings &settings ) {
             settings.mView.mInfiniteGrid = true;
         } );
 
@@ -108,13 +108,13 @@ namespace mikoto::editor {
 
     auto ParticleMaterialPreview::Render(
         const particles::ParticleMaterialHandle &material,
-        const renderer::ThumbnailPreviewSettings &settings,
+        const graphics::ThumbnailPreviewSettings &settings,
         const asset::AssetHandle<asset::Texture> &environment,
         core::f32 timeStep,
         core::u32 width,
-        core::u32 height ) -> renderer::rhi::TextureHandle {
+        core::u32 height ) -> rhi::TextureHandle {
         auto &simulator{ mScene->GetRegistry().get<particles::ParticleSimulatorComponent>( mSimulator ) };
-        const auto emitterWorld{ glm::translate( core::float4x4{ 1 }, core::float3{ 0, renderer::kPreviewStageElevation, 0 } ) };
+        const auto emitterWorld{ glm::translate( core::float4x4{ 1 }, core::float3{ 0, graphics::kPreviewStageElevation, 0 } ) };
 
         if ( mMaterial != material ) {
             particles::ParticleEmitterPreset preset{};
@@ -163,7 +163,7 @@ namespace mikoto::editor {
         mCamera.SetLook( look );
         mCamera.SetExposureSettings( scene::MakePreviewExposure( settings.mExposure ) );
 
-        EditRendererSettings( *mRenderer, [&settings]( renderer::SceneRenderSettings &rendererSettings ) {
+        EditRendererSettings( *mRenderer, [&settings]( graphics::SceneRenderSettings &rendererSettings ) {
             rendererSettings.mView.mInfiniteGrid = settings.mInfiniteGrid;
         } );
 
@@ -175,22 +175,22 @@ namespace mikoto::editor {
         const auto yaw{ glm::radians( settings.mLightYaw ) };
         const auto elevation{ glm::radians( settings.mLightElevation ) };
 
-        light.SetActiveType( renderer::LightType::eDirectional );
+        light.SetActiveType( graphics::LightType::eDirectional );
 
-        auto &directional{ light.Get<renderer::DirectionalLight>() };
+        auto &directional{ light.Get<graphics::DirectionalLight>() };
         directional.SetDirection(
             glm::sin( yaw ) * glm::cos( elevation ),
             -glm::sin( elevation ),
             glm::cos( yaw ) * glm::cos( elevation ) );
         // The preview's light is in shader units ( ThumbnailPasses.hh ); lights take lux.
-        directional.SetIntensity( settings.mLightIntensity / renderer::kPhotometricScale );
+        directional.SetIntensity( settings.mLightIntensity / graphics::kPhotometricScale );
         directional.SetIsShadowCaster( settings.mShadows );
 
         mCamera.SetViewportSize( width, height );
 
         const auto cameraYaw{ glm::radians( settings.mYaw ) };
         const auto pitch{ glm::radians( settings.mPitch ) };
-        const core::float3 target{ 0, renderer::kPreviewStageElevation + 1.0f, 0 };
+        const core::float3 target{ 0, graphics::kPreviewStageElevation + 1.0f, 0 };
         const core::float3 cameraOffset{
             glm::sin( cameraYaw ) * glm::cos( pitch ),
             glm::sin( pitch ),

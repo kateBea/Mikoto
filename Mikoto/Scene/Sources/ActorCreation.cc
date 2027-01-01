@@ -28,7 +28,7 @@
 #include <Logging/Assert.hh>
 #include <Logging/Logger.hh>
 
-#include <Renderer/Core/LightUnits.hh>
+#include <Graphics/Core/Light.hh>
 
 #include <Scene/Utility.hh>
 #include <Scene/Actor.hh>
@@ -100,7 +100,7 @@ namespace mikoto::scene {
         try {
 
             if ( createInfo.mEntityType == ActorType::eLight ) {
-                if ( createInfo.mLightType == renderer::LightType::eSkyLight ) {
+                if ( createInfo.mLightType == graphics::LightType::eSkyLight ) {
                     // Sky lighting has its own authoring component; the punctual-light
                     // component cannot expose its atmosphere, HDRI or occlusion settings.
                     result->AddComponent<SkyLightComponent>();
@@ -259,26 +259,26 @@ namespace mikoto::scene {
         const core::f32 radius{ imported.mLightRange > 0.0f ? imported.mLightRange : unboundedLightRadius };
 
         switch ( imported.mLightType ) {
-            case renderer::LightType::eDirectional: {
-                auto& light{ component.Get<renderer::DirectionalLight>() };
+            case graphics::LightType::eDirectional: {
+                auto& light{ component.Get<graphics::DirectionalLight>() };
                 configure( light, imported.mLightIntensity );
                 light.SetDirection( 0.0f, 0.0f, -1.0f );
                 light.SetAngularRadius( 0.0f );
                 break;
             }
-            case renderer::LightType::ePoint: {
-                auto& light{ component.Get<renderer::PointLight>() };
-                configure( light, renderer::CandelaToLuminousPower( imported.mLightIntensity ) );
+            case graphics::LightType::ePoint: {
+                auto& light{ component.Get<graphics::PointLight>() };
+                configure( light, graphics::CandelaToLuminousPower( imported.mLightIntensity ) );
                 light.SetRadius( radius );
                 light.SetSourceRadius( 0.0f );
                 break;
             }
-            case renderer::LightType::eSpot: {
-                auto& light{ component.Get<renderer::SpotLight>() };
+            case graphics::LightType::eSpot: {
+                auto& light{ component.Get<graphics::SpotLight>() };
                 light.SetDirection( 0.0f, 0.0f, -1.0f );
                 light.SetRadius( radius );
                 light.SetConeAngles( glm::degrees( imported.mInnerConeAngle ), glm::degrees( imported.mOuterConeAngle ) );
-                configure( light, renderer::CandelaToSpotLuminousPower( imported.mLightIntensity, light.GetOuterCutOff() ) );
+                configure( light, graphics::CandelaToSpotLuminousPower( imported.mLightIntensity, light.GetOuterCutOff() ) );
                 break;
             }
             default:
@@ -399,9 +399,9 @@ namespace mikoto::scene {
 
     // The material-sharing cache must not keep a model alive after its last mesh unloads,
     // otherwise the streaming system cannot evict the model.
-    auto ActorCreation::ReleaseModels( const ankerl::unordered_dense::set<const asset::Model *> &resident ) -> void {
-        std::erase_if( mImportedMaterials, [&]( const auto &entry ) {
-            return !resident.contains( entry.first );
+    auto ActorCreation::ReleaseModels( const eastl::function<bool( const asset::Model * )> &isUnused ) -> void {
+        std::erase_if( mImportedMaterials, [&isUnused]( const auto &entry ) {
+            return isUnused( entry.first );
         } );
     }
 

@@ -20,8 +20,8 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Filesystem/Path.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Texture.hh>
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Texture.hh>
 
 namespace mikoto::editor {
 
@@ -33,14 +33,14 @@ namespace mikoto::editor {
      * @param name The texture's debug name.
      * @return The texture, or empty when the file is missing, unreadable or not RGBA8; a failure is logged.
      */
-    MKT_NODISCARD auto LoadPreviewTexture( renderer::rhi::IGpuDevice *device, const filesystem::Path &path, core::cstr name ) -> renderer::rhi::TextureHandle;
+    MKT_NODISCARD auto LoadPreviewTexture( rhi::IGpuDevice *device, const filesystem::Path &path, core::cstr name ) -> rhi::TextureHandle;
 
     /**
      * Fills [min, max] with the picture, centred and cropped to the rectangle's aspect ratio;
      * a placeholder ( a landscape icon on the frame colour ) when there is none.
      * @param corners Which corners are round; all of them without a flag.
      */
-    auto DrawPreviewImage( ImDrawList *drawList, ImVec2 min, ImVec2 max, const renderer::rhi::TextureHandle &texture, core::f32 rounding,
+    auto DrawPreviewImage( ImDrawList *drawList, ImVec2 min, ImVec2 max, const rhi::TextureHandle &texture, core::f32 rounding,
         ImDrawFlags corners = ImDrawFlags_None ) -> void;
 
     /** Darkens the lower part of a picture, so that text on it can be read. Fades out towards the top; the lower corners are round. */

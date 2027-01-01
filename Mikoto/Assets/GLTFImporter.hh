@@ -37,7 +37,7 @@ namespace mikoto::asset {
     /** Reads glTF and GLB files. */
     class GLTFImporter final : public ModelImporter {
     public:
-        explicit GLTFImporter( renderer::rhi::IGpuDevice* device );
+        explicit GLTFImporter( rhi::IGpuDevice* device );
 
         auto Import( const ModelLoadDescription& description, ImportedModel& out ) -> void override;
     };

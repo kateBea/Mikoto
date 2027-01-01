@@ -26,13 +26,13 @@
 #include <Application/RendererTools.hh>
 #include <Application/RendererTopics.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/ForwardRenderer/Passes/SunShadowModule.hh>
-#include <Renderer/RayTracing/RayTracing.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Modules/RayTracing.hh>
+#include <Graphics/Modules/ShadowMappingModule.hh>
 
 namespace mikoto::editor {
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     static constexpr f32 kLongestShadowDistance{ 700.0f };
     static constexpr f32 kShortestContactShadow{ 0.02f };
@@ -122,7 +122,7 @@ namespace mikoto::editor {
         form.Heading( "renderer_shadow_submissions" );
         form.Note( MKT_LOC( "renderer_shadow_maps_require_cast_shadows_on_the_light_up_to" ) );
         form.Block( [&] {
-            const auto &shadows{ GetDiagnostics( renderer ).GetShadowDiagnostics() };
+            const auto shadows{ ReadStatistics( renderer ).mShadows };
             DrawShadowCoverage( shadows );
             DrawShadowWork( shadows );
         } );

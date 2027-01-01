@@ -28,7 +28,7 @@
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>
 
-#include <Renderer/RayTracing/RayTracing.hh>
+#include <Graphics/Modules/RayTracing.hh>
 
 #include <Text/LocalizationService.hh>
 
@@ -47,7 +47,7 @@ namespace mikoto::editor {
     using namespace mikoto::core;
 
     // The resolutions a sequence renders at, and their names in the combo.
-    static constexpr renderer::rhi::RenderResolution kResolutions[]{ renderer::rhi::RenderResolution::e720P, renderer::rhi::RenderResolution::e1080P };
+    static constexpr rhi::RenderResolution kResolutions[]{ rhi::RenderResolution::e720P, rhi::RenderResolution::e1080P };
     static constexpr cstr kResolutionNames[]{ "1280 x 720", "1920 x 1080" };
     static constexpr i32 kDefaultResolution{ 1 };
 
@@ -98,7 +98,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto SequenceRenderPanel::GetResolution() const -> renderer::rhi::RenderResolution {
+    auto SequenceRenderPanel::GetResolution() const -> rhi::RenderResolution {
         return kResolutions[glm::clamp( mResolutionIndex, 0, static_cast<i32>( std::size( kResolutions ) ) - 1 )];
     }
 
@@ -177,11 +177,11 @@ namespace mikoto::editor {
                     mRenderer->Shutdown();
                 }
 
-                mRenderer = renderer::ISceneRenderer::Create()
+                mRenderer = graphics::ISceneRenderer::Create()
                     .SetName( "Sequence render" )
                     .SetDevice( mDevice )
-                    .SetQuality( renderer::QualityDescription{}.SetResolution( resolution ).SetAntiAliasing( renderer::AntiAliasing::eNone ) )
-                    .SetFlags( renderer::SceneRendererFlagsBits::EnableCaptures )
+                    .SetQuality( graphics::QualityDescription{}.SetResolution( resolution ).SetAntiAliasing( graphics::AntiAliasing::eNone ) )
+                    .SetFlags( graphics::SceneRendererFlagsBits::EnableCaptures )
                     .Build();
                 mRenderer->Initialize();
                 mRendererResolution = resolution;
@@ -190,7 +190,7 @@ namespace mikoto::editor {
             std::filesystem::create_directories( GetOutputFolder().GetPathTyped<std::filesystem::path>() );
 
             if ( IsVideo() ) {
-                const auto dimensions{ renderer::rhi::GetRenderDimensions( resolution ) };
+                const auto dimensions{ rhi::GetRenderDimensions( resolution ) };
                 mRecorder = eastl::make_unique<mediaplayer::VideoRecorder>( *mDevice, mediaplayer::VideoRecordDescription{
                     .mFile = GetVideoPath(),
                     .mSize = { static_cast<u32>( dimensions.x ), static_cast<u32>( dimensions.y ) },
@@ -206,14 +206,14 @@ namespace mikoto::editor {
 
         // The editor's view settings with the path tracer on and nothing after the accumulation, as
         // the Reference Renders panel does; EXR frames have the AOVs beside the beauty.
-        auto settings{ mState->mEditorRenderer ? mState->mEditorRenderer->GetSettings() : renderer::SceneRenderSettings{} };
+        auto settings{ mState->mEditorRenderer ? mState->mEditorRenderer->GetSettings() : graphics::SceneRenderSettings{} };
         settings.mQuality.mResolution = resolution;
         settings.mRayTracing.mPathTracingEnabled = true;
         settings.mRayTracing.mPathMaxSamples = static_cast<u32>( mTargetSamples );
         settings.mRayTracing.mPathSamplesPerFrame = static_cast<u32>( mSamplesPerFrame );
         settings.mRayTracing.mClustersEnabled = false;// every triangle counts here
         settings.mRayTracing.mStartsOver = true;
-        settings.mRayTracing.mPathSampleBudget = renderer::PathSampleBudget::eFixed;
+        settings.mRayTracing.mPathSampleBudget = graphics::PathSampleBudget::eFixed;
         settings.mRayTracing.mPathAovsEnabled = !IsVideo();
         settings.mDenoiser.mEnabled = false;
         settings.mView = {};
@@ -252,7 +252,7 @@ namespace mikoto::editor {
     auto SequenceRenderPanel::BeginFrame() -> void {
         if ( RendersSequence() && mState->mActiveScene ) {
             // What one actor holds of another follows the step the world has just taken.
-            const auto dimensions{ renderer::rhi::GetRenderDimensions( GetResolution() ) };
+            const auto dimensions{ rhi::GetRenderDimensions( GetResolution() ) };
             mState->mSequencePreview.Update( 0.0f );
             mState->mActiveScene->UpdateWorldTransformations();
 
@@ -276,7 +276,7 @@ namespace mikoto::editor {
         }
 
         static_cast<scene::Camera &>( mCamera ) = static_cast<const scene::Camera &>( *source );
-        const auto dimensions{ renderer::rhi::GetRenderDimensions( GetResolution() ) };
+        const auto dimensions{ rhi::GetRenderDimensions( GetResolution() ) };
         mCamera.SetViewportSize( static_cast<f32>( dimensions.x ), static_cast<f32>( dimensions.y ) );
 
         // The shutter opens a fraction s = angle / 360 of a frame before the frame's moment: the
@@ -315,7 +315,7 @@ namespace mikoto::editor {
 
         // The accumulation is read once it reaches the target; a count is only reached once the
         // path-tracing graph is up, so the request never lands on the raster graph built first.
-        const bool complete{ GetDiagnostics( *mRenderer ).GetPathSampleCount() >= static_cast<u32>( mTargetSamples ) };
+        const bool complete{ ReadStatistics( *mRenderer ).mPathSamples >= static_cast<u32>( mTargetSamples ) };
 
         if ( !IsVideo() && !mCapturing && complete && capture->RequestReferenceCapture() ) {
             mCapturing = true;
@@ -368,12 +368,12 @@ namespace mikoto::editor {
         }
     }
 
-    auto SequenceRenderPanel::WriteFrame( const renderer::ReferenceImage &image ) -> void {
+    auto SequenceRenderPanel::WriteFrame( const graphics::ReferenceImage &image ) -> void {
         const auto path{ GetFramePath( mFrame ) };
 
         try {
             asset::ExrImage exr{ .mWidth = image.mWidth, .mHeight = image.mHeight };
-            exr.AddRgb( {}, image.mRgb.data(), renderer::kReferenceChannels );
+            exr.AddRgb( {}, image.mRgb.data(), graphics::kReferenceChannels );
             AddReferenceAovLayers( exr, image );
             exr.mAttributes = {
                 { kFrameAttribute, string::Format( "{}", mFrame ) },
@@ -433,7 +433,7 @@ namespace mikoto::editor {
         ImGui::DragInt( PropertyLabel( MKT_LOC( "sequence_render_samples" ) ).c_str(), &mTargetSamples, 16.0f, 1, kMaxTargetSamples, "%d", ImGuiSliderFlags_AlwaysClamp );
 
         ImGui::SliderInt( PropertyLabel( MKT_LOC( "sequence_render_samples_per_frame" ) ).c_str(), &mSamplesPerFrame, 1,
-            static_cast<i32>( renderer::RayTracingConfiguration::kMaxPathSamplesPerFrame ), "%d", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic );
+            static_cast<i32>( graphics::RayTracingConfiguration::kMaxPathSamplesPerFrame ), "%d", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic );
 
         DrawSwitchProperty( MKT_LOC( "sequence_render_motion_blur" ), mMotionBlur );
         imgui::widget::TooltipText( MKT_LOC( "sequence_render_motion_blur_tooltip" ) );
@@ -491,13 +491,13 @@ namespace mikoto::editor {
         const auto frameOverlay{ string::Format( "{} {} / {}", MKT_LOC( "sequence_render_frame" ), mFrame + 1, frames ) };
         ImGui::ProgressBar( static_cast<f32>( mFrame ) / static_cast<f32>( frames ), { -1.0f, 0.0f }, frameOverlay.c_str() );
 
-        const auto &diagnostics{ GetDiagnostics( *mRenderer ) };
-        const auto samples{ diagnostics.GetPathSampleCount() };
+        const auto statistics{ ReadStatistics( *mRenderer ) };
+        const auto samples{ statistics.mPathSamples };
         const auto target{ static_cast<u32>( mTargetSamples ) };
         const auto sampleOverlay{ string::Format( "{} / {} spp", samples, target ) };
         ImGui::ProgressBar( static_cast<f32>( samples ) / static_cast<f32>( target ), { -1.0f, 0.0f }, sampleOverlay.c_str() );
 
-        if ( const auto &error{ diagnostics.GetRayTracingError() }; !error.empty() ) {
+        if ( const auto &error{ statistics.mRayTracingError }; !error.empty() ) {
             ImGui::TextColored( { 1.0f, 0.4f, 0.4f, 1.0f }, "%s", error.c_str() );
         }
     }

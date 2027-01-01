@@ -15,8 +15,8 @@
 #include <EASTL/string_view.h>
 #include <EASTL/unique_ptr.h>
 
-#include <Renderer/CompatibilityRenderer/CompatibilityFeature.hh>
-#include <Renderer/Core/ViewFeature.hh>
+#include <Graphics/Compatibility/CompatibilityFrameModule.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 
 #include <Scene/WorldSystem.hh>
 
@@ -32,17 +32,17 @@ namespace mikoto::particles {
 
     auto RegisterParticles() -> void {
         scene::WorldSystemRegistry::Register( kWorldSystemName, [] { return eastl::make_unique<ParticleWorldSystem>(); } );
-        renderer::ViewFeatureRegistry::Register( kViewFeatureName, []( renderer::rhi::RenderResolution resolution ) -> eastl::unique_ptr<renderer::IViewFeature> {
+        graphics::ViewFeatureRegistry::Register( kViewFeatureName, []( rhi::RenderResolution resolution ) -> eastl::unique_ptr<graphics::IViewFeature> {
             return eastl::make_unique<ParticleSimulationModule>( resolution );
         } );
-        renderer::CompatibilityFeatureRegistry::Register( kViewFeatureName, []() -> eastl::unique_ptr<renderer::ICompatibilityFeature> {
+        graphics::CompatibilityFeatureRegistry::Register( kViewFeatureName, []() -> eastl::unique_ptr<graphics::ICompatibilityFeature> {
             return eastl::make_unique<CompatibilityParticleModule>();
         } );
     }
 
     auto UnregisterParticles() -> void {
         scene::WorldSystemRegistry::Unregister( kWorldSystemName );
-        renderer::ViewFeatureRegistry::Unregister( kViewFeatureName );
-        renderer::CompatibilityFeatureRegistry::Unregister( kViewFeatureName );
+        graphics::ViewFeatureRegistry::Unregister( kViewFeatureName );
+        graphics::CompatibilityFeatureRegistry::Unregister( kViewFeatureName );
     }
 }// namespace mikoto::particles

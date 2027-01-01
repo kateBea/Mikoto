@@ -29,8 +29,8 @@
 #include <ImGui/Theme.hh>
 #include <ImGui/Utility.hh>
 
-#include <Renderer/Core/RenderContext.hh>
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderContext.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/SceneCamera.hh>
@@ -440,7 +440,7 @@ namespace mikoto::editor {
     }
 
     auto EditorCameraPanel::DrawDisplay() -> void {
-        auto *system{ renderer::RenderSystem::GetPtr() };
+        auto *system{ graphics::RenderSystem::GetPtr() };
         auto *context{ system ? system->GetContext() : nullptr };
 
         if ( !context || !imgui::widget::Section( "settings_display", true ) ) {
@@ -449,16 +449,16 @@ namespace mikoto::editor {
 
         SettingsForm form{};
         form.BeginPage( "settings_display" );
-        bool isSynchronized{ context->GetPresentMode() == renderer::rhi::PresentMode::eVSync };
+        bool isSynchronized{ context->GetPresentMode() == rhi::PresentMode::eVSync };
         auto method{ context->GetPresentMethod() };
 
         if ( form.Row( "settings_vertical_sync", true, "settings_synchronize_presentation_with_the_display_refresh_rate_applies_to_the", [&] {
                  return imgui::widget::ToggleSwitch( "##Value", isSynchronized );
              }, [] {} ) ) {
-            context->SetPresentMode( isSynchronized ? renderer::rhi::PresentMode::eVSync : renderer::rhi::PresentMode::eLowLatency );
+            context->SetPresentMode( isSynchronized ? rhi::PresentMode::eVSync : rhi::PresentMode::eLowLatency );
         }
 
-        // In the order of renderer::PresentMethod.
+        // In the order of graphics::PresentMethod.
         const eastl::array methods{
             imgui::widget::Segment{ .mName = MKT_LOC( "settings_present_method_quad" ).c_str() },
             imgui::widget::Segment{ .mName = MKT_LOC( "settings_present_method_copy" ).c_str() },
@@ -467,7 +467,7 @@ namespace mikoto::editor {
         auto index{ static_cast<usize>( method ) };
 
         if ( form.Segments( "settings_present_method", methods, index, {}, "settings_present_method_tooltip" ) ) {
-            context->SetPresentMethod( static_cast<renderer::PresentMethod>( index ) );
+            context->SetPresentMethod( static_cast<graphics::PresentMethod>( index ) );
         }
     }
 

@@ -31,7 +31,7 @@
 #include <Platform/WindowsService.hh>
 #include <Platform/Windows/Windows.hh>
 
-#include <Renderer/Rhi/Utility.hh>
+#include <Rhi/Utility.hh>
 
 #include <Assets/ImageProcessing.hh>
 
@@ -49,7 +49,7 @@ struct StartupOptions {
     fs::path mProject{};
     fs::path mPackageDirectory{};
     fs::path mResources{};
-    eastl::optional<renderer::rhi::GraphicsAPI> mApi{}; /**< without it, the project's */
+    eastl::optional<rhi::GraphicsAPI> mApi{}; /**< without it, the project's */
     mikoto::core::i32 mWidth{ 1280 };
     mikoto::core::i32 mHeight{ 720 };
     bool mFullscreen{};
@@ -186,14 +186,14 @@ MKT_NODISCARD static auto ParseOptions( mikoto::core::i32 argc, char** argv, con
             options.mTellsProgress = true;
         }
         else if ( option == "--api" ) {
-            const auto api{ renderer::rhi::InferAPI( value() ) };
+            const auto api{ rhi::InferAPI( value() ) };
 
-            if ( api == renderer::rhi::GraphicsAPI::eInvalid ) {
+            if ( api == rhi::GraphicsAPI::eInvalid ) {
                 MKT_THROW_RUNTIME_ERROR( "Supported renderer APIs: vulkan, d3d12, d3d11, opengl, opengles." );
             }
 
-            if ( !renderer::rhi::IsGraphicsApiAvailable( api ) ) {
-                MKT_THROW_RUNTIME_ERROR( string::Format( "{} requires Windows.", renderer::rhi::GetGraphicsApiName( api ) ) );
+            if ( !rhi::IsGraphicsApiAvailable( api ) ) {
+                MKT_THROW_RUNTIME_ERROR( string::Format( "{} requires Windows.", rhi::GetGraphicsApiName( api ) ) );
             }
 
             options.mApi = api;
@@ -287,21 +287,21 @@ static auto ShowFailure( const char* reason, [[maybe_unused]] const bool isGame 
 }
 
 // The command line goes over the project, and Vulkan is for projects that leave it open.
-MKT_NODISCARD static auto GetGraphicsApi( const project::Project& project, const StartupOptions& options ) -> renderer::rhi::GraphicsAPI {
+MKT_NODISCARD static auto GetGraphicsApi( const project::Project& project, const StartupOptions& options ) -> rhi::GraphicsAPI {
 #if defined( MIKOTO_PLATFORM_ANDROID )
     // The project names an API of computers, and the app brings the shaders of this one only.
-    return renderer::rhi::GraphicsAPI::eOpenGLES;
+    return rhi::GraphicsAPI::eOpenGLES;
 #endif
 
     const auto api{ options.mApi ? options.mApi : project.GetGraphicsApi() };
 
     if ( !api ) {
-        return renderer::rhi::GraphicsAPI::eVulkan;
+        return rhi::GraphicsAPI::eVulkan;
     }
 
-    if ( !renderer::rhi::IsGraphicsApiAvailable( *api ) ) {
-        std::cerr << "MikotoRuntime: the project asks for " << renderer::rhi::GetGraphicsApiName( *api ) << ", which this system doesn't have. It runs with Vulkan.\n";
-        return renderer::rhi::GraphicsAPI::eVulkan;
+    if ( !rhi::IsGraphicsApiAvailable( *api ) ) {
+        std::cerr << "MikotoRuntime: the project asks for " << rhi::GetGraphicsApiName( *api ) << ", which this system doesn't have. It runs with Vulkan.\n";
+        return rhi::GraphicsAPI::eVulkan;
     }
 
     return *api;
@@ -317,8 +317,8 @@ static auto CheckDebugView( const project::Project& project, const StartupOption
         MKT_THROW_RUNTIME_ERROR( "--debug-view is for games without other players." );
     }
 
-    if ( const auto api{ GetGraphicsApi( project, options ) }; api != renderer::rhi::GraphicsAPI::eVulkan && api != renderer::rhi::GraphicsAPI::eD3D12 ) {
-        MKT_THROW_RUNTIME_ERROR( string::Format( "--debug-view needs Vulkan or DirectX 12, not {}.", renderer::rhi::GetGraphicsApiName( api ) ) );
+    if ( const auto api{ GetGraphicsApi( project, options ) }; api != rhi::GraphicsAPI::eVulkan && api != rhi::GraphicsAPI::eD3D12 ) {
+        MKT_THROW_RUNTIME_ERROR( string::Format( "--debug-view needs Vulkan or DirectX 12, not {}.", rhi::GetGraphicsApiName( api ) ) );
     }
 }
 

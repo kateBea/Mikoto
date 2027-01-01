@@ -20,7 +20,7 @@
 
 #include <Engine/Layer.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
+#include <Graphics/Core/SceneRenderer.hh>
 
 #include <Scene/World.hh>
 #include <Scene/SceneCamera.hh>
@@ -43,7 +43,7 @@ namespace mikoto::editor {
         eastl::string mName{};
 
         eastl::unique_ptr<scene::World> mScene{};
-        eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
+        eastl::unique_ptr<graphics::ISceneRenderer> mRenderer{};
         scene::SceneCamera mCamera{};
         eastl::string mError{};
         float mAngle{};

@@ -26,7 +26,7 @@
 
 namespace mikoto::editor {
 
-    auto LoadPreviewTexture( renderer::rhi::IGpuDevice *device, const filesystem::Path &path, core::cstr name ) -> renderer::rhi::TextureHandle {
+    auto LoadPreviewTexture( rhi::IGpuDevice *device, const filesystem::Path &path, core::cstr name ) -> rhi::TextureHandle {
         if ( !device || path.IsEmpty() || !path.IsFile() ) {
             return {};
         }
@@ -47,7 +47,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto DrawPreviewImage( ImDrawList *drawList, ImVec2 min, ImVec2 max, const renderer::rhi::TextureHandle &texture, core::f32 rounding,
+    auto DrawPreviewImage( ImDrawList *drawList, ImVec2 min, ImVec2 max, const rhi::TextureHandle &texture, core::f32 rounding,
         const ImDrawFlags corners ) -> void {
         const ImTextureID image{ texture ? imgui::ImGuiService::Get()->GetTextureID( texture ) : ImTextureID{} };
 

@@ -24,13 +24,13 @@
 #include <Application/RendererTopics.hh>
 #include <Application/SceneUndo.hh>
 
-#include <Renderer/Clouds/Clouds.hh>
+#include <Graphics/Modules/Clouds.hh>
 
 #include <Scene/World.hh>
 
 namespace mikoto::editor {
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     // Reference white from dim SDR to bright, peaks from entry HDR to mastering.
     static constexpr SettingRange kPaperWhite{ .mMinimum = 80.0f, .mMaximum = 500.0f, .mFormat = "%.0f nits" };
@@ -40,7 +40,7 @@ namespace mikoto::editor {
     static constexpr u32 kSmallestCloudField{ 64 };
     static constexpr u32 kSmallestCloudShadowMap{ 256 };
 
-    // renderer::ToneMapper order.
+    // graphics::ToneMapper order.
     static constexpr eastl::array<SettingOption, static_cast<usize>( ToneMapper::eCount )> kToneMappers{
         SettingOption{ .mKey = "renderer_aces_fitted", .mHelpKey = "renderer_filmic_contrast_with_compressed_highlights" },
         SettingOption{ .mKey = "renderer_linear_clamp", .mHelpKey = "renderer_applies_exposure_and_clamps_highlights_useful_for_comparison" },
@@ -191,7 +191,7 @@ namespace mikoto::editor {
         const auto &standard{ context.mStandard };
 
         form.Heading( "renderer_bloom" );
-        DrawBloomRows( form, settings.mQuality.mBloom, settings.mBloom, renderer::BloomSettings{ standard.mBloom, standard.mQuality.mBloom } );
+        DrawBloomRows( form, settings.mQuality.mBloom, settings.mBloom, graphics::BloomSettings{ standard.mBloom, standard.mQuality.mBloom } );
 
         if ( settings.mBloom.mMethod == BloomMethod::eGlow ) {
             form.Note( MKT_LOC( "renderer_bloom_uses_emissive_materials_with_enable_bloom_checked_intensity_sets" ) );

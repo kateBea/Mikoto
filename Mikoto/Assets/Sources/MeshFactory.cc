@@ -65,20 +65,21 @@
 #include <Animation/Utility.hh>
 #include <Animation/SkinningPalette.hh>
 
-#include <Renderer/Rhi/Types.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Core/MeshRenderData.hh>
-#include <Renderer/VirtualGeometry/VirtualMeshBuilder.hh>
+#include <Graphics/Core/MeshRenderData.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Modules/VirtualMesh.hh>
+
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Types.hh>
 
 namespace mikoto::asset {
 
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
     using namespace mikoto::material;
     using namespace mikoto::animation;
     using namespace mikoto::filesystem;
-    using namespace mikoto::renderer::rhi;
+    using namespace mikoto::rhi;
 
     // Both importer backends apply the same retained-content policy before GPU allocation.
     static auto ApplyImportConfiguration( ModelDataDescription& data, const ImportConfiguration& options ) -> void {
@@ -444,7 +445,7 @@ namespace mikoto::asset {
                 filesystem::Path mPath{};
                 TextureKind mKind{};
                 ImageHandle mImage{};
-                renderer::rhi::TextureHandle mTexture{};
+                rhi::TextureHandle mTexture{};
             };
 
             eastl::vector<TextureWork> textures{};
@@ -488,14 +489,14 @@ namespace mikoto::asset {
                 for ( core::usize offset{}; offset < count; ++offset ) {
                     auto& texture{ textures[begin + offset] };
                     const auto image{ PrepareImageForUpload( texture.mImage, *mDevice ) };
-                    auto desc{ renderer::rhi::TextureCreateDescription{}
+                    auto desc{ rhi::TextureCreateDescription{}
                         .SetMipCount( image->mMipCount )
                         .SetWidth( core::as<core::i32>( image->mWidth ) )
                         .SetHeight( core::as<core::i32>( image->mHeight ) )
-                        .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-                        .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
-                        .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource |
-                                       renderer::rhi::TextureUsageFlagsBits::CopyDest )
+                        .SetDimensions( rhi::TextureDimension::eTexture2D )
+                        .SetMultisampling( rhi::Multisampling::eMsaaX1 )
+                        .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource |
+                                       rhi::TextureUsageFlagsBits::CopyDest )
                         .SetFormat( GetTextureFormat( image->mFormat, texture.mKind ) ) };
 
                     texture.mTexture = mDevice->CreateTexture( desc );
@@ -601,7 +602,7 @@ namespace mikoto::asset {
 
         uploads.Finish();
         auto result{ ModelHandle::New( eastl::move( modelDescription ) ) };
-        const bool hasImpostors{ mDevice->IsFeatureSupported( renderer::rhi::GpuFeatureSupportFlagsBits::BindlessDescriptorTables ) };
+        const bool hasImpostors{ mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::BindlessDescriptorTables ) };
 
         if ( options.mImpostor.mIsEnabled && hasImpostors && !source.IsEmpty() ) {
             if ( auto impostor{ Impostor::Load( source ) } ) {

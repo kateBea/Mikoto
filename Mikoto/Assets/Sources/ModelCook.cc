@@ -119,13 +119,13 @@ namespace mikoto::asset {
         constexpr core::usize sizes[]{
             sizeof( VertexDescription_Std430Alignment ),
             sizeof( animation::SkinJointBinding ),
-            sizeof( renderer::MeshletStreams ),
-            sizeof( renderer::MeshLod ),
-            sizeof( renderer::VirtualMeshDescription ),
-            sizeof( renderer::VirtualGroup ),
-            sizeof( renderer::VirtualNode ),
-            sizeof( renderer::VirtualCluster ),
-            sizeof( renderer::VirtualPart ),
+            sizeof( graphics::MeshletStreams ),
+            sizeof( graphics::MeshLod ),
+            sizeof( graphics::VirtualMeshDescription ),
+            sizeof( graphics::VirtualGroup ),
+            sizeof( graphics::VirtualNode ),
+            sizeof( graphics::VirtualCluster ),
+            sizeof( graphics::VirtualPart ),
             sizeof( material::CheckerboardSettings ),
             sizeof( material::FoliageWindSettings ),
             sizeof( material::SurfaceModel ),
@@ -606,10 +606,10 @@ namespace mikoto::asset {
     }
 
     static auto GetStreamCount( const bool isSkinned ) -> core::usize {
-        return isSkinned ? renderer::kMeshStreamCount : static_cast<core::usize>( renderer::MeshStream::Joints0 );
+        return isSkinned ? graphics::kMeshStreamCount : static_cast<core::usize>( graphics::MeshStream::Joints0 );
     }
 
-    static auto WriteRenderData( CookWriter& writer, const renderer::MeshRenderData& data ) -> void {
+    static auto WriteRenderData( CookWriter& writer, const graphics::MeshRenderData& data ) -> void {
         writer( data.GetMeshletStreams() );
         writer( data.GetMeshletData() );
         WriteIndices( writer, data.GetIndices() );
@@ -625,12 +625,12 @@ namespace mikoto::asset {
         writer( core::u64{ data.GetAttributes().size() } );
 
         for ( core::usize stream{}; stream < GetStreamCount( data.IsSkinned() ); ++stream ) {
-            WriteVertices( writer, data.GetAttributes().data() + data.GetOffsets()[stream], data.GetStoredVertexCount(), renderer::kMeshStreamStrides[stream] );
+            WriteVertices( writer, data.GetAttributes().data() + data.GetOffsets()[stream], data.GetStoredVertexCount(), graphics::kMeshStreamStrides[stream] );
         }
     }
 
-    static auto ReadRenderData( CookReader& reader ) -> core::Ref<renderer::MeshRenderData> {
-        renderer::MeshRenderDataParts parts{};
+    static auto ReadRenderData( CookReader& reader ) -> core::Ref<graphics::MeshRenderData> {
+        graphics::MeshRenderDataParts parts{};
         reader( parts.mMeshlets );
         reader( parts.mMeshletData );
         ReadIndices( reader, parts.mIndices );
@@ -652,10 +652,10 @@ namespace mikoto::asset {
         core::u64 end{};
 
         for ( core::usize stream{}; stream < streamCount; ++stream ) {
-            end = eastl::max( end, parts.mOffsets[stream] + core::u64{ parts.mStoredVertexCount } * renderer::kMeshStreamStrides[stream] );
+            end = eastl::max( end, parts.mOffsets[stream] + core::u64{ parts.mStoredVertexCount } * graphics::kMeshStreamStrides[stream] );
         }
 
-        if ( reader.IsFailed() || end > attributeBytes || attributeBytes - end >= renderer::kMeshStreamStrides.back() ) {
+        if ( reader.IsFailed() || end > attributeBytes || attributeBytes - end >= graphics::kMeshStreamStrides.back() ) {
             reader.Fail();
             return {};
         }
@@ -665,14 +665,14 @@ namespace mikoto::asset {
         for ( core::usize stream{}; stream < streamCount; ++stream ) {
             eastl::vector<core::ubyte> encoded{};
             reader( encoded );
-            DecodeVertices( reader, encoded, parts.mAttributes.data() + parts.mOffsets[stream], parts.mStoredVertexCount, renderer::kMeshStreamStrides[stream] );
+            DecodeVertices( reader, encoded, parts.mAttributes.data() + parts.mOffsets[stream], parts.mStoredVertexCount, graphics::kMeshStreamStrides[stream] );
         }
 
         if ( reader.IsFailed() ) {
             return {};
         }
 
-        return core::Ref<renderer::MeshRenderData>::New( eastl::move( parts ) );
+        return core::Ref<graphics::MeshRenderData>::New( eastl::move( parts ) );
     }
 
     static auto GetPagesPath( const filesystem::Path& cook ) -> std::filesystem::path {
@@ -697,7 +697,7 @@ namespace mikoto::asset {
         }
     }
 
-    auto ModelPagesWriter::Append( renderer::VirtualMesh& mesh ) -> void {
+    auto ModelPagesWriter::Append( graphics::VirtualMesh& mesh ) -> void {
         MKT_BEGIN_PROFILER();
 
         const auto pages{ mesh.GetPages() };
@@ -708,13 +708,13 @@ namespace mikoto::asset {
             const std::lock_guard lock{ mMutex };
 
             if ( mBytes == 0 ) {
-                constexpr core::ubyte padding[renderer::kVirtualPageAlignment - sizeof( mStamp )]{};
+                constexpr core::ubyte padding[graphics::kVirtualPageAlignment - sizeof( mStamp )]{};
                 std::error_code error{};
                 std::filesystem::create_directories( mPartial.parent_path(), error );
                 mFile.open( mPartial, std::ios::binary | std::ios::trunc );
                 mFile.write( reinterpret_cast<const char*>( &mStamp ), sizeof( mStamp ) );
                 mFile.write( reinterpret_cast<const char*>( padding ), sizeof( padding ) );
-                mBytes = renderer::kVirtualPageAlignment;
+                mBytes = graphics::kVirtualPageAlignment;
             }
 
             offset = mBytes;
@@ -753,7 +753,7 @@ namespace mikoto::asset {
         return true;
     }
 
-    static auto WriteVirtualMesh( CookWriter& writer, const renderer::VirtualMesh& mesh ) -> void {
+    static auto WriteVirtualMesh( CookWriter& writer, const graphics::VirtualMesh& mesh ) -> void {
         const auto &tables{ mesh.GetTables() };
         writer( mesh.GetDescription() );
         writer( tables.mGroups );
@@ -767,10 +767,10 @@ namespace mikoto::asset {
         writer( mesh.GetSource().mBytes );
     }
 
-    static auto ReadVirtualMesh( CookReader& reader, const std::filesystem::path& pages ) -> core::Ref<renderer::VirtualMesh> {
-        renderer::VirtualMeshDescription description{};
-        renderer::VirtualMeshTables tables{};
-        renderer::VirtualMeshSource source{ .mFile = filesystem::Path{ pages } };
+    static auto ReadVirtualMesh( CookReader& reader, const std::filesystem::path& pages ) -> core::Ref<graphics::VirtualMesh> {
+        graphics::VirtualMeshDescription description{};
+        graphics::VirtualMeshTables tables{};
+        graphics::VirtualMeshSource source{ .mFile = filesystem::Path{ pages } };
         reader( description );
         reader( tables.mGroups );
         reader( tables.mNodes );
@@ -795,7 +795,7 @@ namespace mikoto::asset {
             return {};
         }
 
-        return core::Ref<renderer::VirtualMesh>::New( description, eastl::move( tables ), source );
+        return core::Ref<graphics::VirtualMesh>::New( description, eastl::move( tables ), source );
     }
 
     // Every file the import read, with the stamp it had when the model was cooked.
@@ -874,7 +874,7 @@ namespace mikoto::asset {
     // What the morph targets of a mesh take: nothing but a count for a mesh without any.
     static constexpr core::usize kMorphWordBytes{ sizeof( core::u32 ) };
 
-    static auto WriteMorphTargets( CookWriter& writer, const renderer::MorphTargets* targets ) -> void {
+    static auto WriteMorphTargets( CookWriter& writer, const graphics::MorphTargets* targets ) -> void {
         writer( core::u64{ targets != nullptr ? targets->GetCount() : 0 } );
 
         if ( targets != nullptr && targets->GetCount() != 0 ) {
@@ -889,8 +889,8 @@ namespace mikoto::asset {
         }
     }
 
-    static auto ReadMorphTargets( CookReader& reader, renderer::MeshRenderData* mesh ) -> void {
-        renderer::MorphTargetParts parts{};
+    static auto ReadMorphTargets( CookReader& reader, graphics::MeshRenderData* mesh ) -> void {
+        graphics::MorphTargetParts parts{};
         parts.mNames.resize( reader.Count( sizeof( core::u64 ) ) );
 
         if ( parts.mNames.empty() ) {
@@ -917,7 +917,7 @@ namespace mikoto::asset {
 
         parts.mData.resize( static_cast<core::usize>( bytes ) );
         DecodeVertices( reader, encoded, parts.mData.data(), parts.mData.size() / kMorphWordBytes, kMorphWordBytes );
-        auto targets{ eastl::make_shared<const renderer::MorphTargets>( eastl::move( parts ) ) };
+        auto targets{ eastl::make_shared<const graphics::MorphTargets>( eastl::move( parts ) ) };
 
         if ( mesh == nullptr || reader.IsFailed() || !targets->IsValidFor( mesh->GetVertexCount() ) ) {
             reader.Fail();

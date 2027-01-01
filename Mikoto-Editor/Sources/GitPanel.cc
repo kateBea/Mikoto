@@ -1183,7 +1183,7 @@ namespace mikoto::editor {
             mAfter = LoadPreviewTexture( mDevice, filesystem::Path{ change.mAfter.mFile }, "GitPanel_After" );
         }
 
-        const auto draw{ []( const renderer::rhi::TextureHandle &texture, const GitPicture &picture, const cstr key, const f32 width ) -> void {
+        const auto draw{ []( const rhi::TextureHandle &texture, const GitPicture &picture, const cstr key, const f32 width ) -> void {
             ImGui::BeginGroup();
 
             if ( texture ) {

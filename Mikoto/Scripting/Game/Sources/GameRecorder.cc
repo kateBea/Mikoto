@@ -20,7 +20,7 @@
 
 #include <Logging/Logger.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 #include <Scripting/Game/GameRecorder.hh>
 
@@ -46,7 +46,7 @@ namespace mikoto::scripting {
     }
 
     auto GameRecorder::IsSupported() -> bool {
-        auto *rendering{ renderer::RenderSystem::GetPtr() };
+        auto *rendering{ graphics::RenderSystem::GetPtr() };
         return rendering && rendering->GetGpuDevice() && mediaplayer::VideoRecorder::IsSupported( *rendering->GetGpuDevice() );
     }
 
@@ -89,7 +89,7 @@ namespace mikoto::scripting {
         recording.mRecorder.reset();
     }
 
-    auto GameRecorder::Submit( const renderer::rhi::TextureHandle &image ) -> void {
+    auto GameRecorder::Submit( const rhi::TextureHandle &image ) -> void {
         auto &recording{ GetRecording() };
 
         if ( !recording.mIsActive || !image ) {
@@ -103,7 +103,7 @@ namespace mikoto::scripting {
             recording.mDescription.mSampleRate = audio ? audio->GetSampleRate() : 0;
 
             try {
-                recording.mRecorder = eastl::make_unique<mediaplayer::VideoRecorder>( *renderer::RenderSystem::Get()->GetGpuDevice(), recording.mDescription );
+                recording.mRecorder = eastl::make_unique<mediaplayer::VideoRecorder>( *graphics::RenderSystem::Get()->GetGpuDevice(), recording.mDescription );
             } catch ( const std::exception &exception ) {
                 MKT_CORE_LOGGER_ERROR( "Cannot record '{}': {}", recording.mDescription.mFile.GetC_Str(), exception.what() );
                 recording.mIsActive = false;

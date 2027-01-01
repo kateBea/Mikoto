@@ -21,22 +21,22 @@ namespace mikoto::scene {
 
     struct AtmosphereField {
         core::cstr mName{};
-        core::f32 renderer::AtmosphereSettings::*mValue{};
+        core::f32 graphics::AtmosphereSettings::*mValue{};
     };
 
-    static constexpr eastl::array<AtmosphereField, 13> kAtmosphereFields{ { { "PlanetRadius", &renderer::AtmosphereSettings::mPlanetRadius },
-        { "AtmosphereHeight", &renderer::AtmosphereSettings::mAtmosphereHeight },
-        { "WorldUnitsPerKilometer", &renderer::AtmosphereSettings::mWorldUnitsPerKilometer },
-        { "GroundHeight", &renderer::AtmosphereSettings::mGroundHeight },
-        { "RayleighScale", &renderer::AtmosphereSettings::mRayleighScale },
-        { "MieScale", &renderer::AtmosphereSettings::mMieScale },
-        { "OzoneScale", &renderer::AtmosphereSettings::mOzoneScale },
-        { "MieAnisotropy", &renderer::AtmosphereSettings::mMieAnisotropy },
-        { "GroundAlbedo", &renderer::AtmosphereSettings::mGroundAlbedo },
-        { "SunElevation", &renderer::AtmosphereSettings::mSunElevation },
-        { "SunAzimuth", &renderer::AtmosphereSettings::mSunAzimuth },
-        { "SunAngularRadius", &renderer::AtmosphereSettings::mSunAngularRadius },
-        { "AerialDistance", &renderer::AtmosphereSettings::mAerialDistance } } };
+    static constexpr eastl::array<AtmosphereField, 13> kAtmosphereFields{ { { "PlanetRadius", &graphics::AtmosphereSettings::mPlanetRadius },
+        { "AtmosphereHeight", &graphics::AtmosphereSettings::mAtmosphereHeight },
+        { "WorldUnitsPerKilometer", &graphics::AtmosphereSettings::mWorldUnitsPerKilometer },
+        { "GroundHeight", &graphics::AtmosphereSettings::mGroundHeight },
+        { "RayleighScale", &graphics::AtmosphereSettings::mRayleighScale },
+        { "MieScale", &graphics::AtmosphereSettings::mMieScale },
+        { "OzoneScale", &graphics::AtmosphereSettings::mOzoneScale },
+        { "MieAnisotropy", &graphics::AtmosphereSettings::mMieAnisotropy },
+        { "GroundAlbedo", &graphics::AtmosphereSettings::mGroundAlbedo },
+        { "SunElevation", &graphics::AtmosphereSettings::mSunElevation },
+        { "SunAzimuth", &graphics::AtmosphereSettings::mSunAzimuth },
+        { "SunAngularRadius", &graphics::AtmosphereSettings::mSunAngularRadius },
+        { "AerialDistance", &graphics::AtmosphereSettings::mAerialDistance } } };
 
     // The scene's physics choice. Capabilities are stored as their bits; the
     // backend by name, "Automatic" when the service picks one.
@@ -70,7 +70,7 @@ namespace mikoto::scene {
         };
     }
 
-    auto SerializeAtmosphere( yaml::Emitter &output, const renderer::AtmosphereSettings &settings ) -> void {
+    auto SerializeAtmosphere( yaml::Emitter &output, const graphics::AtmosphereSettings &settings ) -> void {
         output << yaml::kBeginMap;
 
         for ( const auto &field: kAtmosphereFields ) {
@@ -85,8 +85,8 @@ namespace mikoto::scene {
         output << yaml::kEndMap;
     }
 
-    auto DeserializeAtmosphere( const yaml::Node &node ) -> renderer::AtmosphereSettings {
-        renderer::AtmosphereSettings settings{};
+    auto DeserializeAtmosphere( const yaml::Node &node ) -> graphics::AtmosphereSettings {
+        graphics::AtmosphereSettings settings{};
 
         if ( !node ) {
             return settings;

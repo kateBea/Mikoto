@@ -27,9 +27,9 @@
 #include <Material/PostProcessSettings.hh>
 #include <Material/ScreenEffect.hh>
 
-#include <Renderer/Rhi/Types.hh>
-#include <Renderer/Postprocess/Bloom.hh>
-#include <Renderer/Postprocess/ChromaticAberration.hh>
+#include <Graphics/Modules/EffectSettings.hh>
+
+#include <Rhi/Types.hh>
 
 namespace mikoto::material {
 
@@ -89,8 +89,8 @@ namespace mikoto::material {
 
         auto SetStage( PostProcessStage stage ) -> void;
         auto SetFilmGrainEnabled( bool enabled ) -> void;
-        auto SetBloomSettings( renderer::BloomSettings settings ) -> void;
-        auto SetChromaticAberrationSettings( renderer::ChromaticAberrationSettings settings ) -> void;
+        auto SetBloomSettings( graphics::BloomSettings settings ) -> void;
+        auto SetChromaticAberrationSettings( graphics::ChromaticAberrationSettings settings ) -> void;
 
         auto SetName( eastl::string_view newName ) -> void override;
         auto SetCategory( PostProcessMaterialCategory category ) -> void;
@@ -118,8 +118,8 @@ namespace mikoto::material {
         MKT_NODISCARD auto IsFilmGrainEnabled() const -> bool;
         MKT_NODISCARD auto GetStage() const -> PostProcessStage;
         MKT_NODISCARD auto IsChromaticAberrationEnabled() const -> bool;
-        MKT_NODISCARD auto GetBloomSettings() const -> const renderer::BloomSettings&;
-        MKT_NODISCARD auto GetChromaticAberrationSettings() const -> const renderer::ChromaticAberrationSettings&;
+        MKT_NODISCARD auto GetBloomSettings() const -> const graphics::BloomSettings&;
+        MKT_NODISCARD auto GetChromaticAberrationSettings() const -> const graphics::ChromaticAberrationSettings&;
 
         MKT_NODISCARD auto GetCategory() const -> PostProcessMaterialCategory;
         MKT_NODISCARD auto GetScreenEffect() const -> const ScreenEffectSettings &;
@@ -158,8 +158,8 @@ namespace mikoto::material {
         LensDistortionSettings mLensDistortion{};
         bool mFilmGrainEnabled{};
 
-        renderer::BloomSettings mBloom{ renderer::BloomLook{}, false };
-        renderer::ChromaticAberrationSettings mChromaticAberration{};
+        graphics::BloomSettings mBloom{ graphics::BloomLook{}, false };
+        graphics::ChromaticAberrationSettings mChromaticAberration{};
 
         PostProcessStage mStage{ PostProcessStage::eBeforeToneMapping };
         PostProcessMaterialCategory mCategory{ PostProcessMaterialCategory::eBuiltIn };

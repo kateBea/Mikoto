@@ -24,8 +24,9 @@
 
 #include <MediaPlayer/Video/VideoRecorder.hh>
 
-#include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Graphics/Core/SceneRenderer.hh>
+
+#include <Rhi/GpuDevice.hh>
 
 #include <Scene/SceneCamera.hh>
 
@@ -37,7 +38,7 @@ namespace mikoto::editor {
     /** What the Sequence Render panel is made with. */
     struct SequenceRenderPanelCreateInfo {
         EditorState *mState{};
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
         eastl::string mGroup{ "Rendering" };
         bool mIsToggleable{ true };
     };
@@ -81,7 +82,7 @@ namespace mikoto::editor {
         auto StopSequence() -> void;
         auto StartSequence() -> void;
         auto FinishFrame() -> void;
-        auto WriteFrame( const renderer::ReferenceImage &image ) -> void;
+        auto WriteFrame( const graphics::ReferenceImage &image ) -> void;
 
         MKT_NODISCARD auto IsVideo() const -> bool;
         MKT_NODISCARD auto GetFrameTime( core::u32 frame ) const -> core::f64;
@@ -89,16 +90,16 @@ namespace mikoto::editor {
         MKT_NODISCARD auto GetOutputFolder() const -> filesystem::Path;
         MKT_NODISCARD auto RendersSequence() const -> bool;
         MKT_NODISCARD auto GetSourceCamera() const -> const scene::SceneCamera *;
-        MKT_NODISCARD auto GetResolution() const -> renderer::rhi::RenderResolution;
+        MKT_NODISCARD auto GetResolution() const -> rhi::RenderResolution;
         MKT_NODISCARD auto GetFramePath( core::u32 frame ) const -> filesystem::Path;
         MKT_NODISCARD auto GetVideoPath() const -> filesystem::Path;
 
     private:
         EditorState *mState{};
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
 
-        eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
-        renderer::rhi::RenderResolution mRendererResolution{};
+        eastl::unique_ptr<graphics::ISceneRenderer> mRenderer{};
+        rhi::RenderResolution mRendererResolution{};
         eastl::unique_ptr<mediaplayer::VideoRecorder> mRecorder{};// while a video renders
 
         // This frame's camera, the shutter's opening and the last frame's camera, for motion blur.

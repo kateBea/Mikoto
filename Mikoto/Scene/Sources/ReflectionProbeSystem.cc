@@ -25,13 +25,13 @@
 
 #include <Logging/Logger.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/Core/WorldRenderState.hh>
-#include <Renderer/ReflectionProbes/ReflectionCaptureViews.hh>
-#include <Renderer/ReflectionProbes/ReflectionProbeWorld.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Utility.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Core/SceneRenderer.hh>
+#include <Graphics/Core/WorldRenderState.hh>
+#include <Graphics/Modules/ReflectionProbeWorld.hh>
+
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Utility.hh>
 
 #include <Scene/Components/CoreComponents.hh>
 #include <Scene/Systems/ReflectionProbeSystem.hh>
@@ -43,14 +43,14 @@ namespace mikoto::scene {
     static constexpr core::f32 kFaceFieldOfView{ 90.0f };
 
     // The capture views' square resolutions, by ReflectionProbeResolution.
-    static constexpr renderer::rhi::RenderResolution kCaptureResolutions[]{
-        renderer::rhi::RenderResolution::eSquare128,
-        renderer::rhi::RenderResolution::eSquare256,
-        renderer::rhi::RenderResolution::eSquare512,
+    static constexpr rhi::RenderResolution kCaptureResolutions[]{
+        rhi::RenderResolution::eSquare128,
+        rhi::RenderResolution::eSquare256,
+        rhi::RenderResolution::eSquare512,
     };
 
     // Captures cast shadows from the smallest maps.
-    static constexpr renderer::ShadowMapQuality kCaptureShadowQuality{ renderer::ShadowMapQuality::eLow };
+    static constexpr graphics::ShadowMapQuality kCaptureShadowQuality{ graphics::ShadowMapQuality::eLow };
 
     // Each face looks down one axis ( +X, -X, +Y, -Y, +Z, -Z ); the up vector only has to differ from it.
     static constexpr core::float3 kFaceForward[]{ { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
@@ -103,7 +103,7 @@ namespace mikoto::scene {
 
     // The file is the actor's; its stamp says which settings and place it was baked with. The place is
     // absolute, in millimetres: the capture key's follows the world's origin.
-    auto ReflectionProbeSystem::GetBakeFile( const World &world, core::u64 probe, const CaptureKey &key ) -> renderer::ReflectionProbeBakeFile {
+    auto ReflectionProbeSystem::GetBakeFile( const World &world, core::u64 probe, const CaptureKey &key ) -> graphics::ReflectionProbeBakeFile {
         const auto &scene{ world.GetSourcePath() };
 
         if ( scene.IsEmpty() ) {
@@ -127,20 +127,20 @@ namespace mikoto::scene {
 
         if ( !file.mPath.IsEmpty() && file.mPath.Exists() ) {
             const bool loaded{ probes.LoadBake( probe, GetReflectionProbeFaceSize( key.mResolution ), file ) };
-            probes.SetBakeState( probe, loaded ? renderer::ReflectionProbeBakeState::eSaved : renderer::ReflectionProbeBakeState::eOutOfDate );
+            probes.SetBakeState( probe, loaded ? graphics::ReflectionProbeBakeState::eSaved : graphics::ReflectionProbeBakeState::eOutOfDate );
             return loaded;
         }
 
-        probes.SetBakeState( probe, renderer::ReflectionProbeBakeState::eMissing );
+        probes.SetBakeState( probe, graphics::ReflectionProbeBakeState::eMissing );
         return false;
     }
 
-    auto ReflectionProbeSystem::GetRenderer( World &world, ReflectionProbeResolution resolution, core::u32 slot ) -> renderer::ISceneRenderer * {
-        auto *rendering{ renderer::RenderSystem::GetPtr() };
+    auto ReflectionProbeSystem::GetRenderer( World &world, ReflectionProbeResolution resolution, core::u32 slot ) -> graphics::ISceneRenderer * {
+        auto *rendering{ graphics::RenderSystem::GetPtr() };
         auto *device{ rendering ? rendering->GetGpuDevice() : nullptr };
 
         // Captures need the frame graph backends.
-        if ( !device || !device->IsFeatureSupported( renderer::rhi::GpuFeatureSupportFlagsBits::BindlessDescriptorTables ) ) {
+        if ( !device || !device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::BindlessDescriptorTables ) ) {
             return nullptr;
         }
 
@@ -154,15 +154,15 @@ namespace mikoto::scene {
         // Linear radiance straight from shading: no screen-space or temporal effect may carry
         // anything from one face to the next, and no post effect belongs in a reflection. A face
         // of at most 512 needs no large shadow maps, which a view keeps whatever its size.
-        auto view{ renderer::ISceneRenderer::Create()
+        auto view{ graphics::ISceneRenderer::Create()
             .SetName( "Reflection probe" )
             .SetDevice( device )
-            .SetQuality( renderer::QualityDescription{}
+            .SetQuality( graphics::QualityDescription{}
                 .SetResolution( kCaptureResolutions[index] )
-                .SetAntiAliasing( renderer::AntiAliasing::eNone )
+                .SetAntiAliasing( graphics::AntiAliasing::eNone )
                 .SetShadowQuality( kCaptureShadowQuality )
                 .SetBloom( false )
-                .SetDepthOfField( renderer::DepthOfFieldQuality::eOff ) )
+                .SetDepthOfField( graphics::DepthOfFieldQuality::eOff ) )
             .Build() };
 
         auto settings{ view->GetSettings() };
@@ -212,7 +212,7 @@ namespace mikoto::scene {
             return false;
         }
 
-        cubes.SubmitFace( renderer::ReflectionProbeFace{
+        cubes.SubmitFace( graphics::ReflectionProbeFace{
             .mProbe = job.mProbe,
             .mFace = job.mFace,
             .mSize = faceSize,
@@ -220,7 +220,7 @@ namespace mikoto::scene {
             .mImage = target.mTexture,
             .mSlot = slot,
             .mRefilterEachFace = job.mSettings.mTimeSlicing == ReflectionProbeTimeSlicing::eRefilterEachFace,
-            .mBake = job.mFace + 1 == renderer::kReflectionProbeFaceCount ? job.mBake : eastl::nullopt,
+            .mBake = job.mFace + 1 == graphics::kReflectionProbeFaceCount ? job.mBake : eastl::nullopt,
         } );
 
         return true;
@@ -338,7 +338,7 @@ namespace mikoto::scene {
 
                 if ( auto file{ GetBakeFile( world, id, keys[id] ) }; !file.mPath.IsEmpty() ) {
                     mJob->mBake = eastl::move( file );
-                    cubes.SetBakeState( id, renderer::ReflectionProbeBakeState::eBaking );
+                    cubes.SetBakeState( id, graphics::ReflectionProbeBakeState::eBaking );
                     state.mChecked.reset();
                 }
             }
@@ -353,9 +353,9 @@ namespace mikoto::scene {
             }
 
             ++mJob->mFace;
-        } while ( allFaces && mJob->mFace < renderer::kReflectionProbeFaceCount );
+        } while ( allFaces && mJob->mFace < graphics::kReflectionProbeFaceCount );
 
-        if ( mJob->mFace == renderer::kReflectionProbeFaceCount ) {
+        if ( mJob->mFace == graphics::kReflectionProbeFaceCount ) {
             mJob.reset();
         }
     }

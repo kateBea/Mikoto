@@ -51,22 +51,22 @@ namespace mikoto::editor {
     }
 
     static auto GetScreenColor( const f32 stops ) -> ImU32 {
-        const auto color{ glm::convertLinearToSRGB( renderer::GetExposureColor( stops ) ) };
+        const auto color{ glm::convertLinearToSRGB( graphics::GetExposureColor( stops ) ) };
         return ImGui::ColorConvertFloat4ToU32( { color.x, color.y, color.z, 1.0f } );
     }
 
-    static auto DrawHistogram( ImDrawList &draw, const renderer::LightMeterReading &reading, const ImVec2 &minimum, const ImVec2 &maximum ) -> void {
+    static auto DrawHistogram( ImDrawList &draw, const graphics::LightMeterReading &reading, const ImVec2 &minimum, const ImVec2 &maximum ) -> void {
         const auto largest{ glm::max( *eastl::max_element( reading.mHistogram.begin(), reading.mHistogram.end() ), 1u ) };
-        const auto width{ ( maximum.x - minimum.x ) / static_cast<f32>( renderer::kLightMeterBins ) };
+        const auto width{ ( maximum.x - minimum.x ) / static_cast<f32>( graphics::kLightMeterBins ) };
         const auto height{ maximum.y - minimum.y };
 
         // The EV that comes out as middle grey on this view.
-        const auto greyEv{ renderer::GetEvOfLuminance( 1.0f ) - renderer::GetStopsOverMiddleGrey( 1.0f, reading.mExposure ) };
+        const auto greyEv{ graphics::GetEvOfLuminance( 1.0f ) - graphics::GetStopsOverMiddleGrey( 1.0f, reading.mExposure ) };
 
-        for ( usize bin{}; bin < renderer::kLightMeterBins; ++bin ) {
+        for ( usize bin{}; bin < graphics::kLightMeterBins; ++bin ) {
             // The square root keeps small areas visible beside large ones.
             const auto share{ glm::sqrt( static_cast<f32>( reading.mHistogram[bin] ) / static_cast<f32>( largest ) ) };
-            const auto ev{ renderer::kLightMeterFirstEv + ( static_cast<f32>( bin ) + 0.5f ) * renderer::kLightMeterBinStops };
+            const auto ev{ graphics::kLightMeterFirstEv + ( static_cast<f32>( bin ) + 0.5f ) * graphics::kLightMeterBinStops };
             const auto x{ minimum.x + static_cast<f32>( bin ) * width };
 
             if ( share > 0.0f ) {
@@ -75,7 +75,7 @@ namespace mikoto::editor {
         }
 
         const auto addMarker{ [&]( const f32 ev, const f32 top ) -> void {
-            const auto x{ minimum.x + ( ev - renderer::kLightMeterFirstEv ) / renderer::kLightMeterBinStops * width };
+            const auto x{ minimum.x + ( ev - graphics::kLightMeterFirstEv ) / graphics::kLightMeterBinStops * width };
 
             if ( x >= minimum.x && x <= maximum.x ) {
                 draw.AddLine( { x, minimum.y + top * height }, { x, maximum.y }, kMarker, kLineWidth );
@@ -83,18 +83,18 @@ namespace mikoto::editor {
         } };
 
         addMarker( greyEv, 0.0f );
-        addMarker( renderer::GetEvOfLuminance( reading.mNits ), 0.6f );
+        addMarker( graphics::GetEvOfLuminance( reading.mNits ), 0.6f );
         draw.AddLine( { minimum.x, maximum.y }, maximum, kQuietText );
     }
 
-    auto DrawLightMeter( const renderer::LightMeterReading &reading, const ImVec2 &minimum, const ImVec2 &maximum, const ImVec2 &point ) -> f32 {
+    auto DrawLightMeter( const graphics::LightMeterReading &reading, const ImVec2 &minimum, const ImVec2 &maximum, const ImVec2 &point ) -> f32 {
         auto &draw{ *ImGui::GetWindowDrawList() };
         const auto unit{ ImGui::GetFontSize() };
         const auto line{ ImGui::GetTextLineHeightWithSpacing() };
         const auto padding{ kPadding * unit };
 
-        const auto stops{ renderer::GetStopsOverMiddleGrey( reading.mNits, reading.mExposure ) };
-        const auto ev{ renderer::GetEvOfLuminance( reading.mNits ) };
+        const auto stops{ graphics::GetStopsOverMiddleGrey( reading.mNits, reading.mExposure ) };
+        const auto ev{ graphics::GetEvOfLuminance( reading.mNits ) };
 
         struct Row {
             cstr mName{};

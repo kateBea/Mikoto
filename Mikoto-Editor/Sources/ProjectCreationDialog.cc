@@ -187,7 +187,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto ProjectCreationDialog::GetPicture( renderer::rhi::IGpuDevice *device, const filesystem::Path &file ) -> renderer::rhi::TextureHandle {
+    auto ProjectCreationDialog::GetPicture( rhi::IGpuDevice *device, const filesystem::Path &file ) -> rhi::TextureHandle {
         const eastl::string path{ file.GetPath() };
 
         if ( const auto known{ mPictures.find( path ) }; known != mPictures.end() ) {
@@ -203,7 +203,7 @@ namespace mikoto::editor {
         return mPictures.emplace( path, LoadPreviewTexture( device, file, "Project template" ) ).first->second;
     }
 
-    auto ProjectCreationDialog::GetLargePicture( renderer::rhi::IGpuDevice *device, const asset::ModelHandle &cube ) -> renderer::rhi::TextureHandle {
+    auto ProjectCreationDialog::GetLargePicture( rhi::IGpuDevice *device, const asset::ModelHandle &cube ) -> rhi::TextureHandle {
         const auto &chosen{ mSettings.mTemplate };
 
         if ( chosen.IsBuiltInCode() && device && cube ) {
@@ -226,7 +226,7 @@ namespace mikoto::editor {
     }
 
     // A picture that can be chosen, with its name on it or below it. Returns whether it was pressed.
-    static auto DrawPictureButton( const eastl::string &name, const renderer::rhi::TextureHandle &picture, const ImVec2 &size, const bool isNameBelow, const bool isSelected ) -> bool {
+    static auto DrawPictureButton( const eastl::string &name, const rhi::TextureHandle &picture, const ImVec2 &size, const bool isNameBelow, const bool isSelected ) -> bool {
         const auto fontSize{ ImGui::GetFontSize() };
         const auto rounding{ fontSize * kTileRounding };
         const auto inset{ fontSize * kTileInset };
@@ -264,7 +264,7 @@ namespace mikoto::editor {
         return isPressed;
     }
 
-    auto ProjectCreationDialog::DrawKinds( renderer::rhi::IGpuDevice *device ) -> void {
+    auto ProjectCreationDialog::DrawKinds( rhi::IGpuDevice *device ) -> void {
         // Whole pixels: otherwise the picture shows below its shade as a thin line.
         const ImVec2 size{ glm::floor( ImGui::GetContentRegionAvail().x ), glm::floor( ImGui::GetContentRegionAvail().x / kKindAspect ) };
         const eastl::string *last{};
@@ -310,7 +310,7 @@ namespace mikoto::editor {
         ImGui::EndCombo();
     }
 
-    auto ProjectCreationDialog::DrawTemplates( renderer::rhi::IGpuDevice *device ) -> bool {
+    auto ProjectCreationDialog::DrawTemplates( rhi::IGpuDevice *device ) -> bool {
         const auto fontSize{ ImGui::GetFontSize() };
         const auto gap{ ImGui::GetStyle().ItemSpacing.x };
         const auto available{ eastl::max( 1.0f, ImGui::GetContentRegionAvail().x ) };
@@ -345,7 +345,7 @@ namespace mikoto::editor {
         return isTaken;
     }
 
-    auto ProjectCreationDialog::DrawDetails( renderer::rhi::IGpuDevice *device, const asset::ModelHandle &cube ) -> void {
+    auto ProjectCreationDialog::DrawDetails( rhi::IGpuDevice *device, const asset::ModelHandle &cube ) -> void {
         const auto &chosen{ mSettings.mTemplate };
         const auto minimum{ ImGui::GetCursorScreenPos() };
         const auto width{ glm::min( ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * kLargestPicture ) };
@@ -507,31 +507,31 @@ namespace mikoto::editor {
         return action;
     }
 
-    static auto GetAntiAliasingLabel( const renderer::AntiAliasing method, const renderer::rhi::Multisampling samples ) -> eastl::string {
+    static auto GetAntiAliasingLabel( const graphics::AntiAliasing method, const rhi::Multisampling samples ) -> eastl::string {
         switch ( method ) {
-            case renderer::AntiAliasing::eMsaa:
+            case graphics::AntiAliasing::eMsaa:
                 return string::Format( "MSAA {}x", 1u << core::as<core::u32>( samples ) );
-            case renderer::AntiAliasing::eTemporal:
+            case graphics::AntiAliasing::eTemporal:
                 return MKT_LOC( "renderer_anti_aliasing_temporal" );
-            case renderer::AntiAliasing::eDlaa:
+            case graphics::AntiAliasing::eDlaa:
                 return "DLAA";
-            case renderer::AntiAliasing::eSmaa:
+            case graphics::AntiAliasing::eSmaa:
                 return "SMAA";
             default:
                 return MKT_LOC( "renderer_anti_aliasing_none" );
         }
     }
 
-    auto DrawAntiAliasingCombo( const core::cstr id, renderer::rhi::IGpuDevice *device, renderer::QualityDescription &quality ) -> bool {
+    auto DrawAntiAliasingCombo( const core::cstr id, rhi::IGpuDevice *device, graphics::QualityDescription &quality ) -> bool {
         bool changed{};
 
         if ( !imgui::widget::BeginDropdown( id, GetAntiAliasingLabel( quality.mAntiAliasing, quality.mMultisampling ).c_str() ) ) {
             return changed;
         }
 
-        for ( const auto method: { renderer::AntiAliasing::eNone, renderer::AntiAliasing::eTemporal, renderer::AntiAliasing::eDlaa, renderer::AntiAliasing::eSmaa } ) {
+        for ( const auto method: { graphics::AntiAliasing::eNone, graphics::AntiAliasing::eTemporal, graphics::AntiAliasing::eDlaa, graphics::AntiAliasing::eSmaa } ) {
             // TAA stands in where the network doesn't run, so a project that has it keeps it.
-            const bool isMissing{ method == renderer::AntiAliasing::eDlaa && device && renderer::GetDlaaSupport( *device ) == renderer::rhi::DenoiserSupport::eUnavailable };
+            const bool isMissing{ method == graphics::AntiAliasing::eDlaa && device && graphics::GetDlaaSupport( *device ) == rhi::DenoiserSupport::eUnavailable };
             ImGui::BeginDisabled( isMissing && quality.mAntiAliasing != method );
 
             if ( ImGui::Selectable( GetAntiAliasingLabel( method, quality.mMultisampling ).c_str(), quality.mAntiAliasing == method ) ) {
@@ -546,17 +546,17 @@ namespace mikoto::editor {
             }
         }
 
-        for ( auto index{ core::as<core::u32>( renderer::rhi::Multisampling::eMsaaX2 ) }; index <= core::as<core::u32>( renderer::rhi::Multisampling::eMsaaX16 ); ++index ) {
-            const auto samples{ core::as<renderer::rhi::Multisampling>( index ) };
+        for ( auto index{ core::as<core::u32>( rhi::Multisampling::eMsaaX2 ) }; index <= core::as<core::u32>( rhi::Multisampling::eMsaaX16 ); ++index ) {
+            const auto samples{ core::as<rhi::Multisampling>( index ) };
 
             if ( !device || !device->SupportsSceneMultisampling( samples ) ) {
                 continue;
             }
 
-            const bool selected{ quality.mAntiAliasing == renderer::AntiAliasing::eMsaa && quality.mMultisampling == samples };
+            const bool selected{ quality.mAntiAliasing == graphics::AntiAliasing::eMsaa && quality.mMultisampling == samples };
 
-            if ( ImGui::Selectable( GetAntiAliasingLabel( renderer::AntiAliasing::eMsaa, samples ).c_str(), selected ) ) {
-                quality.mAntiAliasing = renderer::AntiAliasing::eMsaa;
+            if ( ImGui::Selectable( GetAntiAliasingLabel( graphics::AntiAliasing::eMsaa, samples ).c_str(), selected ) ) {
+                quality.mAntiAliasing = graphics::AntiAliasing::eMsaa;
                 quality.mMultisampling = samples;
                 changed = true;
             }
@@ -566,7 +566,7 @@ namespace mikoto::editor {
         return changed;
     }
 
-    auto DrawRendererSetupRows( renderer::rhi::IGpuDevice *device, renderer::QualityDescription &quality ) -> void {
+    auto DrawRendererSetupRows( rhi::IGpuDevice *device, graphics::QualityDescription &quality ) -> void {
         SetupPropertyRow( "project_setup_resolution" );
 
         // In the order of RenderResolution.
@@ -574,7 +574,7 @@ namespace mikoto::editor {
 
         if ( imgui::widget::BeginDropdown( "##SetupResolution", kResolutions[core::as<core::usize>( quality.mResolution )] ) ) {
             for ( core::usize index{}; index < kResolutions.size(); ++index ) {
-                const auto resolution{ core::as<renderer::rhi::RenderResolution>( index ) };
+                const auto resolution{ core::as<rhi::RenderResolution>( index ) };
 
                 if ( ImGui::Selectable( kResolutions[index], quality.mResolution == resolution ) ) {
                     quality.mResolution = resolution;
@@ -588,7 +588,7 @@ namespace mikoto::editor {
         ( void )DrawAntiAliasingCombo( "##SetupAntiAliasing", device, quality );
     }
 
-    auto ProjectCreationDialog::Draw( renderer::rhi::IGpuDevice *device, asset::ModelHandle cube, GitRepository &git ) -> ProjectCreationAction {
+    auto ProjectCreationDialog::Draw( rhi::IGpuDevice *device, asset::ModelHandle cube, GitRepository &git ) -> ProjectCreationAction {
         // Let go of the pictures one frame after ImGui has drawn them for the last time.
         if ( mReleasePictures ) {
             ReleasePictures();

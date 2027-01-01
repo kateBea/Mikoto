@@ -32,8 +32,8 @@
 #include <Filesystem/Path.hh>
 #include <Filesystem/FileSystem.hh>
 
-#include <Renderer/Rhi/Types.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Types.hh>
 
 #include <Application/BackgroundTasks.hh>
 #include <Application/EditorIcons.hh>
@@ -52,7 +52,7 @@ namespace mikoto::editor {
     /** The icon a file gets. */
     /** What the Content Browser panel is made with. */
     struct ContentBrowserPanelDescription {
-        renderer::rhi::IGpuDevice* mDevice{ nullptr };
+        rhi::IGpuDevice* mDevice{ nullptr };
         EditorState* mState{ nullptr };
         BackgroundTasks* mBackgroundTasks{ nullptr };
 
@@ -121,7 +121,7 @@ namespace mikoto::editor {
         auto DrawFolderEntry( const filesystem::Path& path, core::f32 size ) -> void;
 
         /** The icon of a folder or of what a file is; empty when the image is missing. */
-        MKT_NODISCARD auto GetEntryIcon( const DirectoryEntry& entry ) -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto GetEntryIcon( const DirectoryEntry& entry ) -> rhi::TextureHandle;
 
         auto GetDirectoryListing( const filesystem::Path& path ) -> const DirectoryListing&;
 
@@ -155,7 +155,7 @@ namespace mikoto::editor {
 
         EditorState* mEditorState{ nullptr };
         BackgroundTasks* mBackgroundTasks{ nullptr };
-        renderer::rhi::IGpuDevice* mDevice{ nullptr };
+        rhi::IGpuDevice* mDevice{ nullptr };
 
         ImGuiTextFilter mSearchFilter{};
 

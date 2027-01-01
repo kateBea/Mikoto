@@ -31,7 +31,7 @@
 
 #include <Platform/EventSystem.hh>
 
-#if MIKOTO_MODULE_RENDERER
+#if MIKOTO_MODULE_GRAPHICS
 #include <Platform/InputSystem.hh>
 #endif
 #include <Core/SystemStats.hh>
@@ -61,12 +61,12 @@
 #include <Physics/PhysicSystem.hh>
 #endif
 
-#if MIKOTO_MODULE_RENDERER
+#if MIKOTO_MODULE_GRAPHICS
 #include <Platform/Window.hh>
 #endif
 
-#if MIKOTO_MODULE_RENDERER
-#include <Renderer/Core/RenderSystem.hh>
+#if MIKOTO_MODULE_GRAPHICS
+#include <Graphics/Core/RenderSystem.hh>
 #endif
 
 #if MIKOTO_MODULE_SHADERS
@@ -103,8 +103,8 @@ namespace mikoto::engine {
 #if MIKOTO_MODULE_NETWORKING
     using namespace mikoto::network;
 #endif
-#if MIKOTO_MODULE_RENDERER
-    using namespace mikoto::renderer;
+#if MIKOTO_MODULE_GRAPHICS
+    using namespace mikoto::graphics;
 #endif
 #if MIKOTO_MODULE_SCRIPTING
     using namespace mikoto::scripting;
@@ -207,7 +207,7 @@ namespace mikoto::engine {
             if ( mEnableAllSubsystems ) {
                 PushService<platform::EventSystem>( true, platform::EventServiceCreateInfo{} );
 
-#if MIKOTO_MODULE_RENDERER
+#if MIKOTO_MODULE_GRAPHICS
                 PushService<platform::InputSystem>( true, platform::InputServiceCreateInfo{ .mWindow = mWindow } );
 #endif
 
@@ -223,16 +223,16 @@ namespace mikoto::engine {
                 PushService<shaders::ShaderCompiler>( false, shaders::MakeEngineCompilerDescription() );
 #endif
 
-#if MIKOTO_MODULE_RENDERER
-                PushService<renderer::RenderSystem>( true, renderer::RenderSystemCreateInfo{
+#if MIKOTO_MODULE_GRAPHICS
+                PushService<graphics::RenderSystem>( true, graphics::RenderSystemCreateInfo{
                     .mWindow = mWindow,
-                    .mPresentMode = renderer::rhi::PresentMode::eVSync,
-                    .mApi = mWindow ? mWindow->GetApi() : renderer::rhi::GraphicsAPI::eNull,
+                    .mPresentMode = rhi::PresentMode::eVSync,
+                    .mApi = mWindow ? mWindow->GetApi() : rhi::GraphicsAPI::eNull,
 
                     // For the panels that look into frame graphs. Without ImGui there are none.
-                    .mFrameGraphFlags = mEnableImGui ? renderer::FrameGraphFlagsBits::EnableStatistics | renderer::FrameGraphFlagsBits::EnableDebugNames |
-                                                           renderer::FrameGraphFlagsBits::EnableHooks
-                                                     : renderer::FrameGraphFlagsBits::None,
+                    .mFrameGraphFlags = mEnableImGui ? graphics::FrameGraphFlagsBits::EnableStatistics | graphics::FrameGraphFlagsBits::EnableDebugNames |
+                                                           graphics::FrameGraphFlagsBits::EnableHooks
+                                                     : graphics::FrameGraphFlagsBits::None,
                 } );
 #endif
 

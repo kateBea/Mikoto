@@ -55,11 +55,12 @@
 #include <Project/Project.hh>
 #include <Project/ProjectSerializer.hh>
 
-#include <Renderer/Core/PhysicsDebugRenderer.hh>
-#include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/Core/ImpostorBaker.hh>
-#include <Renderer/Core/ThumbnailRenderer.hh>
-#include <Renderer/Rhi/Types.hh>
+#include <Graphics/Core/SceneRenderer.hh>
+#include <Graphics/Core/ThumbnailRenderer.hh>
+#include <Graphics/Modules/ImpostorModule.hh>
+#include <Graphics/Modules/PhysicsDebugRenderer.hh>
+
+#include <Rhi/Types.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/World.hh>
@@ -99,7 +100,7 @@ namespace mikoto::editor {
     struct EditorContext {
         // Window, device and panels.
         platform::IWindow *mWindow{};
-        renderer::rhi::IGpuDevice *mDevice{};
+        rhi::IGpuDevice *mDevice{};
         core::Registry<Panel> mPanelRegistry{};
 
         /** State the panels share. */
@@ -108,10 +109,10 @@ namespace mikoto::editor {
 
         /** The editor's camera and the renderers of its views. */
         eastl::unique_ptr<scene::SceneCamera> mEditorCamera{};
-        eastl::unique_ptr<renderer::ISceneRenderer> mEditorRenderer{};
-        eastl::unique_ptr<renderer::ISceneRenderer> mGameRenderer{};
-        eastl::unique_ptr<renderer::ThumbnailRenderer> mThumbnailRenderer{};
-        eastl::unique_ptr<renderer::ImpostorBaker> mImpostorBaker{};
+        eastl::unique_ptr<graphics::ISceneRenderer> mEditorRenderer{};
+        eastl::unique_ptr<graphics::ISceneRenderer> mGameRenderer{};
+        eastl::unique_ptr<graphics::ThumbnailRenderer> mThumbnailRenderer{};
+        eastl::unique_ptr<graphics::ImpostorBaker> mImpostorBaker{};
 
         eastl::unique_ptr<platform::ActionManager> mActionManager{};
         project::ProjectHandle mProject{};
@@ -138,7 +139,7 @@ namespace mikoto::editor {
         bool mPlayRequested{};
         bool mStopRequested{};
 
-        renderer::rhi::TextureHandle mTitleBarIcon{};
+        rhi::TextureHandle mTitleBarIcon{};
         // Renderer display settings
         bool mShowImGuiDebugInfo{};
         bool mShowPolygonComplexity{};

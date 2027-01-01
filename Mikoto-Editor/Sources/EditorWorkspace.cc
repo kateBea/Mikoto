@@ -94,10 +94,11 @@
 
 #include <Panels/PreferencesPanel.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Gui/CanvasInput.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Utility.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Modules/CanvasStream.hh>
+
+#include <Rhi/GpuDevice.hh>
+#include <Rhi/Utility.hh>
 
 #include <Scene/Component.hh>
 #include <Threading/TaskService.hh>
@@ -270,7 +271,7 @@ namespace mikoto::editor {
 
     static auto AddViewerSun( scene::World &world ) -> core::u64 {
         auto *sun{ world.CreateActor( "Viewer sun" ) };
-        auto &light{ sun->AddComponent<scene::LightComponent>( renderer::LightType::eDirectional ).Get<renderer::DirectionalLight>() };
+        auto &light{ sun->AddComponent<scene::LightComponent>( graphics::LightType::eDirectional ).Get<graphics::DirectionalLight>() };
         light.SetDirection( kViewerSunDirection );
         light.SetColor( kViewerSunColor );
         light.SetIntensity( kViewerSunIntensity );
@@ -294,7 +295,7 @@ namespace mikoto::editor {
 
         const auto &color{ settings.mBackgroundColor };
         camera.SetClearFlags( settings.mEnvironment == ViewerEnvironment::eColor ? scene::CameraClearFlags::eClearColor : scene::CameraClearFlags::eSkybox );
-        camera.SetClearColor( renderer::rhi::Color{ color.x, color.y, color.z, 1.0f } );
+        camera.SetClearColor( rhi::Color{ color.x, color.y, color.z, 1.0f } );
     }
 
     // The viewer's own main camera, for Play and for the scene's look, when the file has none.
@@ -340,8 +341,8 @@ namespace mikoto::editor {
     using namespace mikoto::core;
     using namespace mikoto::scene;
     using namespace mikoto::platform;
-    using namespace mikoto::renderer;
-    using namespace mikoto::renderer::rhi;
+    using namespace mikoto::graphics;
+    using namespace mikoto::rhi;
 
     EditorWorkspace::~EditorWorkspace() {
         if ( !mViewerFolder.empty() ) {
@@ -727,11 +728,11 @@ namespace mikoto::editor {
     }
 
     // The graphics API that a project asks for, if it isn't the one that runs.
-    MKT_NODISCARD static auto FindOtherGraphicsApi( const filesystem::Path &project ) -> eastl::optional<renderer::rhi::GraphicsAPI> {
+    MKT_NODISCARD static auto FindOtherGraphicsApi( const filesystem::Path &project ) -> eastl::optional<rhi::GraphicsAPI> {
         try {
             const auto api{ project::Project::ReadGraphicsApi( project ) };
 
-            if ( api && renderer::rhi::IsGraphicsApiAvailable( *api ) && !renderer::RenderSystem::Get()->IsApiActive( *api ) ) {
+            if ( api && rhi::IsGraphicsApiAvailable( *api ) && !graphics::RenderSystem::Get()->IsApiActive( *api ) ) {
                 return api;
             }
         } catch ( const std::exception & ) {
@@ -783,7 +784,7 @@ namespace mikoto::editor {
             return;
         }
 
-        const eastl::optional<renderer::rhi::GraphicsAPI> api{ mProjectApiDialog.GetGraphicsApi() };
+        const eastl::optional<rhi::GraphicsAPI> api{ mProjectApiDialog.GetGraphicsApi() };
         LeaveForProject( mProjectApiDialog.GetProject(), answer == ProjectApiAnswer::eRestart ? api : eastl::nullopt );
     }
 
@@ -813,7 +814,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto EditorWorkspace::LeaveForProject( const filesystem::Path &path, const eastl::optional<renderer::rhi::GraphicsAPI> restartApi ) -> void {
+    auto EditorWorkspace::LeaveForProject( const filesystem::Path &path, const eastl::optional<rhi::GraphicsAPI> restartApi ) -> void {
         MKT_BEGIN_PROFILER();
 
         // The question about the scene may come in between.

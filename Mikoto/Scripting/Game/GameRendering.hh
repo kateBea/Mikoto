@@ -19,7 +19,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-namespace mikoto::renderer {
+namespace mikoto::graphics {
     struct SceneRenderSettings;
 }
 
@@ -111,7 +111,7 @@ namespace mikoto::scripting {
         MKT_NODISCARD static auto Get() -> const GameRenderingValues &;
 
         /** Takes the project's settings, and forgets what scripts changed. */
-        static auto SetProject( const renderer::SceneRenderSettings &project ) -> void;
+        static auto SetProject( const graphics::SceneRenderSettings &project ) -> void;
 
         static auto Set( const GameRenderingValues &values ) -> void;
 
@@ -122,7 +122,7 @@ namespace mikoto::scripting {
         MKT_NODISCARD static auto GetRevision() -> core::u64;
 
         /** Writes the values scripts changed into @p settings, which are the project's with the player's over them. */
-        static auto ApplyTo( renderer::SceneRenderSettings &settings ) -> void;
+        static auto ApplyTo( graphics::SceneRenderSettings &settings ) -> void;
     };
 
 }// namespace mikoto::scripting

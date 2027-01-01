@@ -29,8 +29,8 @@
 
 #include <Panels/Panel.hh>
 
-#include <Renderer/Core/Light.hh>
-#include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
+#include <Graphics/Core/Light.hh>
+#include <Graphics/Modules/AirModule.hh>
 
 namespace mikoto::editor {
 
@@ -81,18 +81,18 @@ namespace mikoto::editor {
         auto DrawSky( scene::Actor &actor ) -> void;
         auto DrawSunPicture() -> void;
         auto DrawSun() -> void;
-        auto DrawSunChoice( SettingsForm &form, renderer::AtmosphereSettings &settings ) -> void;
+        auto DrawSunChoice( SettingsForm &form, graphics::AtmosphereSettings &settings ) -> void;
         auto DrawAir() -> void;
-        auto ApplyAtmosphere( const renderer::AtmosphereSettings &settings ) -> void;
+        auto ApplyAtmosphere( const graphics::AtmosphereSettings &settings ) -> void;
 
         // The lights.
         auto DrawLightsPage() -> void;
         auto DrawLightHeader() -> void;
         auto DrawLightGroup( const eastl::vector<LightRow> &lights ) -> void;
         auto DrawLight( const LightRow &row ) -> void;
-        auto DrawIntensity( renderer::LightType type, renderer::LightObject &light ) -> void;
+        auto DrawIntensity( graphics::LightType type, graphics::LightObject &light ) -> void;
         auto RefreshLights() -> void;
-        MKT_NODISCARD static auto GetLightGroup( renderer::LightType type ) -> LightGroup;
+        MKT_NODISCARD static auto GetLightGroup( graphics::LightType type ) -> LightGroup;
 
     private:
         EditorState *mEditorState{};

@@ -52,13 +52,13 @@
 
 #include <Core/String.hh>
 #include <Scripting/ScriptingService.hh>
-#include <Renderer/Core/RenderSystem.hh>
+#include <Graphics/Core/RenderSystem.hh>
 
 namespace mikoto::editor {
 
     using namespace mikoto::core;
     using namespace mikoto::platform;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     // In the preference folder, and the layout a new installation starts with.
     static constexpr std::string_view kLayoutFile{ "imgui.ini" };
@@ -234,7 +234,7 @@ namespace mikoto::editor {
             return false;
         }
 
-        renderer::RenderSystem::Get()->PrepareFrame();
+        graphics::RenderSystem::Get()->PrepareFrame();
         imgui::ImGuiService::Get()->PrepareFrame();
         UpdateWindowTitleBar();
         return true;
@@ -246,8 +246,8 @@ namespace mikoto::editor {
         imgui::ImGuiService::Get()->EndFrame();
 
         // Submit frame to be processed and present
-        renderer::RenderSystem::Get()->SubmitFrame();
-        renderer::RenderSystem::Get()->PresentFrame();
+        graphics::RenderSystem::Get()->SubmitFrame();
+        graphics::RenderSystem::Get()->PresentFrame();
     }
 
     auto EditorApp::UpdateWindowTitleBar() -> void {

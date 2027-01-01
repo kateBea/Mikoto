@@ -463,7 +463,7 @@ namespace mikoto::editor {
         auto *service{ ui::RmlUiService::GetPtr() };
         const auto *document{ GetDocument() };
 
-        if ( !service || !renderer::InterfacePicture::IsAvailable() ) {
+        if ( !service || !graphics::InterfacePicture::IsAvailable() ) {
             DrawMessage( whole, MKT_LOC( "ui_preview_needs_vulkan" ) );
         }
         else if ( !document ) {
@@ -495,7 +495,7 @@ namespace mikoto::editor {
                 .mTarget = kPreviewTarget,
                 .mSize = screen,
                 .mColor = mBackdrop == Backdrop::eLight ? kLightBackdrop : kDarkBackdrop,
-                .mBackground = mBackdrop == Backdrop::eScene && mState->mEditorRenderer ? mState->mEditorRenderer->GetFinalImage() : renderer::rhi::TextureHandle{},
+                .mBackground = mBackdrop == Backdrop::eScene && mState->mEditorRenderer ? mState->mEditorRenderer->GetFinalImage() : rhi::TextureHandle{},
             } );
 
             if ( const auto picture{ mPicture.GetPicture( scale ) } ) {

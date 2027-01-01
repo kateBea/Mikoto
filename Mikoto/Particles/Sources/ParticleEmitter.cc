@@ -31,7 +31,7 @@
 namespace mikoto::particles {
 
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
 
     static constexpr f32 kMinDuration{ 0.02f };
     static constexpr f32 kMaxDuration{ 3600.0f };

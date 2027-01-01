@@ -40,9 +40,9 @@
 #include <Core/Types.hh>
 #include <Core/YamlParser.hh>
 
-#include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
-#include <Renderer/ForwardRenderer/Passes/TonemapModule.hh>
-#include <Renderer/Text/Font.hh>
+#include <Graphics/Modules/AirModule.hh>
+#include <Graphics/Modules/Font.hh>
+#include <Graphics/Modules/TonemapModule.hh>
 
 #include <Scene/ActorArchive.hh>
 #include <Scene/ActorCreation.hh>
@@ -71,11 +71,11 @@ namespace mikoto::navigation {
     class NavigationSystem;
 }
 
-namespace mikoto::renderer {
+namespace mikoto::graphics {
     class ISceneRenderer;
     class WorldRenderState;
     struct SceneGeometryCache;
-}// namespace mikoto::renderer
+}// namespace mikoto::graphics
 
 namespace mikoto::scene {
 
@@ -167,8 +167,8 @@ namespace mikoto::scene {
         /** Tells asset streaming what a view sees. Give each view its own owner; with retainDistant, far assets stay loaded. */
         auto UpdateStreamingView( const void *owner, const Camera &camera, bool retainDistant = false ) const -> void;
 
-        auto SetToneMapping( renderer::ToneMapper type ) -> void;
-        auto SetAtmosphereSettings( const renderer::AtmosphereSettings &settings ) -> void;
+        auto SetToneMapping( graphics::ToneMapper type ) -> void;
+        auto SetAtmosphereSettings( const graphics::AtmosphereSettings &settings ) -> void;
 
         auto SetState( WorldState state ) -> void;
 
@@ -359,7 +359,7 @@ namespace mikoto::scene {
 
         /** What the sky's light is multiplied by. */
         MKT_NODISCARD auto GetEnvironmentIntensity() const -> core::f32;
-        MKT_NODISCARD auto GetAtmosphereSettings() const -> const renderer::AtmosphereSettings &;
+        MKT_NODISCARD auto GetAtmosphereSettings() const -> const graphics::AtmosphereSettings &;
 
         /**
          * The directional light that is the sun, for the atmosphere, clouds and shadows alike.
@@ -371,7 +371,7 @@ namespace mikoto::scene {
          */
         MKT_NODISCARD auto FindSunLight() const -> eastl::optional<SunLight>;
 
-        MKT_NODISCARD auto GetToneMapping() const -> renderer::ToneMapper;
+        MKT_NODISCARD auto GetToneMapping() const -> graphics::ToneMapper;
         MKT_NODISCARD auto GetSkyPicture() const -> material::MaterialHandle;
 
         MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
@@ -427,7 +427,7 @@ namespace mikoto::scene {
 
         /** Changes when actors or render parts are created or destroyed, or actors are moved to another parent. */
         MKT_NODISCARD auto GetHierarchyRevision() const -> core::u64;
-        MKT_NODISCARD auto GetGeometryCache() const -> eastl::shared_ptr<renderer::SceneGeometryCache> &;
+        MKT_NODISCARD auto GetGeometryCache() const -> eastl::shared_ptr<graphics::SceneGeometryCache> &;
 
         /** Retrieves this world's persistent render data, creating CPU caches on first use.
          * Call on the render thread after world updates are synchronized; GPU allocation stays lazy.
@@ -435,7 +435,7 @@ namespace mikoto::scene {
          *
          * @return Owning reference shared by all renderers viewing this world.
          */
-        MKT_NODISCARD auto GetRenderState() const -> core::Ref<renderer::WorldRenderState>;
+        MKT_NODISCARD auto GetRenderState() const -> core::Ref<graphics::WorldRenderState>;
 
         /** Changes an actor's parent and leaves its local transform as it is. False when that would make a cycle. */
         MKT_NODISCARD auto ReparentActor( core::u64 entityID, core::u64 parentID ) -> bool;
@@ -623,6 +623,11 @@ namespace mikoto::scene {
         auto OnGeometryMembershipChanged( entt::registry &registry, entt::entity entity ) -> void;
 
         auto RebuildTransformOrder() -> void;
+        /** Looks at all actors: after the order changed, or when many moved. */
+        auto UpdateEveryTransform() -> void;
+        auto UpdateMovedTransforms( eastl::span<const entt::entity> moved ) -> void;
+        /** Writes an actor's world pose to its component. */
+        auto PublishTransform( core::usize place ) -> void;
 
         /** Tells an actor, and everything under it, whether the parent is switched on. */
         auto RefreshActive( Actor &actor ) -> void;
@@ -668,8 +673,8 @@ namespace mikoto::scene {
 
         // Keep entity IDs that configure the scene
 
-        renderer::AtmosphereSettings mAtmosphereSettings{};
-        renderer::ToneMapper mToneMapping{ renderer::ToneMapper::eAgX };
+        graphics::AtmosphereSettings mAtmosphereSettings{};
+        graphics::ToneMapper mToneMapping{ graphics::ToneMapper::eAgX };
 
 
         physics::PhysicsSceneBridge *mPhysics{};
@@ -702,6 +707,12 @@ namespace mikoto::scene {
         eastl::vector<entt::entity> mTransformEntities{};
         eastl::vector<TransformPose> mLocalPoses{};
         eastl::vector<TransformPose> mWorldPoses{};
+        // Who is below whom: the first one, and for each the next with the same parent.
+        eastl::vector<core::u32> mFirstChildren{};
+        eastl::vector<core::u32> mNextSiblings{};
+        // By the index of the entity. Only right for entities that are in the order.
+        eastl::vector<core::u32> mTransformPlaces{};
+        eastl::vector<core::u32> mMovedPlaces{};
 
         core::double3 mOrigin{};
         core::u64 mOriginRevision{};
@@ -712,8 +723,8 @@ namespace mikoto::scene {
         WorldPartition mPartition{};
         eastl::optional<CookedCells> mCookedCells{};
         static inline std::atomic<bool> sCookedCellsEnabled{};
-        mutable eastl::shared_ptr<renderer::SceneGeometryCache> mGeometryCache{};
-        mutable core::Ref<renderer::WorldRenderState> mRenderState{};
+        mutable eastl::shared_ptr<graphics::SceneGeometryCache> mGeometryCache{};
+        mutable core::Ref<graphics::WorldRenderState> mRenderState{};
 
         // Queued actors, and which meshes stay loaded.
         ActorCreation mCreation{ *this };

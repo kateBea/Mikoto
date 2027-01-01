@@ -31,8 +31,8 @@
 
 #include <Application/EditorState.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/UserShaders/UserShader.hh>
+#include <Graphics/Core/RenderSystem.hh>
+#include <Graphics/Modules/UserShaderWorld.hh>
 
 #include <Scripting/Behaviour/ProjectScripts.hh>
 
@@ -104,7 +104,7 @@ namespace mikoto::editor {
 
     // The project's shaders that are in use; a mistake in one opens with its text.
     auto CompilerStatusPanel::DrawShaders() -> void {
-        const auto* shaders{ renderer::RenderSystem::Get().GetUserShaders() };
+        const auto* shaders{ graphics::RenderSystem::Get().GetUserShaders() };
 
         if ( !shaders || shaders->GetShaders().empty() ) {
             return;

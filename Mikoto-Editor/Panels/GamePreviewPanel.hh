@@ -31,7 +31,7 @@ namespace mikoto::scene {
     class World;
 }
 
-namespace mikoto::renderer {
+namespace mikoto::graphics {
     class ISceneRenderer;
 }
 
@@ -64,7 +64,7 @@ namespace mikoto::editor {
         struct View {
             scene::World* mWorld{};
             const scene::SceneCamera* mCamera{};
-            renderer::ISceneRenderer* mRenderer{};
+            graphics::ISceneRenderer* mRenderer{};
             core::float2* mSize{};
             bool* mIsRequested{};
         };

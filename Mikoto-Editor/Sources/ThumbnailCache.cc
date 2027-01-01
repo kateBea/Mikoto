@@ -70,7 +70,7 @@ namespace mikoto::editor {
     using namespace core;
     using namespace asset;
     using namespace filesystem;
-    using namespace renderer;
+    using namespace graphics;
     using namespace particles;
 
 
@@ -227,7 +227,7 @@ namespace mikoto::editor {
             requests.push_back( asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::TextureLoadDescription{
                 .mPath = program.mTextures[instruction.mOperation.z],
                 .mPriority = LoadPriority::eBackground,
-                .mDimension = cube ? renderer::rhi::TextureDimension::eTextureCube : renderer::rhi::TextureDimension::eTexture2D } ) );
+                .mDimension = cube ? rhi::TextureDimension::eTextureCube : rhi::TextureDimension::eTexture2D } ) );
         }
 
         return requests;
@@ -300,13 +300,13 @@ namespace mikoto::editor {
 
         if ( isVideo ) {
             // Decode once on the worker, then reuse the normal aspect-preserving image cache/upload path.
-            auto image{ renderer::ThumbnailRenderer::RenderTexturePreview( mediaplayer::DecodeVideoPreview( source ), 512, 512 ) };
+            auto image{ graphics::ThumbnailRenderer::RenderTexturePreview( mediaplayer::DecodeVideoPreview( source ), 512, 512 ) };
             image = SavePreview( image, slot );
             return { image, asset::ModelHandle{}, slot };
         }
 
         if ( isAudio ) {
-            auto image{ renderer::ThumbnailRenderer::RenderAudioPreview( source ) };
+            auto image{ graphics::ThumbnailRenderer::RenderAudioPreview( source ) };
             image = SavePreview( image, slot );
             return { image, asset::ModelHandle{}, slot };
         }
@@ -356,7 +356,7 @@ namespace mikoto::editor {
             return { {}, {}, slot, {}, asset::AssetRegistryService::Get()->Load<asset::Model>( asset::AssetRef<asset::Model>{ source }, asset::ModelLoadDescription{ .mPriority = LoadPriority::eBackground } ) };
         }
 
-        auto image{ renderer::ThumbnailRenderer::RenderTexturePreview( LoadTextureImage( source ), 512, 512 ) };
+        auto image{ graphics::ThumbnailRenderer::RenderTexturePreview( LoadTextureImage( source ), 512, 512 ) };
         image = SavePreview( image, slot );
         return { image, asset::ModelHandle::CreateEmpty(), slot };
     }
@@ -387,7 +387,7 @@ namespace mikoto::editor {
         };
 
         std::mutex mMutex{};
-        renderer::rhi::TextureHandle mEnvironment{};
+        rhi::TextureHandle mEnvironment{};
         bool mEnvironmentAttempted{};
         asset::ModelHandle mMaterialSphere{};
         ankerl::unordered_dense::map<filesystem::Path, Entry> mEntries{};
@@ -579,7 +579,7 @@ namespace mikoto::editor {
     }
 
 
-    ThumbnailCache::ThumbnailCache( renderer::ThumbnailRenderer* renderer, renderer::rhi::IGpuDevice* device )
+    ThumbnailCache::ThumbnailCache( graphics::ThumbnailRenderer* renderer, rhi::IGpuDevice* device )
         : mState{ eastl::make_shared<CacheState>() }, mDevice{ device }, mThumbnailRenderer{ renderer } {
     }
 

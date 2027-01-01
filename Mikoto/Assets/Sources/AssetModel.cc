@@ -28,16 +28,16 @@
 
 #include <Assets/AssetModel.hh>
 
-#include <Renderer/Rhi/Utility.hh>
+#include <Rhi/Utility.hh>
 
 namespace mikoto::asset {
 
     using namespace mikoto::core;
-    using namespace mikoto::renderer;
+    using namespace mikoto::graphics;
     using namespace mikoto::material;
     using namespace mikoto::animation;
     using namespace mikoto::filesystem;
-    using namespace mikoto::renderer::rhi;
+    using namespace mikoto::rhi;
 
     auto ModelLoadDescription::WithFilePath( filesystem::FileHandle file ) -> ModelLoadDescription& {
         MKT_BEGIN_PROFILER();
@@ -126,7 +126,7 @@ namespace mikoto::asset {
         return mPunctualLight;
     }
 
-    auto MeshNode::GetRenderData() const -> const renderer::MeshRenderDataHandle& {
+    auto MeshNode::GetRenderData() const -> const graphics::MeshRenderDataHandle& {
         return mRenderData;
     }
 
@@ -191,7 +191,7 @@ namespace mikoto::asset {
                     continue;
                 }
 
-                const auto& format{ renderer::rhi::GetFormatInfo( map.mTexture->GetFormat() ) };
+                const auto& format{ rhi::GetFormatInfo( map.mTexture->GetFormat() ) };
                 const core::usize block{ eastl::max<core::usize>( 1, format.mBlockSize ) };
                 core::usize width{ map.mTexture->GetWidth() };
                 core::usize height{ map.mTexture->GetHeight() };

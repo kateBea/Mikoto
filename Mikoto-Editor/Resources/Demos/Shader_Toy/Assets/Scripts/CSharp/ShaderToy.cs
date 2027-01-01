@@ -120,7 +120,11 @@ public sealed class ShaderToy : Behaviour
         }
 
         Give(_image.Set);
-        SetChannels(_image.Set, _image.Set);
+
+        if (_kept.Length != 0)
+        {
+            _image.Set("channel0", _kept[0]);
+        }
 
         if (_pass is null)
         {
@@ -148,6 +152,13 @@ public sealed class ShaderToy : Behaviour
         _frame = 0;
         _mouse = _pressed = Vector2.Zero;
         _isDown = false;
+
+        SetImages(_image.Set);
+
+        if (_buffer is not null)
+        {
+            SetImages(_buffer.Set);
+        }
 
         Prepare();
         Debug.Log($"{_index + 1} of {_toys.Length}: {Path.GetFileNameWithoutExtension(_image.Path)}");
@@ -203,7 +214,7 @@ public sealed class ShaderToy : Behaviour
         }
 
         Give(_buffer.Set);
-        SetChannels(_buffer.Set, _buffer.Set);
+        _buffer.Set("channel0", _kept[0]);
         _buffer.Set("size", new Vector2(_kept[0].Width, _kept[0].Height));
         _buffer.Set("result", _kept[1]);
         _buffer.Dispatch("FillBuffer", _kept[0].Width, _kept[0].Height);
@@ -251,15 +262,11 @@ public sealed class ShaderToy : Behaviour
         set("mouse", new Vector4(_mouse.X, _mouse.Y, _isDown ? _pressed.X : -_pressed.X, _wasPressed ? _pressed.Y : -_pressed.Y));
     }
 
-    private void SetChannels(Action<string, RenderTexture> setBuffer, Action<string, Texture?> setImage)
+    // Once for each toy: setting an image loads it.
+    private void SetImages(Action<string, Texture?> set)
     {
-        if (_kept.Length != 0)
-        {
-            setBuffer("channel0", _kept[0]);
-        }
-
-        setImage("channel1", Channel1);
-        setImage("channel2", Channel2);
-        setImage("channel3", Channel3);
+        set("channel1", Channel1);
+        set("channel2", Channel2);
+        set("channel3", Channel3);
     }
 }

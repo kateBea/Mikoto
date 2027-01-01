@@ -28,7 +28,9 @@ struct ToyInputs {
     Texture channel1;
     Texture channel2;
     Texture channel3;
-    RWTexture result; // the buffer
+#if defined( TOY_BUFFER )
+    RWTexture result; // A parameter that is written has to be set, and a picture has none.
+#endif
 };
 MKT_SHADER_PARAMETERS( ToyInputs, toy );
 

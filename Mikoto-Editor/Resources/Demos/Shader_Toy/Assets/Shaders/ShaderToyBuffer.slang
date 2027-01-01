@@ -15,6 +15,7 @@
 // What the buffer of a toy includes ( ShaderToy's Buffer A ). Its mainImage runs once a frame, before the picture, and what it
 // writes is kept: iChannel0 is what it wrote the last time.
 
+#define TOY_BUFFER
 #include "ToyInputs.slang"
 
 [shader( "compute" )]

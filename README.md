@@ -15,7 +15,7 @@ Mikoto is open-source engine I have been working on since 2022. The project was 
 It written in C++26 and serves as foundation for me to keep exploring graphics programming techniques and software architecture and development. It supports Vulkan and Direct3D 12 as part of the rendering backend
 through an RHI layer (Render Hardware Interface). Support for OpenGL and D3D11 is experimental and not any close to what Vulkan and D3D12 have to offer.
 
-The renderer is driven by the GPU. Compute passes decide what is visible, opaque surfaces are shaded once per pixel from a visibility buffer, and a frame graph places every barrier. The same scene can also be path traced
+The renderer is mostly GPU driven. Compute passes decide what is visible, opaque surfaces are shaded once per pixel from a visibility buffer, and a frame graph places every barrier. The same scene can also be path traced
 on GPUs with hardware ray tracing. [The Renderer](#the-renderer) explains step by step how a frame comes together, it's a bit of a frame overview followed by some reference resources, many others were used and listed in code,
 mnost relevant ones were linked here.
 

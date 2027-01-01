@@ -30,7 +30,7 @@
 #include <Material/ScreenEffect.hh>
 
 #include <Graphics/Core/SceneRenderer.hh>
-#include <Graphics/Modules/UserShaderWorld.hh>
+#include <Graphics/Modules/Surfaces/UserShaderWorld.hh>
 
 #include <Rhi/GpuDevice.hh>
 

@@ -25,9 +25,9 @@
 
 #include <Graphics/Core/FrameDebugger.hh>
 #include <Graphics/Core/RenderSystem.hh>
-#include <Graphics/Modules/OutlineSet.hh>
-#include <Graphics/Modules/RayTracingModule.hh>
-#include <Graphics/Modules/VirtualGeometryWorld.hh>
+#include <Graphics/Modules/Geometry/VirtualGeometryWorld.hh>
+#include <Graphics/Modules/Overlays/OutlineSet.hh>
+#include <Graphics/Modules/RayTracing/RayTracingModule.hh>
 
 namespace mikoto::editor {
     using namespace mikoto::core;

@@ -20,7 +20,7 @@
 
 #include <Core/Core.hh>
 
-#include <Graphics/Modules/Smoke.hh>
+#include <Graphics/Modules/Atmosphere/Smoke.hh>
 
 namespace mikoto::scene {
     class Actor;

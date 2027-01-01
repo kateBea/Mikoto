@@ -31,8 +31,8 @@
 #include <Graphics/Compatibility/CompatibilityRenderer.hh>
 #include <Graphics/Core/RenderContext.hh>
 #include <Graphics/Core/RenderSystem.hh>
-#include <Graphics/Modules/InterfaceModule.hh>
-#include <Graphics/Modules/PostProcessModule.hh>
+#include <Graphics/Modules/Gui/InterfaceModule.hh>
+#include <Graphics/Modules/PostProcessing/PostProcessModule.hh>
 
 #include <Rhi/Utility.hh>
 

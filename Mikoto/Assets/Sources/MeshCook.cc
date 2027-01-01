@@ -43,7 +43,7 @@
 #include <Assets/Utility.hh>
 
 #include <Graphics/Core/MeshRenderData.hh>
-#include <Graphics/Modules/VirtualMesh.hh>
+#include <Graphics/Modules/Geometry/VirtualMesh.hh>
 
 #include <Threading/MemoryBudget.hh>
 

@@ -42,8 +42,8 @@
 #include <Material/TextMaterial.hh>
 #include <Material/VideoMaterial.hh>
 
-#include <Graphics/Modules/Canvas.hh>
-#include <Graphics/Modules/Font.hh>
+#include <Graphics/Modules/Gui/Canvas.hh>
+#include <Graphics/Modules/Gui/Font.hh>
 #include <MediaPlayer/Video/VideoPlayer.hh>
 
 #include <Scene/Components/DecalComponent.hh>

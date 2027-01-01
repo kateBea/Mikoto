@@ -26,7 +26,7 @@
 #include <Animation/SkinnedAnimation.hh>
 
 #include <Graphics/Core/Light.hh>
-#include <Graphics/Modules/MorphTargets.hh>
+#include <Graphics/Modules/Geometry/MorphTargets.hh>
 
 #include <Rhi/GpuDevice.hh>
 #include <Rhi/Types.hh>

@@ -37,8 +37,8 @@
 
 #include <Graphics/Core/MeshRenderData.hh>
 #include <Graphics/Core/Renderer.hh>
-#include <Graphics/Modules/PostProcessModule.hh>
-#include <Graphics/Modules/SurfaceModule.hh>
+#include <Graphics/Modules/PostProcessing/PostProcessModule.hh>
+#include <Graphics/Modules/Surfaces/SurfaceModule.hh>
 
 #include <Rhi/GpuDevice.hh>
 #include <Rhi/Types.hh>

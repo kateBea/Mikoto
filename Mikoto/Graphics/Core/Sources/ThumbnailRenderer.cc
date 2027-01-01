@@ -47,9 +47,9 @@
 #include <Graphics/Core/Renderer.hh>
 #include <Graphics/Core/RenderSystem.hh>
 #include <Graphics/Core/ThumbnailRenderer.hh>
-#include <Graphics/Modules/GeometryShadingModule.hh>
-#include <Graphics/Modules/PostProcessModule.hh>
-#include <Graphics/Modules/TonemapModule.hh>
+#include <Graphics/Modules/PostProcessing/PostProcessModule.hh>
+#include <Graphics/Modules/PostProcessing/TonemapModule.hh>
+#include <Graphics/Modules/Surfaces/GeometryShadingModule.hh>
 
 #include <Material/PostProcessMaterial.hh>
 #include <Material/SkyboxMaterial.hh>

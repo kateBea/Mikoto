@@ -17,7 +17,7 @@
 
 #include <EASTL/unordered_map.h>
 
-#include <Graphics/Modules/TerrainMaps.hh>
+#include <Graphics/Modules/Landscape/TerrainMaps.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/Component.hh>

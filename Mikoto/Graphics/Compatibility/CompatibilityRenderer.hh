@@ -21,7 +21,7 @@
 
 #include <Graphics/Compatibility/CompatibilityFrameModule.hh>
 #include <Graphics/Core/SceneRenderer.hh>
-#include <Graphics/Modules/EffectSettings.hh>
+#include <Graphics/Modules/PostProcessing/EffectSettings.hh>
 
 #include <Scene/PostProcessVolume.hh>
 

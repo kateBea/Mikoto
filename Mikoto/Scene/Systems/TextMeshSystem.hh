@@ -29,7 +29,7 @@
 
 #include <Material/Material.hh>
 
-#include <Graphics/Modules/Font.hh>
+#include <Graphics/Modules/Gui/Font.hh>
 
 #include <Scene/WorldSystem.hh>
 

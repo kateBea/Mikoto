@@ -22,7 +22,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Graphics/Modules/Font.hh>
+#include <Graphics/Modules/Gui/Font.hh>
 
 namespace mikoto::text {
 

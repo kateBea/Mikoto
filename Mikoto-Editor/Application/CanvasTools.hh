@@ -20,7 +20,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Graphics/Modules/Canvas.hh>
+#include <Graphics/Modules/Gui/Canvas.hh>
 
 namespace mikoto::scene {
     class Actor;

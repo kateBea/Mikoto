@@ -57,8 +57,8 @@
 
 #include <Graphics/Core/SceneRenderer.hh>
 #include <Graphics/Core/ThumbnailRenderer.hh>
-#include <Graphics/Modules/ImpostorModule.hh>
-#include <Graphics/Modules/PhysicsDebugRenderer.hh>
+#include <Graphics/Modules/Geometry/ImpostorModule.hh>
+#include <Graphics/Modules/Overlays/PhysicsDebugRenderer.hh>
 
 #include <Rhi/Types.hh>
 

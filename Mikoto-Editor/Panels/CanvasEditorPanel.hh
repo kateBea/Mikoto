@@ -32,8 +32,8 @@
 
 #include <Panels/Panel.hh>
 
-#include <Graphics/Modules/Canvas.hh>
-#include <Graphics/Modules/CanvasStream.hh>
+#include <Graphics/Modules/Gui/Canvas.hh>
+#include <Graphics/Modules/Gui/CanvasStream.hh>
 
 namespace mikoto::editor {
 

@@ -27,7 +27,7 @@
 
 #include <Panels/Panel.hh>
 
-#include <Graphics/Modules/TerrainMaps.hh>
+#include <Graphics/Modules/Landscape/TerrainMaps.hh>
 
 #include <Rhi/Texture.hh>
 

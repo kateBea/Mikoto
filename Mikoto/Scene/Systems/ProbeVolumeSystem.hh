@@ -22,7 +22,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Graphics/Modules/ProbeVolumes.hh>
+#include <Graphics/Modules/Lighting/ProbeVolumes.hh>
 
 #include <Scene/WorldSystem.hh>
 

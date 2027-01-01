@@ -22,7 +22,7 @@
 
 #include <Material/TextMaterial.hh>
 
-#include <Graphics/Modules/Canvas.hh>
+#include <Graphics/Modules/Gui/Canvas.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/ComponentSerializer.hh>

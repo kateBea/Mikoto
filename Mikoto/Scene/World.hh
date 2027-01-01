@@ -40,9 +40,9 @@
 #include <Core/Types.hh>
 #include <Core/YamlParser.hh>
 
-#include <Graphics/Modules/AirModule.hh>
-#include <Graphics/Modules/Font.hh>
-#include <Graphics/Modules/TonemapModule.hh>
+#include <Graphics/Modules/Atmosphere/AirModule.hh>
+#include <Graphics/Modules/Gui/Font.hh>
+#include <Graphics/Modules/PostProcessing/TonemapModule.hh>
 
 #include <Scene/ActorArchive.hh>
 #include <Scene/ActorCreation.hh>

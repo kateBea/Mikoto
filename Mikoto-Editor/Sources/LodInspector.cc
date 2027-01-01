@@ -31,8 +31,8 @@
 
 #include <Graphics/Core/MeshRenderData.hh>
 #include <Graphics/Core/SceneRenderer.hh>
-#include <Graphics/Modules/ImpostorModule.hh>
-#include <Graphics/Modules/VirtualMesh.hh>
+#include <Graphics/Modules/Geometry/ImpostorModule.hh>
+#include <Graphics/Modules/Geometry/VirtualMesh.hh>
 
 #include <Rhi/Utility.hh>
 

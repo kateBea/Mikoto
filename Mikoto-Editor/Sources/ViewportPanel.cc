@@ -89,7 +89,7 @@
 
 #include <Assets/SmokeClip.hh>
 #include <Graphics/Core/WorldRenderState.hh>
-#include <Graphics/Modules/Smoke.hh>
+#include <Graphics/Modules/Atmosphere/Smoke.hh>
 #include <Graphics/Core/AudioListenerView.hh>
 #include <Graphics/Core/RenderSystem.hh>
 

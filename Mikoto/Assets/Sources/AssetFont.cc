@@ -16,7 +16,7 @@
 
 #include <Assets/AssetFont.hh>
 
-#include <Graphics/Modules/Font.hh>
+#include <Graphics/Modules/Gui/Font.hh>
 
 namespace mikoto::asset {
 

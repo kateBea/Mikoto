@@ -23,7 +23,7 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Graphics/Modules/ImpostorModule.hh>
+#include <Graphics/Modules/Geometry/ImpostorModule.hh>
 
 #include <Scene/FarGroves.hh>
 

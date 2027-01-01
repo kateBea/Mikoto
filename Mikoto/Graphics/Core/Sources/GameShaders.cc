@@ -29,8 +29,8 @@
 
 #include <Graphics/Compatibility/CompatibilityGeometryModule.hh>
 #include <Graphics/Core/GameShaders.hh>
-#include <Graphics/Modules/CanvasStream.hh>
-#include <Graphics/Modules/UserShaderWorld.hh>
+#include <Graphics/Modules/Gui/CanvasStream.hh>
+#include <Graphics/Modules/Surfaces/UserShaderWorld.hh>
 
 namespace mikoto::graphics {
 

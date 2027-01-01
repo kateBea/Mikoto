@@ -55,7 +55,7 @@
 #include <Particles/ParticleMaterial.hh>
 #include <Material/PostProcessMaterial.hh>
 #include <Graphics/Core/RenderSystem.hh>
-#include <Graphics/Modules/UserShaderWorld.hh>
+#include <Graphics/Modules/Surfaces/UserShaderWorld.hh>
 #include <Material/SkyboxMaterial.hh>
 #include <Material/TextMaterial.hh>
 #include <Material/Utility.hh>

@@ -41,8 +41,8 @@
 #include <Graphics/Core/MeshRenderData.hh>
 #include <Graphics/Core/RenderSystem.hh>
 #include <Graphics/Core/SceneRenderer.hh>
-#include <Graphics/Modules/HairWorld.hh>
-#include <Graphics/Modules/OutlineSet.hh>
+#include <Graphics/Modules/Geometry/HairWorld.hh>
+#include <Graphics/Modules/Overlays/OutlineSet.hh>
 
 #include <Material/SurfaceMaterial.hh>
 

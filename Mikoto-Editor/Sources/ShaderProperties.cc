@@ -31,7 +31,7 @@
 #include <ImGui/Utility.hh>
 
 #include <Graphics/Core/RenderSystem.hh>
-#include <Graphics/Modules/UserShaderWorld.hh>
+#include <Graphics/Modules/Surfaces/UserShaderWorld.hh>
 
 #include <Text/LocalizationService.hh>
 

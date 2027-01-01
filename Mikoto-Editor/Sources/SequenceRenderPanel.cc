@@ -28,7 +28,7 @@
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>
 
-#include <Graphics/Modules/RayTracing.hh>
+#include <Graphics/Modules/RayTracing/RayTracing.hh>
 
 #include <Text/LocalizationService.hh>
 

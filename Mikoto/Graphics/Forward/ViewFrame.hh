@@ -19,23 +19,23 @@
 #include <Core/Types.hh>
 
 #include <Graphics/Core/SceneRenderer.hh>
-#include <Graphics/Modules/AirModule.hh>
-#include <Graphics/Modules/CameraModule.hh>
-#include <Graphics/Modules/CloudsModule.hh>
-#include <Graphics/Modules/DebugModule.hh>
-#include <Graphics/Modules/Denoiser.hh>
-#include <Graphics/Modules/GeometryShadingModule.hh>
-#include <Graphics/Modules/IndirectLightingModule.hh>
-#include <Graphics/Modules/PostProcessModule.hh>
-#include <Graphics/Modules/PresentationModule.hh>
-#include <Graphics/Modules/RayTracing.hh>
-#include <Graphics/Modules/RayTracingModule.hh>
-#include <Graphics/Modules/SelectionModule.hh>
-#include <Graphics/Modules/ShadowMappingModule.hh>
-#include <Graphics/Modules/TemporalModule.hh>
-#include <Graphics/Modules/TonemapModule.hh>
-#include <Graphics/Modules/TransparencyModule.hh>
-#include <Graphics/Modules/UserShaderModule.hh>
+#include <Graphics/Modules/Atmosphere/AirModule.hh>
+#include <Graphics/Modules/Atmosphere/CloudsModule.hh>
+#include <Graphics/Modules/Lighting/IndirectLightingModule.hh>
+#include <Graphics/Modules/Lighting/ShadowMappingModule.hh>
+#include <Graphics/Modules/Overlays/DebugModule.hh>
+#include <Graphics/Modules/Overlays/SelectionModule.hh>
+#include <Graphics/Modules/PostProcessing/CameraModule.hh>
+#include <Graphics/Modules/PostProcessing/PostProcessModule.hh>
+#include <Graphics/Modules/PostProcessing/PresentationModule.hh>
+#include <Graphics/Modules/PostProcessing/TemporalModule.hh>
+#include <Graphics/Modules/PostProcessing/TonemapModule.hh>
+#include <Graphics/Modules/RayTracing/Denoiser.hh>
+#include <Graphics/Modules/RayTracing/RayTracing.hh>
+#include <Graphics/Modules/RayTracing/RayTracingModule.hh>
+#include <Graphics/Modules/Surfaces/GeometryShadingModule.hh>
+#include <Graphics/Modules/Surfaces/TransparencyModule.hh>
+#include <Graphics/Modules/Surfaces/UserShaderModule.hh>
 
 #include <Rhi/Types.hh>
 

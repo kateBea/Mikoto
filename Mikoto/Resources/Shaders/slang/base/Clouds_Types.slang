@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Cloud records and per-frame data shared by every cloud pass, mirrored by Graphics/Modules/Clouds.hh.
+// Cloud records and per-frame data shared by every cloud pass, mirrored by Graphics/Modules/Atmosphere/Clouds.hh.
 // Each cloud is a box in its own local space [ -0.5, 0.5 ]^3; extinction and every distance
 // along a ray are in world metres.
 //

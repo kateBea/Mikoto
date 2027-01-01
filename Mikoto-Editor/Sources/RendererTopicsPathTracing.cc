@@ -23,7 +23,7 @@
 #include <Application/RendererTopics.hh>
 
 #include <Graphics/Core/Light.hh>
-#include <Graphics/Modules/RayTracing.hh>
+#include <Graphics/Modules/RayTracing/RayTracing.hh>
 
 namespace mikoto::editor {
     using namespace mikoto::core;

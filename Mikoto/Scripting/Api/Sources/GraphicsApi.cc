@@ -34,7 +34,7 @@
 #include <Graphics/Core/MeshRenderData.hh>
 #include <Graphics/Core/RenderSystem.hh>
 #include <Graphics/Core/WorldRenderState.hh>
-#include <Graphics/Modules/UserShaderWorld.hh>
+#include <Graphics/Modules/Surfaces/UserShaderWorld.hh>
 
 #include <Rhi/GpuDevice.hh>
 

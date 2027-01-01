@@ -42,7 +42,7 @@
 #include <Material/SurfaceMaterial.hh>
 #include <Material/VolumeMaterial.hh>
 
-#include <Graphics/Modules/Clouds.hh>
+#include <Graphics/Modules/Atmosphere/Clouds.hh>
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
 #include <Scene/World.hh>

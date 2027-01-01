@@ -35,7 +35,7 @@
 #include <Graphics/Core/MemoryShares.hh>
 #include <Graphics/Core/RenderContext.hh>
 #include <FrameGraph/ShaderLibrary.hh>
-#include <Graphics/Modules/UserShaderWorld.hh>
+#include <Graphics/Modules/Surfaces/UserShaderWorld.hh>
 
 namespace mikoto::graphics {
 

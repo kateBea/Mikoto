@@ -47,7 +47,7 @@
 
 #include <Panels/Panel.hh>
 
-#include <Graphics/Modules/SelectionModule.hh>
+#include <Graphics/Modules/Overlays/SelectionModule.hh>
 
 #include <Rhi/GpuDevice.hh>
 #include <Rhi/Texture.hh>

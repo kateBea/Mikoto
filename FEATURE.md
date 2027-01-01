@@ -42,17 +42,17 @@ renderer of their own; [the table](#graphics-apis) says what it covers.
 - [x] World partition: large scenes split into cells that load by distance, with cooked cells and actors that move between them
 - [x] Positions in double precision, and rendering relative to the camera, for worlds many kilometers wide
 - [x] Tags, layers and layer masks per project
-- [x] Prefabs with instances that remember where they came from
+- [x] Prefabs whose instances stay linked to their file and keep only what differs, with prefabs inside prefabs and variants
+- [x] Navigation surfaces that follow the level as it changes, path finding, and agents that avoid each other, also in 2D
 - [x] Splines
 - [x] World and area wind that plants, cloth, hair, water, smoke and rain share
 - [x] Game settings saved per player: window, resolution, VSync, frame cap, quality presets and volumes
+- [x] Saved games in slots that scripts write and read, each with a picture
 
 Missing
 
-- [ ] Prefabs inside prefabs, overrides that stay linked, and prefab variants
-- [ ] Navigation meshes and path finding
-- [ ] Saving and loading a running game as an engine feature
-- [ ] An actor that is switched off hides itself, but not the actors below it (their scripts do stop)
+- [ ] Saving a whole level with everything in it by itself
+- [ ] Ways across gaps, and ground that is slower to walk on, for path finding
 
 ### Physics
 
@@ -95,10 +95,10 @@ Missing
 - [x] Rigs (`.mktrig`): inverse kinematics for limbs, looking, feet on uneven ground, bodies and long chains
 - [x] Retargeting to characters with another skeleton
 - [x] Rigid animations from glTF and FBX
+- [x] Morph targets (blend shapes) from glTF and FBX, in clips, sequences and scripts, with blinking and lip sync ready to use
 
 Missing
 
-- [ ] Morph targets (blend shapes)
 - [ ] Motion matching
 - [ ] Full-body inverse kinematics, and characters that keep their balance
 
@@ -126,21 +126,21 @@ Missing
 - [x] Script graphs, which run as Luau
 - [x] Messages across languages, and components and behaviors added at runtime
 - [x] Lines, rays, boxes and spheres drawn for debugging
+- [x] A debugger for Luau in the editor, and for VS Code through the Debug Adapter Protocol: breakpoints, steps, calls and variables
+- [x] Tables read from `.csv` files
 
 Missing
 
-- [ ] Catching and hiding the mouse pointer from a script
-- [ ] A debugger inside the editor
+- [ ] A debugger for C# and C++ inside the editor: Visual Studio attaches to it instead
+- [ ] Extensions of the editor written in scripts
 
 ### Input
 
 - [x] Keyboard, mouse, gamepads, touch screens and clipboard
 - [x] Input actions per project, with an editor in Preferences
-- [x] Buttons pressed, held and released, axes and pointer movement in scripts
-
-Missing
-
-- [ ] A ready-made screen in which players change their keys
+- [x] Buttons pressed, held and released, axes, fingers and pointer movement in scripts
+- [x] Hiding and holding the mouse pointer, rays from the pointer into the world, and gamepad rumble
+- [x] A ready-made screen in which players change their keys
 
 ### Audio
 
@@ -148,11 +148,13 @@ Missing
 - [x] 3D sound for headphones through Steam Audio
 - [x] Mixer groups with volume and mute, low-pass and reverb by distance
 - [x] Music and long files streamed; WAV, MP3 and FLAC, and AAC from videos
+- [x] Music with moods that fade into each other on the beat
+- [x] Echo areas: room, hall, cathedral, cave, tunnel or forest
 
 Missing
 
 - [ ] Sound blocked by walls, and reverb that comes from the shape of a room
-- [ ] Reverb zones, and an effects chain per mixer group
+- [ ] An effects chain per mixer group
 
 ### Video
 
@@ -186,7 +188,8 @@ Missing
 
 - [x] HTML and CSS interfaces through RmlUi, on the screen or as panels in the world: data bindings, transitions, animations,
       filters, blur, shadows and masks; reloaded when saved
-- [x] Canvas with buttons, toggles, sliders, dropdowns, lists, pictures and text, in the scene file or from scripts
+- [x] Canvas with buttons, toggles, sliders, dropdowns, lists, pictures and text, made in a visual editor or from scripts
+- [x] A map for the corner of the screen, and pictures that show what a camera sees
 - [x] Pointer, keyboard and gamepad navigation in both
 - [x] Sticks and buttons for touch screens, which input actions and scripts take for a gamepad
 
@@ -205,7 +208,7 @@ Missing
 - [x] Texture compression by what a texture means: BC7, BC5, BC4 and BC6H, with ISPC or built-in encoders in three qualities, and ASTC for phones
 - [x] Textures streamed by what the picture needs, within a memory limit
 - [x] Cooked models, textures and animations in a cache per project, cleaned up by itself
-- [x] OpenVDB for clouds and smoke, Alembic for hair
+- [x] OpenVDB for clouds and smoke, Alembic for hair, and Aseprite drawings for sprites
 
 Missing
 
@@ -428,12 +431,16 @@ Missing
 - [x] Text drawn from its curves, sharp at any size, on the screen and in the world, with outline, shadow and glow
 - [x] 3D letters with bevels
 - [x] Emoji, variable fonts, fallback fonts and kerning
-- [x] Sprites with sheets and animations, tile maps, orthographic cameras and 2D physics
+- [x] Sprites with sheets and animations whose frames can call scripts, orthographic cameras and 2D physics
+- [x] Lit sprites and tile maps: every lamp, shadow and fog of a 3D scene reaches them, with normal maps, and 2D things can cast shadows
+- [x] Pixel art: hard edges, and a camera that keeps every large pixel in place
+- [x] Tile maps in several layers, with stamps, mixed tiles, edges that choose themselves, turned and moving tiles
 
 Missing
 
-- [ ] 2D lights and shadows
-- [ ] A tile map editor
+- [ ] 2D skeletons
+- [ ] Inner corners for edges that choose themselves
+- [ ] Levels from LDtk and Tiled
 
 ### Anti-aliasing
 
@@ -454,6 +461,7 @@ Missing
 - [x] Color correction and grading: white balance, channel mixer, lift, gamma and gain, contrast, vibrance and saturation
 - [x] Volumes that change these settings from place to place
 - [x] Outlines in groups, with fades, through or behind things
+- [x] Walls and trees between the camera and the hero fade away
 
 Missing
 
@@ -475,18 +483,19 @@ Missing
 
 ### Workspace
 
-- [x] Dockable panels, also as windows of their own on another screen, and saved layouts
+- [x] Dockable panels, also as windows of their own on another screen, and workspaces with a layout for each kind of work
 - [x] Undo and redo for everything: scenes, assets, settings, files and landscapes, with a history panel
 - [x] Themes with an editor for them, among them one for color-blind people
 - [x] Home window with recent projects and their pictures, demos and first steps, and a splash window that shows what is loading
 - [x] Background work with progress and a way to cancel it
-- [x] A question before unsaved work is lost
+- [x] A question before unsaved work is lost, and automatic saving
+- [x] New projects from templates, with a graphics API per project
+- [x] A Git panel for changes, commits, branches, conflicts, and sending to and fetching from a server
 - [x] About 80 demos, each with a guide
 
 Missing
 
 - [ ] A second window with another scene
-- [ ] Automatic saving: the project file has the setting, but nothing uses it yet
 
 ### Scene editing
 
@@ -495,14 +504,13 @@ Missing
 - [x] Snapping to the grid, to steps, to surfaces and to vertices
 - [x] Selecting by a click or a rectangle, several actors at once, and what lies behind by clicking again
 - [x] Hierarchy with search, filters by type, dragging and icons
-- [x] Inspector for every component
+- [x] Cut, copy, paste and duplicate
+- [x] Inspector for every component, also for several selected actors at once
 - [x] Handles for lights, colliders, decals, probes, fog, smoke, weather and splines
 - [x] Views of the picture's parts: normals, depth, light grid, levels of detail, overdraw, exposure in false colors and many more
 
 Missing
 
-- [ ] Changing a property of several selected actors at once
-- [ ] Cut, copy and paste for actors: the menu entries do nothing yet (duplicating works)
 - [ ] Selecting an actor by clicking its icon in the viewport
 - [ ] Modeling: only simple shapes can be made here
 
@@ -518,7 +526,6 @@ Missing
 Missing
 
 - [ ] Tidying up references when files are moved outside the editor
-- [ ] Working together through version control inside the editor
 
 ### Specialized editors
 
@@ -529,13 +536,15 @@ Missing
 - [x] Landscape: sculpting, erosion, painting, layers, import and export of height maps
 - [x] Water, with a wave profile, sea states and rivers
 - [x] Fracture
-- [x] Script graph, and a code viewer with highlighting for C#, Luau and C++
+- [x] Prefabs, opened alone with a light and undo steps of their own
+- [x] Canvas interfaces, sprite sheets, tile palettes and face shadow maps
+- [x] Script graph, and a script editor with tabs, search and highlighting for C#, Luau and C++, and completion and breakpoints for Luau
 - [x] Shaders, with their parameters and errors
 - [x] Lighting, renderer settings, simulation settings and world partition
 
 Missing
 
-- [ ] A full code editor: larger changes are made in Visual Studio, VS Code or another program
+- [ ] Completion for C# and C++: larger changes are made in Visual Studio, VS Code or another program
 
 ### Playing and testing
 

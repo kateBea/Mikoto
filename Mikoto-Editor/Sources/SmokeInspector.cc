@@ -27,7 +27,7 @@
 #include <Assets/SmokeClip.hh>
 
 #include <Graphics/Core/WorldRenderState.hh>
-#include <Graphics/Modules/Smoke.hh>
+#include <Graphics/Modules/Atmosphere/Smoke.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/Components/CoreComponents.hh>

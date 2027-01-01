@@ -41,7 +41,7 @@
 #include <Material/TerrainMaterial.hh>
 #include <Material/VolumeMaterial.hh>
 
-#include <Graphics/Modules/TerrainMaps.hh>
+#include <Graphics/Modules/Landscape/TerrainMaps.hh>
 
 #include <Scene/Wind.hh>
 

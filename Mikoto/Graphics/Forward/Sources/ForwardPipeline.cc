@@ -24,9 +24,9 @@
 #include <Graphics/Core/WorldRenderState.hh>
 #include <Graphics/Forward/ForwardRenderer.hh>
 #include <Graphics/Forward/ViewFrame.hh>
-#include <Graphics/Modules/GeometryShadingModule.hh>
-#include <Graphics/Modules/PostProcessModule.hh>
-#include <Graphics/Modules/UserShaderWorld.hh>
+#include <Graphics/Modules/PostProcessing/PostProcessModule.hh>
+#include <Graphics/Modules/Surfaces/GeometryShadingModule.hh>
+#include <Graphics/Modules/Surfaces/UserShaderWorld.hh>
 
 #include <Material/SkyboxMaterial.hh>
 

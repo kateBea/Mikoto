@@ -20,7 +20,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Graphics/Modules/TerrainMaps.hh>
+#include <Graphics/Modules/Landscape/TerrainMaps.hh>
 
 #include <Scene/Actor.hh>
 

@@ -27,7 +27,7 @@
 
 #include <Engine/RuntimeConsole.hh>
 
-#include <Graphics/Modules/Canvas.hh>
+#include <Graphics/Modules/Gui/Canvas.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/World.hh>

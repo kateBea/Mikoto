@@ -47,7 +47,7 @@
 #include <Panels/LandscapePanel.hh>
 
 #include <Graphics/Core/RenderSystem.hh>
-#include <Graphics/Modules/TerrainEditing.hh>
+#include <Graphics/Modules/Landscape/TerrainEditing.hh>
 
 namespace mikoto::editor {
 

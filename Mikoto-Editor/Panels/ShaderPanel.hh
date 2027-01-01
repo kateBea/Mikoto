@@ -36,7 +36,7 @@
 
 #include <Panels/Panel.hh>
 
-#include <Graphics/Modules/UserShaderWorld.hh>
+#include <Graphics/Modules/Surfaces/UserShaderWorld.hh>
 
 namespace mikoto::editor {
     struct EditorState;

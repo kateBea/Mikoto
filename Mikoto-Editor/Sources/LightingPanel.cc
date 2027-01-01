@@ -41,7 +41,7 @@
 #include <Panels/LightingPanel.hh>
 
 #include <Graphics/Core/Light.hh>
-#include <Graphics/Modules/AtmosphereParameters.hh>
+#include <Graphics/Modules/Atmosphere/AtmosphereParameters.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/World.hh>

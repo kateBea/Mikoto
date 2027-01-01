@@ -20,7 +20,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Graphics/Modules/CameraLens.hh>
+#include <Graphics/Modules/PostProcessing/CameraLens.hh>
 
 namespace mikoto::editor {
 

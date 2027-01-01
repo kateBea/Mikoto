@@ -22,7 +22,7 @@
 #include <Text/LocalizationService.hh>
 
 #include <Graphics/Core/WorldRenderState.hh>
-#include <Graphics/Modules/ReflectionProbeWorld.hh>
+#include <Graphics/Modules/Lighting/ReflectionProbeWorld.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/Components/CoreComponents.hh>

@@ -26,8 +26,8 @@
 
 #include <FrameGraph/FGTypes.hh>
 
-#include <Graphics/Modules/CanvasStream.hh>
-#include <Graphics/Modules/ProbeVolumes.hh>
+#include <Graphics/Modules/Gui/CanvasStream.hh>
+#include <Graphics/Modules/Lighting/ProbeVolumes.hh>
 
 #include <Rhi/Types.hh>
 

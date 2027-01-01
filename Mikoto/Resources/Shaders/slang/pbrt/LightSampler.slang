@@ -35,7 +35,7 @@
 #include "Sampling.slang"
 #include "Scattering.slang"
 
-// Mirrors LightTreeHeader ( Graphics/Modules/LightTree.hh ).
+// Mirrors LightTreeHeader ( Graphics/Modules/RayTracing/RayTracing.hh ).
 struct LightTreeHeader {
     float3 mMinimum;
     uint mNodeCount;

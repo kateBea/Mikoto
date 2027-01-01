@@ -26,7 +26,7 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Graphics/Modules/TerrainEditing.hh>
+#include <Graphics/Modules/Landscape/TerrainEditing.hh>
 
 namespace mikoto::editor {
     struct EditorState;

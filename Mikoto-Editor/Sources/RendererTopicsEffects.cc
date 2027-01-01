@@ -24,7 +24,7 @@
 #include <Application/RendererTopics.hh>
 #include <Application/SceneUndo.hh>
 
-#include <Graphics/Modules/Clouds.hh>
+#include <Graphics/Modules/Atmosphere/Clouds.hh>
 
 #include <Scene/World.hh>
 

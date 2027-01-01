@@ -34,7 +34,7 @@
 #include <FrameGraph/ShaderLibrary.hh>
 
 #include <Graphics/Core/RenderSystem.hh>
-#include <Graphics/Modules/UserShaderWorld.hh>
+#include <Graphics/Modules/Surfaces/UserShaderWorld.hh>
 
 #include <Scripting/Api/LuaScriptApi.hh>
 #include <Scripting/Behaviour/BehaviourRuntime.hh>

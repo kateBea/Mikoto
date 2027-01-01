@@ -52,7 +52,7 @@
 #include <Graphics/Core/RenderContext.hh>
 #include <Graphics/Core/RenderSystem.hh>
 #include <Graphics/Core/WorldRenderState.hh>
-#include <Graphics/Modules/ReflectionProbeWorld.hh>
+#include <Graphics/Modules/Lighting/ReflectionProbeWorld.hh>
 
 #include <Rhi/Utility.hh>
 

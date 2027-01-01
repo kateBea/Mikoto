@@ -24,7 +24,7 @@
 
 #include <Physics/PhysicsDebugRenderer.hh>
 
-#include <Graphics/Modules/CameraLens.hh>
+#include <Graphics/Modules/PostProcessing/CameraLens.hh>
 
 #include <Scene/Camera.hh>
 

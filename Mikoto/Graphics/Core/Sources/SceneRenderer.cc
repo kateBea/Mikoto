@@ -25,7 +25,7 @@
 #include <Graphics/Compatibility/CompatibilityRenderer.hh>
 #include <Graphics/Core/SceneRenderer.hh>
 #include <Graphics/Forward/ForwardRenderer.hh>
-#include <Graphics/Modules/ShadowMappingModule.hh>
+#include <Graphics/Modules/Lighting/ShadowMappingModule.hh>
 
 #include <Logging/Logger.hh>
 

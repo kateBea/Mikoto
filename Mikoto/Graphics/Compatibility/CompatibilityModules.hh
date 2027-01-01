@@ -27,15 +27,15 @@
 #include <FrameGraph/FGDescriptions.hh>
 #include <FrameGraph/FGTypes.hh>
 
-#include <Graphics/Modules/AirModule.hh>
-#include <Graphics/Modules/CanvasStream.hh>
-#include <Graphics/Modules/EffectSettings.hh>
-#include <Graphics/Modules/GameUiBinder.hh>
-#include <Graphics/Modules/PostProcessModule.hh>
-#include <Graphics/Modules/ProbeVolumes.hh>
-#include <Graphics/Modules/SceneTexts.hh>
-#include <Graphics/Modules/UserShaderWorld.hh>
-#include <Graphics/Modules/WorldPainter.hh>
+#include <Graphics/Modules/Atmosphere/AirModule.hh>
+#include <Graphics/Modules/Gui/CanvasStream.hh>
+#include <Graphics/Modules/Gui/GameUiBinder.hh>
+#include <Graphics/Modules/Gui/SceneTexts.hh>
+#include <Graphics/Modules/Gui/WorldPainter.hh>
+#include <Graphics/Modules/Lighting/ProbeVolumes.hh>
+#include <Graphics/Modules/PostProcessing/EffectSettings.hh>
+#include <Graphics/Modules/PostProcessing/PostProcessModule.hh>
+#include <Graphics/Modules/Surfaces/UserShaderWorld.hh>
 
 #include <Material/PostProcessMaterial.hh>
 

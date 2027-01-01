@@ -12,6 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-file(GLOB SOURCE_FILES CONFIGURE_DEPENDS */Sources/*.cc)
+file(GLOB SOURCE_FILES CONFIGURE_DEPENDS */Sources/*.cc Modules/*/Sources/*.cc)
 
 target_sources(Mikoto PRIVATE ${SOURCE_FILES})

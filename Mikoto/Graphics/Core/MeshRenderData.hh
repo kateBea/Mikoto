@@ -32,8 +32,8 @@
 
 #include <FrameGraph/FGTypes.hh>
 
-#include <Graphics/Modules/MorphTargets.hh>
-#include <Graphics/Modules/VirtualMesh.hh>
+#include <Graphics/Modules/Geometry/MorphTargets.hh>
+#include <Graphics/Modules/Geometry/VirtualMesh.hh>
 
 #include <Material/MaterialGraphRuntime.hh>
 #include <Material/SurfaceMaterial.hh>

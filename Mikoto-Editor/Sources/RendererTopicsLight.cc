@@ -27,8 +27,8 @@
 #include <Application/RendererTopics.hh>
 
 #include <Graphics/Core/RenderSystem.hh>
-#include <Graphics/Modules/RayTracing.hh>
-#include <Graphics/Modules/ShadowMappingModule.hh>
+#include <Graphics/Modules/Lighting/ShadowMappingModule.hh>
+#include <Graphics/Modules/RayTracing/RayTracing.hh>
 
 namespace mikoto::editor {
     using namespace mikoto::core;

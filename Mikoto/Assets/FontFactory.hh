@@ -30,7 +30,7 @@
 #include <Assets/AssetFont.hh>
 #include <Assets/TextureUploader.hh>
 
-#include <Graphics/Modules/Font.hh>
+#include <Graphics/Modules/Gui/Font.hh>
 
 #include <Text/GlyphOutline.hh>
 #include <Text/GlyphPages.hh>

@@ -23,7 +23,7 @@
 
 #include <Physics/PhysicsWorldDescription.hh>
 
-#include <Graphics/Modules/AirModule.hh>
+#include <Graphics/Modules/Atmosphere/AirModule.hh>
 
 #include <Scene/World.hh>
 

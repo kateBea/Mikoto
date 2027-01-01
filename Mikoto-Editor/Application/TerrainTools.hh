@@ -25,8 +25,8 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Graphics/Modules/TerrainEditing.hh>
-#include <Graphics/Modules/TerrainMaps.hh>
+#include <Graphics/Modules/Landscape/TerrainEditing.hh>
+#include <Graphics/Modules/Landscape/TerrainMaps.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/World.hh>

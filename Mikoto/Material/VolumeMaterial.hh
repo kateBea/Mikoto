@@ -24,7 +24,7 @@
 #include <Material/Material.hh>
 #include <Material/Graph/MaterialGraphState.hh>
 
-#include <Graphics/Modules/Clouds.hh>
+#include <Graphics/Modules/Atmosphere/Clouds.hh>
 
 namespace mikoto::material {
 

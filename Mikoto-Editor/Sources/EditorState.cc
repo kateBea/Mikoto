@@ -80,7 +80,7 @@
 #include <Platform/InputSystem.hh>
 
 #include <Graphics/Core/RenderSystem.hh>
-#include <Graphics/Modules/CanvasStream.hh>
+#include <Graphics/Modules/Gui/CanvasStream.hh>
 
 #include <Rhi/GpuDevice.hh>
 #include <Rhi/Utility.hh>

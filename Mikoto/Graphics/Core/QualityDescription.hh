@@ -18,10 +18,10 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Graphics/Modules/DepthOfFieldModule.hh>
-#include <Graphics/Modules/EffectSettings.hh>
-#include <Graphics/Modules/RayTracing.hh>
-#include <Graphics/Modules/ShadowMappingModule.hh>
+#include <Graphics/Modules/Lighting/ShadowMappingModule.hh>
+#include <Graphics/Modules/PostProcessing/DepthOfFieldModule.hh>
+#include <Graphics/Modules/PostProcessing/EffectSettings.hh>
+#include <Graphics/Modules/RayTracing/RayTracing.hh>
 
 #include <Rhi/Types.hh>
 

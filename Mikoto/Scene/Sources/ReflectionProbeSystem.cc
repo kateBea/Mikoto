@@ -28,7 +28,7 @@
 #include <Graphics/Core/RenderSystem.hh>
 #include <Graphics/Core/SceneRenderer.hh>
 #include <Graphics/Core/WorldRenderState.hh>
-#include <Graphics/Modules/ReflectionProbeWorld.hh>
+#include <Graphics/Modules/Lighting/ReflectionProbeWorld.hh>
 
 #include <Rhi/GpuDevice.hh>
 #include <Rhi/Utility.hh>

@@ -26,7 +26,7 @@
 #include <Graphics/Core/MeshRenderData.hh>
 #include <Graphics/Core/RenderSystem.hh>
 #include <Graphics/Core/WorldRenderState.hh>
-#include <Graphics/Modules/ProbeVolumes.hh>
+#include <Graphics/Modules/Lighting/ProbeVolumes.hh>
 
 #include <Rhi/GpuDevice.hh>
 

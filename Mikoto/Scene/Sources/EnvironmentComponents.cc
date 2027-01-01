@@ -30,7 +30,7 @@
 #include <Logging/Logger.hh>
 
 #include <Graphics/Core/RenderSystem.hh>
-#include <Graphics/Modules/TerrainEditing.hh>
+#include <Graphics/Modules/Landscape/TerrainEditing.hh>
 
 #include <Scene/Components/SeaState.hh>
 #include <Scene/Components/EnvironmentComponents.hh>

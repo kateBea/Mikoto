@@ -35,7 +35,7 @@
 
 #include <Panels/GamePreviewPanel.hh>
 
-#include <Graphics/Modules/CanvasStream.hh>
+#include <Graphics/Modules/Gui/CanvasStream.hh>
 
 #include <Scripting/Behaviour/ProjectScripts.hh>
 #include <Scripting/Game/GameRecorder.hh>

@@ -65,7 +65,7 @@ static const uint kTransparencyStageShade = 0;
 static const uint kTransparencyStageOccupancy = 1;
 static const uint kTransparencyStageSplat = 2;
 
-// Mirrors TransparencyFrame in Graphics/Modules/TransparencyModule.hh.
+// Mirrors TransparencyFrame in Graphics/Modules/Surfaces/TransparencyModule.hh.
 struct TransparencyFrame {
     uint64_t mOccupancy;    // kTransparencyOccupancyWords bits, one per virtual slice
     uint64_t mWarp;         // kTransparencyVirtualSlices physical slice indices

@@ -24,7 +24,7 @@
 
 #include <Core/String.hh>
 
-#include <Graphics/Modules/TerrainEditing.hh>
+#include <Graphics/Modules/Landscape/TerrainEditing.hh>
 
 #include <Scene/Component.hh>
 

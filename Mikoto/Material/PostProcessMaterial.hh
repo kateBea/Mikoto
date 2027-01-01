@@ -27,7 +27,7 @@
 #include <Material/PostProcessSettings.hh>
 #include <Material/ScreenEffect.hh>
 
-#include <Graphics/Modules/EffectSettings.hh>
+#include <Graphics/Modules/PostProcessing/EffectSettings.hh>
 
 #include <Rhi/Types.hh>
 

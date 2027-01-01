@@ -20,7 +20,7 @@
 #include <Text/LocalizationService.hh>
 
 #include <Graphics/Core/WorldRenderState.hh>
-#include <Graphics/Modules/ProbeVolumes.hh>
+#include <Graphics/Modules/Lighting/ProbeVolumes.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/Components/CoreComponents.hh>

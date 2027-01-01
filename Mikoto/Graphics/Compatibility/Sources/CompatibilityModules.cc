@@ -38,8 +38,8 @@
 #include <Graphics/Compatibility/CompatibilityModules.hh>
 #include <Graphics/Core/RenderSystem.hh>
 #include <Graphics/Core/WorldRenderState.hh>
-#include <Graphics/Modules/AtmosphereParameters.hh>
-#include <Graphics/Modules/TemporalModule.hh>
+#include <Graphics/Modules/Atmosphere/AtmosphereParameters.hh>
+#include <Graphics/Modules/PostProcessing/TemporalModule.hh>
 
 #include <Material/SkyboxMaterial.hh>
 

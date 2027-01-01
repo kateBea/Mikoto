@@ -32,7 +32,7 @@
 
 #include <Panels/Panel.hh>
 
-#include <Graphics/Modules/InterfacePicture.hh>
+#include <Graphics/Modules/Gui/InterfacePicture.hh>
 
 #include <Ui/UiInspection.hh>
 #include <Ui/UiTypes.hh>

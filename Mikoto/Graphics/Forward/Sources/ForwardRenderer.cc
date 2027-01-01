@@ -28,8 +28,8 @@
 #include <Graphics/Core/RenderSystem.hh>
 #include <Graphics/Core/WorldRenderState.hh>
 #include <Graphics/Forward/ForwardRenderer.hh>
-#include <Graphics/Modules/PostProcessModule.hh>
-#include <Graphics/Modules/ProbeVolumes.hh>
+#include <Graphics/Modules/Lighting/ProbeVolumes.hh>
+#include <Graphics/Modules/PostProcessing/PostProcessModule.hh>
 
 #include <Logging/Logger.hh>
 

@@ -30,7 +30,7 @@
 #include <Core/Exception.hh>
 #include <Core/String.hh>
 
-#include <Graphics/Modules/Canvas.hh>
+#include <Graphics/Modules/Gui/Canvas.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/Component.hh>

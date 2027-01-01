@@ -116,12 +116,12 @@
 #include <Physics/PhysicsComponentCapabilities.hh>
 #include <Physics/PhysicsSceneBridge.hh>
 
-#include <Graphics/Modules/AtmosphereParameters.hh>
+#include <Graphics/Modules/Atmosphere/AtmosphereParameters.hh>
 #include <Graphics/Core/MeshRenderData.hh>
 #include <Graphics/Core/RenderSystem.hh>
 #include <Particles/ParticleEmitter.hh>
 #include <Particles/ParticleWorldSystem.hh>
-#include <Graphics/Modules/RayTracing.hh>
+#include <Graphics/Modules/RayTracing/RayTracing.hh>
 
 #include <Scene/Components/TextureCapture.hh>
 #include <Scene/Components/VideoScreen.hh>

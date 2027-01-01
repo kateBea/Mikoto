@@ -24,13 +24,13 @@
 #include <Core/Types.hh>
 
 #include <Graphics/Core/WorldRenderGraph.hh>
-#include <Graphics/Modules/GeometryScene.hh>
-#include <Graphics/Modules/HairWorld.hh>
-#include <Graphics/Modules/PrepassModule.hh>
-#include <Graphics/Modules/RayTracingModule.hh>
-#include <Graphics/Modules/ReflectionProbeWorld.hh>
-#include <Graphics/Modules/WaterSimulationModule.hh>
-#include <Graphics/Modules/WaterWorld.hh>
+#include <Graphics/Modules/Geometry/GeometryScene.hh>
+#include <Graphics/Modules/Geometry/HairWorld.hh>
+#include <Graphics/Modules/Geometry/PrepassModule.hh>
+#include <Graphics/Modules/Landscape/WaterSimulationModule.hh>
+#include <Graphics/Modules/Landscape/WaterWorld.hh>
+#include <Graphics/Modules/Lighting/ReflectionProbeWorld.hh>
+#include <Graphics/Modules/RayTracing/RayTracingModule.hh>
 
 namespace mikoto::graphics {
 

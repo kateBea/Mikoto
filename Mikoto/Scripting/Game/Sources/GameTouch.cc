@@ -20,8 +20,8 @@
 
 #include <Platform/InputSystem.hh>
 
-#include <Graphics/Modules/Canvas.hh>
-#include <Graphics/Modules/CanvasStream.hh>
+#include <Graphics/Modules/Gui/Canvas.hh>
+#include <Graphics/Modules/Gui/CanvasStream.hh>
 
 #include <Scripting/ScriptingService.hh>
 #include <Scripting/Game/GameTouch.hh>

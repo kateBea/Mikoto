@@ -66,7 +66,7 @@
 #include <Audio/AudioClip.hh>
 #include <Audio/AudioDevice.hh>
 
-#include <Graphics/Modules/Font.hh>
+#include <Graphics/Modules/Gui/Font.hh>
 
 #include <Rhi/GpuDevice.hh>
 #include <Rhi/Texture.hh>

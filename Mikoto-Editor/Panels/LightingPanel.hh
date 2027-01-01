@@ -30,7 +30,7 @@
 #include <Panels/Panel.hh>
 
 #include <Graphics/Core/Light.hh>
-#include <Graphics/Modules/AirModule.hh>
+#include <Graphics/Modules/Atmosphere/AirModule.hh>
 
 namespace mikoto::editor {
 

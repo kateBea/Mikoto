@@ -67,7 +67,7 @@
 
 #include <Graphics/Core/MeshRenderData.hh>
 #include <Graphics/Core/RenderSystem.hh>
-#include <Graphics/Modules/VirtualMesh.hh>
+#include <Graphics/Modules/Geometry/VirtualMesh.hh>
 
 #include <Rhi/GpuDevice.hh>
 #include <Rhi/Types.hh>

@@ -37,7 +37,7 @@
 
 #include <Graphics/Core/FrameDebugger.hh>
 #include <Graphics/Core/RenderSystem.hh>
-#include <Graphics/Modules/PhysicsDebugRenderer.hh>
+#include <Graphics/Modules/Overlays/PhysicsDebugRenderer.hh>
 
 
 #include <Shaders/ShaderCompiler.hh>

@@ -35,9 +35,9 @@
 
 #include <Graphics/Compatibility/CompatibilityFrameModule.hh>
 #include <Graphics/Core/MeshRenderData.hh>
-#include <Graphics/Modules/OutlineSet.hh>
-#include <Graphics/Modules/SelectionModule.hh>
-#include <Graphics/Modules/ShadowMappingModule.hh>
+#include <Graphics/Modules/Lighting/ShadowMappingModule.hh>
+#include <Graphics/Modules/Overlays/OutlineSet.hh>
+#include <Graphics/Modules/Overlays/SelectionModule.hh>
 
 #include <Material/SurfaceMaterial.hh>
 

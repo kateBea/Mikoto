@@ -51,7 +51,7 @@
 #include <Physics/VehicleDebugDraw.hh>
 
 #include <Graphics/Core/MeshRenderData.hh>
-#include <Graphics/Modules/TerrainMaps.hh>
+#include <Graphics/Modules/Landscape/TerrainMaps.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/Utility.hh>

@@ -25,7 +25,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Graphics/Modules/ReflectionProbeWorld.hh>
+#include <Graphics/Modules/Lighting/ReflectionProbeWorld.hh>
 
 #include <Scene/Components/ReflectionProbeComponent.hh>
 #include <Scene/SceneCamera.hh>

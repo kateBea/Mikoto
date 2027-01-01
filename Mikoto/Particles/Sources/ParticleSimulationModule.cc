@@ -26,15 +26,15 @@
 #include <Graphics/Core/RenderSystem.hh>
 #include <Graphics/Core/WorldRenderState.hh>
 #include <Graphics/Forward/ViewFrame.hh>
-#include <Graphics/Modules/AirModule.hh>
-#include <Graphics/Modules/IndirectLightingModule.hh>
-#include <Graphics/Modules/CameraModule.hh>
-#include <Graphics/Modules/GeometryShadingModule.hh>
+#include <Graphics/Modules/Atmosphere/AirModule.hh>
+#include <Graphics/Modules/Lighting/IndirectLightingModule.hh>
+#include <Graphics/Modules/PostProcessing/CameraModule.hh>
+#include <Graphics/Modules/Surfaces/GeometryShadingModule.hh>
 #include <Particles/ParticleSimulationModule.hh>
-#include <Graphics/Modules/DepthOfFieldModule.hh>
-#include <Graphics/Modules/PrepassModule.hh>
-#include <Graphics/Modules/ShadowMappingModule.hh>
-#include <Graphics/Modules/TransparencyModule.hh>
+#include <Graphics/Modules/PostProcessing/DepthOfFieldModule.hh>
+#include <Graphics/Modules/Geometry/PrepassModule.hh>
+#include <Graphics/Modules/Lighting/ShadowMappingModule.hh>
+#include <Graphics/Modules/Surfaces/TransparencyModule.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>

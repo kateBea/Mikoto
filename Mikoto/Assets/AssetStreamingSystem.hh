@@ -48,7 +48,7 @@
 
 #include <Audio/AudioClip.hh>
 
-#include <Graphics/Modules/Font.hh>
+#include <Graphics/Modules/Gui/Font.hh>
 
 #include <Rhi/Texture.hh>
 

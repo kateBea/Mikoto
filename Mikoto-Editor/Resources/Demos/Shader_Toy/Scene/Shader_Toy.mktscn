@@ -1,0 +1,82 @@
+# Shader Toy demo: a camera with the script that draws one full-screen shader at a time.
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Shader Toy",
+  "EnvironmentLightingSource": 0,
+  "ToneMapping": 0,
+  "Atmosphere": {
+    "SunIlluminanceLux": 100000,
+    "UseDirectionalLight": true,
+    "GroundHeight": 0.1,
+    "WorldUnitsPerKilometer": 1000,
+    "MieScale": 1,
+    "GroundAlbedo": 0.17,
+    "AerialPerspective": false
+  },
+  "Materials": [],
+  "Objects": [
+    {
+      "Type": 6,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Shader Toy",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          10
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 0,
+        "OrthographicHeight": 10,
+        "Fov": 52,
+        "Near": 0.05,
+        "Far": 100,
+        "Main": true,
+        "FixedAspect": false,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "ClearFlags": 1,
+        "ClearColor": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "Vignette": {
+          "Enabled": false
+        },
+        "SkyboxBlur": 1
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ShaderToy",
+          "Enabled": true,
+          "Fields": "{\"Toys\":[\"Assets/Shaders/Playground.slang\",\"Assets/Shaders/Kaleidoscope.slang\",\"Assets/Shaders/Pipes.slang\",\"Assets/Shaders/Marbles.slang\",\"Assets/Shaders/Bulb.slang\",\"Assets/Shaders/Nebula.slang\",\"Assets/Shaders/Ink.slang\"],\"Buffers\":[\"Assets/Shaders/InkBuffer.slang\"],\"BufferHeight\":720}"
+        }
+      ]
+    }
+  ]
+}

@@ -229,8 +229,6 @@ Most of these steps can be seen in the editor. The output views in the Renderer 
 | Windows 10+ | x86_64       | MSVC     | Ninja, Visual Studio | Vulkan, Direct3D 12 |
 | Linux       | x86_64       | GCC      | Ninja, Make          | Vulkan              |
 
-GitHub Actions builds the editor and the runtime on both platforms, on Windows Server 2025 and Ubuntu 26.04, for every pull request and every push to the main branches. Other distributions and compilers may work, but they haven't been tried.
-
 ## Building
 
 ### Requirements

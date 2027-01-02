@@ -448,18 +448,21 @@ namespace mikoto::scripting {
         Compact();
     }
 
-    auto BehaviourWorldSystem::FixedUpdate( scene::WorldFrame &frame, core::f32 step ) -> void {
+    auto BehaviourWorldSystem::FixedUpdate( scene::WorldFrame &frame, core::f32 step ) -> bool {
         ( void )step;
 
         if ( mSession != Session::ePlay ) {
-            return;
+            return false;
         }
 
         ScriptContext::Scope scope{ frame.mWorld };
         ScriptContext::FixedScope fixed{ frame.mWorld };
-        SendToAll( BehaviourMessage::eFixedUpdate );
-        TickRuntimes( frame.mWorld, BehaviourTick::eAfterFixedUpdate );
+
+        const auto fixedRan{ SendToAll( BehaviourMessage::eFixedUpdate ) };
+        const auto coroutinesRan{ TickRuntimes( frame.mWorld, BehaviourTick::eAfterFixedUpdate ) };
         Compact();
+
+        return fixedRan || coroutinesRan;
     }
 
     auto BehaviourWorldSystem::LateUpdate( scene::WorldFrame &frame ) -> void {

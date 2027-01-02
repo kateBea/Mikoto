@@ -31,10 +31,21 @@
 
 #include <ktx.h>
 
+// GCC 15 compiles stb_image's loop over the rows of an unpacked .hdr picture wrongly with these two
+// optimizations: every second row stays empty, and the last ones are written past the end.
+#if defined( __GNUC__ ) && !defined( __clang__ )
+    #pragma GCC push_options
+    #pragma GCC optimize( "no-code-hoisting", "no-tree-pre" )
+#endif
+
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image.h>
 #include <stb_image_write.h>
+
+#if defined( __GNUC__ ) && !defined( __clang__ )
+    #pragma GCC pop_options
+#endif
 
 #include <vulkan/vulkan_core.h>
 

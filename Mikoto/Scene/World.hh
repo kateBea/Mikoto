@@ -312,8 +312,10 @@ namespace mikoto::scene {
         /** Borrowed until null or another one is set; the world ends it when its state changes, and when it goes. */
         auto SetPreview( IWorldPreview *preview ) -> void;
 
-        /** Runs every system's FixedUpdate; the physics system calls it before each step. */
-        auto RunFixedUpdate( WorldFrame &frame, core::f32 step ) -> void;
+        /** Runs every system's FixedUpdate; the physics system calls it before each step. Returns
+         * whether one of them can have changed actors.
+         */
+        auto RunFixedUpdate( WorldFrame &frame, core::f32 step ) -> bool;
 
         /** Dimension, engine and capabilities of the scene's physics, saved with the scene. A
          * change of engine or capabilities rebuilds the physics world at the next update.

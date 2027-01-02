@@ -514,11 +514,15 @@ namespace mikoto::scene {
         return mTimeScale;
     }
 
-    auto World::RunFixedUpdate( WorldFrame &frame, core::f32 step ) -> void {
+    auto World::RunFixedUpdate( WorldFrame &frame, core::f32 step ) -> bool {
+        bool changed{};
+
         for ( core::usize index{}; index < mSystems.size(); ++index ) {
             const memory::AllocationScope memoryOwner{ mSystemMemoryOwners[index].c_str() };
-            mSystems[index]->FixedUpdate( frame, step );
+            changed |= mSystems[index]->FixedUpdate( frame, step );
         }
+
+        return changed;
     }
 
     auto World::GetContactEvents() const -> eastl::span<const physics::ContactEvent> {

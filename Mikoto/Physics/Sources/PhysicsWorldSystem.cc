@@ -123,7 +123,7 @@ namespace mikoto::physics {
         // Catch-up steps run here; each needs the previous one read back first. Scripts'
         // FixedUpdate runs before every step, the last one included.
         for ( core::u32 step{ 1 }; step < steps; ++step ) {
-            frame.mWorld.RunFixedUpdate( frame, fixedStep );
+            PrepareStep( frame, fixedStep );
             mPhysics->Step( fixedStep );
         }
 
@@ -136,7 +136,7 @@ namespace mikoto::physics {
 
         // The last step's solver runs on the backend's jobs; Complete joins it.
         if ( steps != 0 ) {
-            frame.mWorld.RunFixedUpdate( frame, fixedStep );
+            PrepareStep( frame, fixedStep );
             mPhysics->StartStep( fixedStep );
         }
     }
@@ -152,6 +152,12 @@ namespace mikoto::physics {
         }
 
         mPresentPending = false;
+    }
+
+    auto PhysicsWorldSystem::PrepareStep( scene::WorldFrame &frame, const core::f32 step ) -> void {
+        if ( frame.mWorld.RunFixedUpdate( frame, step ) ) {
+            mPhysics->Synchronize();
+        }
     }
 
     auto PhysicsWorldSystem::Join() -> void {

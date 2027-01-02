@@ -521,11 +521,11 @@ namespace mikoto::multiplayer {
         }
     }
 
-    auto MultiplayerSystem::FixedUpdate( scene::WorldFrame &frame, const f32 step ) -> void {
+    auto MultiplayerSystem::FixedUpdate( scene::WorldFrame &frame, const f32 step ) -> bool {
         ( void )frame;
 
         if ( !mIsPlaying ) {
-            return;
+            return false;
         }
 
         mStep = step;
@@ -534,6 +534,8 @@ namespace mikoto::multiplayer {
         if ( mWantsToLeave ) {
             Leave();
         }
+
+        return true;
     }
 
     auto MultiplayerSystem::StepScripts( const f32 step ) -> void {

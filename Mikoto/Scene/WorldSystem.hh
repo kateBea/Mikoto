@@ -20,7 +20,8 @@
 //   3. WorldPhase::eAnimation                  (systems)
 //   4. transforms, residency                   (world)
 //   5. WorldPhase::ePhysics                    (systems: synchronize, fixed steps, write-back;
-//                                               every system's FixedUpdate before each step)
+//                                               every system's FixedUpdate before each step,
+//                                               synchronized again if it did something)
 //   6. WorldPhase::eSimulation                 (systems: video, particles, audio, water)
 //   7. Complete, then LateUpdate               (every system), transforms again if changed
 //   8. revision bump                           (world)
@@ -118,11 +119,13 @@ namespace mikoto::scene {
         }
 
         /** Runs before each physics step, which can happen several times in an update, or not
-         * at all. Called for every system, on the engine thread.
+         * at all. Called for every system, on the engine thread. Returns whether it did something
+         * that can have changed actors: physics reads the scene again then, before it steps.
          */
-        virtual auto FixedUpdate( WorldFrame &frame, core::f32 step ) -> void {
+        virtual auto FixedUpdate( WorldFrame &frame, core::f32 step ) -> bool {
             ( void )frame;
             ( void )step;
+            return false;
         }
 
         /** Runs after every system's Complete: animation and physics are done for the frame.

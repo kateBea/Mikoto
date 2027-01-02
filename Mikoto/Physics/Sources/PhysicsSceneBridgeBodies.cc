@@ -36,7 +36,7 @@ namespace mikoto::physics {
     static constexpr core::f32 kShearEpsilonSquared{ 0.000001f };
 
     // Inverse masses closer than this are the same mass.
-    static constexpr core::f32 kInverseMassEpsilon{ 0.0000001f };
+    static constexpr core::f32 kMassEpsilon{ 0.00001f };// as a share of the mass
 
     // A kinematic body moved farther than this in one edit is placed there, not swept: a sweep
     // that long would fling whatever it touches.
@@ -691,7 +691,7 @@ namespace mikoto::physics {
                 }
             }
 
-            if ( motion == PhysicsMotionType::eDynamic && ( shapeChanged || motionChanged || glm::abs( current.mInverseMass - 1.0f / rb->GetMass() ) > kInverseMassEpsilon ) ) {
+            if ( motion == PhysicsMotionType::eDynamic && ( shapeChanged || motionChanged || glm::abs( current.mInverseMass * rb->GetMass() - 1.0f ) > kMassEpsilon ) ) {
                 mWorld->SetActorMass( state.mActor, rb->GetMass() );
                 propertiesEdited = true;
             }

@@ -223,7 +223,7 @@ namespace mikoto::scene {
         }
 
         if ( node["Mass"] ) {
-            rb.SetMass( ReadScalar( node["Mass"], 1, RigidBodyComponent::GetMaxBodyMass() ) );
+            rb.SetMass( ReadScalar( node["Mass"], RigidBodyComponent::GetMinBodyMass(), RigidBodyComponent::GetMaxBodyMass() ) );
         }
 
         if ( node["Friction"] ) {

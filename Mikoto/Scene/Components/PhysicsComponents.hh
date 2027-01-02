@@ -221,6 +221,8 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto GetRestitution() const -> float;
 
+        /** In kilograms. */
+        MKT_NODISCARD auto static GetMinBodyMass() -> float;
         MKT_NODISCARD auto static GetMaxBodyMass() -> float;
 
         ~RigidBodyComponent() = default;

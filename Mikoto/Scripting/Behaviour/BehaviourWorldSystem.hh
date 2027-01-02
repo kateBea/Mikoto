@@ -60,7 +60,7 @@ namespace mikoto::scripting {
 
         auto Update( scene::WorldFrame &frame ) -> void override;
         auto LateUpdate( scene::WorldFrame &frame ) -> void override;
-        auto FixedUpdate( scene::WorldFrame &frame, core::f32 step ) -> void override;
+        auto FixedUpdate( scene::WorldFrame &frame, core::f32 step ) -> bool override;
 
         auto OnClear( scene::World &world ) -> void override;
         auto OnActorStoring( scene::World &world, scene::Actor &actor ) -> void override;

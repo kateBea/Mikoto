@@ -161,9 +161,13 @@ namespace mikoto::scene {
     }
 
     auto RigidBodyComponent::SetMass( const float mass ) -> void {
-        if ( AssignChanged( mMass, math::Clamp( mass, 1.0f, GetMaxBodyMass() ) ) ) {
+        if ( AssignChanged( mMass, math::Clamp( mass, GetMinBodyMass(), GetMaxBodyMass() ) ) ) {
             BumpRevision();
         }
+    }
+
+    auto RigidBodyComponent::GetMinBodyMass() -> float {
+        return 0.001f;
     }
 
     auto RigidBodyComponent::GetMaxBodyMass() -> float {

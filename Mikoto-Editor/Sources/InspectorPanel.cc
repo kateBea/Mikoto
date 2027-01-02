@@ -3041,7 +3041,7 @@ namespace mikoto::editor {
             ImGui::Text( "%s", MKT_LOC( "inspector_mass" ).c_str() );
             ImGui::SameLine( ImGui::GetWindowWidth() * 0.25f );
 
-            if ( DrawFloatProperty( "##PhysicsTabMass", &mass, { 0.0f, 1000.0f }, "%.2f", false ) ) {
+            if ( DrawFloatProperty( "##PhysicsTabMass", &mass, { scene::RigidBodyComponent::GetMinBodyMass(), 1000.0f }, "%.3f", false ) ) {
                 rb.SetMass( mass );
             }
 

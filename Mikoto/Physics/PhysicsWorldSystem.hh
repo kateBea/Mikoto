@@ -64,6 +64,9 @@ namespace mikoto::physics {
         auto Build( scene::World &world ) -> void;
         auto Release( scene::World &world ) -> void;
 
+        /** Runs the systems' FixedUpdate before a step, and takes over what it changed in the scene. */
+        auto PrepareStep( scene::WorldFrame &frame, core::f32 step ) -> void;
+
         /** Waits for the step in flight, then reads it back. */
         auto Join() -> void;
 

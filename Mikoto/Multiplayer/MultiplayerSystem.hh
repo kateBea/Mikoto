@@ -76,7 +76,7 @@ namespace mikoto::multiplayer {
 
         auto Update( scene::WorldFrame &frame ) -> void override;
         auto LateUpdate( scene::WorldFrame &frame ) -> void override;
-        auto FixedUpdate( scene::WorldFrame &frame, core::f32 step ) -> void override;
+        auto FixedUpdate( scene::WorldFrame &frame, core::f32 step ) -> bool override;
 
         auto OnClear( scene::World &world ) -> void override;
         auto OnStateChanged( scene::World &world, scene::WorldState previous, scene::WorldState next ) -> void override;

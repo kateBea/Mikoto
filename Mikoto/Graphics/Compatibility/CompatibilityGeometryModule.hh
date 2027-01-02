@@ -225,14 +225,14 @@ namespace mikoto::graphics {
         MKT_NODISCARD static auto GetSkinnedStages() -> eastl::vector<ShaderStageRequest>;
 
         /** Gathers this frame's opaque and blended draws and marks their meshes in the arena.
-         * @param hoverID is outlined with @p selection.
+         * @param tintedID is outlined with @p highlights.
          */
         /** Which levels of detail the next Prepare chooses.
          * @param maximumError Of a simpler mesh, in pixels; zero draws full meshes.
          * @param forced The level that all of them take instead. */
         auto SetLevelsOfDetail( core::f32 maximumError, core::uint2 size, eastl::optional<core::u32> forced ) -> void;
 
-        auto Prepare( const scene::World &scene, const scene::Camera &camera, core::u32 hoverID, const OutlineSet &selection,
+        auto Prepare( const scene::World &scene, const scene::Camera &camera, core::u32 tintedID, const OutlineSet &highlights,
             const OutlineSet &outlines, CompatibilityMeshArena &meshes ) -> void;
 
         /** Declares the arena buffers a pass that draws meshes reads. */
@@ -240,7 +240,7 @@ namespace mikoto::graphics {
         auto Clear() -> void;
 
         /** Hair as its cards in the pose it was made in: this renderer has no strands and no simulation. */
-        auto PrepareHair( const scene::World &scene, core::u32 hoverID, const OutlineSet &selection, const OutlineSet &outlines,
+        auto PrepareHair( const scene::World &scene, core::u32 tintedID, const OutlineSet &highlights, const OutlineSet &outlines,
             CompatibilityMeshArena &meshes ) -> void;
 
         /** Opaque, then blended draws over their depth-writing pre-pass, sorted back to front. */
@@ -349,7 +349,7 @@ namespace mikoto::graphics {
     // Selection
     // =================================================
 
-    /** Visible entity IDs ( picking, rectangle selection ), the scene's outlines and the selection's. */
+    /** Visible entity IDs ( picking, rectangle selection ), the scene's outlines and the view's own. */
     class CompatibilitySelectionModule {
     public:
         /** What the frame graph calls its passes. */
@@ -367,7 +367,7 @@ namespace mikoto::graphics {
         auto SetDevice( rhi::IGpuDevice *device ) -> void { mDevice = device; }
 
         /** What the outline pass draws around; filled before every frame. */
-        MKT_NODISCARD auto GetSelection() -> OutlineSet & { return mSelection; }
+        MKT_NODISCARD auto GetHighlights() -> OutlineSet & { return mHighlights; }
         MKT_NODISCARD auto GetSceneOutlines() -> OutlineSet & { return mSceneOutlines; }
 
         /** The executed graph's ID image, read back on the CPU after submission. */
@@ -390,7 +390,7 @@ namespace mikoto::graphics {
         rhi::IGpuDevice *mDevice{};
         rhi::TextureHandle mImage{};
         FGPipelineHandle mOutlinePipeline{};
-        OutlineSet mSelection{};
+        OutlineSet mHighlights{};
         OutlineSet mSceneOutlines{};
         eastl::optional<ReadPixelViewportInfo> mPending{};
     };

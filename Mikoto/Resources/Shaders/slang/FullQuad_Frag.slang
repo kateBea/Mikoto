@@ -47,7 +47,7 @@ FSOutput main( FSInput input ) {
 
     o.mColor = texture.Sample( sampler, input.mUv );
 
-    // The editor displays a composed image. Debug attachments may store data in alpha,
+    // A composed image is displayed. Debug attachments may store data in alpha,
     // which must not make ImGui blend the viewport with the window underneath it.
     o.mColor.a = 1.0f;
 

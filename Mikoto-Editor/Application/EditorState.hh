@@ -40,6 +40,7 @@
 
 #include <Project/ExportSettings.hh>
 #include <Application/ProjectCreationDialog.hh>
+#include <Application/ProjectView.hh>
 #include <Application/TerrainTools.hh>
 #include <Application/TileTools.hh>
 #include <Application/TransformSnap.hh>
@@ -73,7 +74,7 @@
 
 #include <Graphics/Core/FrameDebugger.hh>
 #include <Graphics/Core/SceneRenderer.hh>
-#include <Graphics/Core/ThumbnailRenderer.hh>
+#include <Application/ThumbnailRenderer.hh>
 #include <Graphics/Modules/Geometry/ImpostorModule.hh>
 #include <Graphics/Modules/Gui/Canvas.hh>
 #include <Graphics/Modules/Overlays/PhysicsDebugRenderer.hh>
@@ -154,6 +155,15 @@ namespace mikoto::editor {
         core::u64 mActor{}; /**< whose sprite takes the sheet when it is saved; 0 for nobody's */
     };
 
+    /** A file or a folder that the editor gave another name. */
+    struct FileRename {
+        filesystem::Path mFrom{};
+        filesystem::Path mTo{};
+
+        /** Where @p path is now, whether it was renamed itself or a folder it is in. */
+        MKT_NODISCARD auto Follow( const filesystem::Path &path ) const -> filesystem::Path;
+    };
+
     struct ScriptLineRequest {
         filesystem::Path mScript{};
         core::i32 mLine{}; /**< from 1 */
@@ -168,6 +178,10 @@ namespace mikoto::editor {
         EditorRequest<filesystem::Path> mScriptGraph{};
         EditorRequest<filesystem::Path> mScript{};
         EditorRequest<ScriptLineRequest> mScriptLine{};
+
+        // For what has the file open.
+        EditorRequest<FileRename> mScriptRename{};
+        EditorRequest<FileRename> mShaderRename{};
         EditorRequest<filesystem::Path> mShader{};
         EditorRequest<filesystem::Path> mAnimationGraph{};
         EditorRequest<filesystem::Path> mAnimationRig{};
@@ -339,6 +353,9 @@ namespace mikoto::editor {
             /** In the Editor Camera panel. */
             LensPicture mLensPicture{ LensPicture::eFocalLengths };
         } mViewSettings{};
+
+        /** How the Scene view draws its grid and the selection; each project has its own. */
+        SceneViewStyle mSceneViewStyle{};
 
         /** Which buttons the toolbar has. */
         struct ToolbarSettings {
@@ -580,7 +597,7 @@ namespace mikoto::editor {
         scene::SceneCamera *mEditorCamera{};
         graphics::ISceneRenderer *mGameRenderer{};
         graphics::ISceneRenderer *mEditorRenderer{};
-        graphics::ThumbnailRenderer *mThumbnailRenderer{};
+        ThumbnailRenderer *mThumbnailRenderer{};
         graphics::ImpostorBaker *mImpostorBaker{};
         /** Imported plants that wait for their pictures ( asset::ImpostorSettings::mBakesOnImport ). */
         eastl::vector<asset::AssetHandle<asset::Model>> mImpostorQueue{};

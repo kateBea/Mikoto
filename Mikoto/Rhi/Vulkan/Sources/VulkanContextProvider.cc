@@ -18,7 +18,6 @@
 #include <EASTL/vector.h>
 #include <EASTL/unique_ptr.h>
 #include <EASTL/string_view.h>
-#include <EASTL/fixed_string.h>
 #include <EASTL/unordered_set.h>
 
 #include <volk.h>
@@ -35,44 +34,15 @@
 
 #include <Platform/Utility.hh>
 
+#include <Rhi/Vulkan/VulkanContextProvider.hh>
+#include <Rhi/Vulkan/VulkanDevice.hh>
 #include <Rhi/Vulkan/VulkanDlss.hh>
 #include <Rhi/Vulkan/VulkanHelpers.hh>
-#include <Rhi/Vulkan/VulkanInstance.hh>
 
 namespace mikoto::rhi::vulkan {
 
     using namespace mikoto::core;
     using namespace mikoto::platform;
-
-    MKT_NODISCARD static auto CheckValidationLayerSupport( eastl::vector<const char*>& layers ) -> bool {
-        MKT_BEGIN_PROFILER();
-
-        core::u32 layerCount{};
-        vkEnumerateInstanceLayerProperties( MKT_ADDRESSOF( layerCount ), nullptr );
-
-        eastl::vector<VkLayerProperties> availableLayers( layerCount );
-        vkEnumerateInstanceLayerProperties( MKT_ADDRESSOF( layerCount ), availableLayers.data() );
-
-        for ( const auto& layer: layers ) {
-            const auto found{
-                std::ranges::find_if(
-                    availableLayers,
-                    [&]( const VkLayerProperties& layerProperty ) -> bool {
-                return eastl::string_view{ layer } == layerProperty.layerName;
-            } )
-            };
-
-            if ( found == availableLayers.end() ) {
-                return false;
-            }
-
-            MKT_CORE_LOGGER_INFO( "Vulkan validation layer: {} (API {}.{}.{})", layer,
-                VK_VERSION_MAJOR( found->specVersion ), VK_VERSION_MINOR( found->specVersion ),
-                VK_VERSION_PATCH( found->specVersion ) );
-        }
-
-        return true;
-    }
 
     static auto SetupDebugMessengerCreateInfo( VkDebugUtilsMessengerCreateInfoEXT& createInfo ) -> void {
         MKT_BEGIN_PROFILER();
@@ -131,74 +101,169 @@ namespace mikoto::rhi::vulkan {
         return vkCreateDebugUtilsMessengerEXT( instance, pCreateInfo, pAllocator, pDebugMessenger );
     }
 
-    Instance::Instance( InstanceBuilder& builder )
-        : mApiVer{ builder.mApiVersion }, mQueryPresentation{ builder.mQueryWindowExtensions } {
+    ContextProvider::ContextProvider( const rhi::ContextProviderCreateInfo& createInfo )
+        : mCreateInfo{ createInfo } {
+    }
+
+    ContextProvider::~ContextProvider() {
+        // Initialize can throw after the instance is made.
+        Shutdown();
+    }
+
+    auto ContextProvider::Initialize() -> void {
         MKT_BEGIN_PROFILER();
-        const bool gpuAssisted{ builder.mValidationLevel == rhi::ValidationLevel::eGpuAssisted };
-        const bool validationRequested{ builder.mValidationLevel != rhi::ValidationLevel::eOff };
 
-        // TODO: Test VK_LAYER_LUNARG_api_dump
+        if ( volkInitialize() != VK_SUCCESS ) {
+            MKT_THROW_RUNTIME_ERROR( "No Vulkan loader found." );
+        }
 
-        VkApplicationInfo appInfo{ initializers::ApplicationInfo() };
-        appInfo.pApplicationName = builder.mAppName.c_str();
-        appInfo.pEngineName = builder.mEngineName.c_str();
-        appInfo.applicationVersion = builder.mApiVersion;
-        appInfo.engineVersion = builder.mEngineVersion;
-        appInfo.apiVersion = builder.mApiVersion;
+        if ( mCreateInfo.mValidation != rhi::ValidationLevel::eOff && !IsValidationAvailable() ) {
+            MKT_CORE_LOGGER_WARN( "Requested validation layers are not available!" );
+            mCreateInfo.mValidation = rhi::ValidationLevel::eOff;
+        }
 
-        // To avoid duplicated extensions we use a set
-        eastl::unordered_set<eastl::string> extensionsSet{ mInstanceExtensions.begin(), mInstanceExtensions.end() };
+        CreateInstance();
+        QueryPhysicalDevices();
+    }
+
+    auto ContextProvider::Shutdown() -> void {
+        MKT_BEGIN_PROFILER();
+
+        mPhysicalDevices.clear();
+
+        if ( mDebugMessenger != VK_NULL_HANDLE ) {
+            vkDestroyDebugUtilsMessengerEXT( mInstance, mDebugMessenger, nullptr );
+            mDebugMessenger = VK_NULL_HANDLE;
+        }
+
+        if ( mInstance != VK_NULL_HANDLE ) {
+            vkDestroyInstance( mInstance, nullptr );
+            mInstance = VK_NULL_HANDLE;
+        }
+    }
+
+    auto ContextProvider::CreateDevice( const rhi::GpuDeviceCreateInfo& createInfo ) -> eastl::unique_ptr<rhi::IGpuDevice> {
+        MKT_BEGIN_PROFILER();
+        return eastl::make_unique<Device>( *this, createInfo );
+    }
+
+    auto ContextProvider::GetGraphicsApi() const -> rhi::GraphicsAPI {
+        return mCreateInfo.mApi;
+    }
+
+    auto ContextProvider::GetValidationLevel() const -> rhi::ValidationLevel {
+        return mCreateInfo.mValidation;
+    }
+
+    auto ContextProvider::GetCrashDiagnosticsLevel() const -> rhi::CrashDiagnosticsLevel {
+        return mCreateInfo.mCrashDiagnostics;
+    }
+
+    auto ContextProvider::GetInstance() const -> VkInstance {
+        return mInstance;
+    }
+
+    auto ContextProvider::GetApiVersion() const -> core::u32 {
+        return kApiVersion;
+    }
+
+    auto ContextProvider::GetPhysicalDevices() const -> eastl::span<const PhysicalDevice> {
+        return mPhysicalDevices;
+    }
+
+    auto ContextProvider::AreDlssExtensionsEnabled() const -> bool {
+        return mDlssExtensionsEnabled;
+    }
+
+    auto ContextProvider::IsValidationAvailable() -> bool {
+        MKT_BEGIN_PROFILER();
+
+        core::u32 layerCount{};
+        vkEnumerateInstanceLayerProperties( MKT_ADDRESSOF( layerCount ), nullptr );
+
+        eastl::vector<VkLayerProperties> layers( layerCount );
+        vkEnumerateInstanceLayerProperties( MKT_ADDRESSOF( layerCount ), layers.data() );
+
+        const auto found{ std::ranges::find_if( layers, []( const VkLayerProperties& layer ) -> bool {
+            return eastl::string_view{ kValidationLayer } == layer.layerName;
+        } ) };
+
+        if ( found == layers.end() ) {
+            return false;
+        }
+
+        MKT_CORE_LOGGER_INFO( "Vulkan validation layer: {} (API {}.{}.{})", kValidationLayer,
+            VK_VERSION_MAJOR( found->specVersion ), VK_VERSION_MINOR( found->specVersion ),
+            VK_VERSION_PATCH( found->specVersion ) );
+
+        return true;
+    }
+
+    auto ContextProvider::ChooseExtensions() -> eastl::unordered_set<eastl::string> {
+        MKT_BEGIN_PROFILER();
+
+        // A set, because several ask for the same ones.
+        eastl::unordered_set<eastl::string> extensions{};
+        extensions.emplace( VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME );
+        extensions.emplace( VK_EXT_DEBUG_UTILS_EXTENSION_NAME );
+
+        if ( mCreateInfo.mValidation == rhi::ValidationLevel::eGpuAssisted ) {
+            extensions.emplace( VK_EXT_VALIDATION_FEATURES_EXTENSION_NAME );
+        }
+
+        if ( mCreateInfo.mPresentsToWindows ) {
+            const auto window{ platform::GetWindowVulkanExtensions() };
+            extensions.insert( window.begin(), window.end() );
+        }
 
         // Discover optional NGX instance extensions before vkCreateInstance.
         // Unsupported installations retain the ordinary Vulkan rendering path.
         core::u32 availableCount{};
         const auto dlss{ GetDlssInstanceExtensions() };
-        MKT_VK_CHECK( vkEnumerateInstanceExtensionProperties( nullptr, &availableCount, nullptr ) );
+        MKT_VK_CHECK( vkEnumerateInstanceExtensionProperties( nullptr, MKT_ADDRESSOF( availableCount ), nullptr ) );
 
         eastl::vector<VkExtensionProperties> available( availableCount );
-        MKT_VK_CHECK( vkEnumerateInstanceExtensionProperties( nullptr, &availableCount, available.data() ) );
+        MKT_VK_CHECK( vkEnumerateInstanceExtensionProperties( nullptr, MKT_ADDRESSOF( availableCount ), available.data() ) );
 
-        mDlssExtensionsReady = dlss.mAvailable && std::ranges::all_of( dlss.mNames, [&]( const auto &name ) {
-            return std::ranges::any_of( available, [&]( const auto &extension ) {
+        mDlssExtensionsEnabled = dlss.mAvailable && std::ranges::all_of( dlss.mNames, [&]( const auto& name ) {
+            return std::ranges::any_of( available, [&]( const auto& extension ) {
                 return name == extension.extensionName;
             } );
         } );
 
-        if ( mDlssExtensionsReady ) {
-            for ( const auto &extension: dlss.mNames ) {
-                extensionsSet.emplace( extension.c_str() );
+        if ( mDlssExtensionsEnabled ) {
+            for ( const auto& extension: dlss.mNames ) {
+                extensions.emplace( extension.c_str() );
             }
         }
 
-        if ( builder.mQueryWindowExtensions ) {
-            auto extensions{ platform::GetWindowVulkanExtensions() };
-            extensionsSet.insert( extensions.begin(), extensions.end() );
+        return extensions;
+    }
+
+    auto ContextProvider::CreateInstance() -> void {
+        MKT_BEGIN_PROFILER();
+        const bool validates{ mCreateInfo.mValidation != rhi::ValidationLevel::eOff };
+        const bool gpuAssisted{ mCreateInfo.mValidation == rhi::ValidationLevel::eGpuAssisted };
+
+        // TODO: Test VK_LAYER_LUNARG_api_dump
+
+        VkApplicationInfo appInfo{ initializers::ApplicationInfo() };
+        appInfo.pApplicationName = kApplicationName;
+        appInfo.pEngineName = kEngineName;
+        appInfo.applicationVersion = kApplicationVersion;
+        appInfo.engineVersion = kEngineVersion;
+        appInfo.apiVersion = kApiVersion;
+
+        const auto extensions{ ChooseExtensions() };
+        eastl::vector<core::cstr> extensionNames{};
+        extensionNames.reserve( extensions.size() );
+
+        for ( const auto& extension: extensions ) {
+            extensionNames.emplace_back( extension.c_str() );
         }
 
         VkDebugUtilsMessengerCreateInfoEXT debugCreateInfo{ initializers::DebugUtilsMessengerCreateInfoEXT() };
-
-        mEnableValidationLayers = validationRequested && CheckValidationLayerSupport( mValidationLayers );
-
-        if ( validationRequested ) {
-            if ( mEnableValidationLayers ) {
-                extensionsSet.emplace( VK_EXT_DEBUG_UTILS_EXTENSION_NAME );
-
-                if ( gpuAssisted ) {
-                    extensionsSet.emplace( VK_EXT_VALIDATION_FEATURES_EXTENSION_NAME );
-                }
-            }
-            else {
-                MKT_CORE_LOGGER_WARN( "Requested validation layers are not available!" );
-            }
-
-            SetupDebugMessengerCreateInfo( debugCreateInfo );
-        }
-
-        mInstanceExtensions.clear();
-
-        for ( const auto& extension: extensionsSet ) {
-            mInstanceExtensions.emplace_back( extension.c_str() );
-        }
+        SetupDebugMessengerCreateInfo( debugCreateInfo );
 
         // Prepare structures for Core/GPU assisted validation layers
         // https://docs.vulkan.org/samples/latest/samples/extensions/layer_settings/README.html#_vk_ext_layer_settings_configure_validation_layers_programmatically
@@ -218,38 +283,31 @@ namespace mikoto::rhi::vulkan {
             .pDisabledValidationFeatures = nullptr
         };
 
-        // GPU instrumentation supplements core validation. Keep startup diagnostics in the chain.
         VkInstanceCreateInfo createInfo{ initializers::InstanceCreateInfo() };
         createInfo.pNext = nullptr;
         createInfo.pApplicationInfo = MKT_ADDRESSOF( appInfo );
+        createInfo.enabledExtensionCount = core::as<core::u32>( extensionNames.size() );
+        createInfo.ppEnabledExtensionNames = extensionNames.data();
 
-        if ( mEnableValidationLayers ) {
+        if ( validates ) {
+            // GPU instrumentation supplements core validation. Keep startup diagnostics in the chain.
             createInfo.pNext = MKT_ADDRESSOF( debugCreateInfo );
 
             if ( gpuAssisted ) {
                 createInfo.pNext = MKT_ADDRESSOF( validationFeatures );
             }
 
-            createInfo.enabledLayerCount = core::as<core::u32>( mValidationLayers.size() );
-            createInfo.ppEnabledLayerNames = mValidationLayers.data();
+            createInfo.enabledLayerCount = 1;
+            createInfo.ppEnabledLayerNames = MKT_ADDRESSOF( kValidationLayer );
         }
-        else {
-            createInfo.enabledLayerCount = 0;
-            createInfo.ppEnabledLayerNames = nullptr;
-        }
-
-        createInfo.enabledExtensionCount = core::as<core::u32>( mInstanceExtensions.size() );
-        createInfo.ppEnabledExtensionNames = mInstanceExtensions.data();
 
         MKT_VK_CHECK( vkCreateInstance( MKT_ADDRESSOF( createInfo ), nullptr, MKT_ADDRESSOF( mInstance ) ) );
 
         // Load extensions
         volkLoadInstance( mInstance );
 
-
-        QueryAvailablePhysicalDevices();
-
-        if ( mEnableValidationLayers ) {
+        if ( validates ) {
+            MKT_CORE_LOGGER_INFO( "Vulkan validation: {}.", gpuAssisted ? "GPU-assisted" : "core" );
             MKT_VK_CHECK( CreateDebugUtilsMessengerEXT( mInstance, MKT_ADDRESSOF( debugCreateInfo ), nullptr, MKT_ADDRESSOF( mDebugMessenger ) ) );
         }
     }
@@ -436,7 +494,7 @@ namespace mikoto::rhi::vulkan {
         } );
     }
 
-    auto Instance::QueryAvailablePhysicalDevices() -> void {
+    auto ContextProvider::QueryPhysicalDevices() -> void {
         MKT_BEGIN_PROFILER();
 
         core::u32 deviceCount{};
@@ -627,72 +685,10 @@ namespace mikoto::rhi::vulkan {
                     queueData.mOpSupportFlags |= rhi::QueueOpSupportFlagsBits::Compute;
                 }
 
-                if ( mQueryPresentation && platform::SupportsVulkanPresentation( mInstance, vkPhysicalDevice, queueFamilyIndex ) ) {
+                if ( mCreateInfo.mPresentsToWindows && platform::SupportsVulkanPresentation( mInstance, vkPhysicalDevice, queueFamilyIndex ) ) {
                     queueData.mOpSupportFlags |= rhi::QueueOpSupportFlagsBits::Presentation;
                 }
             }
         }
     }
-
-    Instance::~Instance() {
-        MKT_BEGIN_PROFILER();
-
-        // Debug messanger
-        if ( mDebugMessenger != VK_NULL_HANDLE ) {
-            vkDestroyDebugUtilsMessengerEXT( mInstance, mDebugMessenger, nullptr );
-        }
-
-        // Instance
-        if ( mInstance != VK_NULL_HANDLE ) {
-            vkDestroyInstance( mInstance, nullptr );
-        }
-    }
-
-    auto InstanceBuilder::SetAppName( eastl::string_view name ) -> InstanceBuilder& {
-        MKT_BEGIN_PROFILER();
-        mAppName = name;
-        return *this;
-    }
-
-    auto InstanceBuilder::SetEngineName( eastl::string_view name ) -> InstanceBuilder& {
-        MKT_BEGIN_PROFILER();
-        mEngineName = name;
-        return *this;
-    }
-
-    auto InstanceBuilder::SetAppVersion( core::u32 major, core::u32 minor, core::u32 patch ) -> InstanceBuilder& {
-        MKT_BEGIN_PROFILER();
-        mAppVersion = VK_MAKE_API_VERSION( 0, major, minor, patch );
-        return *this;
-    }
-
-    auto InstanceBuilder::SetApiVersion( core::u32 major, core::u32 minor, core::u32 patch ) -> InstanceBuilder& {
-        MKT_BEGIN_PROFILER();
-        mApiVersion = VK_MAKE_API_VERSION( 0, major, minor, patch );
-        return *this;
-    }
-
-    auto InstanceBuilder::SetEngineVersion( core::u32 major, core::u32 minor, core::u32 patch ) -> InstanceBuilder& {
-        MKT_BEGIN_PROFILER();
-        mEngineVersion = VK_MAKE_API_VERSION( 0, major, minor, patch );
-        return *this;
-    }
-
-    auto InstanceBuilder::SetValidationLevel( rhi::ValidationLevel level ) -> InstanceBuilder& {
-        MKT_BEGIN_PROFILER();
-        mValidationLevel = level;
-        return *this;
-    }
-
-    auto InstanceBuilder::QueryWindowExtensions( bool value ) -> InstanceBuilder& {
-        MKT_BEGIN_PROFILER();
-        mQueryWindowExtensions = value;
-        return *this;
-    }
-
-
-    auto InstanceBuilder::Build() -> eastl::unique_ptr<Instance> {
-        MKT_BEGIN_PROFILER();
-        return eastl::make_unique<Instance>( *this );
-    }
-}// namespace mikoto
+}// namespace mikoto::rhi::vulkan

@@ -169,7 +169,7 @@ namespace mikoto::graphics {
         /** Shows the finished image, or in a graph with debug resources the one that SetFinalImageTarget chose. */
         auto RegisterFullQuadRender( FrameGraph& graph ) -> void;
 
-        /** Register after editor overlays have finished writing to the final image. */
+        /** Register after the overlays have finished writing to the final image. */
         auto RegisterTransition( FrameGraph& graph, bool rayTracingConsumers = false ) -> void;
 
         /** Capture views: the scene's linear HDR radiance before tone mapping ( RGBA16F ) becomes

@@ -83,7 +83,7 @@ namespace mikoto::editor {
 
     auto SetHoverHighlight( graphics::ISceneRenderer &renderer, const core::u32 id ) -> void {
         EditRendererSettings( renderer, [id]( graphics::SceneRenderSettings &settings ) {
-            settings.mView.mHoverHighlight = id;
+            settings.mView.mTintedActor = id;
         } );
     }
 

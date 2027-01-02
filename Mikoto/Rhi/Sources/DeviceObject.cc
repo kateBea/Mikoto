@@ -24,17 +24,8 @@
 #include <Rhi/Denoiser.hh>
 #include <Rhi/DeviceObject.hh>
 #include <Rhi/GpuDevice.hh>
-#include <Rhi/Null/NullDevice.hh>
-#include <Rhi/OpenGL/OpenGLDevice.hh>
 #include <Rhi/QueryPool.hh>
 #include <Rhi/Shader.hh>
-#include <Rhi/Vulkan/VulkanDevice.hh>
-
-#if defined( MIKOTO_PLATFORM_WINDOWS )
-#include <Rhi/D3D11/D3D11Device.hh>
-#include <Rhi/D3D12/D3D12Device.hh>
-
-#endif
 
 namespace mikoto::rhi {
 
@@ -279,33 +270,6 @@ namespace mikoto::rhi {
     auto SubmitInfo::AddSignals( eastl::span<SignalInfo> signals ) -> SubmitInfo & {
         mSignals.insert( mSignals.end(), signals.begin(), signals.end() );
         return *this;
-    }
-
-    // =================================================
-    // The device
-    // =================================================
-
-    auto rhi::IGpuDevice::Create( const rhi::GpuDeviceCreateInfo &createInfo ) -> eastl::unique_ptr<rhi::IGpuDevice> {
-        MKT_BEGIN_PROFILER();
-
-        switch ( createInfo.mApi ) {
-            case rhi::GraphicsAPI::eOpenGL:
-            case rhi::GraphicsAPI::eOpenGLES:
-                return eastl::make_unique<opengl::Device>( createInfo );
-            case rhi::GraphicsAPI::eVulkan:
-                return eastl::make_unique<vulkan::Device>( createInfo );
-#if defined( MIKOTO_PLATFORM_WINDOWS )
-            case rhi::GraphicsAPI::eD3D11:
-                return eastl::make_unique<d3d11::Device>( createInfo );
-            case rhi::GraphicsAPI::eD3D12:
-                return eastl::make_unique<d3d12::Device>( createInfo );
-#endif
-            case rhi::GraphicsAPI::eNull:
-                return eastl::make_unique<null::Device>( createInfo );
-            default:;
-        }
-
-        return nullptr;
     }
 
 }// namespace mikoto::rhi

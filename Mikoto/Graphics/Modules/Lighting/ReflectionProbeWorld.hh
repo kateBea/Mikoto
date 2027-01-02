@@ -46,8 +46,8 @@
 // A view records once per frame ( its command lists are submitted with the frame ), so there is one
 // per face size and face slot: slot 0 for time-sliced captures, slots 0 to 5 for a capture of all
 // six faces in one frame. Acquire hands out each view at most once per frame. A view holds a whole
-// renderer's targets, sky cubes and shadow maps, so a world that stops updating ( the editor's
-// during Play ) shuts its views down until its next capture.
+// renderer's targets, sky cubes and shadow maps, so a world that stops updating
+// shuts its views down until its next capture.
 
 // A baked reflection probe on disk: its prefiltered cube flattened into one BC6H KTX2 image, the
 // atlas. Mip m is a row of six faces, +X to -Z, each in a square cell of max( size >> m, 4 ) texels,

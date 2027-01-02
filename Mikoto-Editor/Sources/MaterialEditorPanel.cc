@@ -103,7 +103,7 @@ namespace mikoto::editor {
         } );
 
         // Keep this viewport's output independent of browser thumbnail jobs.
-        mRenderer = graphics::ThumbnailRenderer::Create( graphics::ThumbnailRendererCreateInfo{}
+        mRenderer = ThumbnailRenderer::Create( ThumbnailRendererCreateInfo{}
                 .SetName( "Material Editor Preview" )
                 .SetDevice( mDevice ) );
         mRenderer->Initialize();

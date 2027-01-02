@@ -168,7 +168,7 @@ float3 PreviewBlurredEnvironment( float3 direction, float roughness ) {
         previewSamplers[preview.mClampSampler], normalize( direction ), lod ).rgb;
 }
 
-// Reuse the editor grid's antialiasing and scale transitions. Composite before
+// Reuse the endless grid's antialiasing and scale transitions. Composite before
 // transparent meshes, so particles/glass can blend over the reference plane.
 float4 PreviewGrid( float3 world, float2 footprint, float3 eye ) {
     GridDrawParams grid = (GridDrawParams)0;

@@ -193,7 +193,7 @@ namespace mikoto::graphics {
         eastl::optional<LightMeterReading> mReading{};
     };
 
-    /** Measures the picture's light for the editor's light meter. Its passes only run while a point is set. */
+    /** Measures the picture's light for a light meter. Its passes only run while a point is set. */
     class LightMeterModule final {
     public:
         /** What the frame graph calls its passes. */

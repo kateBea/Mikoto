@@ -74,7 +74,8 @@ namespace mikoto::editor {
 
     /**
      * Runs a project's shader the way a game does, in a small world of its own. Buffers and textures that a script would
-     * give the shader are made here, empty; where none of them is a texture, a compute shader has nothing to show.
+     * give the shader are made here, empty; where none of them is a texture, a compute shader has nothing to show. The
+     * first image it reads that nobody has chosen is what it wrote the frame before, so that simulations run.
      */
     class ShaderPreview final {
     public:
@@ -116,6 +117,9 @@ namespace mikoto::editor {
             eastl::string mName{};
             eastl::shared_ptr<graphics::UserBuffer> mBuffer{};
             eastl::shared_ptr<graphics::UserTexture> mTexture{};
+
+            /** What it wrote the frame before, for a shader that reads it. */
+            eastl::shared_ptr<graphics::UserTexture> mLast{};
         };
 
     private:
@@ -125,7 +129,7 @@ namespace mikoto::editor {
         auto SetValues( const material::ScreenEffectSettings &values, const shaders::ShaderParameterLayout &layout ) -> void;
 
         auto Draw( const graphics::UserShaderHandle &shader, const ShaderPreviewSettings &settings ) -> void;
-        auto Dispatch( const graphics::UserShaderHandle &shader, const ShaderPreviewSettings &settings ) -> void;
+        auto Dispatch( const graphics::UserShaderHandle &shader, const ShaderPreviewSettings &settings, core::f32 timeStep ) -> void;
 
         // The pass that shows the texture of a compute shader.
         auto ShowPicture( const eastl::shared_ptr<graphics::UserTexture> &picture ) -> void;
@@ -148,6 +152,7 @@ namespace mikoto::editor {
         core::u32 mRevision{};
         graphics::UserShaderParameters mParameters{};
         eastl::vector<Resource> mResources{};
+        eastl::string mFreeImage{}; /**< the first image that nobody has chosen */
         eastl::shared_ptr<graphics::UserMesh> mMesh{};
         eastl::shared_ptr<graphics::UserPass> mPicturePass{};
         eastl::string mProblem{};

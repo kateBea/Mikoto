@@ -20,6 +20,7 @@
 #include <Filesystem/CacheDirectories.hh>
 
 #include <Application/EditorFolders.hh>
+#include <Application/EditorState.hh>
 #include <Application/FileUndo.hh>
 
 namespace mikoto::editor {
@@ -63,6 +64,18 @@ namespace mikoto::editor {
         else if ( error ) {
             throw std::filesystem::filesystem_error{ "Cannot move the item", from, to, error };
         }
+    }
+
+    auto FileRename::Follow( const filesystem::Path &path ) const -> filesystem::Path {
+        const auto from{ mFrom.ToAbsolute().GetPathTyped<std::filesystem::path>() };
+        const auto inside{ path.ToAbsolute().GetPathTyped<std::filesystem::path>().lexically_relative( from ) };
+
+        if ( inside.empty() || *inside.begin() == ".." ) {
+            return path;
+        }
+
+        const auto to{ mTo.ToAbsolute().GetPathTyped<std::filesystem::path>() };
+        return filesystem::Path{ inside == "." ? to : to / inside };
     }
 
     MoveFileCommand::MoveFileCommand( std::filesystem::path from, std::filesystem::path to, eastl::function<void()> changed )

@@ -175,7 +175,7 @@ namespace mikoto::graphics {
         bool mRayQueryComputeEnabled{};
 
         /**
-         * Shades with Adobe's openpbr-bsdf instead of Mikoto's OpenPBR BSDF: an editor check that the
+         * Shades with Adobe's openpbr-bsdf instead of Mikoto's OpenPBR BSDF: a check that the
          * two agree ( pbrt/OpenPbrOracle.slang ). RGB surface lobes only; not saved with the project.
          */
         bool mOpenPbrOracleEnabled{};

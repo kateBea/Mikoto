@@ -2147,6 +2147,10 @@ namespace mikoto::editor {
     }
 
     auto HierarchyPanel::DrawScriptEditor() -> void {
+        if ( const auto renamed{ mEditorState->mOpen.mScriptRename.Take() } ) {
+            mScriptEditor.FollowRename( *renamed );
+        }
+
         if ( const auto requested{ mEditorState->mOpen.mScript.Take() } ) {
             mScriptEditor.Open( *requested );
         }

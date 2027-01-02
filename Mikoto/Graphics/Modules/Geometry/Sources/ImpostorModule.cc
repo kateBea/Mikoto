@@ -29,7 +29,7 @@
 
 #include <Graphics/Core/GeometryTypes.hh>
 #include <Graphics/Core/RenderSystem.hh>
-#include <Graphics/Core/ThumbnailRenderer.hh>
+#include <Graphics/Core/ThumbnailPasses.hh>
 #include <Graphics/Core/WorldRenderState.hh>
 #include <Graphics/Forward/ViewFrame.hh>
 #include <Graphics/Modules/Atmosphere/AirModule.hh>

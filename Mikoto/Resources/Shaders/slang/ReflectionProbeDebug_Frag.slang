@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// The editor's looks at reflection probes, over the presented image ( renderer/ReflectionProbeModule ):
+// Looks at reflection probes, over the presented image ( renderer/ReflectionProbeModule ):
 //
 //   - reflections: every surface as a perfect mirror that sees only the probes, black where none reaches;
 //   - coverage: a colour per probe, mixed by their weights on the surface, grey where the sky is left;

@@ -12,11 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <imgui.h>
 
 #include <Core/Profiler.hh>
 
-#include <ImGui/ImGuiService.hh>
 
 #include <Logging/Assert.hh>
 #include <Logging/Logger.hh>
@@ -245,7 +243,7 @@ namespace mikoto::graphics {
                 RenderTriangles( context );
             } ) );
 
-        // The editor samples both previews after this graph has finished.
+        // Both pictures are sampled after this graph has finished.
         mGraph->AddTask( FGTask::Raster( "PhysicsDebug.SampledOutput" )
             .Reads( mLinesColorTarget )
             .Reads( mTrianglesColorTarget )
@@ -315,74 +313,12 @@ namespace mikoto::graphics {
         mTriangles.clear();
     }
 
-    auto PhysicsDebugRendererSimple::DisplayImGuiWindowTriangles( bool& open ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( !mIsSupported ) {
-            return;
-        }
-
-        ImGui::SetNextWindowSize( ImVec2( 420.0f, 500.0f ), ImGuiCond_FirstUseEver );
-
-        if ( ImGui::Begin( "Physics Debug Triangles", &open ) ) {
-            auto imageID{ imgui::ImGuiService::Get()->GetTextureID( mColorImageTriangles ) };
-            ImGui::Image( imageID, ImVec2{ 1280, 720 } );
-
-            ImGui::Spacing();
-            ImGui::Separator();
-
-            ImGui::Text( "FPS: %.1f", ImGui::GetIO().Framerate );
-            ImGui::Text( "Frame Time: %.3f ms", 1000.0f / ImGui::GetIO().Framerate );
-
-            ImGui::Spacing();
-            ImGui::Separator();
-
-            static core::f32 rotationSpeed{ 1.0f };
-            static eastl::array<core::f32, 4> clearColor{ 0.10f, 0.10f, 0.12f, 1.0f };
-
-            ImGui::SliderFloat( "Rotation Speed", &rotationSpeed, 0.0f, 10.0f );
-            ImGui::ColorEdit4( "Clear Color", clearColor.data() );
-
-            ImGui::Spacing();
-            ImGui::Separator();
-        }
-
-        ImGui::End();
+    auto PhysicsDebugRendererSimple::GetLinesImage() const -> const rhi::TextureHandle & {
+        return mColorImageLines;
     }
 
-    auto PhysicsDebugRendererSimple::DisplayImGuiWindowLines( bool& open ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( !mIsSupported ) {
-            return;
-        }
-
-        ImGui::SetNextWindowSize( ImVec2( 420.0f, 500.0f ), ImGuiCond_FirstUseEver );
-
-        if ( ImGui::Begin( "Physics Debug Lines", &open ) ) {
-            auto imageID{ imgui::ImGuiService::Get()->GetTextureID( mColorImageLines ) };
-            ImGui::Image( imageID, ImVec2{ 1280, 720 } );
-
-            ImGui::Spacing();
-            ImGui::Separator();
-
-            ImGui::Text( "FPS: %.1f", ImGui::GetIO().Framerate );
-            ImGui::Text( "Frame Time: %.3f ms", 1000.0f / ImGui::GetIO().Framerate );
-
-            ImGui::Spacing();
-            ImGui::Separator();
-
-            static core::f32 rotationSpeed{ 1.0f };
-            static eastl::array<core::f32, 4> clearColor{ 0.10f, 0.10f, 0.12f, 1.0f };
-
-            ImGui::SliderFloat( "Rotation Speed", &rotationSpeed, 0.0f, 10.0f );
-            ImGui::ColorEdit4( "Clear Color", clearColor.data() );
-
-            ImGui::Spacing();
-            ImGui::Separator();
-        }
-
-        ImGui::End();
+    auto PhysicsDebugRendererSimple::GetTrianglesImage() const -> const rhi::TextureHandle & {
+        return mColorImageTriangles;
     }
 
     auto PhysicsDebugRendererSimple::Create( const PhysicsDebugRendererSimpleCreateInfo& spec ) -> eastl::unique_ptr<PhysicsDebugRendererSimple> {

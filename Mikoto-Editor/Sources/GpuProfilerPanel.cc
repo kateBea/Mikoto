@@ -49,6 +49,7 @@
 
 #include <Application/EditorState.hh>
 #include <Application/PropertyWidgets.hh>
+#include <Application/SettingsUndo.hh>
 
 namespace mikoto::editor {
     using namespace core;
@@ -179,7 +180,7 @@ namespace mikoto::editor {
             document.mResolution = { static_cast<u32>( width ), static_cast<u32>( height ) };
             document.mCameraPosition = camera.GetPosition();
             document.mCameraRotation = camera.GetRotation();
-            document.mSettings = project::Project::CaptureEditorSettings( camera, mEditorState->mEditorRenderer->GetSettings() );
+            document.mSettings = CaptureProjectSettings( *mEditorState ).value_or( eastl::string{} );
         }
 
         return document;

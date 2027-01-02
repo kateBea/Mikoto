@@ -138,7 +138,8 @@ namespace mikoto::editor {
                         .SetName( "Character preview" )
                         .SetDevice( graphics::RenderSystem::Get()->GetGpuDevice() )
                         .SetQuality( GetPreviewQuality() )
-                        .SetFlags( graphics::SceneRendererFlagsBits::EnableDebugInfo | graphics::SceneRendererFlagsBits::EnablePicking | graphics::SceneRendererFlagsBits::EnableEditorOverlays )
+                        .SetFlags( graphics::SceneRendererFlagsBits::EnableDebugInfo | graphics::SceneRendererFlagsBits::EnablePicking )
+                        .AddFeature( mGrid.MakeFeature() )
                         .Build();
         mRenderer->Initialize();
     }
@@ -160,11 +161,12 @@ namespace mikoto::editor {
     }
 
     auto CharacterPreview::ApplyLook() -> void {
+        mGrid.SetShown( mLook.mHasGrid );
+
         EditRendererSettings( *mRenderer, [this]( graphics::SceneRenderSettings &settings ) {
             settings.mView.mFinalImage = mLook.mImage;
-            settings.mView.mInfiniteGrid = mLook.mHasGrid;
             settings.mView.mWireframeOverlay = mLook.mHasWireframe;
-            settings.mView.mHoverHighlight = mLook.mHighlighted;
+            settings.mView.mTintedActor = mLook.mHighlighted;
             settings.mView.mForcedLod = mLook.mLod;
 
             // Clusters choose their detail by themselves.

@@ -198,7 +198,7 @@ namespace mikoto::editor::mcp {
         catalog.Register( Tool{
             .mName = "get_render_settings",
             .mTitle = "Read the render settings",
-            .mDescription = "The scene view's renderer settings and editor camera settings, as the project file saves them ( YAML ).",
+            .mDescription = "The renderer settings, the editor camera and the scene view's grid and selection outline, as the project file saves them ( YAML ).",
             .mGroup = "View",
             .mHandler = [&context]( ToolCall& call ) {
                 const auto text{ context.mEditorState ? CaptureProjectSettings( *context.mEditorState ) : eastl::nullopt };
@@ -215,12 +215,13 @@ namespace mikoto::editor::mcp {
         catalog.Register( Tool{
             .mName = "set_render_settings",
             .mTitle = "Change the render settings",
-            .mDescription = "Sets renderer or editor camera settings by the keys get_render_settings writes, as one undo step. Nested maps merge; unknown keys are refused.",
+            .mDescription = "Sets renderer, editor camera or scene view settings by the keys get_render_settings writes, as one undo step. Nested maps merge; unknown keys are refused.",
             .mGroup = "View",
             .mAccess = ToolAccess::eWrite,
             .mInputSchema = SchemaBuilder{}
                                 .Object( "renderer", "Fields of the Renderer map." )
                                 .Object( "camera", "Fields of the EditorCamera map." )
+                                .Object( "scene_view", "Fields of the SceneView map: the grid and the outline of the selection." )
                                 .Build(),
             .mHandler = [&context]( ToolCall& call ) {
                 if ( !GetEditableScene( context, call ) ) {
@@ -245,15 +246,17 @@ namespace mikoto::editor::mcp {
                     if ( call.Has( "camera" ) ) {
                         MergeFields( document["EditorCamera"], call.Argument( "camera" ), "EditorCamera" );
                     }
+
+                    if ( call.Has( "scene_view" ) ) {
+                        MergeFields( document["SceneView"], call.Argument( "scene_view" ), "SceneView" );
+                    }
                 } catch ( const std::exception& error ) {
                     call.Finish( ToolResult::Error( error.what() ) );
                     return;
                 }
 
                 const std::string text{ core::YamlParser::Write( document ) };
-                auto settings{ state->mEditorRenderer->GetSettings() };
-                project::Project::ApplyEditorSettings( eastl::string_view{ text.data(), text.size() }, *state->mEditorCamera, settings );
-                state->mEditorRenderer->ApplySettings( settings );
+                ApplyProjectSettings( *state, eastl::string{ text.data(), text.size() } );
                 state->mFinalComposition = state->mEditorRenderer->GetFinalImage();
 
                 if ( auto after{ CaptureProjectSettings( *state ) }; after && *after != *before ) {

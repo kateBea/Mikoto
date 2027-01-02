@@ -40,10 +40,6 @@
 #include <Rhi/VideoDecoder.hh>
 #include <Rhi/VideoEncoder.hh>
 
-namespace mikoto::platform {
-    class IWindow;
-}
-
 namespace mikoto::rhi {
 
     /** Process memory usage on the selected adapter, in bytes.
@@ -57,21 +53,11 @@ namespace mikoto::rhi {
         bool mAvailable{};
     };
 
-    /** How much the API's own layers check. Every level needs the layers installed. */
-    enum struct ValidationLevel : core::u8 {
-        eOff,
-        /** API usage. */
-        eCore,
-        /** Adds GPU-assisted, synchronization and best-practice checks. Slow. */
-        eGpuAssisted
-    };
-
     /**
-     * Selects the API, device class and required capabilities for an RHI device.
+     * Selects the device class and required capabilities for an RHI device.
+     * What the whole API shares is in ContextProviderCreateInfo.
      */
     struct GpuDeviceCreateInfo {
-        GraphicsAPI mApi{ GraphicsAPI::eInvalid };
-
         /** eInvalid has no preference: a discrete GPU if there is one, else any other. */
         GpuDeviceType mDeviceType{ GpuDeviceType::eInvalid };
 
@@ -79,8 +65,6 @@ namespace mikoto::rhi {
         GpuFeatureSupportFlags mFeatureSupportFlags{ GpuFeatureSupportFlagsBits::None };
         /** Those of them that a device may lack: there it is as if nobody had asked. The others it must have. */
         GpuFeatureSupportFlags mOptionalFeatures{ GpuFeatureSupportFlagsBits::None };
-        ValidationLevel mValidation{ ValidationLevel::eOff };
-        CrashDiagnosticsLevel mCrashDiagnostics{ CrashDiagnosticsLevel::eBasic };
 
         /** Vulkan: every texture stays in one layout, whatever uses it. For measuring. */
         bool mGeneralTextureLayout{};
@@ -90,13 +74,10 @@ namespace mikoto::rhi {
          * per frame, after waiting for the frame that many frames back.
          */
         core::u32 mFramesInFlight{ 2 };
-
-        /** Only OpenGL reads it: the device loads its functions through the window's context. */
-        platform::IWindow* mWindow{};
     };
 
     /**
-     * Factory and lifetime owner for all backend-agnostic RHI objects.
+     * Factory and lifetime owner for all backend-agnostic RHI objects. Made by IContextProvider::CreateDevice.
      *
      * Implementations create resources, expose queues, map CPU-visible buffers,
      * and provide device-wide synchronization and memory statistics.
@@ -639,14 +620,6 @@ namespace mikoto::rhi {
 
         /** The reports written when the device is lost. */
         MKT_NODISCARD virtual auto GetCrashDiagnostics() -> ICrashDiagnostics& = 0;
-
-        /**
-         * Creates the platform-supported backend selected by @p createInfo.
-         *
-         * @param createInfo API, device type, and feature requirements.
-         * @returns The created device, or null when no supported backend is available.
-         */
-        MKT_NODISCARD static auto Create( const GpuDeviceCreateInfo& createInfo ) -> eastl::unique_ptr<IGpuDevice>;
 
         /**
          * Destroys the device.

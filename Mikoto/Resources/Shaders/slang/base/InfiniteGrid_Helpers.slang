@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Analytic editor-grid intersections and pixel-filtered line coverage. The grid and axes are
+// Analytic intersections of an endless grid and pixel-filtered line coverage. The grid and axes are
 // evaluated from a camera ray, then composited using scene-depth visibility.
 
 #pragma once

@@ -244,8 +244,11 @@ namespace mikoto::editor {
                 auto preview{ mContext.mProject->GetLocation().GetPathTyped<std::filesystem::path>() };
                 preview.replace_extension( ".preview.png" );
 
-                if ( !capture->RequestCapture( { .mFile = filesystem::Path{ preview } } ) ) {
-                    MKT_CORE_LOGGER_INFO( "A viewport capture is already in progress." );
+                if ( capture->RequestCapture( { .mFile = filesystem::Path{ preview } } ) ) {
+                    MKT_CORE_LOGGER_INFO( "Saving the project's picture to {}.", preview.string() );
+                }
+                else {
+                    MKT_CORE_LOGGER_INFO( "Another picture is being saved. Try again in a moment." );
                 }
             }
 

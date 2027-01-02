@@ -51,11 +51,11 @@ namespace mikoto::rhi::vulkan {
     auto GpuMemoryAllocator::Init() -> void {
         MKT_BEGIN_PROFILER();
         Device* device{ core::checked_cast<Device*>( mDevice ) };
-        const auto& instance{ device->GetInstance() };
+        const auto& provider{ device->GetContextProvider() };
 
         VmaAllocatorCreateInfo allocInfo{};
-        allocInfo.instance = instance.mInstance;
-        allocInfo.vulkanApiVersion = instance.mApiVer;
+        allocInfo.instance = provider.GetInstance();
+        allocInfo.vulkanApiVersion = provider.GetApiVersion();
         allocInfo.flags = MKT_VK_FLAGS_NONE;
 
         if ( device->GetActive12Features().bufferDeviceAddress == VK_TRUE ) {

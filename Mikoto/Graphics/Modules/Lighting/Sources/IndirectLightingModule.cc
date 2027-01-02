@@ -358,16 +358,7 @@ namespace mikoto::graphics {
     auto ReflectionProbeModule::Prepare( const ViewFrame &frame ) -> void {
         mScene = frame.mWorld;
         mDebugView = GetReflectionProbeDebugView( frame.mFinalImage );
-        mBallProbe = 0;
-
-        for ( const auto id: frame.mSettings.mView.mSelection ) {
-            const auto *actor{ mScene ? mScene->FindByID( id ) : nullptr };
-
-            if ( actor && actor->HasComponent<scene::ReflectionProbeComponent>() ) {
-                mBallProbe = id;
-                return;
-            }
-        }
+        mBallProbe = frame.mSettings.mView.mShownReflectionProbe;
     }
 
     auto ReflectionProbeModule::Gather( TransferContext &ctx ) -> void {

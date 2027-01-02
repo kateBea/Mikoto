@@ -278,7 +278,7 @@ namespace mikoto::editor {
         settings.mRayTracing.mPathSampleBudget = graphics::PathSampleBudget::eFixed;
         settings.mRayTracing.mPathAovsEnabled = true;// saved beside the beauty ( SaveGolden )
         settings.mDenoiser.mEnabled = false;
-        settings.mView.mFinalImage = graphics::FinalImageType::eTonemap_Output;
+        settings.mView = {};
         mRenderer->ApplySettings( settings );
 
         // The editor camera's lens and look, posed where the golden was rendered when asked to.

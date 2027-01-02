@@ -214,8 +214,8 @@ namespace mikoto::graphics {
         /** @param behind actors to look through, to reach what they cover. */
         auto RequestPixel( const ReadPixelViewportInfo &viewport, eastl::span<const core::u64> behind = {} ) -> bool;
 
-        /** Tints the actor under a dragged texture or material. Register after presentation. */
-        auto RegisterDropHover( FrameGraph &graph ) -> void;
+        /** Tints one actor ( SceneViewOptions::mTintedActor ). Register after presentation. */
+        auto RegisterTint( FrameGraph &graph ) -> void;
 
         /** Returns the completed pick result and clears it. */
         MKT_NODISCARD auto GetPickResult() -> eastl::optional<core::u32>;
@@ -259,7 +259,7 @@ namespace mikoto::graphics {
         core::u64 mReadbackGeneration{};
         bool mIsReadbackDone{};
         bool mIsReadbackInFlight{};
-        core::u32 mDropHover{};
+        core::u32 mTintedActor{};
     };
 
     // =================================================
@@ -268,7 +268,7 @@ namespace mikoto::graphics {
 
     /**
      * Draws the outlines of one OutlineSet over the presented image. A view has two of these: the
-     * scene's OutlineComponents and, above them, the editor's selection.
+     * scene's OutlineComponents and, above them, the view's own highlights.
      *
      * Adapts Ben Golus's antialiased silhouette and separable jump flood
      * ( https://gist.github.com/bgolus/a18c1a3fc9af2d73cc19169a809eb195 ):

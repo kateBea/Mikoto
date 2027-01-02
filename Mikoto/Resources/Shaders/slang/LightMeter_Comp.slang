@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// The editor's light meter ( LightMeterModule ): how bright the picture is at a point, how much light
+// The light meter ( LightMeterModule ): how bright the picture is at a point, how much light
 // falls on the surface there, and how many pixels there are of each brightness.
 
 #include "base/Base.slang"

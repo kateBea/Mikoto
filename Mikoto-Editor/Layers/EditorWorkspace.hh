@@ -144,6 +144,9 @@ namespace mikoto::editor {
          * Checks whether a workspace operation or confirmation owns editor input.
          * @returns True while loading, saving or awaiting a workspace decision.
          */
+        /** Whether the project's settings, the editor camera or the style of the Scene view differ from its file. */
+        MKT_NODISCARD auto HasUnsavedProject() const -> bool;
+
         MKT_NODISCARD auto IsWorkspaceBusy() const -> bool;
 
         /** Deletes the scene viewer's temporary project, if one is open. */

@@ -12,24 +12,26 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_RHI_VULKAN_VULKAN_INSTANCE_HH
-#define MIKOTO_RHI_VULKAN_VULKAN_INSTANCE_HH
+#ifndef MIKOTO_RHI_VULKAN_VULKAN_CONTEXT_PROVIDER_HH
+#define MIKOTO_RHI_VULKAN_VULKAN_CONTEXT_PROVIDER_HH
 
 #include <EASTL/span.h>
 #include <EASTL/memory.h>
+#include <EASTL/span.h>
 #include <EASTL/string.h>
-#include <EASTL/vector.h>
-#include <EASTL/unique_ptr.h>
 #include <EASTL/string_view.h>
+#include <EASTL/unique_ptr.h>
+#include <EASTL/unordered_set.h>
+#include <EASTL/vector.h>
 
 #include <ankerl/unordered_dense.h>
 
-#include <vk_mem_alloc.h>
 #include <volk.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <Rhi/ContextProvider.hh>
 #include <Rhi/GpuDevice.hh>
 #include <Rhi/Types.hh>
 
@@ -94,71 +96,63 @@ namespace mikoto::rhi::vulkan {
         MKT_NODISCARD auto GetDedicatedQueueWithSupport( rhi::QueueOpSupportFlags ops, rhi::QueueOpSupportFlags excluded ) const -> const VulkanQueueData*;
     };
 
-    struct InstanceBuilder;
+    // The one Vulkan instance, and the GPU Devices it found.
+    class ContextProvider final : public rhi::IContextProvider, public core::INonCopyable, public core::INonMoveable {
+    public:
+        explicit ContextProvider( const rhi::ContextProviderCreateInfo& createInfo );
 
-    struct Instance final {
+        auto Initialize() -> void override;
+        auto Shutdown() -> void override;
+
+        MKT_NODISCARD auto CreateDevice( const rhi::GpuDeviceCreateInfo& createInfo ) -> eastl::unique_ptr<rhi::IGpuDevice> override;
+
+        MKT_NODISCARD auto GetGraphicsApi() const -> rhi::GraphicsAPI override;
+        MKT_NODISCARD auto GetValidationLevel() const -> rhi::ValidationLevel override;
+        MKT_NODISCARD auto GetCrashDiagnosticsLevel() const -> rhi::CrashDiagnosticsLevel override;
+
+        MKT_NODISCARD auto GetInstance() const -> VkInstance;
+
+        // The version the instance was made for, not what a GPU Device supports.
+        MKT_NODISCARD auto GetApiVersion() const -> core::u32;
+
+        // Stays the same until Shutdown, so devices may point into it.
+        MKT_NODISCARD auto GetPhysicalDevices() const -> eastl::span<const PhysicalDevice>;
+
+        // The instance has what DLSS asks for. Its device needs extensions of its own.
+        MKT_NODISCARD auto AreDlssExtensionsEnabled() const -> bool;
+
+        ~ContextProvider() override;
+
+    private:
+        // [Internal constants]
+        static constexpr core::u32 kApiVersion{ VK_API_VERSION_1_3 };
+        static constexpr core::u32 kApplicationVersion{ VK_MAKE_API_VERSION( 0, 1, 0, 0 ) };
+        static constexpr core::u32 kEngineVersion{ VK_MAKE_API_VERSION( 0, 1, 0, 0 ) };
+
+        static constexpr core::cstr kApplicationName{ "Mikoto Application" };
+        static constexpr core::cstr kEngineName{ "Mikoto Vulkan Engine" };
+        static constexpr core::cstr kValidationLayer{ "VK_LAYER_KHRONOS_validation" };
+
+    private:
+        // [Internal usage]
+        auto CreateInstance() -> void;
+        auto QueryPhysicalDevices() -> void;
+
+        // What the window system, the validation and DLSS need.
+        MKT_NODISCARD auto ChooseExtensions() -> eastl::unordered_set<eastl::string>;
+        MKT_NODISCARD static auto IsValidationAvailable() -> bool;
+
+    private:
+        rhi::ContextProviderCreateInfo mCreateInfo{};
+
         VkInstance mInstance{};
-        core::u32 mApiVer{};
-
         VkDebugUtilsMessengerEXT mDebugMessenger{};
-        VmaVulkanFunctions mVMAFunctions{};
-
-        bool mEnableValidationLayers{ false };
-
-        // Families are asked whether they can present.
-        bool mQueryPresentation{ false };
-
-        eastl::string mName{};
-        eastl::string mAppName{};
-        eastl::string mEngineName{};
+        bool mDlssExtensionsEnabled{};
 
         eastl::vector<PhysicalDevice> mPhysicalDevices{};
-        bool mDlssExtensionsReady{};
-
-        eastl::vector<const char*> mValidationLayers{
-            "VK_LAYER_KHRONOS_validation",
-        };
-
-        eastl::vector<const char*> mInstanceExtensions{
-            VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME,
-            VK_EXT_DEBUG_UTILS_EXTENSION_NAME
-        };
-
-        // Initializes structures
-        explicit Instance(  InstanceBuilder& builder );
-
-        auto QueryAvailablePhysicalDevices() -> void;
-
-        // Cleanup
-        ~Instance();
-    };
-
-    struct InstanceBuilder {
-        rhi::ValidationLevel mValidationLevel{ rhi::ValidationLevel::eOff };
-
-        eastl::string mAppName{};
-        eastl::string mEngineName{};
-
-        core::u32 mAppVersion{};
-        core::u32 mApiVersion{};
-        core::u32 mEngineVersion{};
-
-        bool mQueryWindowExtensions{ false };
-
-        auto SetAppName( eastl::string_view name ) -> InstanceBuilder&;
-        auto SetEngineName( eastl::string_view name ) -> InstanceBuilder&;
-
-        auto SetAppVersion( core::u32 major, core::u32 minor, core::u32 patch ) -> InstanceBuilder&;
-        auto SetApiVersion( core::u32 major, core::u32 minor, core::u32 patch ) -> InstanceBuilder&;
-        auto SetEngineVersion( core::u32 major, core::u32 minor, core::u32 patch ) -> InstanceBuilder&;
-
-        auto SetValidationLevel( rhi::ValidationLevel level ) -> InstanceBuilder&;
-        auto QueryWindowExtensions( bool value ) -> InstanceBuilder&;
-
-        auto Build() -> eastl::unique_ptr<Instance>;
     };
 
 }// namespace mikoto
 
-#endif// MIKOTO_RHI_VULKAN_VULKAN_INSTANCE_HH
+#endif// MIKOTO_RHI_VULKAN_VULKAN_CONTEXT_PROVIDER_HH
 

@@ -29,6 +29,8 @@
 #include <Graphics/Modules/Overlays/OutlineSet.hh>
 #include <Graphics/Modules/RayTracing/RayTracingModule.hh>
 
+#include <Math/CoordinateSystem.hh>
+
 namespace mikoto::editor {
     using namespace mikoto::core;
     using namespace mikoto::graphics;
@@ -59,10 +61,16 @@ namespace mikoto::editor {
             [&] { view = FinalImageType::eTonemap_Output; } );
     }
 
+    // What the arrows bring back.
+    MKT_NODISCARD static auto GetStandardStyle() -> const SceneViewStyle & {
+        static const SceneViewStyle standard{};
+        return standard;
+    }
+
     static auto DrawGrid( SettingsForm &form, RendererTopicContext &context ) -> void {
-        auto &grid{ context.mSettings.mInfiniteGrid };
+        auto &grid{ context.mState.mSceneViewStyle.mGrid };
         auto &isVisible{ context.mState.mViewSettings.mShowGrid };
-        const auto &standard{ context.mStandard.mInfiniteGrid };
+        const auto &standard{ GetStandardStyle().mGrid };
 
         // The scene view applies it every frame ( EditorLayer::RenderScene ).
         form.Heading( "renderer_infinite_grid" );
@@ -74,8 +82,8 @@ namespace mikoto::editor {
     }
 
     static auto DrawGridLines( SettingsForm &form, RendererTopicContext &context ) -> void {
-        auto &grid{ context.mSettings.mInfiniteGrid };
-        const auto &standard{ context.mStandard.mInfiniteGrid };
+        auto &grid{ context.mState.mSceneViewStyle.mGrid };
+        const auto &standard{ GetStandardStyle().mGrid };
 
         form.Heading( "renderer_infinite_grid" );
         const SettingsForm::Enabled shown{ form, context.mState.mViewSettings.mShowGrid };
@@ -87,16 +95,16 @@ namespace mikoto::editor {
     }
 
     static auto DrawSelectionOutline( SettingsForm &form, RendererTopicContext &context ) -> void {
-        auto &settings{ context.mSettings };
-        const auto &standard{ context.mStandard };
+        auto &outline{ context.mState.mSceneViewStyle.mSelection };
+        const auto &standard{ GetStandardStyle().mSelection };
 
         form.Heading( "renderer_entity_selection_outline" );
-        form.Slider( "renderer_width", settings.mSelectionOutlineWidth, standard.mSelectionOutlineWidth,
+        form.Slider( "renderer_width", outline.mWidth, standard.mWidth,
             { .mMinimum = kMinOutlineWidth, .mMaximum = kMaxOutlineWidth, .mFormat = "%.1f px" }, "renderer_applied_to_the_selected_entity_and_its_highlighted_hierarchy" );
-        form.Slider( "outline_fade", settings.mSelectionOutlineFade, standard.mSelectionOutlineFade, {}, "outline_fade_help" );
-        form.Row( "renderer_color", settings.mSelectionOutlineColor == standard.mSelectionOutlineColor, nullptr,
-            [&] { return ImGui::ColorEdit4( "##Value", &settings.mSelectionOutlineColor.x, ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_DisplayRGB ); },
-            [&] { settings.mSelectionOutlineColor = standard.mSelectionOutlineColor; } );
+        form.Slider( "outline_fade", outline.mFade, standard.mFade, {}, "outline_fade_help" );
+        form.Row( "renderer_color", outline.mColor == standard.mColor, nullptr,
+            [&] { return ImGui::ColorEdit4( "##Value", &outline.mColor.x, ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_DisplayRGB ); },
+            [&] { outline.mColor = standard.mColor; } );
     }
 
     // Numbers over the picture. They belong to the editor's state, not to the renderer.
@@ -114,11 +122,13 @@ namespace mikoto::editor {
         }
     }
 
-    // Shown, not editable: the renderer supports no other system yet.
-    static auto DrawCoordinateSystem( SettingsForm &form, RendererTopicContext &context ) -> void {
+    // Shown, not editable: the engine has no other system yet.
+    static auto DrawCoordinateSystem( SettingsForm &form ) -> void {
+        auto system{ math::kEngineCoordinateSystem };
         const SettingsForm::Enabled fixed{ form, false };
+
         form.Heading( "coordinate_system" );
-        form.List( "renderer_axes", context.mSettings.mCoordinateSystem, context.mStandard.mCoordinateSystem, "coordinate_system_options", "renderer_coordinate_system_fixed" );
+        form.List( "renderer_axes", system, math::kEngineCoordinateSystem, "coordinate_system_options", "renderer_coordinate_system_fixed" );
         form.Note( MKT_LOC( "renderer_coordinate_system_fixed" ) );
     }
 
@@ -149,7 +159,7 @@ namespace mikoto::editor {
             DrawGridLines( form, context );
         }
 
-        DrawCoordinateSystem( form, context );
+        DrawCoordinateSystem( form );
     }
 
     // =================================================

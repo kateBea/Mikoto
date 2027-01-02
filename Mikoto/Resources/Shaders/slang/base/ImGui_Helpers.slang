@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// The editor's interface: ImGui's triangles, and its letters drawn from their curves.
+// ImGui's interfaces: its triangles, and its letters drawn from their curves.
 
 #pragma once
 

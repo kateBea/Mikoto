@@ -18,7 +18,7 @@
 #include <Assets/AssetFont.hh>
 #include <Material/Material.hh>
 #include <Graphics/Core/SceneRenderer.hh>
-#include <Graphics/Core/ThumbnailRenderer.hh>
+#include <Application/ThumbnailRenderer.hh>
 #include <Scene/World.hh>
 #include <Scene/SceneCamera.hh>
 

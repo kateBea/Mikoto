@@ -98,7 +98,7 @@ namespace mikoto::rhi::vulkan {
         }
 
         vkoidn::ContextCreateInfo contextInfo{};
-        contextInfo.instance = device->GetInstance().mInstance;
+        contextInfo.instance = device->GetContextProvider().GetInstance();
         contextInfo.physicalDevice = device->GetPhysicalDevice()->mPhysicalDevice;
         contextInfo.device = mState->mDevice;
         contextInfo.getInstanceProcAddr = vkGetInstanceProcAddr;

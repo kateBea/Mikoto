@@ -78,7 +78,7 @@ namespace mikoto::graphics {
     inline constexpr core::u32 kGeometryFaceFlagsMask{ 0xFFu };
     inline constexpr core::u32 kGeometryAlphaShift{ 8 };// 2 bits: material::AlphaMode
     inline constexpr core::u32 kGeometryAlphaMask{ 3u << kGeometryAlphaShift };
-    inline constexpr core::u32 kGeometryUnpickableBit{ 1u << 10 };// clicks in the editor go through it ( TagComponent::IsPickable )
+    inline constexpr core::u32 kGeometryUnpickableBit{ 1u << 10 };// picking goes through it ( TagComponent::IsPickable )
     inline constexpr core::u32 kGeometryCullableBit{ 1u << 11 };// bounds contain every pose
     inline constexpr core::u32 kGeometryStaticBit{ 1u << 12 };  // arena positions are final: position-only fast path
     inline constexpr core::u32 kGeometryWindBit{ 1u << 13 };    // foliage wind deforms the vertices

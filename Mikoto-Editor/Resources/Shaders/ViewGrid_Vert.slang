@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Generate the fullscreen primitive used to reconstruct editor-grid rays. Grid position and
+// Generate the fullscreen primitive used to reconstruct the rays of the grid. Grid position and
 // visibility are evaluated analytically in the fragment stage.
 
 #pragma once

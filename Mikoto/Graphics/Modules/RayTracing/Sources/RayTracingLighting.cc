@@ -250,7 +250,7 @@ namespace mikoto::graphics {
     // Probes
     // =================================================
 
-    // Rays a bake sends in one frame: the editor stays usable beside it.
+    // Rays a bake sends in one frame: the application stays usable beside it.
     static constexpr u32 kBakeRaysPerFrame{ 131072 };
     static constexpr u32 kProbesPerFrame{ kBakeRaysPerFrame / kProbeRaysPerFrame };
     static constexpr u32 kProbeBakeGroupSize{ 64 };

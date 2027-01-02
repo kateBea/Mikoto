@@ -1469,11 +1469,10 @@ namespace mikoto::rhi::d3d11 {
         mIsAllocated = false;
     }
 
-    Device::Device( const rhi::GpuDeviceCreateInfo &createInfo )
-        : mApi{ createInfo.mApi },
-          mValidation{ createInfo.mValidation },
+    Device::Device( const ContextProvider &provider, const rhi::GpuDeviceCreateInfo &createInfo )
+        : mContextProvider{ &provider },
           mDeviceType{ createInfo.mDeviceType },
-          mCrashReporter{ createInfo.mApi, createInfo.mCrashDiagnostics },
+          mCrashReporter{ provider.GetGraphicsApi(), provider.GetCrashDiagnosticsLevel() },
           mFeatureSupportFlags{ createInfo.mFeatureSupportFlags } {
     }
 
@@ -1482,7 +1481,7 @@ namespace mikoto::rhi::d3d11 {
     }
 
     auto Device::GetGraphicsApi() const -> rhi::GraphicsAPI {
-        return mApi;
+        return mContextProvider->GetGraphicsApi();
     }
 
     auto Device::IsInitialized() const -> bool {
@@ -1490,7 +1489,7 @@ namespace mikoto::rhi::d3d11 {
     }
 
     auto Device::IsGraphicsApi( rhi::GraphicsAPI api ) const -> bool {
-        return mApi == api;
+        return GetGraphicsApi() == api;
     }
 
     auto Device::GetDeviceName() const -> eastl::string_view {
@@ -1514,15 +1513,17 @@ namespace mikoto::rhi::d3d11 {
         UINT deviceFlags{ D3D11_CREATE_DEVICE_FLAG::D3D11_CREATE_DEVICE_BGRA_SUPPORT };
 
         // Enable debug messages
-        if ( mValidation != rhi::ValidationLevel::eOff ) {
+        if ( mContextProvider->GetValidationLevel() != rhi::ValidationLevel::eOff ) {
             deviceFlags |= D3D11_CREATE_DEVICE_FLAG::D3D11_CREATE_DEVICE_DEBUG;
         }
 
         D3D_FEATURE_LEVEL chosenDeviceFeatureLevel{};
 
+        // With an adapter of our own, the driver type has to stay unknown.
+        // https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-d3d11createdevice
         if ( FAILED( D3D11CreateDevice(
-                 nullptr,
-                 D3D_DRIVER_TYPE::D3D_DRIVER_TYPE_HARDWARE,
+                 mContextProvider->GetAdapter(),
+                 D3D_DRIVER_TYPE::D3D_DRIVER_TYPE_UNKNOWN,
                  nullptr,
                  deviceFlags,
                  mDeviceFeatureLevel.data(),
@@ -1542,20 +1543,13 @@ namespace mikoto::rhi::d3d11 {
         }
         multithread->SetMultithreadProtected( TRUE );
 
-        // In the case we did not select one query the one selected by d3d11
-        if ( !mAdapter || mAdapter3 ) {
-            mDevice->QueryInterface( IID_PPV_ARGS( &mDevice3 ) );
-            mDeviceContext->QueryInterface( IID_PPV_ARGS( &mDeviceContext3 ) );
-
-            mDevice->QueryInterface( IID_PPV_ARGS( &mDxgiDevice ) );
-
-            mDxgiDevice->GetAdapter( &mAdapter );
-            mAdapter.As( &mAdapter3 );
-        }
+        mDevice->QueryInterface( IID_PPV_ARGS( &mDevice3 ) );
+        mDeviceContext->QueryInterface( IID_PPV_ARGS( &mDeviceContext3 ) );
+        mContextProvider->GetAdapter()->QueryInterface( IID_PPV_ARGS( &mAdapter3 ) );
 
         DXGI_ADAPTER_DESC desc{};
 
-        if ( SUCCEEDED( mAdapter->GetDesc( &desc ) ) ) {
+        if ( SUCCEEDED( mContextProvider->GetAdapter()->GetDesc( &desc ) ) ) {
             eastl::wstring wideDeviceName{ desc.Description };
             mDeviceName = string::FromWChar( wideDeviceName.c_str() );
             mClocks.Open( static_cast<core::u64>( static_cast<core::u32>( desc.AdapterLuid.HighPart ) ) << 32 | desc.AdapterLuid.LowPart );
@@ -2091,9 +2085,13 @@ namespace mikoto::rhi::d3d11 {
             core::checked_cast<Queue *>( mQueue.GetPtr() )->CollectGarbage();
         }
 
-        if ( mValidation != rhi::ValidationLevel::eOff ) {
+        if ( mContextProvider->GetValidationLevel() != rhi::ValidationLevel::eOff ) {
             DumpErrorMessages();
         }
+    }
+
+    auto Device::GetContextProvider() const -> const ContextProvider & {
+        return *mContextProvider;
     }
 
     auto Device::GetDevice() const -> ID3D11Device * {

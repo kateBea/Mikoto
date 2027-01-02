@@ -391,7 +391,7 @@ namespace mikoto::editor {
 
         if ( mContext.mProject ) {
             mContext.mProject->SetSceneRendererSettings( mContext.mEditorRenderer->GetSettings() );
-            mContext.mEditorState->mHasUnsavedChanges |= mContext.mProject->HasUnsavedChanges();
+            mContext.mEditorState->mHasUnsavedChanges |= mContext.mWorkspace->HasUnsavedProject();
         }
 
         DrawViews( timeStep );
@@ -740,7 +740,7 @@ namespace mikoto::editor {
             try {
                 mContext.mProject->SetSceneRendererSettings( mContext.mEditorRenderer->GetSettings() );
 
-                if ( mContext.mProject->HasUnsavedChanges() ) {
+                if ( mContext.mWorkspace->HasUnsavedProject() ) {
                     mContext.mPendingWorkspaceAction = WorkspaceAction::eCloseEditor;
                     event.SetHandled( true );
                 }
@@ -1069,8 +1069,9 @@ namespace mikoto::editor {
             .SetQuality( graphics::QualityDescription{}.SetResolution( mContext.mEditorState->mResolution ) )
             .SetFlags( SceneRendererFlagsBits::EnableDebugInfo |
                        SceneRendererFlagsBits::EnablePicking |
-                       SceneRendererFlagsBits::EnableEditorOverlays |
+                       SceneRendererFlagsBits::EnableHighlights |
                        SceneRendererFlagsBits::EnableCaptures )
+            .AddFeature( mContext.mSceneGrid.MakeFeature() )
             .Build();
         if ( mContext.mEditorRenderer ) {
             mContext.mEditorRenderer->Initialize();
@@ -1091,7 +1092,7 @@ namespace mikoto::editor {
             .SetShaderBasePath( "Resources/Shaders/slang" )
             .SetRenderResolution( mContext.mEditorState->mResolution )
             .SetDevice( graphics::RenderSystem::Get()->GetGpuDevice() ) };
-        mContext.mThumbnailRenderer = graphics::ThumbnailRenderer::Create( thumbnailRendererDesc );
+        mContext.mThumbnailRenderer = ThumbnailRenderer::Create( thumbnailRendererDesc );
 
         if ( mContext.mThumbnailRenderer ) {
             mContext.mThumbnailRenderer->Initialize();
@@ -1674,6 +1675,25 @@ namespace mikoto::editor {
             "shortcut_toggle_physics_triangles" );
     }
 
+    // A window with one picture, as wide as the window.
+    static auto DrawPictureWindow( const core::cstr name, const rhi::TextureHandle &picture, bool &isOpen ) -> void {
+        static constexpr ImVec2 kFirstSize{ 640.0f, 400.0f };
+
+        if ( !isOpen || !picture ) {
+            return;
+        }
+
+        ImGui::SetNextWindowSize( kFirstSize, ImGuiCond_FirstUseEver );
+
+        if ( ImGui::Begin( name, &isOpen ) ) {
+            const auto width{ ImGui::GetContentRegionAvail().x };
+            const auto height{ width * core::as<core::f32>( picture->GetHeight() ) / core::as<core::f32>( picture->GetWidth() ) };
+            ImGui::Image( imgui::ImGuiService::Get()->GetTextureID( picture ), ImVec2{ width, height } );
+        }
+
+        ImGui::End();
+    }
+
     auto EditorLayer::UpdateDockSpacePanels( float ts ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
         const memory::AllocationScope memoryOwner{ "Editor/Panels" };
@@ -1705,14 +1725,23 @@ namespace mikoto::editor {
 
         // Make physics debug image dockable
         if ( mContext.mEditorState->mPhysicsDebugRendererSimple ) {
-            if ( mDisplayPhysicsPanelLines ) {
-                mContext.mEditorState->mPhysicsDebugRendererSimple->DisplayImGuiWindowLines( mDisplayPhysicsPanelLines );
-            }
+            const auto &physics{ *mContext.mEditorState->mPhysicsDebugRendererSimple };
+            DrawPictureWindow( "Physics Debug Lines", physics.GetLinesImage(), mDisplayPhysicsPanelLines );
+            DrawPictureWindow( "Physics Debug Triangles", physics.GetTrianglesImage(), mDisplayPhysicsPanelTriangles );
+        }
+    }
 
-            if ( mDisplayPhysicsPanelTriangles ) {
-                mContext.mEditorState->mPhysicsDebugRendererSimple->DisplayImGuiWindowTriangles( mDisplayPhysicsPanelTriangles );
+    // The first selected actor that is a reflection probe, or zero.
+    MKT_NODISCARD static auto FindSelectedProbe( const EditorState &state ) -> core::u64 {
+        for ( const auto id: state.mSelectedEntityIDs ) {
+            const auto *actor{ state.mActiveScene ? state.mActiveScene->FindByID( id ) : nullptr };
+
+            if ( actor && actor->HasComponent<scene::ReflectionProbeComponent>() ) {
+                return id;
             }
         }
+
+        return 0;
     }
 
     auto EditorLayer::RenderScene( float timeStep ) -> void {
@@ -1723,15 +1752,17 @@ namespace mikoto::editor {
         if ( requested && mContext.mEditorRenderer->IsRenderAvailable() ) {
             mContext.mEditorState->ValidateSelection();
             mContext.mEditorState->RefreshSelection();
-            const auto &view{ mContext.mEditorState->mViewSettings };
+            const auto &state{ *mContext.mEditorState };
+            const auto &view{ state.mViewSettings };
+
+            mContext.mSceneGrid.SetShown( view.mShowGrid );
+            mContext.mSceneGrid.SetLook( state.mSceneViewStyle.mGrid );
+            mContext.mSceneGrid.SetPlane( state.mIsFlatWorkspace ? GridPlane::eFront : GridPlane::eGround );
 
             EditRendererSettings( *mContext.mEditorRenderer, [&]( graphics::SceneRenderSettings &settings ) {
                 auto &options{ settings.mView };
-                options.mEditorOverlays = true;
-                options.mSelection = mContext.mEditorState->mSelectedEntityIDs;
-                options.mIsEditorView = true;
-                options.mInfiniteGrid = view.mShowGrid;
-                options.mInfiniteGridPlane = mContext.mEditorState->mIsFlatWorkspace ? graphics::InfiniteGridPlane::eFront : graphics::InfiniteGridPlane::eGround;
+                options.mHighlights = { { .mActors = state.mSelectedEntityIDs, .mStyle = state.mSceneViewStyle.mSelection } };
+                options.mShownReflectionProbe = FindSelectedProbe( state );
                 options.mWireframeOverlay = mContext.mShowPolygonComplexity;
                 options.mArmatureDebugMode = view.mArmatureDebugMode;
                 options.mPhysicsDebug.mSelectedEntity = mContext.mEditorState->mSelectedEntityID;

@@ -257,7 +257,7 @@ namespace mikoto::graphics {
 
         auto SetSettings( const Settings &settings ) -> void { mSettings = settings; }
 
-        /** The image the editor overlays draw over: the last post effect's output. */
+        /** The image that overlays are drawn over: the last post effect's output. */
         MKT_NODISCARD static auto GetDisplay( const CompatibilityTargets &targets ) -> FGTextureHandle;
 
     private:

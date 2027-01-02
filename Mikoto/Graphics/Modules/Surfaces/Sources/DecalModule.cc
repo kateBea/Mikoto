@@ -274,7 +274,7 @@ namespace mikoto::graphics {
         const auto found{ eastl::find( mMaterialPaths.begin(), mMaterialPaths.end(), path ) };
         const auto index{ static_cast<core::usize>( found - mMaterialPaths.begin() ) };
 
-        // Requested once per path through the asset registry, so the editor's edits show; until it
+        // Requested once per path through the asset registry, so that changes of it show; until it
         // has loaded, or when the path names no surface material, the decal is skipped.
         if ( found == mMaterialPaths.end() ) {
             mMaterialPaths.push_back( path );

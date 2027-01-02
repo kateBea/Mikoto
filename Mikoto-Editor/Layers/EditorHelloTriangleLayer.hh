@@ -32,7 +32,7 @@
 #include <Assets/AssetModel.hh>
 
 #include <Graphics/Core/SceneRenderer.hh>
-#include <Graphics/Core/ThumbnailRenderer.hh>
+#include <Application/ThumbnailRenderer.hh>
 
 #include <Rhi/GpuDevice.hh>
 #include <Rhi/Types.hh>

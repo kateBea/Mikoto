@@ -300,13 +300,13 @@ namespace mikoto::editor {
 
         if ( isVideo ) {
             // Decode once on the worker, then reuse the normal aspect-preserving image cache/upload path.
-            auto image{ graphics::ThumbnailRenderer::RenderTexturePreview( mediaplayer::DecodeVideoPreview( source ), 512, 512 ) };
+            auto image{ ThumbnailRenderer::RenderTexturePreview( mediaplayer::DecodeVideoPreview( source ), 512, 512 ) };
             image = SavePreview( image, slot );
             return { image, asset::ModelHandle{}, slot };
         }
 
         if ( isAudio ) {
-            auto image{ graphics::ThumbnailRenderer::RenderAudioPreview( source ) };
+            auto image{ ThumbnailRenderer::RenderAudioPreview( source ) };
             image = SavePreview( image, slot );
             return { image, asset::ModelHandle{}, slot };
         }
@@ -356,7 +356,7 @@ namespace mikoto::editor {
             return { {}, {}, slot, {}, asset::AssetRegistryService::Get()->Load<asset::Model>( asset::AssetRef<asset::Model>{ source }, asset::ModelLoadDescription{ .mPriority = LoadPriority::eBackground } ) };
         }
 
-        auto image{ graphics::ThumbnailRenderer::RenderTexturePreview( LoadTextureImage( source ), 512, 512 ) };
+        auto image{ ThumbnailRenderer::RenderTexturePreview( LoadTextureImage( source ), 512, 512 ) };
         image = SavePreview( image, slot );
         return { image, asset::ModelHandle::CreateEmpty(), slot };
     }
@@ -579,7 +579,7 @@ namespace mikoto::editor {
     }
 
 
-    ThumbnailCache::ThumbnailCache( graphics::ThumbnailRenderer* renderer, rhi::IGpuDevice* device )
+    ThumbnailCache::ThumbnailCache( ThumbnailRenderer* renderer, rhi::IGpuDevice* device )
         : mState{ eastl::make_shared<CacheState>() }, mDevice{ device }, mThumbnailRenderer{ renderer } {
     }
 

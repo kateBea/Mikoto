@@ -100,7 +100,7 @@ namespace mikoto::graphics {
     inline constexpr core::f32 kDefaultLuminousPower{ 800.0f };
     inline constexpr core::f32 kDefaultAreaLuminance{ 10000.0f };
 
-    /** Editor and API limits: beyond the brightest natural sun, a stadium floodlight, a bare filament. */
+    /** The limits of what can be set: beyond the brightest natural sun, a stadium floodlight, a bare filament. */
     inline constexpr core::f32 kMaxIlluminance{ 200000.0f };
     inline constexpr core::f32 kMaxLuminousPower{ 10000000.0f };
     inline constexpr core::f32 kMaxLuminance{ 10000000.0f };
@@ -298,7 +298,7 @@ namespace mikoto::graphics {
             SetNormalizedDirection( core::float3( eastl::forward<Args>( args )... ) );
         }
 
-        /** Cone half-angles are degrees in the editor/runtime API; glTF imports radians. */
+        /** Cone half-angles are degrees in this API; glTF imports radians. */
         auto SetConeAngles( float innerDegrees, float outerDegrees ) -> void;
         auto SetInnerConeAngle( float degrees ) -> void;
         auto SetOuterConeAngle( float degrees ) -> void;

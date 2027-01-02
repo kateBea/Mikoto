@@ -38,6 +38,7 @@
 #include <Rhi/CommandList.hh>
 #include <Rhi/CrashReporter.hh>
 #include <Rhi/GpuDevice.hh>
+#include <Rhi/OpenGL/OpenGLContextProvider.hh>
 #include <Rhi/SubmittedWork.hh>
 
 namespace mikoto::rhi::opengl {
@@ -488,7 +489,7 @@ namespace mikoto::rhi::opengl {
 
     class Device final : public rhi::IGpuDevice {
     public:
-        explicit Device( const rhi::GpuDeviceCreateInfo &info );
+        explicit Device( const ContextProvider &provider, const rhi::GpuDeviceCreateInfo &info );
 
         auto Shutdown() -> void override;
         auto Initialize() -> void override;
@@ -593,10 +594,7 @@ namespace mikoto::rhi::opengl {
         ~Device() override = default;
 
     private:
-        // [Internal usage]
-        auto SetupDebugCallback() -> void;
-
-    private:
+        const ContextProvider *mContextProvider{};
         rhi::GpuDeviceCreateInfo mInfo{};
 
         // This API says nothing about a crash; the report has what the engine adds.

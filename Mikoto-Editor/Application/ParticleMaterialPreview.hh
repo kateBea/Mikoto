@@ -18,8 +18,10 @@
 #include <Material/PostProcessMaterial.hh>
 #include <Material/SkyboxMaterial.hh>
 
+#include <Application/ViewGrid.hh>
+
 #include <Graphics/Core/SceneRenderer.hh>
-#include <Graphics/Core/ThumbnailRenderer.hh>
+#include <Application/ThumbnailRenderer.hh>
 
 #include <Scene/World.hh>
 #include <Scene/SceneCamera.hh>
@@ -44,6 +46,7 @@ namespace mikoto::editor {
     private:
         eastl::unique_ptr<scene::World> mScene{};
         eastl::unique_ptr<graphics::ISceneRenderer> mRenderer{};
+        ViewGrid mGrid{};
 
         scene::SceneCamera mCamera{};
 

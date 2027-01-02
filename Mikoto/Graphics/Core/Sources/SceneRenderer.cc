@@ -98,10 +98,6 @@ namespace mikoto::graphics {
     // A renderer of scenes
     // =================================================
 
-    auto SceneViewOptions::ShowsInfo() const -> bool {
-        return mInfoOverlay && ( mEditorOverlays || mIsEditorView );
-    }
-
     auto ISceneRenderer::Create() -> SceneRendererCreateInfo {
         return {};
     }
@@ -168,6 +164,11 @@ namespace mikoto::graphics {
 
     auto SceneRendererCreateInfo::SetFlags( const SceneRendererFlags flags ) -> SceneRendererCreateInfo & {
         mFlags = flags;
+        return *this;
+    }
+
+    auto SceneRendererCreateInfo::AddFeature( ViewFeatureFactory factory ) -> SceneRendererCreateInfo & {
+        mFeatures.push_back( eastl::move( factory ) );
         return *this;
     }
 
@@ -251,11 +252,6 @@ namespace mikoto::graphics {
         mRayTracing.Sanitize();
         mDenoiser.Sanitize();
 
-        mInfiniteGrid.mCellSize = glm::clamp( mInfiniteGrid.mCellSize, 0.01f, 10000.0f );
-        mInfiniteGrid.mOpacity = glm::clamp( mInfiniteGrid.mOpacity, 0.0f, 1.0f );
-        mInfiniteGrid.mLineWidth = glm::clamp( mInfiniteGrid.mLineWidth, 0.5f, 4.0f );
-        mInfiniteGrid.mAxisWidth = glm::clamp( mInfiniteGrid.mAxisWidth, 0.5f, 8.0f );
-
         mClouds.mFieldResolution = mClouds.mFieldResolution <= 64 ? 64 : mClouds.mFieldResolution <= 128 ? 128
                                                                                                          : 256;
         mClouds.mMaxSteps = glm::clamp( mClouds.mMaxSteps, 32u, 512u );
@@ -291,12 +287,6 @@ namespace mikoto::graphics {
         mContactShadowLength = glm::clamp( mContactShadowLength, 0.0f, kMaximumContactShadow );
         mClusterMemoryShare = glm::clamp( mClusterMemoryShare, kSmallestClusterMemoryShare, kLargestClusterMemoryShare );
         mChromaticAberration = mChromaticAberration.Clamped();
-        mSelectionOutlineFade = glm::clamp( mSelectionOutlineFade, 0.0f, 1.0f );
-        mSelectionOutlineWidth = glm::clamp( mSelectionOutlineWidth, kMinOutlineWidth, kMaxOutlineWidth );
-
-        for ( int axis{}; axis < 4; ++axis ) {
-            mSelectionOutlineColor[axis] = glm::clamp( mSelectionOutlineColor[axis], 0.0f, 1.0f );
-        }
 
         if ( mView.mArmatureDebugMode > ArmatureDebugMode::eArmatureOnly ) {
             mView.mArmatureDebugMode = ArmatureDebugMode::eDisabled;

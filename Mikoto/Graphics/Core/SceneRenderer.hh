@@ -57,8 +57,6 @@
 #include <Graphics/Modules/Surfaces/SurfaceModule.hh>
 #include <Graphics/Modules/Surfaces/TransparencyModule.hh>
 
-#include <Math/CoordinateSystem.hh>
-
 #include <Rhi/Texture.hh>
 #include <Rhi/Types.hh>
 
@@ -89,12 +87,14 @@ namespace mikoto::graphics {
         eRender,                  /**< after the scene's own transparency, before tone mapping */
         eAfterTransparencyResolve, /**< order-independent transparency: after its resolve */
         eAfterDepthOfField,       /**< raster views: over the depth of field's result ( DepthOfFieldModuleInfo ) */
+        eAfterToneMapping,        /**< over the picture in the display's colors ( GeomShadingModuleInfo::mTonemapColor ) */
     };
 
     /**
-     * A renderer feature that lives in another module ( particles ): its part of one view. The
-     * renderer makes one per view from the factories in ViewFeatureRegistry and calls these in
-     * its frame, so it never names the feature.
+     * A renderer feature that lives in another module ( particles ) or in an application: its part
+     * of one view. The renderer makes one per view and calls these in its frame, so it never names
+     * the feature. The factories are in ViewFeatureRegistry, for every view, or in
+     * SceneRendererCreateInfo, for the views of one renderer.
      */
     class IViewFeature {
     public:
@@ -154,11 +154,11 @@ namespace mikoto::graphics {
         /** Other outputs than the finished image, wireframe, physics lines, volumes, armatures. */
         static constexpr SceneRendererFlags EnableDebugInfo{ BIT_SET( 0 ) };
 
-        /** Which actor is under the mouse, and the highlight of the one something is dragged over. */
+        /** Which actor is under a pixel, and the tint of one ( SceneViewOptions::mTintedActor ). */
         static constexpr SceneRendererFlags EnablePicking{ BIT_SET( 1 ) };
 
-        /** The grid and the outline of the selection. The scene's own outlines are always there. */
-        static constexpr SceneRendererFlags EnableEditorOverlays{ BIT_SET( 2 ) };
+        /** Outlines of the view's own ( SceneViewOptions::mHighlights ). The scene's are always there. */
+        static constexpr SceneRendererFlags EnableHighlights{ BIT_SET( 2 ) };
 
         /** Pictures in files, and reference renders ( ISceneCapture ). */
         static constexpr SceneRendererFlags EnableCaptures{ BIT_SET( 3 ) };
@@ -176,6 +176,8 @@ namespace mikoto::graphics {
         QualityDescription mQuality{};
         rhi::ViewportConvention mViewportConvention{ rhi::ViewportConvention::eRightHanded_OriginBottomLeft };
 
+        eastl::vector<ViewFeatureFactory> mFeatures{};
+
         auto SetName( eastl::string_view name ) -> SceneRendererCreateInfo &;
         auto SetDevice( rhi::IGpuDevice *device ) -> SceneRendererCreateInfo &;
         auto SetRendererType( SceneRendererType type ) -> SceneRendererCreateInfo &;
@@ -187,6 +189,12 @@ namespace mikoto::graphics {
         auto SetQuality( const QualityDescription &quality ) -> SceneRendererCreateInfo &;
 
         auto SetViewportConvention( rhi::ViewportConvention convention ) -> SceneRendererCreateInfo &;
+
+        /**
+         * Something that only this renderer draws, after the registered features. @p factory may be called on another
+         * thread: a renderer makes its views in the background. The compatibility renderer has no such features.
+         */
+        auto AddFeature( ViewFeatureFactory factory ) -> SceneRendererCreateInfo &;
 
         MKT_NODISCARD auto Build() const -> eastl::unique_ptr<ISceneRenderer>;
     };
@@ -203,12 +211,9 @@ namespace mikoto::graphics {
          */
         FinalImageType mFinalImage{ FinalImageType::eTonemap_Output };
 
-        /** Armatures and the overlays below; off for game views and previews. */
-        bool mEditorOverlays{};
-        bool mInfoOverlay{}; /**< rebuilds the graph: its passes exist only while it is shown */
+        /** What was drawn, in numbers. Rebuilds the graph when it is shown or hidden. */
+        bool mInfoOverlay{};
         OverlayCorner mInfoOverlayCorner{ OverlayCorner::eBottomRight };
-        bool mInfiniteGrid{};
-        InfiniteGridPlane mInfiniteGridPlane{ InfiniteGridPlane::eGround };
 
         /** What the frame costs on the GPU Device; in any view, built games included. Rebuilds the graph when it is shown or hidden. */
         GpuOverlayDetail mGpuOverlay{ GpuOverlayDetail::eOff };
@@ -226,24 +231,18 @@ namespace mikoto::graphics {
         /** Where the light meter looks, 0..1 across the picture from the top left; empty switches it off. */
         eastl::optional<core::float2> mLightMeterPoint{};
 
-        /** One of the editor's views: the info overlay may be drawn into it. */
-        bool mIsEditorView{};
+        /** Outlines this view draws besides the scene's own, which come from OutlineComponents. Need SceneRendererFlagsBits::EnableHighlights. */
+        eastl::vector<ActorHighlight> mHighlights{};
 
-        /**
-         * Actors outlined as selected, with everything below them. Set by the editor for its
-         * Scene view only.
-         */
-        eastl::vector<core::u64> mSelection{};
+        /** The actor that is tinted, such as the one that something is dragged over; zero for none. Needs SceneRendererFlagsBits::EnablePicking. */
+        core::u32 mTintedActor{};
 
-        /** Entity highlighted while a texture or material is dragged over it; zero for none. */
-        core::u32 mHoverHighlight{};
+        /** The reflection probe whose picture is shown on a ball in its place; zero for none. */
+        core::u64 mShownReflectionProbe{};
 
         ArmatureDebugMode mArmatureDebugMode{ ArmatureDebugMode::eDisabled };
         physics::PhysicsDebugDrawSettings mPhysicsDebug{};
         SceneVolumeSettings mSceneVolumes{};
-
-        /** Whether the info overlay is drawn: in the editor's views and the Game preview, never in captures or thumbnails. */
-        MKT_NODISCARD auto ShowsInfo() const -> bool;
     };
 
     // SceneRenderSettings::mClusterMemoryShare.
@@ -266,13 +265,6 @@ namespace mikoto::graphics {
         ScreenSpaceReflectionSettings mScreenSpaceReflections{};
         TransparencySettings mTransparency{};
         CloudsSettings mClouds{};
-        InfiniteGridSettings mInfiniteGrid{};
-
-        /**
-         * How the world's axes are read. Only the engine's own works so far: nothing reads this yet,
-         * the Renderer panel shows it without letting it change, and it isn't saved.
-         */
-        math::CoordinateSystem mCoordinateSystem{ math::kEngineCoordinateSystem };
 
         /** What costs time, and what players may choose. The rest is how the project looks. */
         QualityDescription mQuality{};
@@ -344,10 +336,6 @@ namespace mikoto::graphics {
          */
         bool mFineGrainedBarriersEnabled{};
 
-        core::f32 mSelectionOutlineWidth{ 3.0f };
-        core::f32 mSelectionOutlineFade{}; /**< OutlineStyle::mFade */
-        core::float4 mSelectionOutlineColor{ 1.0f, 0.55f, 0.08f, 1.0f };
-
         /**
          * Capture views ( reflection probes ): GetFinalImage returns the linear HDR scene radiance
          * before tone mapping ( RGBA16F ) instead of the presented image. Rebuilds the graph.
@@ -397,7 +385,7 @@ namespace mikoto::graphics {
         bool mShowsOverlays{ true };
 
         // Game UI documents drawn over the image ( ui::kScreenTarget for the game's own view );
-        // editor and preview views draw none.
+        // other views draw none.
         ui::UiTargetId mUiTarget{ ui::kNoUiTarget };
     };
 
@@ -502,7 +490,7 @@ namespace mikoto::graphics {
     };
 
     /**
-     * Renders one view of a world: editor viewports, game views, captures, previews.
+     * Renders one view of a world: on the screen, in a picture or as a preview.
      *
      * The view gives its world and camera to PrepareView() and then calls Render(). The
      * world supplies the environment ( GetSceneEnvironment ) and the camera its look
@@ -542,9 +530,6 @@ namespace mikoto::graphics {
 
         /** The picture is made smaller, by a whole factor, until it is no higher; 0 keeps its size. */
         core::u32 mMaxHeight{};
-
-        /** Whether the console says where the file is. */
-        bool mIsAnnounced{ true };
     };
 
     /** Takes pictures of what a scene renderer drew. */

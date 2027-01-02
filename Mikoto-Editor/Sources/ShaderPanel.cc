@@ -232,6 +232,11 @@ namespace mikoto::editor {
     }
 
     auto ShaderPanel::RefreshShader() -> void {
+        // Gone: what was read last stays. Loading it every frame would fill the Console.
+        if ( !mPath.IsFile() ) {
+            return;
+        }
+
         // The library forgets its shaders with the project.
         mShader = graphics::RenderSystem::Get().GetUserShaders()->Load( mPath );
 
@@ -329,6 +334,13 @@ namespace mikoto::editor {
 
             if ( shaders ) {
                 Open( *requested );
+            }
+        }
+
+        if ( const auto renamed{ mState->mOpen.mShaderRename.Take() }; renamed && shaders && mShader ) {
+            if ( const auto path{ renamed->Follow( mPath ) }; path != mPath ) {
+                mFiles.Refresh();
+                Open( path );
             }
         }
 

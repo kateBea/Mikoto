@@ -59,6 +59,7 @@ namespace mikoto::graphics {
 
         auto Shutdown() -> void override;
         auto Initialize() -> void override;
+
         auto Update(float ts) -> void override;
 
         /**

@@ -18,7 +18,7 @@
 // http://asliceofrendering.com/scene%20helper/2020/01/05/InfiniteGrid/
 // =========================================================================
 
-// Intersect camera rays with the editor grid and axes, then test against scene depth. Pixel
+// Intersect camera rays with the grid and its axes, then test against scene depth. Pixel
 // footprints filter line coverage to keep the distant grid stable near the horizon.
 
 #pragma once

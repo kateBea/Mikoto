@@ -76,14 +76,6 @@ namespace mikoto::rhi::d3d11 {
             MKT_THROW_RUNTIME_ERROR( string::Format( "The window has no native handle for D3D11: {}", exception.what() ) );
         }
 
-        // The factory that made the device's adapter.
-        Microsoft::WRL::ComPtr<IDXGIDevice> dxgiDevice{};
-        Microsoft::WRL::ComPtr<IDXGIAdapter> adapter{};
-        Microsoft::WRL::ComPtr<IDXGIFactory2> factory{};
-        CheckResult( device->GetDevice()->QueryInterface( IID_PPV_ARGS( &dxgiDevice ) ), "device query" );
-        CheckResult( dxgiDevice->GetAdapter( &adapter ), "adapter query" );
-        CheckResult( adapter->GetParent( IID_PPV_ARGS( &factory ) ), "factory query" );
-
         DXGI_SWAP_CHAIN_DESC1 description{};
         description.Width = mDescription.mDimension.mWidth;
         description.Height = mDescription.mDimension.mHeight;
@@ -97,7 +89,7 @@ namespace mikoto::rhi::d3d11 {
         DXGI_SWAP_CHAIN_FULLSCREEN_DESC fullscreen{};
         fullscreen.Windowed = TRUE;
 
-        CheckResult( factory->CreateSwapChainForHwnd( device->GetDevice(), window, &description, &fullscreen, nullptr, &mSwapChain ), "swap chain creation" );
+        CheckResult( device->GetContextProvider().GetFactory()->CreateSwapChainForHwnd( device->GetDevice(), window, &description, &fullscreen, nullptr, &mSwapChain ), "swap chain creation" );
 
         CreateBackBuffer();
         mIsAllocated = true;

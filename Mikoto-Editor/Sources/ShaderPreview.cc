@@ -21,6 +21,7 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/trigonometric.hpp>
 
+#include <Application/EditorPaths.hh>
 #include <Application/EditorState.hh>
 #include <Application/RendererTools.hh>
 #include <Application/ShaderPreview.hh>
@@ -51,7 +52,7 @@ namespace mikoto::editor {
 
     // What a shader finds where a script would have brought something.
     static constexpr u32 kBufferElements{ 16'384 };
-    static constexpr uint2 kPictureSize{ 512 };
+    static constexpr uint2 kPictureSize{ ShaderPreview::kSize };
 
     // The sphere that a material's mesh preview draws.
     static constexpr u32 kSphereRings{ 32 };
@@ -222,6 +223,9 @@ namespace mikoto::editor {
         mResources.clear();
         mParameters.Clear();
         HidePicture();
+
+        // The world's clock too, which is the time of draws and effects.
+        mWorld->SetState( scene::WorldState::eIdle );
     }
 
     auto ShaderPreview::SavePicture( const filesystem::Path &file, const u32 maxHeight ) -> bool {
@@ -230,7 +234,6 @@ namespace mikoto::editor {
         return capture && capture->RequestCapture( CaptureRequest{
             .mFile = file,
             .mMaxHeight = maxHeight,
-            .mIsAnnounced = false,
         } );
     }
 
@@ -254,13 +257,18 @@ namespace mikoto::editor {
     }
 
     auto ShaderPreview::SetValues( const material::ScreenEffectSettings &values, const shaders::ShaderParameterLayout &layout ) -> void {
+        mFreeImage.clear();
+
         for ( const auto &parameter: layout.mParameters ) {
             const auto *value{ values.FindValue( parameter.mName ) };
 
             if ( parameter.mType == ShaderValueType::eTexture ) {
                 rhi::TextureHandle texture{};
 
-                if ( value && !value->mTexture.IsEmpty() ) {
+                if ( !value || value->mTexture.IsEmpty() ) {
+                    mFreeImage = mFreeImage.empty() ? parameter.mName : mFreeImage;
+                }
+                else {
                     const auto image{ asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::TextureLoadDescription{
                         .mPath = value->mTexture,
                         .mKind = asset::TextureKind::eColor,
@@ -305,7 +313,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto ShaderPreview::Dispatch( const UserShaderHandle &shader, const ShaderPreviewSettings &settings ) -> void {
+    auto ShaderPreview::Dispatch( const UserShaderHandle &shader, const ShaderPreviewSettings &settings, const f32 timeStep ) -> void {
         auto &world{ mWorld->GetRenderState()->GetExtension<UserShaderWorld>() };
         const auto *entry{ shader->GetReflection().FindEntryPoint( settings.mEntryPoint ) };
 
@@ -317,6 +325,23 @@ namespace mikoto::editor {
             return resource.mTexture != nullptr;
         } ) };
         const bool hasPicture{ picture != mResources.end() };
+        const bool goesOn{ hasPicture && !mFreeImage.empty() };
+
+        // A script that lets a shader go on from its last picture has two, and swaps them.
+        if ( goesOn ) {
+            if ( picture->mLast && timeStep == 0.0f ) {
+                ShowPicture( picture->mTexture );
+                return;
+            }
+
+            if ( !picture->mLast ) {
+                picture->mLast = CreateUserTexture( kPictureSize, rhi::Format::eRGBA16_FLOAT, picture->mName );
+            }
+
+            eastl::swap( picture->mTexture, picture->mLast );
+            mParameters.SetTexture( picture->mName, picture->mTexture );
+            mParameters.SetTexture( mFreeImage, picture->mLast );
+        }
 
         const uint3 threads{ hasPicture ? uint3{ kPictureSize, 1 } : uint3{ kBufferElements, 1, 1 } };
         UserCall call{
@@ -340,7 +365,7 @@ namespace mikoto::editor {
 
     auto ShaderPreview::ShowPicture( const eastl::shared_ptr<UserTexture> &picture ) -> void {
         auto &system{ RenderSystem::Get() };
-        const filesystem::Path file{ system.GetShaderLibrary()->GetRootPath().GetPathTyped<std::filesystem::path>() / kPictureShader };
+        const filesystem::Path file{ GetEditorPaths().mShaders / kPictureShader };
         const auto shader{ system.GetUserShaders()->Load( file ) };
 
         if ( shader->GetRevision() == 0 ) {
@@ -366,6 +391,7 @@ namespace mikoto::editor {
         }
 
         auto &task{ mPicturePass->mTasks.front() };
+        task.mUses.back().mTexture = picture;
         task.mCommands.clear();
         task.mMemory.Clear();
 
@@ -438,7 +464,7 @@ namespace mikoto::editor {
                 break;
             }
             case ShaderPreviewKind::eCompute: {
-                Dispatch( shader, settings );
+                Dispatch( shader, settings, timeStep );
                 break;
             }
         }

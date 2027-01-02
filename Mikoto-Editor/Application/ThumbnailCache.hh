@@ -33,7 +33,7 @@
 
 #include <Rhi/Types.hh>
 #include <Rhi/GpuDevice.hh>
-#include <Graphics/Core/ThumbnailRenderer.hh>
+#include <Application/ThumbnailRenderer.hh>
 #include <Particles/ParticleEmitter.hh>
 
 namespace mikoto::editor {
@@ -62,7 +62,7 @@ namespace mikoto::editor {
     class ThumbnailCache {
     public:
         explicit ThumbnailCache(
-                graphics::ThumbnailRenderer *renderer,
+                ThumbnailRenderer *renderer,
                 rhi::IGpuDevice *device );
 
         auto UploadReady() -> void;
@@ -81,7 +81,7 @@ namespace mikoto::editor {
         eastl::shared_ptr<CacheState> mState;
 
         rhi::IGpuDevice *mDevice{};
-        graphics::ThumbnailRenderer *mThumbnailRenderer{};
+        ThumbnailRenderer *mThumbnailRenderer{};
     };
 
 }// namespace mikoto::editor

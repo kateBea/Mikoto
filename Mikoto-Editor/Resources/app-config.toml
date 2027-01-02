@@ -19,6 +19,7 @@ prefabs = "Resources/Editor/Prefabs"
 templates = "Resources/Editor/Templates"  # new projects, scripts and interface documents
 previews = "Resources/Editor/Previews"    # what thumbnails and material previews show
 terrain = "Resources/Editor/Terrain"      # brush shapes and patterns
+shaders = "Resources/Editor/Shaders"      # drawn by the editor itself: the grid, pictures of previews
 themes = "Resources/Editor/Themes"
 icons = "Resources/Editor/Icons"
 fonts = "Resources/Editor/Fonts"

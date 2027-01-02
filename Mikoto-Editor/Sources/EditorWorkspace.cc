@@ -418,7 +418,7 @@ namespace mikoto::editor {
         scripting::ScriptingService::Get()->SetProject( project->GetLocation().GetDirectory(), project->GetAssetsDirectory(), project->GetCacheDirectory(), true );
         UseProjectFolders( *project );
 
-        project->RestoreMainCamera( *mContext.mEditorCamera );
+        RestoreProjectView( *project, *mContext.mEditorCamera, mContext.mEditorState->mSceneViewStyle );
         mContext.mPanelRegistry.Get<ContentBrowserPanel>()->SetProjectDirectory( project->GetAssetsDirectory() );
 
         ActivateScene( scene, project->GetScenePath() );
@@ -440,7 +440,7 @@ namespace mikoto::editor {
             std::error_code error{};
             std::filesystem::remove_all( previousViewer, error );
         }
-        mContext.mProject->SetMainCamera( mContext.mEditorCamera.get() );
+        mContext.mSavedProjectView = DescribeProjectView( *mContext.mEditorCamera, mContext.mEditorState->mSceneViewStyle );
         mContext.mEditorState->mEditorRenderer->ApplySettings( mContext.mProject->GetSceneRendererSettings() );
         mContext.mEditorState->mResolution = mContext.mProject->GetSceneRendererSettings().mQuality.mResolution;
         physics::PhysicSystem::Get()->SetFixedStepRate( mContext.mProject->GetPhysicsStepRate() );
@@ -473,6 +473,12 @@ namespace mikoto::editor {
             } );
     }
 
+    auto EditorWorkspace::HasUnsavedProject() const -> bool {
+        const auto &project{ mContext.mProject };
+        return project && ( project->HasUnsavedChanges() ||
+                              DescribeProjectView( *mContext.mEditorCamera, mContext.mEditorState->mSceneViewStyle ) != mContext.mSavedProjectView );
+    }
+
     auto EditorWorkspace::PersistEditorCamera() -> void {
         MKT_BEGIN_PROFILER();
 
@@ -483,9 +489,10 @@ namespace mikoto::editor {
         // Called only by explicit saves. Preserve the manifest's last saved
         // scene path when saving settings on exit. Capture the editor camera,
         // never Play's camera.
-        mContext.mProject->SetMainCamera( mContext.mEditorCamera.get() );
+        StoreProjectView( *mContext.mProject, *mContext.mEditorCamera, mContext.mEditorState->mSceneViewStyle );
         mContext.mProject->SetSceneRendererSettings( mContext.mEditorState->mEditorRenderer->GetSettings() );
         mContext.mProject->Serialize( mContext.mProject->GetLocation() );
+        mContext.mSavedProjectView = DescribeProjectView( *mContext.mEditorCamera, mContext.mEditorState->mSceneViewStyle );
         mContext.mEditorState->mUndo.MarkSaved( { .mKind = UndoDocumentKind::eProjectSettings } );
     }
 
@@ -557,9 +564,6 @@ namespace mikoto::editor {
         mContext.mEditorState->mActiveScene = scene;
         mContext.mEditorState->mSavedSceneCompression = scene->IsCompressionEnabled();
         mContext.mEditorState->mActiveScenePath = path;
-        if ( mContext.mProject ) {
-            mContext.mProject->SetMainCamera( mContext.mEditorCamera.get() );
-        }
 
         ApplySceneLook( *scene );
 
@@ -647,6 +651,7 @@ namespace mikoto::editor {
             ApplyTextureCompression( settings.mCompressTextures );
             UseProjectFolders( *project );
             scene::SceneCamera initialCamera{};
+            SceneViewStyle initialStyle{};
 
             if ( settings.mTemplate.IsBuiltInCode() ) {
                 createdScene = CreateStarterScene( *project, settings.mTemplate.mStarterScene );
@@ -661,7 +666,7 @@ namespace mikoto::editor {
                     MKT_THROW_RUNTIME_ERROR( MKT_LOC( "editor_layer_could_not_open_the_project_s_scene" ).c_str() );
                 }
 
-                project->RestoreMainCamera( initialCamera );
+                RestoreProjectView( *project, initialCamera, initialStyle );
 
                 // Its file is there already, unless it has to be another one.
                 if ( settings.mCompressScene ) {
@@ -669,7 +674,7 @@ namespace mikoto::editor {
                 }
             }
 
-            project->SetMainCamera( &initialCamera );
+            StoreProjectView( *project, initialCamera, initialStyle );
             // Saved with its first view before it replaces the open project. Canceling the window never creates files.
             project->Serialize( target );
             ActivateProject( project, createdScene );

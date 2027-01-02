@@ -32,6 +32,7 @@ namespace mikoto::editor {
         std::filesystem::path mTemplates{ "Resources/Editor/Templates" };
         std::filesystem::path mPreviews{ "Resources/Editor/Previews" };
         std::filesystem::path mTerrain{ "Resources/Editor/Terrain" };
+        std::filesystem::path mShaders{ "Resources/Editor/Shaders" };
         std::filesystem::path mThemes{ "Resources/Editor/Themes" };
         std::filesystem::path mIcons{ "Resources/Editor/Icons" };
         std::filesystem::path mFonts{ "Resources/Editor/Fonts" };

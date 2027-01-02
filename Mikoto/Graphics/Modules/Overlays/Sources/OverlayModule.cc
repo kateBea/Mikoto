@@ -137,7 +137,7 @@ namespace mikoto::graphics {
             panel.mCorner = corner;
         } };
 
-        show( mInfo, view.ShowsInfo(), view.mInfoOverlayCorner );
+        show( mInfo, view.mInfoOverlay, view.mInfoOverlayCorner );
         show( mGpu, view.mGpuOverlay != GpuOverlayDetail::eOff, view.mGpuOverlayCorner );
         mIsLaidOut &= mGpuDetail == view.mGpuOverlay;
         mGpuDetail = view.mGpuOverlay;

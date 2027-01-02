@@ -239,6 +239,22 @@ namespace mikoto::editor {
         }
     }
 
+    auto ScriptEditor::FollowRename( const FileRename &rename ) -> void {
+        for ( const auto &document: mDocuments ) {
+            auto path{ rename.Follow( document->mPath ) };
+
+            if ( path == document->mPath ) {
+                continue;
+            }
+
+            document->mPath = eastl::move( path );
+            document->mText.SetLanguage( GetLanguage( document->mPath ) );
+
+            // Its tab is a new one for ImGui.
+            mSelectNext = document.get() == mActive ? mActive : mSelectNext;
+        }
+    }
+
     auto ScriptEditor::CloseAll() -> void {
         mActive = nullptr;
         mSelectNext = nullptr;
@@ -697,6 +713,13 @@ namespace mikoto::editor {
     }
 
     auto ScriptEditor::RefreshFile( Document &document ) -> void {
+        // Every frame: loading a file that is gone would fill the Console.
+        document.mIsMissing = !document.mPath.IsFile();
+
+        if ( document.mIsMissing ) {
+            return;
+        }
+
         try {
             // FileService reads it again when the watcher sees that another program saved it.
             const auto file{ filesystem::FileService::Get()->LoadFile( document.mPath ) };

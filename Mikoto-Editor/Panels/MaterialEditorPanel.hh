@@ -28,7 +28,7 @@
 
 #include <Panels/Panel.hh>
 
-#include <Graphics/Core/ThumbnailRenderer.hh>
+#include <Application/ThumbnailRenderer.hh>
 
 namespace mikoto::editor {
 
@@ -100,7 +100,7 @@ namespace mikoto::editor {
         rhi::IGpuDevice *mDevice{};
 
         // Preview renderers.
-        eastl::unique_ptr<graphics::ThumbnailRenderer> mRenderer{};
+        eastl::unique_ptr<ThumbnailRenderer> mRenderer{};
         eastl::unique_ptr<ParticleMaterialPreview> mParticlePreview{};
         eastl::unique_ptr<MaterialWorldPreview> mWorldPreview{};
         eastl::unique_ptr<ShaderPreview> mShaderPreview{};

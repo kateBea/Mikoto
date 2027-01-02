@@ -274,7 +274,7 @@ namespace mikoto::graphics {
 
             mType = wanted;
 
-            // Its own keys and its line at the top of the picture are only in the way of an editor.
+            // Its own keys and its line at the top of the picture are only in the way of an application's own.
             if ( mRenderDoc ) {
                 mRenderDoc->SetCaptureKeys( nullptr, 0 );
                 mRenderDoc->SetFocusToggleKeys( nullptr, 0 );

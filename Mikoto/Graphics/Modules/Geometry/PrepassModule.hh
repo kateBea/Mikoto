@@ -249,7 +249,7 @@ namespace mikoto::graphics {
         /** What stays for the graph's life; before the passes are registered. */
         auto Configure( const RenderGraphKey &key ) -> void;
 
-        /** Editor selection/overlays also need depth when lighting is path traced. */
+        /** Picking and overlays need depth when the light is path traced, too. */
         auto RegisterDepthPrepass( FrameGraph &graph ) -> void;
 
         /** After GeometryModule::RegisterOcclusionCulling: draws the instances the seed depth

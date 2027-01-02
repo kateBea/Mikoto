@@ -164,6 +164,7 @@ namespace mikoto::graphics {
         return access == FGResourceAccess::eReadStorage ? description.mReadStorage : description.mRead;
     }
 
+    // TODO: Move somewhere else
     static bool gGeneralTextureLayout{};
 
     auto SetGeneralTextureLayout( bool enabled ) -> void {

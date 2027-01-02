@@ -56,6 +56,9 @@ namespace mikoto::graphics {
     // What a game brings along ( CopyFinished ), from its own folder.
     static constexpr core::cstr kFinishedFolder{ "Resources/Shaders/Finished" };
 
+    // How CacheDirectories::GetKey starts for a file in the application's folder, which isn't the project's.
+    static constexpr eastl::string_view kApplicationKey{ "app:/" };
+
     // FNV-1a, 64-bit: local cache identity only, never a security decision.
     // https://www.ietf.org/archive/id/draft-eastlake-fnv-25.html
     static constexpr u64 kHashOffsetBasis{ 14695981039346656037ull };
@@ -429,8 +432,6 @@ namespace mikoto::graphics {
     auto ShaderLibrary::CopyFinished( const GraphicsAPI api, const std::filesystem::path &folder ) -> u32 {
         MKT_BEGIN_PROFILER();
 
-        static constexpr std::string_view kApplicationKey{ "app:/" };
-
         const auto source{ GetDefaultCachePath( api ).GetPathTyped<std::filesystem::path>() };
         std::error_code error{};
 
@@ -448,7 +449,7 @@ namespace mikoto::graphics {
 
             if ( isNew ) {
                 const auto file{ filesystem::CacheDirectories::Resolve( key.c_str() ).GetPathTyped<std::filesystem::path>() };
-                const auto copy{ key.starts_with( kApplicationKey ) ? folder / std::filesystem::u8path( key.substr( kApplicationKey.size() ) ) : file };
+                const auto copy{ eastl::string_view{ key.c_str() }.starts_with( kApplicationKey ) ? folder / std::filesystem::u8path( key.substr( kApplicationKey.size() ) ) : file };
                 known->second = HashCopy( file, copy, compiled );
             }
 
@@ -593,7 +594,10 @@ namespace mikoto::graphics {
             return macro.mName == kUserFileMacro;
         } };
 
-        if ( !path.IsAbsolutePath() && eastl::none_of( macros.begin(), macros.end(), isUserFile ) ) {
+        // What belongs to the application never includes a project's files.
+        const bool isProjects{ path.IsAbsolutePath() && !eastl::string_view{ filesystem::CacheDirectories::GetKey( path ) }.starts_with( kApplicationKey ) };
+
+        if ( !isProjects && eastl::none_of( macros.begin(), macros.end(), isUserFile ) ) {
             return request;
         }
 

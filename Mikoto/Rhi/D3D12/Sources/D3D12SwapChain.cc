@@ -59,7 +59,7 @@ namespace mikoto::rhi::d3d12 {
     auto SwapChain::Initialize() -> void {
         MKT_BEGIN_PROFILER();
         auto* device{ core::checked_cast<Device*>( mDevice ) };
-        auto* factory{ device->GetFactory() };
+        auto* factory{ device->GetContextProvider().GetFactory() };
 
         if ( mDescription.mDimension.mWidth == 0 || mDescription.mDimension.mHeight == 0 ) {
             mDescription.mDimension = {

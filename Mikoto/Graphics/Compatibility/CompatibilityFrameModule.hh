@@ -129,7 +129,7 @@ namespace mikoto::graphics {
         FGTextureHandle mShadowDepth{};
 
         // Selection.
-        FGTextureHandle mSelection{}; /**< Entity IDs and the highlight mask ( editor overlays only ). */
+        FGTextureHandle mSelection{}; /**< Entity IDs and the mask of what is outlined. */
         FGTextureHandle mSelectionDepth{};
 
         FGTextureHandle mBloom{}; /**< Light spread from bright places ( when enabled ). */
@@ -140,7 +140,7 @@ namespace mikoto::graphics {
         FGTextureHandle mSmaaWeights{};
         FGTextureHandle mSmaa{}; /**< The picture with smooth edges ( when enabled ). */
         FGTextureHandle mAberration{}; /**< Chromatic aberration ( when enabled ). */
-        FGTextureHandle mOutline{}; /**< Scene outlines and the selection. */
+        FGTextureHandle mOutline{}; /**< The scene's outlines and the view's own. */
 
         FGTextureHandle mFallback{}; /**< White texel bound in every unused texture slot. */
         FGTextureHandle mBrdfLut{};

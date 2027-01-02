@@ -53,8 +53,8 @@ namespace mikoto::graphics {
          */
         auto SynchronizeOrigin( core::u64 revision ) -> void;
 
-        /** Shuts the capture views down while the world isn't updated ( the editor's world during
-         * Play ); they come back on the next capture. */
+        /** Shuts the capture views down while the world isn't updated, as when it is paused
+         * behind another one; they come back on the next capture. */
         auto ReleaseReflectionCaptureViews() -> void;
 
         /** Retrieves mutable world preparation data; used only on the render thread.

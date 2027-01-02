@@ -28,6 +28,7 @@
 
 #include <Rhi/CommandList.hh>
 #include <Rhi/CommandQueue.hh>
+#include <Rhi/ContextProvider.hh>
 #include <Rhi/Fence.hh>
 #include <Rhi/GpuDevice.hh>
 #include <Rhi/SwapChain.hh>
@@ -36,19 +37,16 @@
 
 #include <FrameGraph/GpuProfiler.hh>
 
-namespace mikoto::platform {
-    class IWindow;
-    class IWindowSurface;
-}
+#include <Platform/Window.hh>
 
 namespace mikoto::graphics {
 
     // How the finished picture gets into the window's image.
     enum struct PresentMethod : core::u8 {
-        /** Samples the picture: scales, and converts the format. */
+        // Samples the picture: scales, and converts the format.
         eFullQuad,
 
-        /** Copies it: no pipeline, but no scaling, and the formats must match. */
+        // Copies it: no pipeline, but no scaling, and the formats must match.
         eCopy
     };
 
@@ -61,9 +59,13 @@ namespace mikoto::graphics {
         rhi::GpuDeviceType mDeviceType{ rhi::GpuDeviceType::eInvalid };
         rhi::ValidationLevel mValidation{ rhi::ValidationLevel::eOff };
         rhi::CrashDiagnosticsLevel mCrashDiagnostics{ rhi::CrashDiagnosticsLevel::eBasic };
+
+        // Avoid fine grained layouts for textures when transitioning between layouts.
         bool mGeneralTextureLayout{};
+        
         rhi::GpuFeatureSupportFlags mFeatures{ rhi::GpuFeatureSupportFlagsBits::None };
-        /** Of them, what is used only where the GPU Device has it. */
+        
+        // Of them, what is used only where the GPU Device has it.
         rhi::GpuFeatureSupportFlags mOptionalFeatures{ rhi::GpuFeatureSupportFlagsBits::None };
 
         rhi::PresentMode mPresentMode{ rhi::PresentMode::eVSync };
@@ -83,43 +85,42 @@ namespace mikoto::graphics {
         auto Initialize() -> void override;
         auto Shutdown() -> void override;
 
+        auto SubmitFrame() -> void;
         auto PrepareFrame() -> void;
 
-        auto SubmitFrame() -> void;
         auto Present() -> void;
 
-        /** Queues work for SubmitFrame. Safe from any thread. */
+        // Queues work for SubmitFrame. Safe from any thread.
         auto BatchSubmission( rhi::SubmitInfo&& submitInfo, rhi::QueueType queue ) -> void;
 
         auto SetPresentMode( rhi::PresentMode mode ) -> void;
         auto SetPresentMethod( PresentMethod method ) -> void;
 
-        /** The picture shown from the next SubmitFrame on, in the ShaderResource layout. */
+        // The picture shown from the next SubmitFrame on, in the ShaderResource layout.
         auto SetPresentTarget( rhi::TextureHandle texture ) -> void;
 
-        /** Presents to another window too, from the next SubmitFrame on; the main window alone paces the frames. */
+        // Presents to another window too, from the next SubmitFrame on; the main window alone paces the frames.
         auto AddWindow( platform::IWindowSurface& window ) -> void;
 
-        /** Before the window closes. Waits for the device. */
+        // Before the window closes. Waits for the device.
         auto RemoveWindow( const platform::IWindowSurface& window ) -> void;
 
-        /** The picture of a window given to AddWindow. */
+        // The picture of a window given to AddWindow.
         auto SetPresentTarget( const platform::IWindowSurface& window, rhi::TextureHandle texture ) -> void;
 
         MKT_NODISCARD auto GetPresentMode() const -> rhi::PresentMode;
         MKT_NODISCARD auto GetPresentMethod() const -> PresentMethod;
 
-        /** GPU time of putting the picture in the window; zero until measured or when unsupported. */
+        // GPU time of putting the picture in the window, zero until measured or when unsupported.
         MKT_NODISCARD auto GetPresentMilliseconds() const -> core::f64;
 
-        /** Times everything recorded between PrepareFrame and SubmitFrame. */
         MKT_NODISCARD auto GetGpuProfiler() -> GpuProfiler&;
         MKT_NODISCARD auto GetGpuProfiler() const -> const GpuProfiler&;
 
         MKT_NODISCARD auto GetGpuDevice() -> rhi::IGpuDevice*;
         MKT_NODISCARD auto GetGpuDevice() const -> const rhi::IGpuDevice*;
 
-        /** Null without a window. */
+        // Null without a window.
         MKT_NODISCARD auto GetSwapChain() const -> const rhi::ISwapChain*;
 
         ~RenderContext() override = default;
@@ -128,11 +129,12 @@ namespace mikoto::graphics {
         // [Internal constants]
         static constexpr core::u32 kFramesInFlight{ 2 };
 
-        // A resize can race the retry; the frame after tries again.
+        // A resize can race the retry, the frame after tries again.
         static constexpr core::u32 kAcquireAttempts{ 2 };
 
     private:
         // [Internal types]
+        
         // One recorded presentation, reused once its frame is done.
         struct Recording {
             rhi::CommandListHandle mCommands{};
@@ -162,7 +164,7 @@ namespace mikoto::graphics {
         auto RecordQuad( const WindowTarget& target, Recording& recording, rhi::TextureHandle image ) -> void;
         auto RecordCopy( rhi::ICommandList& commands, rhi::TextureHandle picture, rhi::TextureHandle image ) -> void;
 
-        /** What the fence reached with this slot's last frame. */
+        // What the fence reached with this slot's last frame.
         MKT_NODISCARD auto GetFrameValue() -> core::u64&;
         MKT_NODISCARD auto AcquireImage( WindowTarget& target ) -> bool;
         MKT_NODISCARD static auto CanCopy( const rhi::ITexture& picture, const rhi::ITexture& image ) -> bool;
@@ -172,6 +174,9 @@ namespace mikoto::graphics {
     private:
         // What was asked for, until Initialize. The settings that change later have members of their own.
         RenderContextCreateInfo mCreateInfo{};
+
+        // What the API has once. Goes last.
+        eastl::unique_ptr<rhi::IContextProvider> mContextProvider{};
 
         // Every member below belongs to the device. Shutdown releases them before it.
         eastl::unique_ptr<rhi::IGpuDevice> mDevice{};
@@ -183,7 +188,7 @@ namespace mikoto::graphics {
         eastl::array<core::u64, kFramesInFlight> mFrameValues{};
         core::u64 mSubmitted{};
 
-        // Work collected from the frame graph, ImGui and the editor's layers.
+        // Work collected from the frame graph, ImGui and the application's layers.
         std::mutex mSubmissionsMutex{};
         eastl::vector<eastl::pair<rhi::QueueType, rhi::SubmitInfo>> mSubmissions{};
 

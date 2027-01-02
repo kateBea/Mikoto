@@ -94,7 +94,7 @@ namespace mikoto::graphics {
     public:
         explicit WorldViewState( const RenderGraphKey &key );
 
-        /** What traces rays in this view; null where nothing does. */
+        // What traces rays in this view; null where nothing does.
         MKT_NODISCARD auto GetRays() const -> RayTracingModule *;
 
         ~WorldViewState();
@@ -115,7 +115,7 @@ namespace mikoto::graphics {
         PrepassModule mRenderPrepass{ mTargetResolution };
         SurfaceModule mSurfaces{ mTargetResolution };
 
-        /** Shadows. */
+        // Shadows.
         ShadowMappingModule mShadowMapping{};
         SunShadowModule mSunShadows{ rhi::GetRenderDimensions( mTargetResolution ) };
 
@@ -130,24 +130,22 @@ namespace mikoto::graphics {
         ReflectionProbeModule mReflectionProbeModule{ mTargetResolution };
         AmbientLightModule mAmbientLight{};
 
-        // Editor.
+        // Picking and outlines.
         MousePickingModule mMousePickingModule{ mTargetResolution };
-        OutlineModule mSelectionOutline{ "SelectionOutline", mTargetResolution };
-
-        /** The scene's OutlineComponents. */
-        OutlineModule mSceneOutlines{ "Outline", mTargetResolution };
+        OutlineModule mSceneOutlines{ "Outline", mTargetResolution };     /**< the scene's OutlineComponents */
+        OutlineModule mHighlights{ "HighlightOutline", mTargetResolution }; /**< SceneViewOptions::mHighlights */
 
         // Lighting before shading.
         IndirectLightingModule mIndirectIlluminationModule{ mTargetResolution };
         DenoiserModule mDenoiserModule{ GetDenoiserInputSize( mKey ), rhi::GetRenderDimensions( mTargetResolution ) };
 
-        /** Simulations */
+        // Simulations
         WaterSimulationModule mWaterSimulation{ mTargetResolution };
 
-        /** Features of other modules ( particles ), one each, from ViewFeatureRegistry. */
+        // Features of other modules ( particles ), one each, from ViewFeatureRegistry.
         eastl::vector<eastl::unique_ptr<IViewFeature>> mFeatures{ ViewFeatureRegistry::Create( mTargetResolution ) };
 
-        /** What the project's own shaders do. */
+        // What the project's own shaders do.
         UserShaderModule mUserShaders{ mTargetResolution };
 
         // Scene shading
@@ -163,7 +161,7 @@ namespace mikoto::graphics {
         OpenPbrTablesModule mOpenPbrTables{};
         SubsurfaceScatteringModule mSubsurfaceScattering{};
 
-        /** Environment map this graph's derived maps were made from. */
+        // Environment map this graph's derived maps were made from.
         material::MaterialHandle mSkyboxMaterial{};
         eastl::array<rhi::TextureHandle, 6> mSkyboxTextures{};
         material::SkyboxType mSkyboxType{ material::SkyboxType::eEquirectangular };
@@ -194,40 +192,47 @@ namespace mikoto::graphics {
         CaptureModule mCaptureModule{ mTargetResolution };
         ReferenceCaptureModule mReferenceCapture{};
 
-        /** Ray tracing: each exists only in the mode that uses it. */
+        // Ray tracing: each exists only in the mode that uses it.
         eastl::unique_ptr<PathTracingModule> mPathTracing{};
         eastl::unique_ptr<RayTracingModule> mRayTracingPass{};
 
-        /** Debug passes */
+        // Debug passes
         bool mArmatureMeshesHidden{};
-        /** Whether each pass the armature-only view hid was alive before, by name. */
-        eastl::hash_map<eastl::string, bool> mArmatureHiddenPasses{};
+
         DebugModule mDebugPasses{ mTargetResolution };
         OverlayModule mOverlayModule{ mTargetResolution };
         DebugOverlayModule mDebugOverlayModule{ mTargetResolution };
 
+        // Whether each pass the armature-only view hid was alive before, by name.
+        eastl::hash_map<eastl::string, bool> mArmatureHiddenPasses{};
+
         eastl::unique_ptr<FrameGraph> mFrameGraph{};
 
-        core::Ref<WorldRenderState> mWorldState{}; /**< what the world keeps for all its views lives as long as this one needs it */
-        bool mHasOutput{};            /**< there is a picture of it */
+        // what the world keeps for all its views lives as long as this one needs it
+        core::Ref<WorldRenderState> mWorldState{};
+
+        // There is a picture of it
+        bool mHasOutput{};
 
     };
 
     // =================================================
-    // The parts of the renderer
+    // Renderer extensions
     // =================================================
 
-    /** Finds out what a scene needs from the graph. Keeps what it learned about materials, which rarely change. */
+    // Finds out what a scene needs from the graph. Keeps what it learned about materials, which rarely change.
     class SceneRequirementScanner final {
     public:
-        /** @param current the key of the graph in use: what was needed once stays. */
-        MKT_NODISCARD auto Scan( const ViewInputs &inputs, const SceneEnvironment &environment, const SceneRenderSettings &settings, const RenderGraphKey &current ) -> SceneRequirements;
-
-        /** Lets go of everything that belongs to a scene. */
+        // Lets go of everything that belongs to a scene.
         auto Clear() -> void;
 
+        MKT_NODISCARD auto Scan( 
+            const ViewInputs &inputs, 
+            const SceneEnvironment &environment, 
+            const SceneRenderSettings &settings, const RenderGraphKey &current ) -> SceneRequirements;
+
     private:
-        /** What the materials of a scene need. */
+        // What the materials of a scene need.
         struct MaterialRequirements {
             bool mSubsurface{};
             bool mBehindHair{};
@@ -253,13 +258,14 @@ namespace mikoto::graphics {
 
     private:
         const scene::World *mScene{};
+
         eastl::shared_ptr<SceneGeometryCache> mCache{};
         core::RevisionTracked::Revision mChangesRevision{};
         eastl::vector<MaterialRequirementBinding> mBindings{};
         ankerl::unordered_dense::map<const material::IMaterial *, MaterialRequirement> mMaterials{};
     };
 
-    /** What a view shall be drawn with. */
+    // What a view shall be drawn with.
     struct ViewRequest {
         const SceneRenderSettings &mSettings;
         SceneRendererFlags mFlags{};
@@ -274,40 +280,42 @@ namespace mikoto::graphics {
      */
     class ViewStateBuilder final : public core::INonCopyable, public core::INonMoveable {
     public:
-        /** Has a state without a graph until Start. */
-        explicit ViewStateBuilder( rhi::IGpuDevice *device, core::u32 gpuView, const RenderGraphKey &key );
+        // Has a state without a graph until Start.
+        explicit ViewStateBuilder( const SceneRendererCreateInfo &createInfo, core::u32 gpuView );
 
-        /** Builds the first graph at once; without rays, if it can't be built with them. */
+        // Builds the first graph at once; without rays, if it can't be built with them. */
         auto Start( const ViewRequest &request ) -> void;
 
-        /** Makes ready what this frame is drawn with; false while there is nothing. */
-        MKT_NODISCARD auto Update( const ViewRequest &request ) -> bool;
-
-        /** Waits for what is being built, and lets go of everything. */
+        // Waits for what is being built, and lets go of everything. */
         auto Shutdown() -> void;
 
-        /** Tries NVIDIA's network for anti-aliasing again, after it failed. */
+        // Tries NVIDIA's network for anti-aliasing again, after it failed. */
         auto RetryDlaa() -> void;
 
-        /** The state in use. It is another one after Update: ask each time. */
+        // The state in use. It is another one after Update: ask each time. */
         MKT_NODISCARD auto GetState() const -> WorldViewState &;
 
-        /** What the frame is drawn with: without rays while another graph stands in. */
+        // Makes ready what this frame is drawn with; false while there is nothing. */
+        MKT_NODISCARD auto Update( const ViewRequest &request ) -> bool;
+
+        // What the frame is drawn with: without rays while another graph stands in. */
         MKT_NODISCARD auto GetSettings() const -> const SceneRenderSettings &;
 
         MKT_NODISCARD auto IsBuilding() const -> bool;
         MKT_NODISCARD auto GetPathShaderState() const -> PathShaderState;
 
-        /** Why the last graph could not be built; empty when it was. */
+        // Why the last graph could not be built; empty when it was. */
         MKT_NODISCARD auto GetError() const -> const eastl::string &;
 
     private:
-        /** A graph compiling on a worker thread. */
+        // A graph compiling on a worker thread.
         struct RenderStateBuild {
-            eastl::shared_ptr<WorldViewState> mState{};
             std::future<void> mCompilation{};
+            eastl::shared_ptr<WorldViewState> mState{};
             std::chrono::steady_clock::time_point mStart{};
-            eastl::optional<RenderGraphKey> mFailedKey{}; /**< not tried again until the key changes */
+
+            // not tried again until the key changes
+            eastl::optional<RenderGraphKey> mFailedKey{};
         };
 
     private:
@@ -316,16 +324,17 @@ namespace mikoto::graphics {
         MKT_NODISCARD auto MakeKey( const SceneRequirements &requirements, core::uint2 traceDimensions, SceneRendererFlags flags ) const -> RenderGraphKey;
         MKT_NODISCARD auto GetTraceDimensions() const -> eastl::optional<core::uint2>;
 
-        /** The features to compile for a scene that needs @p needed; none while they still change. */
+        // The features to compile for a scene that needs @p needed; none while they still change.
         MKT_NODISCARD auto ChoosePathFeatures( core::u32 needed ) -> eastl::optional<core::u32>;
 
-        /** Whether the state of @p key is in use; else it gets built. */
+        // Whether the state of @p key is in use; else it gets built.
         MKT_NODISCARD auto UpdateState( const RenderGraphKey &key, const scene::World *scene, RenderStateBuild &build ) -> bool;
         MKT_NODISCARD auto CreateState( const RenderGraphKey &key, const scene::World *scene ) const -> eastl::shared_ptr<WorldViewState>;
 
     private:
         rhi::IGpuDevice *mDevice{};
         core::u32 mGpuView{};
+        eastl::vector<ViewFeatureFactory> mFeatures{}; /**< of this renderer alone */
 
         SceneRequirementScanner mScanner{};
         SceneRenderSettings mSettings{};
@@ -343,7 +352,7 @@ namespace mikoto::graphics {
         core::u32 mSettledFrames{};
     };
 
-    /** Picking in the view's image of actors. */
+    // Picking in the view's image of actors.
     class ViewPicking final : public IScenePicking {
     public:
         explicit ViewPicking( const ViewStateBuilder &states );
@@ -358,12 +367,12 @@ namespace mikoto::graphics {
         const ViewStateBuilder &mStates;
     };
 
-    /** Pictures of the view, and the one that waits for the next frame. */
+    // Pictures of the view, and the one that waits for the next frame.
     class ViewCapture final : public ISceneCapture {
     public:
         explicit ViewCapture( const ViewStateBuilder &states );
 
-        /** Right before the graph runs: lets it take the picture that waits. */
+        // Right before the graph runs: lets it take the picture that waits.
         auto Arm() -> void;
 
         MKT_NODISCARD auto RequestCapture( const CaptureRequest &request ) -> bool override;
@@ -376,7 +385,7 @@ namespace mikoto::graphics {
         bool mIsReferenceRequested{};
     };
 
-    /** Numbers of the view for panels and tools. */
+    // Numbers of the view for panels and tools.
     class ViewDiagnostics final : public ISceneDiagnostics, public IGraphInspection {
     public:
         explicit ViewDiagnostics( const ViewStateBuilder &states, core::u32 gpuView );
@@ -441,12 +450,12 @@ namespace mikoto::graphics {
 
         MKT_NODISCARD auto GetRequest() const -> ViewRequest;
 
-        /** Starts histories over that belong to another origin of the world. */
+        // Starts histories over that belong to another origin of the world.
         auto FollowOrigin() -> void;
 
         MKT_NODISCARD auto MakeFrame( const WorldViewState &state ) -> ViewFrame;
 
-        /** What the picture is multiplied by before tone mapping, given what its camera's settings say. */
+        // What the picture is multiplied by before tone mapping, given what its camera's settings say.
         MKT_NODISCARD auto GetSeenExposure( core::f32 configured ) const -> core::f32;
 
     private:
@@ -461,7 +470,7 @@ namespace mikoto::graphics {
         // Who does the work.
         ViewStateBuilder mStates;
 
-        // What editors and tools ask for.
+        // What tools ask for.
         ViewPicking mPicking;
         ViewCapture mCapture;
         ViewDiagnostics mDiagnostics;
@@ -477,7 +486,7 @@ namespace mikoto::graphics {
     };
 
     // =================================================
-    // The passes ( ForwardPipeline.cc )
+    // The passes
     // =================================================
 
     /**

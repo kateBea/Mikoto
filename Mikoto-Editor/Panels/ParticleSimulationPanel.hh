@@ -24,6 +24,7 @@
 
 #include <Application/ParticleGraphEditor.hh>
 #include <Application/PreviewEnvironment.hh>
+#include <Application/ViewGrid.hh>
 
 #include <EASTL/algorithm.h>
 
@@ -101,6 +102,7 @@ namespace mikoto::editor {
 
         eastl::unique_ptr<scene::World> mScene{};
         eastl::unique_ptr<graphics::ISceneRenderer> mRenderer{};
+        ViewGrid mGrid{};
         scene::SceneCamera mCamera{};
         entt::entity mSimulator{ entt::null };
         entt::entity mGround{ entt::null };

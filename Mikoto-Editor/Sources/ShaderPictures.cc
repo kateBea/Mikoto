@@ -29,7 +29,7 @@ namespace mikoto::editor {
     using namespace mikoto::core;
     using graphics::UserShaderHandle;
 
-    static constexpr cstr kPictureFolder{ "Shaders" };
+    static constexpr cstr kPictureFolder{ "ShaderPictures" };
     static constexpr cstr kPictureExtension{ ".png" };
     static constexpr u32 kPictureHeight{ 144 };
 

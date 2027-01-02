@@ -16,6 +16,7 @@
 #include <tuple>
 
 #include <EASTL/algorithm.h>
+#include <EASTL/array.h>
 
 #include <glm/glm.hpp>
 #include <glm/gtx/compatibility.hpp>
@@ -37,7 +38,6 @@
 
 #include <Rhi/Utility.hh>
 
-#include <Scene/SceneCamera.hh>
 #include <Scene/Component.hh>
 
 namespace mikoto::project {
@@ -55,90 +55,30 @@ namespace mikoto::project {
 
     using namespace mikoto::filesystem;
 
-    // Its exposure, lens effects and background aren't here: they follow the scene's main camera.
-    MKT_NODISCARD static auto SerializeCameraSettings( const scene::SceneCamera &camera ) -> yaml::Node {
-        yaml::Node node;
-        node["NavigationMode"] = camera.GetNavigationMode() == scene::CameraNavigationMode::eOrbit ? "Orbit" : "Fly";
-        node["OrbitDistance"] = camera.GetOrbitDistance();
+    /** The keys of the project's file that the engine reads. The rest are sections of applications. */
+    static constexpr eastl::array kProjectKeys{
+        eastl::string_view{ "Version" },
+        eastl::string_view{ "Project" },
+        eastl::string_view{ "Assets" },
+        eastl::string_view{ "Scene" },
+        eastl::string_view{ "CompressTextures" },
+        eastl::string_view{ "PhysicsStepRate" },
+        eastl::string_view{ "GraphicsApi" },
+        eastl::string_view{ "InputActions" },
+        eastl::string_view{ "ExecutionOrder" },
+        eastl::string_view{ "TagsAndLayers" },
+        eastl::string_view{ "GameClasses" },
+        eastl::string_view{ "Export" },
+        eastl::string_view{ "Renderer" },
 
-        for ( int axis{}; axis < 3; ++axis ) {
-            node["Position"].push_back( camera.GetPosition()[axis] );
-            node["Direction"].push_back( camera.GetTargetForward()[axis] );
-        }
+        // Nothing reads these anymore.
+        eastl::string_view{ "Cache" },
+        eastl::string_view{ "AutoSave" },
+        eastl::string_view{ "AutoSaveIntervalMs" },
+    };
 
-        node["Position"].SetStyle( yaml::NodeStyle::eFlow );
-        node["Direction"].SetStyle( yaml::NodeStyle::eFlow );
-        node["Projection"] = camera.IsOrthographic() ? "Orthographic" : "Perspective";
-        node["FieldOfView"] = camera.GetFOV();
-        node["OrthographicHeight"] = camera.GetOrthographicHeight();
-        node["NearPlane"] = camera.GetNearPlane();
-        node["FarPlane"] = camera.GetFarPlane();
-        node["MovementSpeed"] = camera.GetMovementSpeed();
-        node["RotationSpeed"] = camera.GetRotationSpeed();
-        node["SmoothTime"] = camera.GetSmoothTime();
-        node["AllowPitch"] = camera.WantsXAxisRotation();
-        node["AllowYaw"] = camera.WantsYAxisRotation();
-        node["FilmGrain"] = material::SerializeFilmGrain( camera.GetFilmGrainSettings() );
-        return node;
-    }
-
-    MKT_NODISCARD static auto CaptureCameraSettings( const scene::Camera *camera ) -> eastl::string {
-        if ( const auto *sceneCamera{ dynamic_cast<const scene::SceneCamera *>( camera ) } ) {
-            return core::YamlParser::Write( SerializeCameraSettings( *sceneCamera ) ).c_str();
-        }
-
-        return {};
-    }
-
-    static auto DeserializeCameraSettings( scene::SceneCamera &camera, const yaml::Node &node ) -> void {
-        camera.ResetSettings();
-        camera.ResetView();
-        camera.SetFilmGrainSettings( {} );
-        // Older projects have no camera mapping. The viewport and input window stay live.
-        if ( !node || !node.IsMap() ) {
-            return;
-        }
-
-        const auto scalar{ [&]( core::cstr key, core::f32 fallback, core::f32 minimum, core::f32 maximum ) {
-            const auto value{ node[key].as<core::f32>( fallback ) };
-            return glm::clamp( value, minimum, maximum );
-        } };
-        const auto vector{ [&]( core::cstr key, const core::float3 &fallback ) -> core::float3 {
-            const auto value{ node[key] };
-
-            if ( !value || !value.IsSequence() || value.size() != 3 ) {
-                return fallback;
-            }
-
-            core::float3 result{};
-
-            for ( int axis{}; axis < 3; ++axis ) {
-                result[axis] = value[axis].as<core::f32>( fallback[axis] );
-            }
-
-            return result;
-        } };
-        camera.SetFilmGrainSettings( material::DeserializeFilmGrain( node["FilmGrain"] ) );
-        camera.SetNavigationMode( node["NavigationMode"].as<std::string>( "Fly" ) == "Orbit" ? scene::CameraNavigationMode::eOrbit : scene::CameraNavigationMode::eFly );
-        camera.SetProjectionType( node["Projection"].as<std::string>( "Perspective" ) == "Orthographic" ? scene::ProjectionType::eOrthographic : scene::ProjectionType::ePerspective );
-        camera.SetFieldOfView( scalar( "FieldOfView", camera.GetFOV(), 1.0f, 170.0f ) );
-        camera.SetOrthographicHeight( scalar( "OrthographicHeight", camera.GetOrthographicHeight(), 0.01f, 1000000.0f ) );
-        const auto nearPlane{ scalar( "NearPlane", camera.GetNearPlane(), 0.001f, 100000.0f ) };
-        camera.SetClipPlanes( nearPlane, scalar( "FarPlane", camera.GetFarPlane(), nearPlane + 0.01f, 1000000.0f ) );
-        camera.SetMovementSpeed( scalar( "MovementSpeed", camera.GetMovementSpeed(), 0.01f, 5000.0f ) );
-        camera.SetRotationSpeed( scalar( "RotationSpeed", camera.GetRotationSpeed(), 0.1f, 500.0f ) );
-        camera.SetSmoothTime( scalar( "SmoothTime", camera.GetSmoothTime(), 0.0f, 2.0f ) );
-        camera.WantRotation( node["AllowPitch"].as<bool>( camera.WantsXAxisRotation() ), node["AllowYaw"].as<bool>( camera.WantsYAxisRotation() ) );
-        const auto position{ glm::clamp( vector( "Position", camera.GetPosition() ), core::float3{ -1000000.0f }, core::float3{ 1000000.0f } ) };
-        auto direction{ vector( "Direction", camera.GetTargetForward() ) };
-        const float lengthSquared{ glm::dot( direction, direction ) };
-
-        if ( lengthSquared < 0.000001f ) {
-            direction = camera.GetTargetForward();
-        }
-
-        camera.SetViewPose( position, direction );
-        camera.SetOrbitDistance( scalar( "OrbitDistance", camera.GetOrbitDistance(), 0.01f, 1000000.0f ) );
+    MKT_NODISCARD static auto IsProjectKey( const eastl::string_view name ) -> bool {
+        return eastl::find( kProjectKeys.begin(), kProjectKeys.end(), name ) != kProjectKeys.end();
     }
 
     static auto WriteGtao( yaml::Emitter &out, const graphics::GtaoSettings &gtao ) -> void {
@@ -251,9 +191,9 @@ namespace mikoto::project {
         }
     }
 
-    static auto WriteRendererSettings( yaml::Emitter &out, graphics::SceneRenderSettings settings ) -> void {
+    static auto EmitRendererSettings( yaml::Emitter &out, graphics::SceneRenderSettings settings ) -> void {
         settings.Sanitize();
-        out << yaml::kKey << "Renderer" << yaml::kValue << yaml::kBeginMap;
+        out << yaml::kBeginMap;
         out << yaml::kKey << "Version" << yaml::kValue << 1;
         out << yaml::kKey << "Resolution" << yaml::kValue << static_cast<unsigned>( settings.mQuality.mResolution );
         out << yaml::kKey << "ShadingPath" << yaml::kValue << static_cast<unsigned>( settings.mShadingPath );
@@ -358,15 +298,6 @@ namespace mikoto::project {
         out << yaml::kKey << "Colored" << yaml::kValue << settings.mTransparency.mColored;
         out << yaml::kEndMap;
 
-        out << yaml::kKey << "InfiniteGrid" << yaml::kValue << yaml::kBeginMap;
-        out << yaml::kKey << "CellSize" << yaml::kValue << settings.mInfiniteGrid.mCellSize;
-        out << yaml::kKey << "Opacity" << yaml::kValue << settings.mInfiniteGrid.mOpacity;
-        out << yaml::kKey << "LineWidth" << yaml::kValue << settings.mInfiniteGrid.mLineWidth;
-        out << yaml::kKey << "AxisWidth" << yaml::kValue << settings.mInfiniteGrid.mAxisWidth;
-        out << yaml::kKey << "ShowXAxis" << yaml::kValue << settings.mInfiniteGrid.mShowXAxis;
-        out << yaml::kKey << "ShowYAxis" << yaml::kValue << settings.mInfiniteGrid.mShowYAxis;
-        out << yaml::kKey << "ShowZAxis" << yaml::kValue << settings.mInfiniteGrid.mShowZAxis;
-        out << yaml::kEndMap;
 
         out << yaml::kKey << "Clouds" << yaml::kValue << yaml::kBeginMap;
         out << yaml::kKey << "Enabled" << yaml::kValue << settings.mClouds.mEnabled;
@@ -417,16 +348,11 @@ namespace mikoto::project {
         out << yaml::kKey << "ChromaticAberrationStartOffset" << yaml::kValue << settings.mChromaticAberration.mStartOffset;
 
         out << yaml::kKey << "VisualizeCascades" << yaml::kValue << settings.mVisualizeCascades;
-        out << yaml::kKey << "SelectionOutlineWidth" << yaml::kValue << settings.mSelectionOutlineWidth;
-        out << yaml::kKey << "SelectionOutlineFade" << yaml::kValue << settings.mSelectionOutlineFade;
-        out << yaml::kKey << "SelectionOutlineColor" << yaml::kValue << yaml::kFlow << yaml::kBeginSequence
-            << settings.mSelectionOutlineColor.x << settings.mSelectionOutlineColor.y
-            << settings.mSelectionOutlineColor.z << settings.mSelectionOutlineColor.w << yaml::kEndSequence;
         out << yaml::kKey << "VisualizeFrustum" << yaml::kValue << settings.mVisualizeFrustum;
         out << yaml::kEndMap;
     }
 
-    MKT_NODISCARD static auto ReadRendererSettings( const yaml::Node &node ) -> graphics::SceneRenderSettings {
+    MKT_NODISCARD static auto ParseRendererSettings( const yaml::Node &node ) -> graphics::SceneRenderSettings {
         graphics::SceneRenderSettings settings{};
 
         if ( !node || !node.IsMap() ) {
@@ -564,17 +490,6 @@ namespace mikoto::project {
             values.mColored = transparency["Colored"].as<bool>( values.mColored );
         }
 
-        if ( const auto grid{ node["InfiniteGrid"] }; grid && grid.IsMap() ) {
-            auto &values{ settings.mInfiniteGrid };
-            values.mCellSize = grid["CellSize"].as<float>( values.mCellSize );
-            values.mOpacity = grid["Opacity"].as<float>( values.mOpacity );
-            values.mLineWidth = grid["LineWidth"].as<float>( values.mLineWidth );
-            values.mAxisWidth = grid["AxisWidth"].as<float>( values.mAxisWidth );
-            values.mShowXAxis = grid["ShowXAxis"].as<bool>( values.mShowXAxis );
-            values.mShowYAxis = grid["ShowYAxis"].as<bool>( values.mShowYAxis );
-            values.mShowZAxis = grid["ShowZAxis"].as<bool>( values.mShowZAxis );
-        }
-
         if ( const auto clouds{ node["Clouds"] }; clouds && clouds.IsMap() ) {
             auto &values{ settings.mClouds };
             values.mEnabled = clouds["Enabled"].as<bool>( values.mEnabled );
@@ -632,20 +547,6 @@ namespace mikoto::project {
         settings.mChromaticAberration.mStartOffset = node["ChromaticAberrationStartOffset"].as<float>( settings.mChromaticAberration.mStartOffset );
 
         settings.mVisualizeCascades = node["VisualizeCascades"].as<bool>( settings.mVisualizeCascades );
-        settings.mSelectionOutlineWidth = node["SelectionOutlineWidth"].as<float>( settings.mSelectionOutlineWidth );
-        settings.mSelectionOutlineFade = node["SelectionOutlineFade"].as<float>( settings.mSelectionOutlineFade );
-
-        if ( node["SelectionOutlineColor"] ) {
-            const auto color{ node["SelectionOutlineColor"] };
-
-            if ( color.IsSequence() && color.size() == 4 ) {
-                settings.mSelectionOutlineColor.x = color[0].as<float>( settings.mSelectionOutlineColor.x );
-                settings.mSelectionOutlineColor.y = color[1].as<float>( settings.mSelectionOutlineColor.y );
-                settings.mSelectionOutlineColor.z = color[2].as<float>( settings.mSelectionOutlineColor.z );
-                settings.mSelectionOutlineColor.w = color[3].as<float>( settings.mSelectionOutlineColor.w );
-            }
-        }
-
         settings.mVisualizeFrustum = node["VisualizeFrustum"].as<bool>( settings.mVisualizeFrustum );
         settings.Sanitize();
         return settings;
@@ -661,28 +562,14 @@ namespace mikoto::project {
           mCacheDirectory{ desc.mCacheDirectory } {
     }
 
-    auto Project::CaptureEditorSettings( const scene::SceneCamera &camera, const graphics::SceneRenderSettings &settings ) -> eastl::string {
-        // Navigation moves these every frame; undo must never move the view.
-        auto cameraNode{ SerializeCameraSettings( camera ) };
-        cameraNode.remove( "Position" );
-        cameraNode.remove( "Direction" );
-        cameraNode.remove( "OrbitDistance" );
-
+    auto Project::WriteRendererSettings( const graphics::SceneRenderSettings &settings ) -> eastl::string {
         yaml::Emitter out{};
-        out << yaml::kBeginMap;
-        out << yaml::kKey << "EditorCamera" << yaml::kValue << cameraNode;
-        WriteRendererSettings( out, settings );
-        out << yaml::kEndMap;
-
+        EmitRendererSettings( out, settings );
         return eastl::string{ out.c_str() };
     }
 
-    auto Project::ApplyEditorSettings( eastl::string_view text, scene::SceneCamera &camera, graphics::SceneRenderSettings &settings ) -> void {
-        const auto document{ core::YamlParser::Parse( std::string{ text.data(), text.size() } ) };
-
-        // Missing keys keep the camera's current values, so its pose stays where it is.
-        DeserializeCameraSettings( camera, document["EditorCamera"] );
-        settings = ReadRendererSettings( document["Renderer"] );
+    auto Project::ReadRendererSettings( const eastl::string_view text ) -> graphics::SceneRenderSettings {
+        return ParseRendererSettings( core::YamlParser::Parse( std::string{ text.data(), text.size() } ) );
     }
 
     auto Project::SetLocation( const filesystem::Path &file ) -> void {
@@ -742,30 +629,38 @@ namespace mikoto::project {
         return mScenePath;
     }
 
-    auto Project::SetMainCamera( const scene::Camera *camera ) -> void {
-        // Attachment follows RestoreMainCamera; establish the loaded view's baseline.
-        if ( !mMainCamera ) {
-            mSerializedCameraSettings = CaptureCameraSettings( camera );
+    auto Project::SetSection( const eastl::string_view name, const eastl::string_view text ) -> void {
+        if ( IsProjectKey( name ) ) {
+            MKT_THROW_INVALID_ARGUMENT( "A section of a project can't be named like one of the engine's." );
         }
 
-        mMainCamera = camera;
+        const auto found{ eastl::find_if( mSections.begin(), mSections.end(), [name]( const Section &section ) { return section.mName == name; } ) };
+
+        if ( found != mSections.end() && found->mText == text ) {
+            return;
+        }
+
+        if ( found != mSections.end() ) {
+            found->mText = text;
+        }
+        else {
+            mSections.push_back( { .mName = eastl::string{ name }, .mText = eastl::string{ text } } );
+        }
+
+        BumpRevision();
+    }
+
+    auto Project::GetSection( const eastl::string_view name ) const -> eastl::string_view {
+        const auto found{ eastl::find_if( mSections.begin(), mSections.end(), [name]( const Section &section ) { return section.mName == name; } ) };
+        return found != mSections.end() ? eastl::string_view{ found->mText } : eastl::string_view{};
     }
 
     auto Project::HasUnsavedChanges() const -> bool {
-        return !IsRevision( mSerializedRevision ) ||
-               ( mMainCamera && CaptureCameraSettings( mMainCamera ) != mSerializedCameraSettings );
-    }
-
-    auto Project::RestoreMainCamera( scene::Camera &camera ) const -> void {
-        if ( auto *sceneCamera{ dynamic_cast<scene::SceneCamera *>( &camera ) } ) {
-            const auto document{ core::YamlParser::ParseFile( mLocation.GetPathTyped<std::filesystem::path>() ) };
-            DeserializeCameraSettings( *sceneCamera, document["EditorCamera"] );
-        }
+        return !IsRevision( mSerializedRevision );
     }
 
     auto Project::Serialize( const filesystem::Path &filename ) const -> void {
         MKT_BEGIN_PROFILER();
-        const auto cameraSettings{ CaptureCameraSettings( mMainCamera ) };
         const auto directory{ filename.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path() };
         const auto relative = [&]( const filesystem::Path &path ) {
             if ( path.IsEmpty() ) {
@@ -821,11 +716,12 @@ namespace mikoto::project {
             mExportSettings.Serialize( out, directory );
         }
 
-        if ( const auto *camera{ dynamic_cast<const scene::SceneCamera *>( mMainCamera ) } ) {
-            out << yaml::kKey << "EditorCamera" << yaml::kValue << SerializeCameraSettings( *camera );
+        for ( const auto &section: mSections ) {
+            out << yaml::kKey << section.mName.c_str() << yaml::kValue << core::YamlParser::Parse( std::string{ section.mText.c_str(), section.mText.size() } );
         }
 
-        WriteRendererSettings( out, mSceneRendererSettings );
+        out << yaml::kKey << "Renderer" << yaml::kValue;
+        EmitRendererSettings( out, mSceneRendererSettings );
         out << yaml::kEndMap;
         filesystem::FileHandle file{ filesystem::FileService::Get()->CreateNewFile( filename ) };
 
@@ -835,7 +731,6 @@ namespace mikoto::project {
 
         file->Write( out.c_str() );
         // Only a successful write acknowledges these settings as saved.
-        mSerializedCameraSettings = cameraSettings;
         mSerializedRevision = GetRevision();
     }
 
@@ -922,7 +817,15 @@ namespace mikoto::project {
         }
 
         loaded.mExportSettings = ExportSettings::Deserialize( document["Export"], directory );
-        loaded.mSceneRendererSettings = ReadRendererSettings( document["Renderer"] );
+        loaded.mSceneRendererSettings = ParseRendererSettings( document["Renderer"] );
+
+        for ( const auto &entry: document ) {
+            const auto key{ entry.first.as<std::string>() };
+
+            if ( !IsProjectKey( { key.data(), key.size() } ) ) {
+                loaded.mSections.push_back( { .mName = key.c_str(), .mText = core::YamlParser::Write( entry.second ).c_str() } );
+            }
+        }
 
         // Commit only validated fields, so a
         // malformed project never partially replaces the current workspace.
@@ -941,12 +844,11 @@ namespace mikoto::project {
         project.mTagsAndLayers = eastl::move( loaded.mTagsAndLayers );
         project.mExportSettings = eastl::move( loaded.mExportSettings );
         project.mSceneRendererSettings = loaded.mSceneRendererSettings;
+        project.mSections = eastl::move( loaded.mSections );
 
         BumpRevision();
 
         mSerializedRevision = GetRevision();
-        mSerializedCameraSettings.clear();
-        mMainCamera = nullptr;
     }
 
     auto Project::Serialize( filesystem::FileHandle file ) const -> void {
@@ -1150,7 +1052,7 @@ namespace mikoto::project {
         const auto scripts{ GetScriptProjectPath() };
 
         // The project remains editable; only this machine-specific SDK reference
-        // is regenerated so moving the editor does not leave a stale HintPath.
+        // is regenerated, so that no stale HintPath stays when the engine is moved.
         const filesystem::Path properties{ scripts.GetPathTyped<std::filesystem::path>().parent_path() / "Mikoto.ScriptCore.generated.props" };
         const auto assembly{ xml( scriptCore.GetAbsolute() ) };
         const auto templateDirectory{ scriptCore.GetPathTyped<std::filesystem::path>().parent_path() };
@@ -1172,7 +1074,7 @@ namespace mikoto::project {
 #else
         constexpr auto architecture{ "x64" };
 #endif
-        // Scripts execute inside the native editor, so their target must match
+        // Scripts run inside the program that loads them, so their target must match
         // its architecture. Keep this in regenerated properties so existing
         // game projects receive the fix without rewriting their .csproj files.
         auto propertiesText{ loadTemplate( "Mikoto.ScriptCore.generated.props.in" ) };
@@ -1220,7 +1122,7 @@ namespace mikoto::project {
 
         // View options belong to one view ( overlays, output selection ), not to the project.
         settings.mView = {};
-        // Compare the fields written by WriteRendererSettings, excluding transient
+        // Compare the fields written by EmitRendererSettings, excluding transient
         // renderer diagnostics. Reapplying unchanged settings must not dirty a project.
         const auto persistentFields{ []( const graphics::SceneRenderSettings &value ) {
             return std::tie( value.mQuality, value.mShadingPath, value.mTemporalAntiAliasing, value.mMotionBlur, value.mOutlinesEnabled, value.mGlintsSoftened, value.mSharedLightEnabled,
@@ -1244,8 +1146,7 @@ namespace mikoto::project {
                 value.mBloom.mMethod, value.mBloom.mSpread, value.mBloom.mThreshold, value.mBloom.mIntensity,
                 value.mBloom.mScatter, value.mBloom.mRadius, value.mChromaticAberration.mEnabled,
                 value.mChromaticAberration.mIntensity, value.mChromaticAberration.mStartOffset,
-                value.mVisualizeCascades, value.mSelectionOutlineWidth, value.mSelectionOutlineFade, value.mSelectionOutlineColor,
-                value.mVisualizeFrustum, value.mScreenSpaceReflections, value.mClouds, value.mInfiniteGrid,
+                value.mVisualizeCascades, value.mVisualizeFrustum, value.mScreenSpaceReflections, value.mClouds,
                 value.mTransparency.mMethod, value.mTransparency.mCellSize, value.mTransparency.mSlices,
                 value.mTransparency.mMaxDistance, value.mTransparency.mColored,
                 value.mDenoiser.mDlssInputResolution, value.mDenoiser.mDlssPreset, value.mDenoiser.mFollowsClearSurfaces,

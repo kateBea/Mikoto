@@ -55,6 +55,9 @@ namespace mikoto::editor {
         auto SetVisible( bool isVisible ) -> void;
         MKT_NODISCARD auto IsVisible() const -> bool;
 
+        /** The open scripts stay open under their new names, with their changes. */
+        auto FollowRename( const FileRename &rename ) -> void;
+
         /** Closes every script without asking: what isn't saved is lost. */
         auto CloseAll() -> void;
 

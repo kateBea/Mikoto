@@ -28,6 +28,8 @@
 
 #include <Animation/Animator.hh>
 
+#include <Application/ViewGrid.hh>
+
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
@@ -129,6 +131,7 @@ namespace mikoto::editor {
     private:
         eastl::unique_ptr<scene::World> mWorld{};
         eastl::unique_ptr<graphics::ISceneRenderer> mRenderer{};
+        ViewGrid mGrid{};
         scene::SceneCamera mCamera{};
 
         PreviewLook mLook{};

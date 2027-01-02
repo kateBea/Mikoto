@@ -794,10 +794,8 @@ namespace mikoto::graphics {
         }
     }
 
-    static auto RegisterInfiniteGrid( PipelineContext &context ) -> void {
-        if ( IsAskedFor( context, SceneRendererFlagsBits::EnableEditorOverlays ) ) {
-            context.mState.mPostEffectsPasses.RegisterInfiniteGrid( context.mGraph );
-        }
+    static auto RegisterAfterToneMapping( PipelineContext &context ) -> void {
+        RegisterViewFeatures( context, ViewFeatureStage::eAfterToneMapping );
     }
 
     static auto RegisterDisplayEffects( PipelineContext &context ) -> void {
@@ -831,7 +829,7 @@ namespace mikoto::graphics {
     }
 
     // Over the final image, so atmosphere and fog cannot cover them: the scene's outlines, then
-    // the editor's selection.
+    // the view's own.
     static auto RegisterOutlines( PipelineContext &context ) -> void {
         const auto draw{ [&context]( OutlineModule &outlines ) {
             outlines.RegisterMasks( context.mGraph, context.GetMultisampling() );
@@ -840,12 +838,12 @@ namespace mikoto::graphics {
 
         draw( context.mState.mSceneOutlines );
 
-        if ( IsAskedFor( context, SceneRendererFlagsBits::EnableEditorOverlays ) ) {
-            draw( context.mState.mSelectionOutline );
+        if ( IsAskedFor( context, SceneRendererFlagsBits::EnableHighlights ) ) {
+            draw( context.mState.mHighlights );
         }
 
         if ( IsAskedFor( context, SceneRendererFlagsBits::EnablePicking ) ) {
-            context.mState.mMousePickingModule.RegisterDropHover( context.mGraph );
+            context.mState.mMousePickingModule.RegisterTint( context.mGraph );
         }
     }
 
@@ -965,7 +963,7 @@ namespace mikoto::graphics {
         RegisterRasterHdrEffects,
         RegisterTonemap,
         RegisterSmaa,
-        RegisterInfiniteGrid,
+        RegisterAfterToneMapping,
         RegisterDisplayEffects,
         RegisterDisplayPostProcess,
         RegisterImageBlit,
@@ -1026,7 +1024,7 @@ namespace mikoto::graphics {
         RegisterLensDrops,
         RegisterPathTracedHdrEffects,
         RegisterTonemap,
-        RegisterInfiniteGrid,
+        RegisterAfterToneMapping,
         RegisterDisplayEffects,
         RegisterDisplayPostProcess,
         PublishPathTracedOutput,
@@ -1093,7 +1091,7 @@ namespace mikoto::graphics {
         state.mPostEffectsPasses.Configure( key, settings.mAmbientOcclusion );
 
         state.mSceneOutlines.Configure( key );
-        state.mSelectionOutline.Configure( key );
+        state.mHighlights.Configure( key );
         state.mDebugPasses.Configure( key );
     }
 
@@ -1132,7 +1130,6 @@ namespace mikoto::graphics {
     };
 
     static constexpr core::cstr kWireframePass{ "WireframePass" };
-    static constexpr core::cstr kInfiniteGridPass{ "InfiniteGrid" };
     static constexpr core::cstr kPrefilterPass{ "PrefilterPass" };
     static constexpr core::cstr kIrradiancePass{ "IrradiancePass" };
 
@@ -1408,7 +1405,7 @@ namespace mikoto::graphics {
         state.mArmatureMeshesHidden = !frame.mShowsMeshes;
     }
 
-    // Interfaces, outlines and the editor's tools.
+    // Interfaces, outlines and debug drawing.
     static auto PrepareOverlays( WorldViewState &state, const ViewFrame &frame ) -> void {
         auto &graph{ *state.mFrameGraph };
         const auto &settings{ frame.mSettings };
@@ -1421,16 +1418,14 @@ namespace mikoto::graphics {
         state.mDebugPasses.Prepare( frame );
         state.mDebugOverlayModule.Prepare( frame );
 
-        // Outlines: the scene's own in every view, the selection where the editor names one.
+        // Outlines: the scene's in every view, and those this view asks for.
         state.mSceneOutlines.Prepare( frame );
         state.mSceneOutlines.GetSet().SetComponents( frame.mWorld );
-        state.mSelectionOutline.Prepare( frame );
-        state.mSelectionOutline.GetSet().SetSelection( frame.mWorld, view.mSelection,
-            { .mColor = settings.mSelectionOutlineColor, .mWidth = settings.mSelectionOutlineWidth, .mFade = settings.mSelectionOutlineFade } );
+        state.mHighlights.Prepare( frame );
+        state.mHighlights.GetSet().SetHighlights( frame.mWorld, view.mHighlights );
 
         // The wireframe pass serves both the overlay and the wireframe output.
         SetPassEnabled( graph, kWireframePass, frame.mFinalImage == FinalImageType::eWireframe || view.mWireframeOverlay );
-        SetPassEnabled( graph, kInfiniteGridPass, view.mInfiniteGrid );
         HideSurfaces( state, frame );
     }
 

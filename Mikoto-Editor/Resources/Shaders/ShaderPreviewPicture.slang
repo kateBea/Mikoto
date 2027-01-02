@@ -14,7 +14,7 @@
 
 // Copies a picture as it is.
 
-// Shows the texture that a compute shader wrote, whole and in the middle of the view ( the editor's shader preview ).
+// Shows the texture that a compute shader wrote, whole and in the middle of the view: the preview of the Shaders panel.
 
 #include "Mikoto.slang"
 

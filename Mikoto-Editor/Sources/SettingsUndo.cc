@@ -12,9 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <string>
+
 #include <Application/EditorState.hh>
+#include <Application/ProjectView.hh>
 #include <Application/SettingsUndo.hh>
 #include <Application/UndoHistory.hh>
+
+#include <Core/YamlParser.hh>
 
 #include <Memory/HeapAllocator.hh>
 
@@ -23,6 +28,9 @@
 #include <Text/LocalizationService.hh>
 
 namespace mikoto::editor {
+
+    static constexpr core::cstr kRendererKey{ "Renderer" };
+
     auto CaptureProjectSettings( const EditorState &state ) -> eastl::optional<eastl::string> {
         const memory::AllocationScope memoryOwner{ "Editor/Undo history" };
 
@@ -30,18 +38,28 @@ namespace mikoto::editor {
             return eastl::nullopt;
         }
 
-        return project::Project::CaptureEditorSettings( *state.mEditorCamera, state.mEditorRenderer->GetSettings() );
+        // Navigation moves these every frame; undo must never move the view.
+        auto camera{ WriteEditorCamera( *state.mEditorCamera ) };
+        camera.remove( "Position" );
+        camera.remove( "Direction" );
+        camera.remove( "OrbitDistance" );
+
+        yaml::Node document;
+        document[kEditorCameraSection] = camera;
+        document[kSceneViewSection] = WriteSceneViewStyle( state.mSceneViewStyle );
+        document[kRendererKey] = core::YamlParser::Parse( std::string{ project::Project::WriteRendererSettings( state.mEditorRenderer->GetSettings() ).c_str() } );
+        return eastl::string{ core::YamlParser::Write( document ).c_str() };
     }
 
-    static auto ApplyProjectSettings( EditorState &state, const eastl::string &text ) -> void {
+    auto ApplyProjectSettings( EditorState &state, const eastl::string &text ) -> void {
         if ( !state.mEditorCamera || !state.mEditorRenderer ) {
             return;
         }
 
-        // Renderer fields the project file does not save return to their defaults.
-        auto settings{ state.mEditorRenderer->GetSettings() };
-        project::Project::ApplyEditorSettings( text, *state.mEditorCamera, settings );
-        state.mEditorRenderer->ApplySettings( settings );
+        const auto document{ core::YamlParser::Parse( std::string{ text.c_str(), text.size() } ) };
+        ReadEditorCamera( document[kEditorCameraSection], *state.mEditorCamera );
+        state.mSceneViewStyle = ReadSceneViewStyle( document[kSceneViewSection] );
+        state.mEditorRenderer->ApplySettings( project::Project::ReadRendererSettings( core::YamlParser::Write( document[kRendererKey] ).c_str() ) );
     }
 
     auto RecordProjectSettings( EditorState &state, eastl::string before, eastl::string after ) -> void {

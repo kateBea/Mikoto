@@ -90,12 +90,8 @@ namespace mikoto::editor {
                         .SetName( "Particle Material Preview" )
                         .SetDevice( device )
                         .SetQuality( GetPreviewQuality() )
-                        .SetFlags( graphics::SceneRendererFlagsBits::EnableEditorOverlays )
+                        .AddFeature( mGrid.MakeFeature() )
                         .Build();
-
-        EditRendererSettings( *mRenderer, []( graphics::SceneRenderSettings &settings ) {
-            settings.mView.mInfiniteGrid = true;
-        } );
 
         mRenderer->Initialize();
     }
@@ -163,9 +159,7 @@ namespace mikoto::editor {
         mCamera.SetLook( look );
         mCamera.SetExposureSettings( scene::MakePreviewExposure( settings.mExposure ) );
 
-        EditRendererSettings( *mRenderer, [&settings]( graphics::SceneRenderSettings &rendererSettings ) {
-            rendererSettings.mView.mInfiniteGrid = settings.mInfiniteGrid;
-        } );
+        mGrid.SetShown( settings.mInfiniteGrid );
 
         if ( mGround != entt::null ) {
             mScene->GetRegistry().get<scene::TagComponent>( mGround ).SetActive( settings.mGround );

@@ -21,7 +21,7 @@
 [shader( "compute" )]
 [numthreads( 8, 8, 1 )]
 void FillBuffer( uint3 id : SV_DispatchThreadID ) {
-    const uint2 size = uint2( toy.size );
+    const uint2 size = uint2( iResolution.xy );
 
     if ( any( id.xy >= size ) ) {
         return;

@@ -100,7 +100,7 @@ namespace mikoto::graphics {
         for ( const auto& item: items ) {
             auto& canvas = *item.mCanvas;
             // Pointer capture survives leaving the game image. Hover must not
-            // leak through an editor window covering an otherwise visible UI.
+            // leak through a window covering an otherwise visible UI.
             if ( consumed || ( !allowNewPress && !canvas.HasPointerCapture() ) ) {
                 canvas.CancelPointer();
 

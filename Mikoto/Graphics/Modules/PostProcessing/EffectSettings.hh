@@ -319,30 +319,6 @@ namespace mikoto::graphics {
         MKT_NODISCARD auto operator==( const MotionBlurSettings & ) const -> bool = default;
     };
 
-    // =================================================
-    // The grid
-    // =================================================
-
-    /** Where the viewport's grid lies. */
-    enum class InfiniteGridPlane : core::u8 {
-        eGround, /**< X and Z */
-        eFront,  /**< X and Y, for flat games */
-    };
-
-    /** How the viewport's grid looks. */
-    struct InfiniteGridSettings {
-        core::f32 mCellSize{ 1.0f };
-        core::f32 mOpacity{ 1.0f };
-        core::f32 mLineWidth{ 1.0f };
-        core::f32 mAxisWidth{ 1.5f };
-
-        bool mShowXAxis{ true };
-        bool mShowYAxis{};
-        bool mShowZAxis{ true };
-
-        auto operator==( const InfiniteGridSettings & ) const -> bool = default;
-    };
-
 }// namespace mikoto::graphics
 
 #endif// MIKOTO_GRAPHICS_EFFECT_SETTINGS_HH

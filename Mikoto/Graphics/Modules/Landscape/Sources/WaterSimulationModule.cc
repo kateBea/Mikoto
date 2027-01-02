@@ -65,7 +65,7 @@ namespace mikoto::graphics {
     // =================================================
 
     // Camera follows the plane at its natural alignment, matching the shader's
-    // WaterRefractionFrame. No presentation or editor state belongs in this data.
+    // WaterRefractionFrame. No state of how it is shown belongs in this data.
     struct alignas( 16 ) WaterRefractionFrame {
         core::float4 mPlane{};
         CameraData mCamera{};

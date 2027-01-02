@@ -62,7 +62,7 @@ namespace mikoto::graphics {
         eGpuBound,   /**< Green. */
     };
 
-    /** The accents' colours, light enough for the overlay's dark panel and the editor's. */
+    /** The accents' colours, light enough for the overlay's dark panel. */
     inline constexpr core::float4 kInfoCpuBoundColor{ .45f, .68f, 1.0f, 1.0f };// Light blue.
     inline constexpr core::float4 kInfoGpuBoundColor{ .42f, .9f, .55f, 1.0f };// Light green.
 

@@ -700,7 +700,7 @@ namespace mikoto::graphics {
         }
 
         // Reject cycles before touching the hierarchy; input and drawing must
-        // always terminate even when an editor reparents a large subtree.
+        // always terminate even when a large subtree gets another parent.
         auto ancestor{ parent };
 
         for ( core::usize depth{}; ancestor; ++depth ) {

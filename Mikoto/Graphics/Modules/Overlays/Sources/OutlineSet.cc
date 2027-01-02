@@ -271,9 +271,6 @@ namespace mikoto::graphics {
     // Outlined actors
     // =================================================
 
-    // The one group a selection forms.
-    static constexpr core::u32 kSelectionGroup{ 1 };
-
     static auto PushChildren( const scene::Actor &actor, eastl::vector<core::u64> &pending ) -> void {
         for ( const auto child: actor.GetComponent<scene::RelationComponent>().GetChildren() ) {
             pending.push_back( child );
@@ -290,37 +287,46 @@ namespace mikoto::graphics {
         }
     }
 
-    auto OutlineSet::SetSelection( const scene::World *world, eastl::span<const core::u64> roots, const OutlineStyle &style ) -> void {
+    auto OutlineSet::SetHighlights( const scene::World *world, eastl::span<const ActorHighlight> highlights ) -> void {
         MKT_BEGIN_PROFILER();
 
         const auto revision{ world ? world->GetHierarchyRevision() : 0 };
-        const bool current{ mWorld == world && mHierarchyRevision == revision &&
-                            roots.size() == mRoots.size() && eastl::equal( roots.begin(), roots.end(), mRoots.begin() ) };
 
-        if ( current && !mStyles.empty() ) {
-            mStyles.front() = style;
+        if ( mWorld == world && mHierarchyRevision == revision &&
+             highlights.size() == mHighlights.size() && eastl::equal( highlights.begin(), highlights.end(), mHighlights.begin() ) ) {
             return;
         }
 
         Clear();
         mWorld = world;
         mHierarchyRevision = revision;
-        mRoots.assign( roots.begin(), roots.end() );
-        const auto styleIndex{ AddStyle( style ) };
+        mHighlights.assign( highlights.begin(), highlights.end() );
 
         if ( !world ) {
             return;
         }
 
-        mPending.assign( roots.begin(), roots.end() );
+        // 0 is the background.
+        core::u32 group{ 1 };
 
-        while ( !mPending.empty() ) {
-            const auto *actor{ world->FindByID( mPending.back() ) };
-            mPending.pop_back();
-
-            if ( actor && mItems.try_emplace( actor->Get(), Item{ .mGroup = kSelectionGroup, .mStyle = styleIndex } ).second ) {
-                PushChildren( *actor, mPending );
+        for ( const auto &highlight: mHighlights ) {
+            if ( highlight.mActors.empty() || group >= kMaxOutlineGroups ) {
+                continue;
             }
+
+            const auto style{ AddStyle( highlight.mStyle ) };
+            mPending = highlight.mActors;
+
+            while ( !mPending.empty() ) {
+                const auto *actor{ world->FindByID( mPending.back() ) };
+                mPending.pop_back();
+
+                if ( actor && mItems.try_emplace( actor->Get(), Item{ .mGroup = group, .mStyle = style } ).second ) {
+                    PushChildren( *actor, mPending );
+                }
+            }
+
+            ++group;
         }
 
         AddRenderParts( *world, mItems );
@@ -384,7 +390,7 @@ namespace mikoto::graphics {
     auto OutlineSet::Clear() -> void {
         mItems.clear();
         mStyles.clear();
-        mRoots.clear();
+        mHighlights.clear();
         mWorld = nullptr;
     }
 

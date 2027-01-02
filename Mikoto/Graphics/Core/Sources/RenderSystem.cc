@@ -79,6 +79,7 @@ namespace mikoto::graphics {
         mShaderLibrary->SetDevice( GetGpuDevice() );
 
         RegisterCrashTests();
+
         GetGpuDevice()->GetCrashDiagnostics().SetReportSection( "Engine", [this]( eastl::string &text ) {
             text += string::Format( "Frame: {}\nScene: {}\n", mFrameIndex, mReportedScene.empty() ? "(none)" : mReportedScene.c_str() );
         } );
@@ -314,14 +315,20 @@ namespace mikoto::graphics {
         mFrameDebugger = eastl::make_unique<FrameDebugger>( GetRequestedFrameDebugger() );
 
         // The device's textures and the graph's barriers have to agree on it.
-        const bool generalLayout{ mApi == rhi::GraphicsAPI::eVulkan && core::CVarRegistry::Get()->GetValue<bool>( "renderer.general_layout", false ) };
+        const bool generalLayout{ mApi == rhi::GraphicsAPI::eVulkan && 
+            core::CVarRegistry::Get()->GetValue<bool>( "renderer.general_layout", false ) };
+
         SetGeneralTextureLayout( generalLayout );
+        
         const auto features{ ReadRequestedFeatures() };
         const auto validation{ ReadValidationLevel() };
         const auto crashDiagnostics{ ReadCrashDiagnostics() };
 
         // Crash reports tell from its label which pass didn't end, in games too.
-        if ( crashDiagnostics != rhi::CrashDiagnosticsLevel::eOff || validation != rhi::ValidationLevel::eOff || mFrameDebugger->GetType() != FrameDebuggerType::eNone ) {
+        if ( crashDiagnostics != rhi::CrashDiagnosticsLevel::eOff || 
+            validation != rhi::ValidationLevel::eOff || 
+            mFrameDebugger->GetType() != FrameDebuggerType::eNone )
+        {
             mFrameGraphFlags |= FrameGraphFlagsBits::EnableDebugNames;
         }
 
@@ -348,7 +355,7 @@ namespace mikoto::graphics {
         return rhi::InferGpuDeviceType( core::CVarRegistry::Get()->GetValue<eastl::string>( "device_type", eastl::string{} ) );
     }
 
-    // The editor asks for "full"; a built game has no setting and gets the small report.
+    // An application may ask for "full"; without the setting, as in a built game, the report is small.
     auto RenderSystem::ReadCrashDiagnostics() const -> rhi::CrashDiagnosticsLevel {
         const auto setting{ core::CVarRegistry::Get()->GetValue<eastl::string>( "renderer.crash_diagnostics", eastl::string{ "basic" } ) };
 

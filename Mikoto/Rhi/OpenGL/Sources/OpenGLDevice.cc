@@ -265,9 +265,10 @@ namespace mikoto::rhi::opengl {
         }
     }
 
-    Device::Device( const rhi::GpuDeviceCreateInfo &info )
-        : mInfo{ info },
-          mCrashReporter{ info.mApi, info.mCrashDiagnostics } {
+    Device::Device( const ContextProvider &provider, const rhi::GpuDeviceCreateInfo &info )
+        : mContextProvider{ &provider },
+          mInfo{ info },
+          mCrashReporter{ provider.GetGraphicsApi(), provider.GetCrashDiagnosticsLevel() } {
     }
 
     auto Device::GetCrashDiagnostics() -> rhi::ICrashDiagnostics & {
@@ -292,32 +293,10 @@ namespace mikoto::rhi::opengl {
             MKT_CORE_LOGGER_WARN( "Requested ray tracing, mesh shaders or bindless descriptor tables whcih are not supported the current OGL version." );
         }
 
-        auto *context{ mInfo.mWindow ? mInfo.mWindow->GetOpenGLContext() : nullptr };
-
-        if ( !context || !context->MakeCurrent() ) {
-            MKT_THROW_RUNTIME_ERROR( "The OpenGL device requires a current window context." );
-        }
-
-        // Resolve functions through the context's window backend.
-        // https://wiki.libsdl.org/SDL3/SDL_GL_GetProcAddress
-        const auto version{ gladLoadGLUserPtr( []( void *user, const char *name ) -> GLADapiproc {
-            return static_cast<platform::IOpenGLWindowContext *>( user )->GetProcAddress( name );
-        },
-            context ) };
-
-        const bool isEs{ version && IsEsContext() };
-
-        if ( isEs ) {
-            LoadEsFunctions( *context );
-        }
-        else if ( !version || !GLAD_GL_VERSION_4_6 ) {
-            MKT_THROW_RUNTIME_ERROR( "An active OpenGL 4.6 core context is required." );
-        }
-
         // Capture context ownership and driver identity for all child resources.
         mState = eastl::make_shared<DeviceState>();
-        mState->mContext = context;
-        mState->mIsEs = isEs;
+        mState->mContext = mContextProvider->GetContext();
+        mState->mIsEs = mContextProvider->IsEs();
         mName = reinterpret_cast<const char *>( glGetString( GL_RENDERER ) );
         mVendor = reinterpret_cast<const char *>( glGetString( GL_VENDOR ) );
         mVersion = reinterpret_cast<const char *>( glGetString( GL_VERSION ) );
@@ -340,7 +319,6 @@ namespace mikoto::rhi::opengl {
             mQueues.push_back( eastl::move( queue ) );
         }
 
-        SetupDebugCallback();
         CheckError( "device initialization" );
 
         mInitialized = true;
@@ -844,36 +822,6 @@ namespace mikoto::rhi::opengl {
         return ( mInfo.mFeatureSupportFlags & requestFlags ) == requestFlags;
     }
 
-    auto Device::SetupDebugCallback() -> void {
-        if ( mInfo.mValidation == rhi::ValidationLevel::eOff ) {
-            return;
-        }
-
-        glEnable( GL_DEBUG_OUTPUT );
-        glEnable( GL_DEBUG_OUTPUT_SYNCHRONOUS );
-
-        // https://registry.khronos.org/OpenGL-Refpages/gl4/html/glDebugMessageCallback.xhtml
-        glDebugMessageCallback( []( GLenum, GLenum, GLuint, GLenum severity, GLsizei, const GLchar *message, const void * ) {
-            switch ( severity ) {
-                case GL_DEBUG_SEVERITY_HIGH:
-                    MKT_CORE_LOGGER_ERROR( "OpenGL Error: {}", message );
-                    break;
-                case GL_DEBUG_SEVERITY_MEDIUM:
-                    MKT_CORE_LOGGER_WARN( "OpenGL Warn: {}", message );
-                    break;
-                case GL_DEBUG_SEVERITY_LOW:
-                    MKT_CORE_LOGGER_INFO( "OpenGL Info: {}", message );
-                    break;
-                default:
-                    MKT_CORE_LOGGER_DEBUG( "OpenGL Debug: {}", message );
-                    break;
-            }
-        }, nullptr );
-
-        // https://registry.khronos.org/OpenGL-Refpages/gl4/html/glDebugMessageControl.xhtml
-        glDebugMessageControl( GL_DONT_CARE, GL_DONT_CARE, GL_DONT_CARE, 0, nullptr, GL_TRUE );
-    }
-
     auto Device::GetLifetimes() -> rhi::ResourceLifetimes * {
         // The destructors leave the GL names to the context's thread ( DeviceState::Collect ).
         return nullptr;
@@ -906,11 +854,11 @@ namespace mikoto::rhi::opengl {
     }
 
     auto Device::IsGraphicsApi( rhi::GraphicsAPI api ) const -> bool {
-        return api == mInfo.mApi;
+        return api == GetGraphicsApi();
     }
 
     auto Device::GetGraphicsApi() const -> rhi::GraphicsAPI {
-        return mInfo.mApi;
+        return mContextProvider->GetGraphicsApi();
     }
 
     auto Device::GetDeviceName() const -> eastl::string_view {

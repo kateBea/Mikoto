@@ -510,8 +510,6 @@ namespace mikoto::graphics {
         mCortaoSettings = settings.mAmbientOcclusion.mCortao;
         mSsaoSettings = settings.mAmbientOcclusion.mSsao;
         mBloomSettings = BloomSettings{ settings.mBloom, settings.mQuality.mBloom };
-        mInfiniteGrid = settings.mInfiniteGrid;
-        mInfiniteGridPlane = settings.mView.mInfiniteGridPlane;
 
         Prepare( blackboard );
     }
@@ -529,102 +527,6 @@ namespace mikoto::graphics {
     auto PostEffectsPass::SetEnableBloom( bool value ) -> void {
         MKT_BEGIN_PROFILER();
         mBloomSettings.mEnabled = value;
-    }
-
-    auto PostEffectsPass::RegisterInfiniteGrid( FrameGraph& graph ) -> void {
-        MKT_BEGIN_PROFILER_NAMED();
-
-        auto& info{ graph.GetOrCreate<PostProcessModuleInfo>() };
-
-        auto pipelineBuilder{ FGPipelineDescription{}
-            .SetName( "InfiniteGrid_Pipeline" )
-            .SetPipelineType( rhi::PipelineType::eGraphics )
-            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
-            .SetPolygonMode( rhi::PolygonMode::eFill )
-            .SetDepthTest( true )
-            .SetDepthWrite( false )
-            .SetBlendEnable( true )
-            .SetDepthFormat( rhi::Format::eD32 )
-            .AddColorFormat( rhi::Format::eRGBA8_UNORM )
-            .PushShader( "InfiniteGrid_Vert.slang", FGStageType::eVertex )
-            .PushShader( "InfiniteGrid_Frag.slang", FGStageType::ePixel ) };
-        info.mInfiniteGridPipeline = graph.Create( pipelineBuilder );
-
-        const auto& cameraData{ graph.GetData<CameraModuleInfo>() };
-        const auto& finalCompData{ graph.GetData<GeomShadingModuleInfo>() };
-        const auto& prePassData{ graph.GetData<PrepassModuleInfo>() };
-
-        graph.AddTask( FGTask::Raster( "InfiniteGrid", kDebugPassGroup )
-            .Reads( cameraData.mCameraData )
-            .DepthAttachment( prePassData.mPrepassDepthTarget, FGResourceAccess::eRead )
-            .ColorAttachment( finalCompData.mTonemapColor )
-            .Executes( [this]( RasterContext& ctx, core::Blackboard& b ) {
-                const auto& cameraData{ b.Get<CameraModuleInfo>() };
-                const auto& prePassData{ b.Get<PrepassModuleInfo>() };
-                const auto& finalCompData{ b.Get<GeomShadingModuleInfo>() };
-                const auto& postProcessData{ b.Get<PostProcessModuleInfo>() };
-
-                const auto dimensions{ InferDimensions( mResolution ) };
-                const auto graphicsState{ RenderBeginDescription{}
-                    .SetRenderArea( rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
-                    .AddDepthTarget( prePassData.mPrepassDepthTarget, rhi::LoadOp::eLoad )
-                    .AddRenderTarget( finalCompData.mTonemapColor, rhi::kColorGreen, rhi::LoadOp::eLoad ) };
-                ctx.BeginRender( graphicsState );
-
-                struct DrawParams {
-                    core::u32 mCameraBufferID{};
-                    core::u32 mOriginBits[3]{};// The world origin as float bits ( GridDrawParams::mCamera.yzw ).
-                    core::float4 mMinorColor{ 0.45f, 0.45f, 0.45f, 0.35f };
-                    core::float4 mMajorColor{ 0.55f, 0.55f, 0.55f, 0.55f };
-                    core::float4 mXAxisColor{ 0.9f, 0.12f, 0.10f, 1.0f };
-                    core::float4 mZAxisColor{ 0.12f, 0.35f, 0.95f, 1.0f };
-                    core::float4 mWidths{};
-                    core::float4 mYAxisColor{ 0.12f, 0.8f, 0.22f, 1.0f };
-                    core::float4 mGrid{};// Cell size, opacity, vertical-axis draw, on X and Y instead of X and Z.
-                } params{
-                    .mCameraBufferID = ctx.GetSRV( cameraData.mCameraData )
-                };
-
-                params.mWidths = { mInfiniteGrid.mLineWidth, mInfiniteGrid.mLineWidth * 1.3f,
-                    mInfiniteGrid.mAxisWidth, mInfiniteGrid.mAxisWidth };
-                const bool isFront{ mInfiniteGridPlane == InfiniteGridPlane::eFront };
-                params.mGrid = { mInfiniteGrid.mCellSize, mInfiniteGrid.mOpacity, 0.0f, isFront ? 1.0f : 0.0f };
-                params.mXAxisColor.a = mInfiniteGrid.mShowXAxis ? 1.0f : 0.0f;
-
-                // The line that runs up the picture is the Y axis there.
-                if ( isFront ) {
-                    params.mZAxisColor = params.mYAxisColor;
-                }
-
-                params.mZAxisColor.a = mInfiniteGrid.mShowZAxis ? 1.0f : 0.0f;
-
-                // The grid is drawn in the world's origin-relative space. Its plane,
-                // axes and lines belong to absolute coordinates, so the shader needs the origin.
-                // A multiple of World::kOriginGrid, it is exact in float.
-                const core::float3 origin{ mScene ? core::float3{ mScene->GetOrigin() } : core::float3{ 0.0f } };
-
-                for ( core::i32 axis{}; axis < 3; ++axis ) {
-                    params.mOriginBits[axis] = std::bit_cast<core::u32>( origin[axis] );
-                }
-
-                ctx.SetParameters( params );
-
-                ctx.SetViewport( rhi::ViewportState{}
-                    .AddViewportAndScissorRect( rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
-
-                ctx.Bind( postProcessData.mInfiniteGridPipeline );
-                ctx.Draw( 3 );
-
-                // The vertical axis has its own depth. A second draw in the same
-                // pass lets scene geometry occlude it independently of the XZ plane.
-                if ( mInfiniteGrid.mShowYAxis && !isFront ) {
-                    params.mGrid.z = 1.0f;
-                    ctx.SetParameters( params );
-                    ctx.Draw( 3 );
-                }
-
-                ctx.EndRender();
-            } ) );
     }
 
     auto PostEffectsPass::Configure( const RenderGraphKey &key, const AmbientOcclusionSettings &occlusion ) -> void {
@@ -1653,7 +1555,7 @@ namespace mikoto::graphics {
             } ) );
         }
 
-        // The measured brightness for the editor, a few frames late. Nothing in the graph reads the copy.
+        // The measured brightness for the CPU, a few frames late. Nothing in the graph reads the copy.
         graph.AddTask( FGTask::Transfer( "Exposure_Copy", kPassGroup )
             .CopySource( info.mExposureHistory )
             .CopyDestination( info.mExposureReadback )

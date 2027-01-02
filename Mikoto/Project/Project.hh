@@ -44,13 +44,8 @@
 #include <Rhi/Types.hh>
 
 #include <Scene/World.hh>
-#include <Scene/Camera.hh>
 #include <Scene/SceneManager.hh>
 #include <Scene/TagsAndLayers.hh>
-
-namespace mikoto::scene {
-    class SceneCamera;
-}
 
 namespace mikoto::project {
 
@@ -76,7 +71,7 @@ namespace mikoto::project {
 
         auto SetPhysicsStepRate( core::u32 stepsPerSecond ) -> void;
 
-        /** What the project and its exported game run with. Empty leaves it to the editor's preferences, and a game to Vulkan. */
+        /** What the project and its exported game run with. Empty leaves it to the application, and a game to Vulkan. */
         auto SetGraphicsApi( eastl::optional<rhi::GraphicsAPI> api ) -> void;
 
         /** The input actions scripts and the game UI read ( Project Settings ). */
@@ -108,10 +103,11 @@ namespace mikoto::project {
 
         auto SetSceneRendererSettings( graphics::SceneRenderSettings settings ) -> void;
 
-        auto SetMainCamera( const scene::Camera *camera ) -> void;
-
-        /** Reads the editor camera's place and lens from the project's file. */
-        auto RestoreMainCamera( scene::Camera &camera ) const -> void;
+        /**
+         * Keeps something of an application in the project's file, as YAML under a name of its own. The engine
+         * doesn't read it, and sections it doesn't know stay as they are.
+         */
+        auto SetSection( eastl::string_view name, eastl::string_view text ) -> void;
 
         auto Deserialize( const filesystem::Path& filename ) -> void override;
         auto Serialize( const filesystem::Path& filename ) const -> void override;
@@ -149,15 +145,19 @@ namespace mikoto::project {
         MKT_NODISCARD auto GetAssetsDirectory() const -> const filesystem::Path&;
         MKT_NODISCARD auto GetSceneRendererSettings() const -> const graphics::SceneRenderSettings&;
 
-        /**
-         * The editor camera's settings and the renderer settings, written as the project file
-         * writes them, as text. For editor undo: snapshots compare as text and ApplyEditorSettings
-         * restores one. The camera's pose and orbit distance follow navigation and are left out.
-         */
-        MKT_NODISCARD static auto CaptureEditorSettings( const scene::SceneCamera &camera, const graphics::SceneRenderSettings &settings ) -> eastl::string;
+        /** What an application keeps in the project's file; empty without it. */
+        MKT_NODISCARD auto GetSection( eastl::string_view name ) const -> eastl::string_view;
 
-        /** Applies a project file's camera and renderer settings, for undo. */
-        static auto ApplyEditorSettings( eastl::string_view text, scene::SceneCamera &camera, graphics::SceneRenderSettings &settings ) -> void;
+        /** Renderer settings as the project's file writes them, and back. */
+        MKT_NODISCARD static auto WriteRendererSettings( const graphics::SceneRenderSettings &settings ) -> eastl::string;
+        MKT_NODISCARD static auto ReadRendererSettings( eastl::string_view text ) -> graphics::SceneRenderSettings;
+
+    private:
+        /** A key of the file that isn't the engine's, and its value as YAML. */
+        struct Section {
+            eastl::string mName{};
+            eastl::string mText{};
+        };
 
     private:
         eastl::string mName{};
@@ -177,11 +177,10 @@ namespace mikoto::project {
         scene::TagsAndLayers mTagsAndLayers{ scene::MakeDefaultTagsAndLayers() };
         ExportSettings mExportSettings{};
 
-        const scene::Camera* mMainCamera{};
         graphics::SceneRenderSettings mSceneRendererSettings{};
+        eastl::vector<Section> mSections{};
 
         mutable Revision mSerializedRevision{};
-        mutable eastl::string mSerializedCameraSettings{};
     };
 
     using ProjectHandle = core::Ref<Project>;

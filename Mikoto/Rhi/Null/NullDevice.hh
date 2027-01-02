@@ -19,10 +19,31 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <Rhi/ContextProvider.hh>
 #include <Rhi/CrashReporter.hh>
 #include <Rhi/GpuDevice.hh>
 
 namespace mikoto::rhi::null {
+
+    /** There is no API behind it, so there is nothing to keep. */
+    class ContextProvider final : public IContextProvider {
+    public:
+        explicit ContextProvider( const ContextProviderCreateInfo& createInfo );
+
+        auto Initialize() -> void override;
+        auto Shutdown() -> void override;
+
+        MKT_NODISCARD auto CreateDevice( const GpuDeviceCreateInfo& createInfo ) -> eastl::unique_ptr<IGpuDevice> override;
+
+        MKT_NODISCARD auto GetGraphicsApi() const -> GraphicsAPI override;
+        MKT_NODISCARD auto GetValidationLevel() const -> ValidationLevel override;
+        MKT_NODISCARD auto GetCrashDiagnosticsLevel() const -> CrashDiagnosticsLevel override;
+
+        ~ContextProvider() override = default;
+
+    private:
+        GraphicsAPI mApi{};
+    };
 
     /**
      * A device for machines without a GPU Device, such as a dedicated server: models, textures and scenes
@@ -31,7 +52,7 @@ namespace mikoto::rhi::null {
      */
     class Device final : public IGpuDevice {
     public:
-        explicit Device( const GpuDeviceCreateInfo &description );
+        explicit Device( const ContextProvider& provider );
 
         auto Initialize() -> void override;
         auto Shutdown() -> void override;

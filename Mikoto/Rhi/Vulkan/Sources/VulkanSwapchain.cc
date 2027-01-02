@@ -31,7 +31,7 @@
 
 #include <Rhi/Vulkan/VulkanDevice.hh>
 #include <Rhi/Vulkan/VulkanHelpers.hh>
-#include <Rhi/Vulkan/VulkanInstance.hh>
+#include <Rhi/Vulkan/VulkanContextProvider.hh>
 #include <Rhi/Vulkan/VulkanSwapchain.hh>
 
 namespace mikoto::rhi::vulkan {
@@ -80,7 +80,7 @@ namespace mikoto::rhi::vulkan {
         auto* device{ core::checked_cast<Device*>( mDevice ) };
         const auto physicalDevice{ device->GetPhysicalDevice()->mPhysicalDevice };
 
-        MKT_VK_CHECK( platform::CreateWindowVulkanSurface( *mDescription.mWindow, device->GetInstance().mInstance, &mSurface ) );
+        MKT_VK_CHECK( platform::CreateWindowVulkanSurface( *mDescription.mWindow, device->GetContextProvider().GetInstance(), &mSurface ) );
 
         mPresentQueue = core::checked_cast<Queue*>( device->GetQueue( QueueType::ePresent ) );
         VkBool32 supported{ VK_FALSE };
@@ -143,7 +143,7 @@ namespace mikoto::rhi::vulkan {
         ReleaseRetiredSwapchains( kForever );
 
         if ( mSurface != VK_NULL_HANDLE ) {
-            vkDestroySurfaceKHR( device->GetInstance().mInstance, mSurface, nullptr );
+            vkDestroySurfaceKHR( device->GetContextProvider().GetInstance(), mSurface, nullptr );
             mSurface = VK_NULL_HANDLE;
         }
 

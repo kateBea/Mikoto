@@ -393,7 +393,7 @@ namespace mikoto::graphics {
 
     /** A generation request owns its immutable settings and eventual image.
      * Readback completes on the render thread. Holding this request in the callback
-     * avoids accessing a removed entity or replacing newer editor settings.
+     * avoids accessing a removed entity or replacing newer settings.
      */
     class TerrainNoiseGeneration : public core::RevisionTracked {
     public:

@@ -225,15 +225,14 @@ namespace mikoto::rhi::vulkan {
         return missing;
     }
 
-    Device::Device( const rhi::GpuDeviceCreateInfo &createInfo )
-        : mApi{ createInfo.mApi },
-          mValidation{ createInfo.mValidation },
-          mFramesInFlight{ createInfo.mFramesInFlight },
+    Device::Device( const ContextProvider &provider, const rhi::GpuDeviceCreateInfo &createInfo )
+        : mFramesInFlight{ createInfo.mFramesInFlight },
           mGeneralTextureLayout{ createInfo.mGeneralTextureLayout },
           mDeviceType{ createInfo.mDeviceType },
           mRequestedFeatures{ createInfo.mFeatureSupportFlags },
           mOptionalFeatures{ createInfo.mOptionalFeatures },
-          mCrashReporter{ createInfo.mApi, createInfo.mCrashDiagnostics } {
+          mContextProvider{ MKT_ADDRESSOF( provider ) },
+          mCrashReporter{ provider.GetGraphicsApi(), provider.GetCrashDiagnosticsLevel() } {
     }
 
     auto Device::GetCrashDiagnostics() -> rhi::ICrashDiagnostics & {
@@ -254,7 +253,7 @@ namespace mikoto::rhi::vulkan {
     }
 
     auto Device::GetGraphicsApi() const -> rhi::GraphicsAPI {
-        return mApi;
+        return mContextProvider->GetGraphicsApi();
     }
 
     auto Device::IsInitialized() const -> bool {
@@ -262,7 +261,7 @@ namespace mikoto::rhi::vulkan {
     }
 
     auto Device::IsGraphicsApi( rhi::GraphicsAPI api ) const -> bool {
-        return mApi == api;
+        return GetGraphicsApi() == api;
     }
 
     auto Device::IsFeatureSupported( GpuFeatureSupportFlags supportFlags ) const -> bool {
@@ -292,19 +291,15 @@ namespace mikoto::rhi::vulkan {
     auto Device::Initialize() -> void {
         MKT_CORE_LOGGER_INFO( "VulkanDevice::Init - Initializing Vulkan Device." );
 
-        // TODO: This is fine for now as there's only once device,
-        // might consider making this static in case multiple devices are to be used, there is no 
-        // need for more than one instance per APP, or at least I cannot think of one for my use case.
-        InitInstance();
-
         // Request for support for WSI
         if ( IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::WindowPresentation ) ) {
             mExtensions.emplace_back( VK_KHR_SWAPCHAIN_EXTENSION_NAME );
         }
 
         // Choose primary physical device
+        const auto physicalDevices{ mContextProvider->GetPhysicalDevices() };
         const auto findDevice{ [&]( rhi::GpuDeviceType type ) {
-            return std::ranges::find_if( mInstance->mPhysicalDevices, [&]( const PhysicalDevice &candidate ) {
+            return std::ranges::find_if( physicalDevices, [&]( const PhysicalDevice &candidate ) {
                 return ( 
                     type == rhi::GpuDeviceType::eInvalid || 
                     GetGpuDeviceType( type ) == candidate.mProperties.deviceType ) && 
@@ -315,12 +310,11 @@ namespace mikoto::rhi::vulkan {
         const bool hasPreference{ mDeviceType != rhi::GpuDeviceType::eInvalid };
         auto pdIt{ findDevice( hasPreference ? mDeviceType : rhi::GpuDeviceType::eDiscrete ) };
 
-        if ( !hasPreference && pdIt == mInstance->mPhysicalDevices.end() ) {
+        if ( !hasPreference && pdIt == physicalDevices.end() ) {
             pdIt = findDevice( rhi::GpuDeviceType::eInvalid );
         }
 
-        if ( pdIt != mInstance->mPhysicalDevices.end() ) {
-            // Once initialized the instance, the physical devices list never mutates
+        if ( pdIt != physicalDevices.end() ) {
             mPhysicalDevice = MKT_ADDRESSOF( *pdIt );
             mSupportedFeatures = mPhysicalDevice->GetSupportedFeatures();
             mRequestedFeatures &= mSupportedFeatures | ~mOptionalFeatures;
@@ -354,31 +348,9 @@ namespace mikoto::rhi::vulkan {
         InitPipelineCache();
         InitDummyResources();
 
-        StartDlss( mDlssContext, mInstance->mInstance, mPhysicalDevice->mPhysicalDevice, mLogicalDevice, mDlssExtensionsReady );
+        StartDlss( mDlssContext, mContextProvider->GetInstance(), mPhysicalDevice->mPhysicalDevice, mLogicalDevice, mDlssExtensionsReady );
         mIsInitialized = true;
         mDescriptorHeap.Initialize();
-    }
-
-    auto Device::InitInstance() -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( volkInitialize() != VK_SUCCESS ) {
-            MKT_THROW_RUNTIME_ERROR( "No Vulkan loader found." );
-        }
-
-        if ( mValidation != rhi::ValidationLevel::eOff ) {
-            MKT_CORE_LOGGER_INFO( "Vulkan validation: {}.", mValidation == rhi::ValidationLevel::eGpuAssisted ? "GPU-assisted" : "core" );
-        }
-
-        mInstance = InstanceBuilder{}
-            .SetAppName( "Mikoto Application" )
-            .SetEngineName( "Mikoto Vulkan Engine" )
-            .SetAppVersion( 1, 0, 0 )
-            .SetEngineVersion( 1, 0, 0 )
-            .SetApiVersion( kVersionMajor, kVersionMinor, kVersionPatch )
-            .SetValidationLevel( mValidation )
-            .QueryWindowExtensions( IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::WindowPresentation ) )
-            .Build();
     }
 
     auto Device::Shutdown() -> void {
@@ -407,7 +379,9 @@ namespace mikoto::rhi::vulkan {
 
         mCrashReporter.WaitForReport();
         mDescriptorHeap.Shutdown();
+
         DestroyDummyResources();
+        
         mLifetimes.Clear();
 
         // Avoid further driver queries/cache writes against the lost device.
@@ -439,8 +413,6 @@ namespace mikoto::rhi::vulkan {
 
         // Destroy the device
         vkDestroyDevice( mLogicalDevice, nullptr );
-
-        mInstance.reset();
         mIsInitialized = false;
     }
 
@@ -1215,8 +1187,8 @@ namespace mikoto::rhi::vulkan {
         }
     }
 
-    auto Device::GetInstance() const -> const Instance & {
-        return *mInstance;
+    auto Device::GetContextProvider() const -> const ContextProvider & {
+        return *mContextProvider;
     }
 
     auto Device::IsDeviceLost() const noexcept -> bool {
@@ -1637,7 +1609,7 @@ namespace mikoto::rhi::vulkan {
             }
 
             std::vector<const char *> extensions{};
-            vkoidn::getRequiredDeviceExtensions( mInstance->mInstance, physicalDevice.mPhysicalDevice, vkGetInstanceProcAddr, extensions );
+            vkoidn::getRequiredDeviceExtensions( mContextProvider->GetInstance(), physicalDevice.mPhysicalDevice, vkGetInstanceProcAddr, extensions );
             for ( const auto *extension: extensions ) {
                 if ( !cooperative && std::strcmp( extension, VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME ) == 0 ) {
                     continue;
@@ -1664,8 +1636,8 @@ namespace mikoto::rhi::vulkan {
 
         // These extensions must be enabled at device creation. Feature startup
         // itself is deferred to the device-owned NGX worker, shared by all views.
-        const auto dlss{ GetDlssDeviceExtensions( mInstance->mInstance, mPhysicalDevice->mPhysicalDevice ) };
-        mDlssExtensionsReady = mInstance->mDlssExtensionsReady && dlss.mAvailable &&
+        const auto dlss{ GetDlssDeviceExtensions( mContextProvider->GetInstance(), mPhysicalDevice->mPhysicalDevice ) };
+        mDlssExtensionsReady = mContextProvider->AreDlssExtensionsEnabled() && dlss.mAvailable &&
             std::ranges::all_of( dlss.mNames, [this]( const auto &extension ) {
                 return mPhysicalDevice->IsExtensionAvailable( extension.c_str() );
             } );

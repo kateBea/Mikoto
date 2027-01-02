@@ -35,16 +35,32 @@ struct ToyInputs {
 };
 MKT_SHADER_PARAMETERS( ToyInputs, toy );
 
+// The demo's script sets all of them. Without it, as in the editor's Shaders panel, there is no date, and the engine's own
+// time and sizes take their place.
+bool HasToyScript() {
+    return toy.date.x > 0;
+}
+
 // The size of the picture in pixels.
 float3 GetToyResolution() {
-    return float3( toy.size.x > 0 ? toy.size : float2( GetViewSize() ), 1 );
+#if defined( TOY_BUFFER )
+    return float3( HasToyScript() ? toy.size : float2( toy.result.GetSize() ), 1 );
+#else
+    return float3( GetViewSize(), 1 );
+#endif
+}
+
+float4 GetToyClock() {
+    const float delta = GetDeltaTime();
+    const float frame = GetTime() > 0 ? GetFrameIndex() : 0; // The engine's has counted since it started.
+    return HasToyScript() ? toy.clock : float4( GetTime(), delta, frame, delta > 0 ? 1 / delta : 0 );
 }
 
 #define iResolution GetToyResolution()
-#define iTime toy.clock.x
-#define iTimeDelta toy.clock.y
-#define iFrame int( toy.clock.z )
-#define iFrameRate toy.clock.w
+#define iTime GetToyClock().x
+#define iTimeDelta GetToyClock().y
+#define iFrame int( GetToyClock().z )
+#define iFrameRate GetToyClock().w
 
 // xy is where the mouse was while its button was down. zw is where it was pressed; z is negative once it is let go, and w
 // is only positive in the frame in which it is pressed.

@@ -2000,8 +2000,20 @@ namespace mikoto::editor {
                 CreateNewAsset( mNewFileType, assetPath );
             }
             else {
+                // What has the file open goes along, also when the new name is undone.
+                const auto follow{ [this, refresh, source, target] {
+                    const filesystem::Path before{ source };
+                    const filesystem::Path after{ target };
+                    const bool isRenamed{ after.Exists() };
+                    const FileRename rename{ isRenamed ? before : after, isRenamed ? after : before };
+                    mEditorState->mOpen.mScriptRename.Request( rename );
+                    mEditorState->mOpen.mShaderRename.Request( rename );
+                    refresh();
+                } };
+
                 std::filesystem::rename( source, target );
-                mEditorState->mUndo.Push( *mEditorState, label( "undo_rename_file", target ), eastl::make_unique<MoveFileCommand>( source, target, refresh ) );
+                follow();
+                mEditorState->mUndo.Push( *mEditorState, label( "undo_rename_file", target ), eastl::make_unique<MoveFileCommand>( source, target, follow ) );
             }
 
             // A creation is a move out of the trash: its undo moves the new item into the trash.

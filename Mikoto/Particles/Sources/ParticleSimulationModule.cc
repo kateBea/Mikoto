@@ -177,6 +177,8 @@ namespace mikoto::particles {
             case ViewFeatureStage::eAfterDepthOfField:
                 RegisterAfterDepthOfField( graph );
                 break;
+            case ViewFeatureStage::eAfterToneMapping:
+                break;
         }
     }
 

@@ -149,6 +149,14 @@ namespace mikoto::graphics {
         auto operator==( const OutlineStyle &other ) const -> bool = default;
     };
 
+    /** Actors with one outline around all of them and everything below them. */
+    struct ActorHighlight {
+        eastl::vector<core::u64> mActors{}; /**< by GUID */
+        OutlineStyle mStyle{};
+
+        auto operator==( const ActorHighlight &other ) const -> bool = default;
+    };
+
     /**
      * The actors one outline pass draws around, and how. Actors of one group share a single
      * outline around all of them; where two groups touch, the higher group's line is drawn
@@ -162,8 +170,8 @@ namespace mikoto::graphics {
             core::u32 mStyle{}; /**< index in GetStyles() */
         };
 
-        /** The actors @p roots and everything below them as one group: the editor's selection. */
-        auto SetSelection( const scene::World *world, eastl::span<const core::u64> roots, const OutlineStyle &style ) -> void;
+        /** Each of @p highlights as a group of its own. An actor in several belongs to the first. */
+        auto SetHighlights( const scene::World *world, eastl::span<const ActorHighlight> highlights ) -> void;
 
         /** Every active OutlineComponent of @p world. One on an actor covers the actors below it,
          * except those with an OutlineComponent of their own.
@@ -190,10 +198,10 @@ namespace mikoto::graphics {
         ankerl::unordered_dense::map<entt::entity, Item> mItems{};
         eastl::vector<OutlineStyle> mStyles{};
 
-        // What the selection was gathered from; the walk runs again only when it changes.
+        // What the highlights were gathered from; the walk runs again only when it changes.
         const scene::World *mWorld{};
         core::u64 mHierarchyRevision{};
-        eastl::vector<core::u64> mRoots{};
+        eastl::vector<ActorHighlight> mHighlights{};
 
         // Scratch, kept to avoid allocating every frame.
         eastl::vector<core::u64> mPending{};

@@ -49,27 +49,28 @@ namespace mikoto::graphics {
     // Lines
     // =================================================
 
-    /** An end of a line. */
+    // An end of a line.
     struct DebugVertex {
-        /** In the world; w is the line's width, in line widths of the view. */
+        // In the world, w is the line's width, in line widths of the view.
         core::float4 mPosition{ 0.0f, 0.0f, 0.0f, 1.0f };
+
         core::float4 mColor{};
     };
 
-    /** A line in the world. */
+    // A line in the world.
     struct DebugLine {
         DebugVertex mFrom{};
         DebugVertex mTo{};
     };
 
-    /** What is drawn of the wind. */
+    // What is drawn of the wind.
     enum class WindDebugView : core::u8 {
         eDisabled,
         eBounds,
         eBoundsAndVelocity
     };
 
-    /** Which helpers the viewport draws, such as bounds, light ranges and camera frustums. */
+    // Which helpers the viewport draws, such as bounds, light ranges and camera frustums.
     struct SceneVolumeSettings {
         bool mShowBounds{};
         WindDebugView mWindDebugView{ WindDebugView::eDisabled };
@@ -79,10 +80,10 @@ namespace mikoto::graphics {
         bool mShowPointLightRanges{};
         bool mShowSpotLightRanges{};
 
-        /** Every audio listener; the selected actor's shows without it. */
+        // Every audio listener; the selected actor's shows without it.
         bool mShowAudioListeners{};
 
-        /** Where can be walked, and everybody's way; those of the selected actor show without it. */
+        // Where can be walked, and everybody's way; those of the selected actor show without it.
         bool mShowNavigation{};
 
         bool mSelectedOnly{ true };
@@ -92,10 +93,10 @@ namespace mikoto::graphics {
         float mLineWidth{ 2.0f };
     };
 
-    /** Draws lines and shapes over the scene: volumes, the physics view, and what scripts draw with Debug. */
+    // Draws lines and shapes over the scene: volumes, the physics view, and what scripts draw with Debug.
     class DebugOverlayModule final {
     public:
-        /** What the frame graph calls its passes. */
+        // What the frame graph calls its passes.
         static constexpr core::cstr kPassGroup{ "Debug views" };
 
         explicit DebugOverlayModule( rhi::RenderResolution resolution );
@@ -121,32 +122,39 @@ namespace mikoto::graphics {
 
     private:
         // [Internal usage]
-        /** The width is in line widths of the view. */
-        auto AddLine( const core::float3 &from, const core::float3 &to, const core::float4 &color, core::f32 width = 1.0f ) -> void;
-        /** The edges of a box around the middle of @p world. */
-        auto AddBox( const core::float3 &halfExtents, const core::float4x4 &world, const core::float4 &color ) -> void;
-        /** A line with a head at its end; nothing for a vector without length. */
-        auto AddArrow( const core::float3 &from, const core::float3 &vector, const core::float4 &color, core::f32 width = 1.0f ) -> void;
 
         auto GatherWindAreas() -> void;
-        /** Where listeners face, how they move, and the sounds each one hears. */
+        auto GatherSceneVolumes() -> void;
+                
+        // Where listeners face, how they move, and the sounds each one hears.
         auto GatherAudioListeners() -> void;
 
-        /** The edges of the surfaces near the camera, and where who walks is going. */
+        // The edges of the surfaces near the camera, and where who walks is going.
         auto GatherNavigation() -> void;
 
-        /** The setting, or a surface on the selected actor. */
+        // The width is in line widths of the view. */
+        auto AddLine( const core::float3 &from, const core::float3 &to, const core::float4 &color, core::f32 width = 1.0f ) -> void;
+
+        // The edges of a box around the middle of @p world. */
+        auto AddBox( const core::float3 &halfExtents, const core::float4x4 &world, const core::float4 &color ) -> void;
+        
+        // A line with a head at its end; nothing for a vector without length. */
+        auto AddArrow( const core::float3 &from, const core::float3 &vector, const core::float4 &color, core::f32 width = 1.0f ) -> void;
+
+        // The setting, or a surface on the selected actor. */
         MKT_NODISCARD auto ShowsSurfaces() const -> bool;
-        /** The setting, or somebody selected who walks. */
+
+        // The setting, or somebody selected who walks. */
         MKT_NODISCARD auto ShowsPaths() const -> bool;
 
-        /** The setting, or a listener on the selected actor. */
+        // The setting, or a listener on the selected actor. */
         MKT_NODISCARD auto ShowsAudioListeners() const -> bool;
-        /** The overlay's own shapes, as its settings ask. */
+        
+        // The overlay's own shapes, as its settings ask. */
         MKT_NODISCARD auto ShowsSceneVolumes() const -> bool;
-        /** The overlay's shapes or the lines scripts draw. */
+        
+        // The overlay's shapes or the lines scripts draw. */
         MKT_NODISCARD auto HasVolumeLines() const -> bool;
-        auto GatherSceneVolumes() -> void;
 
     private:
         bool mPostProcessVolumeDebugEnabled{};
@@ -171,14 +179,14 @@ namespace mikoto::graphics {
     // Views to look at
     // =================================================
 
-    /** Whether bones are drawn, and the mesh with them. */
+    // Whether bones are drawn, and the mesh with them.
     enum class ArmatureDebugMode : core::u8 {
         eDisabled,
         eArmatureAndMesh,
         eArmatureOnly
     };
 
-    /** A bone of the armature view. */
+    // A bone of the armature view.
     struct ArmatureBone {
         core::float4 mAxisX{};
         core::float4 mAxisY{};
@@ -187,7 +195,7 @@ namespace mikoto::graphics {
         core::float4 mColor{};
     };
 
-    /** Resources of the pass that shows a texture. */
+    // Resources of the pass that shows a texture.
     struct TexturePassData {
         FGSamplerHandle mSampler{};
 
@@ -199,7 +207,7 @@ namespace mikoto::graphics {
         FGPipelineHandle mPipeline{};
     };
 
-    /** Resources of the pass that shows a model. */
+    // Resources of the pass that shows a model.
     struct RenderModelPass {
         struct {
             core::float4x4 mModel{ math::constants::Identity<core::float4x4>() };
@@ -217,7 +225,7 @@ namespace mikoto::graphics {
         FGPipelineHandle mPipeline{};
     };
 
-    /** Resources of the test triangle. */
+    // Resources of the test triangle.
     struct TrianglePassData {
         FGTextureHandle mColorTarget{};
         FGTextureHandle mDepthTarget{};
@@ -225,7 +233,7 @@ namespace mikoto::graphics {
         FGPipelineHandle mPipeline{};
     };
 
-    /** Resources of the view that counts how often pixels were drawn. */
+    // Resources of the view that counts how often pixels were drawn.
     struct OverdrawDebugViewData {
         FGTextureHandle mCountImage{};
         FGTextureHandle mColorImage{};
@@ -233,7 +241,7 @@ namespace mikoto::graphics {
         FGPipelineHandle mResolvePipeline{};
     };
 
-    /** What the view that colors meshes by their parts shows. */
+    // What the view that colors meshes by their parts shows.
     enum class MeshletDebugMode : core::u8 {
         eOff,
         eMeshlets,        /**< drawn by mesh shaders */
@@ -241,7 +249,7 @@ namespace mikoto::graphics {
         eLevelsOfDetail,  /**< the level each instance is drawn at */
     };
 
-    /** Resources of the view that colors meshlets. */
+    // Resources of the view that colors meshlets.
     struct MeshletDebugViewData {
         FGTextureHandle mColorImage{};
         FGTextureHandle mDepthImage{};
@@ -249,10 +257,10 @@ namespace mikoto::graphics {
         FGPipelineHandle mMeshPipeline{};
     };
 
-    /** The viewport's debugging views. */
+    // The viewport's debugging views.
     class DebugModule {
     public:
-        /** What the frame graph calls its passes, by what they do. */
+        // What the frame graph calls its passes, by what they do.
         static constexpr core::cstr kPassGroup{ "Debug views" };
         static constexpr core::cstr kTestPassGroup{ "Tests" };
 
@@ -264,10 +272,10 @@ namespace mikoto::graphics {
 
         auto RegisterMeshletDebugView( FrameGraph &graph ) -> void;
 
-        /** What stays for the graph's life; before the passes are registered. */
+        // What stays for the graph's life; before the passes are registered.
         auto Configure( const RenderGraphKey &key ) -> void;
 
-        /** Camera-space mesh coverage: hidden surfaces contribute because depth testing is off. */
+        // Camera-space mesh coverage: hidden surfaces contribute because depth testing is off.
         auto RegisterOverdrawDebugView( FrameGraph& graph ) -> void;
 
         auto RegisterArmaturePass( FrameGraph& graph ) -> void;

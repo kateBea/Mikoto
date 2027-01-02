@@ -181,21 +181,27 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
     auto RenderContext::Initialize() -> void {
         MKT_BEGIN_PROFILER();
 
-        mDevice = IGpuDevice::Create( {
+        mContextProvider = IContextProvider::Create( {
             .mApi = mCreateInfo.mApi,
-            .mDeviceType = mCreateInfo.mDeviceType,
-            .mFeatureSupportFlags = mCreateInfo.mFeatures,
-            .mOptionalFeatures = mCreateInfo.mOptionalFeatures,
             .mValidation = mCreateInfo.mValidation,
             .mCrashDiagnostics = mCreateInfo.mCrashDiagnostics,
-            .mGeneralTextureLayout = mCreateInfo.mGeneralTextureLayout,
-            .mFramesInFlight = kFramesInFlight,
+            .mPresentsToWindows = mCreateInfo.mFeatures.Has( GpuFeatureSupportFlagsBits::WindowPresentation ),
             .mWindow = mCreateInfo.mWindow
         } );
 
-        if ( !mDevice ) {
+        if ( !mContextProvider ) {
             MKT_THROW_RUNTIME_ERROR( "This platform does not support the requested graphics API." );
         }
+
+        mContextProvider->Initialize();
+
+        mDevice = mContextProvider->CreateDevice( {
+            .mDeviceType = mCreateInfo.mDeviceType,
+            .mFeatureSupportFlags = mCreateInfo.mFeatures,
+            .mOptionalFeatures = mCreateInfo.mOptionalFeatures,
+            .mGeneralTextureLayout = mCreateInfo.mGeneralTextureLayout,
+            .mFramesInFlight = kFramesInFlight
+        } );
 
         mDevice->Initialize();
         mFrameFence = mDevice->CreateFence( mSubmitted );
@@ -238,6 +244,9 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
 
         mDevice->Shutdown();
         mDevice.reset();
+
+        mContextProvider->Shutdown();
+        mContextProvider.reset();
 
         mIsInitialized = false;
     }

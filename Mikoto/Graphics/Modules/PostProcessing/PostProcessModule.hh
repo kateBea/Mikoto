@@ -234,9 +234,6 @@ namespace mikoto::graphics {
         // Post-process
         PostProcessMaterialStageInfo mBeforeToneMapping{};
         PostProcessMaterialStageInfo mAfterToneMapping{};
-
-        /** Infinite grid */
-        FGPipelineHandle mInfiniteGridPipeline{};
     };
 
     /** Bloom, exposure and post-process materials. */
@@ -245,7 +242,6 @@ namespace mikoto::graphics {
         /** What the frame graph calls its passes, by what they do. */
         static constexpr core::cstr kPassGroup{ "Post processing" };
         static constexpr core::cstr kOcclusionPassGroup{ "Ambient occlusion" };
-        static constexpr core::cstr kDebugPassGroup{ "Debug views" };
 
         /** Maximum material applications per stage, matching the upload buffer. */
         static constexpr core::u32 kMaxPostProcessMaterials{ 4096 };
@@ -286,9 +282,6 @@ namespace mikoto::graphics {
         auto RegisterPostProcess( FrameGraph& graph,
             material::PostProcessStage stage = material::PostProcessStage::eBeforeToneMapping,
             FGTextureHandle source = {} ) -> void;
-
-        /** Editor overlay in display color space; register after tone mapping. */
-        auto RegisterInfiniteGrid( FrameGraph& graph ) -> void;
 
         /** The exposure an automatic view was last given. Passes before the metering read the last frame's. */
         auto RegisterExposureHistory( FrameGraph &graph ) -> void;
@@ -341,16 +334,12 @@ namespace mikoto::graphics {
         eastl::vector<PostProcessMaterialData> mPostProcessMaterials{};
         eastl::vector<scene::PostProcessVolumeContribution> mVolumeContributions{};
 
-        // Material Editor preview.
+        // The one material of a preview.
         eastl::optional<PostProcessMaterialData> mPreviewMaterial{};
         material::MaterialGraphProgram mPreviewGraph{};
 
         eastl::array<bool, 2> mNeedsSceneNormals{};
         core::float2 mPreviewChromaticAberration{};
-
-        // Editor grid appearance; changes update push constants without rebuilding pipelines.
-        InfiniteGridSettings mInfiniteGrid{};
-        InfiniteGridPlane mInfiniteGridPlane{ InfiniteGridPlane::eGround };
 
         // Bloom
         BloomSettings mBloomSettings{};

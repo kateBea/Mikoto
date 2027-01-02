@@ -53,7 +53,7 @@ namespace mikoto::graphics {
         core::float4 mColor{};
     };
 
-    /** What the viewport shows of a listener: the overlay draws the lines and the editor their names. */
+    /** What a view shows of a listener: the overlay draws the lines, and names are left to the application. */
     struct AudioListenerView {
         core::float3 mPosition{};
         /** In meters per second. */

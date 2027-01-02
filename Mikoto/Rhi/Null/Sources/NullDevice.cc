@@ -18,8 +18,34 @@
 
 namespace mikoto::rhi::null {
 
-    Device::Device( const GpuDeviceCreateInfo &description )
-        : mCrashReporter{ description.mApi, CrashDiagnosticsLevel::eOff } {
+    ContextProvider::ContextProvider( const ContextProviderCreateInfo& createInfo )
+        : mApi{ createInfo.mApi } {
+    }
+
+    auto ContextProvider::Initialize() -> void {
+    }
+
+    auto ContextProvider::Shutdown() -> void {
+    }
+
+    auto ContextProvider::CreateDevice( const GpuDeviceCreateInfo& ) -> eastl::unique_ptr<IGpuDevice> {
+        return eastl::make_unique<Device>( *this );
+    }
+
+    auto ContextProvider::GetGraphicsApi() const -> GraphicsAPI {
+        return mApi;
+    }
+
+    auto ContextProvider::GetValidationLevel() const -> ValidationLevel {
+        return ValidationLevel::eOff;
+    }
+
+    auto ContextProvider::GetCrashDiagnosticsLevel() const -> CrashDiagnosticsLevel {
+        return CrashDiagnosticsLevel::eOff;
+    }
+
+    Device::Device( const ContextProvider& provider )
+        : mCrashReporter{ provider.GetGraphicsApi(), provider.GetCrashDiagnosticsLevel() } {
     }
 
     auto Device::Initialize() -> void {

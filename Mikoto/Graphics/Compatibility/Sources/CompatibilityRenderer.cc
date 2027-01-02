@@ -282,12 +282,12 @@ namespace mikoto::graphics {
 
         if ( drawScene ) {
             scene->UpdateStreamingView( this, *camera, false );
-            auto &selection{ passes.mSelection.GetSelection() };
+            auto &highlights{ passes.mSelection.GetHighlights() };
             auto &outlines{ passes.mSelection.GetSceneOutlines() };
-            selection.SetSelection( scene, view.mSelection, { .mColor = mSettings.mSelectionOutlineColor, .mWidth = mSettings.mSelectionOutlineWidth, .mFade = mSettings.mSelectionOutlineFade } );
+            highlights.SetHighlights( scene, view.mHighlights );
             outlines.SetComponents( scene );
             passes.mGeometry.SetLevelsOfDetail( mSettings.mQuality.mLodError, { mTargets.mSize.mWidth, mTargets.mSize.mHeight }, view.mForcedLod );
-            passes.mGeometry.Prepare( *scene, *camera, view.mHoverHighlight, selection, outlines, passes.mMeshes );
+            passes.mGeometry.Prepare( *scene, *camera, view.mTintedActor, highlights, outlines, passes.mMeshes );
             shadowed = passes.mShadows.Prepare( *scene, *camera, passes.mGeometry.GetDrawCount(), mSettings, mTargets.mShadowResolution );
         }
         else {

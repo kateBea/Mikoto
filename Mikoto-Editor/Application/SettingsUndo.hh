@@ -24,12 +24,16 @@ namespace mikoto::editor {
     struct EditorState;
 
     /**
-     * The editor camera and renderer settings the project saves, as text.
+     * The editor camera, the style of the Scene view and the renderer settings, which the project
+     * saves, as text.
      *
      * The Settings and Renderer panels edit them; both record into the project-settings
      * document. The camera's pose is left out, so undo never moves the view.
      */
     MKT_NODISCARD auto CaptureProjectSettings( const EditorState &state ) -> eastl::optional<eastl::string>;
+
+    /** Applies such a text. Renderer settings that aren't in it return to their defaults. */
+    auto ApplyProjectSettings( EditorState &state, const eastl::string &text ) -> void;
 
     /** Records one finished edit of those settings. */
     auto RecordProjectSettings( EditorState &state, eastl::string before, eastl::string after ) -> void;

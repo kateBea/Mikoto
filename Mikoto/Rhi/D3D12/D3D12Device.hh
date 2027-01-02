@@ -58,6 +58,7 @@
 #include <dxgidebug.h>
 #include <wrl.h>
 
+#include <Rhi/D3D12/D3D12ContextProvider.hh>
 #include <Rhi/D3D12/D3D12MemoryAllocator.hh>
 #include <Rhi/D3D12/D3D12PipelineLibrary.hh>
 #include <Rhi/D3D12/D3D12QueryPool.hh>
@@ -791,7 +792,7 @@ namespace mikoto::rhi::d3d12 {
     // shader model 5.1
     class Device final : public rhi::IGpuDevice {
     public:
-        explicit Device( const rhi::GpuDeviceCreateInfo& createInfo );
+        explicit Device( const ContextProvider& provider, const rhi::GpuDeviceCreateInfo& createInfo );
 
         auto Shutdown() -> void override;
         auto Initialize() -> void override;
@@ -917,7 +918,7 @@ namespace mikoto::rhi::d3d12 {
         MKT_NODISCARD auto GetAllocator() -> GpuMemoryAllocator*;
         MKT_NODISCARD auto GetUploadManager() -> GpuUploadManager*;
 
-        MKT_NODISCARD auto GetFactory() const -> IDXGIFactory4*;
+        MKT_NODISCARD auto GetContextProvider() const -> const ContextProvider&;
         MKT_NODISCARD auto GetFramesInFlight() const -> core::u32;
         MKT_NODISCARD auto GetShaderCompiler() const -> const ShaderCompiler&;
         MKT_NODISCARD auto GetPipelineLibrary() -> PipelineLibrary&;
@@ -933,9 +934,9 @@ namespace mikoto::rhi::d3d12 {
 
     private:
         // [Internal usage]
-        auto InitFactory() -> void;
+        /** Null when none does Direct3D 12. */
+        MKT_NODISCARD auto ChooseAdapter() const -> const Adapter*;
 
-        // DRED: the operations and the freed resources D3D12 remembers for a crash.
         auto EnableCrashData() -> void;
         auto CollectCrash( HRESULT result, rhi::CrashLog::ReportInfo& info ) -> void;
         auto InitInfoQueue() -> void;
@@ -951,9 +952,9 @@ namespace mikoto::rhi::d3d12 {
         eastl::string mDriverVersion{};
         rhi::AdapterClocks mClocks{};
 
-        rhi::GraphicsAPI mApi{};
+        // The factory and the adapters, which every device shares.
+        const ContextProvider* mContextProvider{};
         rhi::CrashReporter mCrashReporter;
-        rhi::ValidationLevel mValidation{ rhi::ValidationLevel::eOff };
         core::u32 mFramesInFlight{};
         bool mIsInitialized{ false };
 
@@ -967,17 +968,11 @@ namespace mikoto::rhi::d3d12 {
         rhi::GpuFeatureSupportFlags mOptionalFeatures{ rhi::GpuFeatureSupportFlagsBits::None };
         rhi::GpuFeatureSupportFlags mSupportedFeatures{ rhi::GpuFeatureSupportFlagsBits::None };
 
-        Microsoft::WRL::ComPtr<IDXGIFactory4> mFactory{};
-        Microsoft::WRL::ComPtr<ID3D12Debug6> mDebugController{};
-
         Microsoft::WRL::ComPtr<ID3D12Device2> mDevice{};
         Microsoft::WRL::ComPtr<ID3D12VideoDevice> mVideoDevice{};
         CD3DX12FeatureSupport mFeatures{}; /**< all answers of mDevice, asked once; video has its own questions */
-        Microsoft::WRL::ComPtr<IDXGIAdapter1> mAdapter1{};
-        Microsoft::WRL::ComPtr<IDXGIAdapter4> mAdapter4{};
+        Microsoft::WRL::ComPtr<IDXGIAdapter4> mAdapter{};
         rhi::DlssContext mDlssContext{};
-
-        DXGI_ADAPTER_DESC3 mDeviceDescription3{};
 
         DeviceResources mResourceHeaps{};
         eastl::unique_ptr<rhi::IGpuAllocator> mGpuAllocator{};

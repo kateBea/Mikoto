@@ -72,7 +72,7 @@ namespace mikoto::graphics {
         mCloudsModule.SetGeometryManager( mGeometryManagement );
         mMousePickingModule.SetGeometryManager( mGeometryManagement );
 
-        for ( auto *mask: { &mMousePickingModule.GetMaskPass(), &mSceneOutlines.GetMaskPass(), &mSelectionOutline.GetMaskPass() } ) {
+        for ( auto *mask: { &mMousePickingModule.GetMaskPass(), &mSceneOutlines.GetMaskPass(), &mHighlights.GetMaskPass() } ) {
             mask->SetGeometryManager( mGeometryManagement );
             mask->SetDrawers( { &mTerrainModule, &mWaterSimulation, &mHairModule } );
         }
@@ -285,10 +285,13 @@ namespace mikoto::graphics {
             .mWaterRefractionPlanes = core::as<core::u32>( WaterRefractionModule::GetPlanes( scene ).size() ),
             .mTerrainVirtualTexture = TerrainVirtualTexture::IsRequired( pathTracing ? nullptr : scene ),
             .mProbeBake = probeVolumes && probeVolumes->GetBake(),
+
             // Kept once needed, too: post-process volumes come and go.
             .mDarkView = current.mFullFloatLight || IsDarkView( scene, inputs.mCamera ),
+            
             // Kept once needed: menus open and close, and each change would rebuild the graph.
             .mGameUiLayers = current.mGameUiLayers || GameUiModule::RequiresLayers( inputs.mUiTarget ),
+            
             // Pictures that light a scene leave them out.
             .mUserShaders = settings.mSceneRadianceOutput ? UserShaderRequirements{} : UserShaderModule::GetRequirements( scene ),
             .mPathFeatures = materials.mPathFeatures | ( scene ? GetPathFeatures( *scene ) : 0u ),
@@ -428,8 +431,11 @@ namespace mikoto::graphics {
         return key;
     }
 
-    ViewStateBuilder::ViewStateBuilder( rhi::IGpuDevice *device, const core::u32 gpuView, const RenderGraphKey &key )
-        : mDevice{ device }, mGpuView{ gpuView }, mState{ eastl::make_shared<WorldViewState>( key ) } {
+    ViewStateBuilder::ViewStateBuilder( const SceneRendererCreateInfo &createInfo, const core::u32 gpuView )
+        : mDevice{ createInfo.mDevice },
+          mGpuView{ gpuView },
+          mFeatures{ createInfo.mFeatures },
+          mState{ eastl::make_shared<WorldViewState>( RenderGraphKey{ .mResolution = createInfo.mQuality.mResolution, .mFlags = createInfo.mFlags } ) } {
     }
 
     auto ViewStateBuilder::Start( const ViewRequest &request ) -> void {
@@ -441,6 +447,7 @@ namespace mikoto::graphics {
             // While DLSS is still preparing, start at viewport size; a later frame rebuilds.
             const auto traceDimensions{ GetTraceDimensions().value_or( GetRenderDimensions( mSettings.mQuality.mResolution ) ) };
             const auto requirements{ mScanner.Scan( {}, request.mEnvironment, mSettings, mState->mKey ) };
+
             auto state{ CreateState( MakeKey( requirements, traceDimensions, request.mFlags ), request.mInputs.mWorld ) };
             state->mFrameGraph->Compile();
             mState = eastl::move( state );
@@ -635,7 +642,7 @@ namespace mikoto::graphics {
             .mFlags = flags,
             .mMeshletView = GetMeshletDebugMode( settings.mView.mFinalImage ),
             .mSceneRadianceOutput = settings.mSceneRadianceOutput,
-            .mOverlays = settings.mView.ShowsInfo() || settings.mView.mGpuOverlay != GpuOverlayDetail::eOff,
+            .mOverlays = settings.mView.mInfoOverlay || settings.mView.mGpuOverlay != GpuOverlayDetail::eOff,
             .mEnvironment = requirements.mEnvironment,
             .mSubsurface = requirements.mSubsurface,
             .mBehindHair = requirements.mBehindHair,
@@ -694,6 +701,12 @@ namespace mikoto::graphics {
 
         if ( auto *rays{ state->GetRays() } ) {
             rays->SetDenoiserSettings( denoiser );
+        }
+
+        for ( const auto &factory: mFeatures ) {
+            if ( auto feature{ factory( key.mResolution ) } ) {
+                state->mFeatures.push_back( eastl::move( feature ) );
+            }
         }
 
         RegisterForwardPipeline( *state, mSettings, mDevice );
@@ -1030,7 +1043,7 @@ namespace mikoto::graphics {
     ForwardRenderer::ForwardRenderer( const SceneRendererCreateInfo &createInfo, const core::u32 gpuView )
         : mDevice{ createInfo.mDevice },
           mFlags{ createInfo.mFlags },
-          mStates{ createInfo.mDevice, gpuView, RenderGraphKey{ .mResolution = createInfo.mQuality.mResolution, .mFlags = createInfo.mFlags } },
+          mStates{ createInfo, gpuView },
           mPicking{ mStates },
           mCapture{ mStates },
           mDiagnostics{ mStates, gpuView } {
@@ -1139,7 +1152,7 @@ namespace mikoto::graphics {
 
             // The graph in use can still be one from before the flags changed.
             .mFinalImage = WithoutMissingOutput( settings, state.mKey.mFlags ).mView.mFinalImage,
-            .mArmatureMode = settings.mView.mEditorOverlays ? settings.mView.mArmatureDebugMode : ArmatureDebugMode::eDisabled,
+            .mArmatureMode = settings.mView.mArmatureDebugMode,
             .mRayTracing = GetRayTracingSetup( settings ),
             .mDenoiser = GetFrameDenoiserSettings( *mDevice, settings ),
         };

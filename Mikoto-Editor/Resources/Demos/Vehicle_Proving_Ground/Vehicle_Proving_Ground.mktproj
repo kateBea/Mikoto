@@ -28,17 +28,19 @@
     "SsaoEnabled": false,
     "BloomEnabled": false,
     "ShadowDistance": 600,
-    "InfiniteGrid": {
-      "Opacity": 0,
-      "ShowXAxis": false,
-      "ShowYAxis": false,
-      "ShowZAxis": false
-    },
     "Clouds": {
       "Enabled": false
     },
     "PathSamplesPerFrame": 1,
     "PathMaxBounces": 4
+  },
+  "SceneView": {
+    "Grid": {
+      "Opacity": 0,
+      "ShowXAxis": false,
+      "ShowYAxis": false,
+      "ShowZAxis": false
+    }
   },
   "EditorCamera": {
     "NavigationMode": "Fly",

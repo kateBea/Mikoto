@@ -815,8 +815,8 @@ namespace mikoto::graphics {
         mForcedLevel = forced;
     }
 
-    auto CompatibilityGeometryModule::Prepare( const scene::World &scene, const scene::Camera &camera, core::u32 hoverID,
-        const OutlineSet &selection, const OutlineSet &outlines, CompatibilityMeshArena &meshes ) -> void {
+    auto CompatibilityGeometryModule::Prepare( const scene::World &scene, const scene::Camera &camera, core::u32 tintedID,
+        const OutlineSet &highlights, const OutlineSet &outlines, CompatibilityMeshArena &meshes ) -> void {
         MKT_BEGIN_PROFILER();
 
         Clear();
@@ -849,7 +849,7 @@ namespace mikoto::graphics {
             const auto world{ palette == kNoPalette ? transform.GetWorldTransform() * node->GetSkinBinding().mBindPoseTransform
                                                     : transform.GetWorldTransform() };
             const auto id{ core::as<core::u32>( tag.GetGuid() ) };
-            const auto outline{ PackCompatibilityOutline( selection.Find( entity ) || ( hoverID && id == hoverID ), outlines.Find( entity ) ) };
+            const auto outline{ PackCompatibilityOutline( highlights.Find( entity ) || ( tintedID && id == tintedID ), outlines.Find( entity ) ) };
 
             const auto *faded{ registry.try_get<scene::FadedComponent>( entity ) };
 
@@ -878,7 +878,7 @@ namespace mikoto::graphics {
             }
         }
 
-        PrepareHair( scene, hoverID, selection, outlines, meshes );
+        PrepareHair( scene, tintedID, highlights, outlines, meshes );
         std::erase_if( mMorphed, [this]( const auto &mesh ) { return mesh.second.mLastFrame != mFrame; } );
 
         eastl::sort( mTransparent.begin(), mTransparent.end(), []( const Draw &first, const Draw &second ) {
@@ -932,7 +932,7 @@ namespace mikoto::graphics {
         return surface;
     }
 
-    auto CompatibilityGeometryModule::PrepareHair( const scene::World &scene, const core::u32 hoverID, const OutlineSet &selection,
+    auto CompatibilityGeometryModule::PrepareHair( const scene::World &scene, const core::u32 tintedID, const OutlineSet &highlights,
         const OutlineSet &outlines, CompatibilityMeshArena &meshes ) -> void {
         auto previous{ eastl::move( mHair ) };
         mHair.clear();
@@ -962,7 +962,7 @@ namespace mikoto::graphics {
 
             const auto &world{ transform.GetWorldTransform() };
             const auto id{ core::as<core::u32>( actor ) };
-            const auto outline{ PackCompatibilityOutline( selection.Find( entity ) || ( hoverID && id == hoverID ), outlines.Find( entity ) ) };
+            const auto outline{ PackCompatibilityOutline( highlights.Find( entity ) || ( tintedID && id == tintedID ), outlines.Find( entity ) ) };
             mHasOutlines |= outline != 0;
             mOpaque.push_back( Draw{
                 .mMesh = hair.mMesh,
@@ -1190,8 +1190,8 @@ namespace mikoto::graphics {
                     .mMaxSceneRadius = mSceneOutlines.IsEmpty() ? 0 : core::as<core::i32>( glm::round( mSceneOutlines.GetMaxWidth() ) ),
                 };
 
-                if ( !mSelection.GetStyles().empty() ) {
-                    parameters.mSelection = MakeStyle( mSelection.GetStyles().front() );
+                if ( !mHighlights.GetStyles().empty() ) {
+                    parameters.mSelection = MakeStyle( mHighlights.GetStyles().front() );
                 }
 
                 const auto &styles{ mSceneOutlines.GetStyles() };

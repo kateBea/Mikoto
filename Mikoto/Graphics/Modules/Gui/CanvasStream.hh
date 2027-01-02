@@ -343,7 +343,7 @@ namespace mikoto::graphics {
         core::float4 mBackdrop{ 0.0f, 0.0f, 0.0f, 1.0f }; /**< behind the widgets */
     };
 
-    /** Draws one canvas without a scene, for the editor: as a game shows it, sharp at any size. */
+    /** Draws one canvas without a scene, for a preview: as a game shows it, sharp at any size. */
     class CanvasRenderer final : public IRenderer {
     public:
         explicit CanvasRenderer( eastl::string_view name );

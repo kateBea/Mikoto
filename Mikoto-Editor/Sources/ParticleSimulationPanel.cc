@@ -49,7 +49,7 @@
 #include <Graphics/Core/WorldRenderState.hh>
 #include <Particles/ParticleEmitter.hh>
 #include <Particles/ParticleGpu.hh>
-#include <Graphics/Core/ThumbnailRenderer.hh>
+#include <Application/ThumbnailRenderer.hh>
 
 namespace mikoto::editor {
 
@@ -125,7 +125,7 @@ namespace mikoto::editor {
                 .SetName( "Particle Preview" )
                 .SetDevice( graphics::RenderSystem::Get()->GetGpuDevice() )
                 .SetQuality( GetPreviewQuality() )
-                .SetFlags( graphics::SceneRendererFlagsBits::EnableEditorOverlays )
+                .AddFeature( mGrid.MakeFeature() )
                 .Build() };
         entity->GetComponent<particles::ParticleSimulatorComponent>().SetSimulationMode( mMode );
         renderer->Initialize();
@@ -482,9 +482,7 @@ namespace mikoto::editor {
         mCamera.SetLook( look );
         mCamera.SetExposureSettings( scene::MakePreviewExposure( mExposure ) );
 
-        EditRendererSettings( *mRenderer, [this]( graphics::SceneRenderSettings &settings ) {
-            settings.mView.mInfiniteGrid = mShowGrid;
-        } );
+        mGrid.SetShown( mShowGrid );
 
         mRenderer->PrepareView( { .mWorld = mScene.get(), .mCamera = &mCamera } );
         mRenderer->Render();

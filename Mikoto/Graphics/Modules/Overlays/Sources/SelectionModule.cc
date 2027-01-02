@@ -460,7 +460,7 @@ namespace mikoto::graphics {
 
         mWorld = frame.mWorld;
         mCamera = frame.mCamera;
-        mDropHover = frame.mSettings.mView.mHoverHighlight;
+        mTintedActor = frame.mSettings.mView.mTintedActor;
         mMaskPass.Prepare( frame );
     }
 
@@ -527,11 +527,11 @@ namespace mikoto::graphics {
     }
 
     // The ID image is read by the readback, which copies it on the frame a pick is queued, and by
-    // the drop hover. Redrawing the whole scene on every other frame cost as much as the main
+    // the tint. Redrawing the whole scene on every other frame cost as much as the main
     // depth prepass. The pick condition matches the readback's, so a copy never reads an image
     // that was not drawn this frame.
     auto MousePickingModule::IsDrawnThisFrame() const -> bool {
-        return ( mQueuedPick && !mIsReadbackInFlight ) || mDropHover != 0;
+        return ( mQueuedPick && !mIsReadbackInFlight ) || mTintedActor != 0;
     }
 
     // Everything but the meshes, which have their own draw. Looking behind actors is for one
@@ -558,10 +558,10 @@ namespace mikoto::graphics {
         mGeometry->FindInstancesOnRay( origin, unproject( 1.0f ) - origin, mask.mMeshes );
     }
 
-    auto MousePickingModule::RegisterDropHover( FrameGraph &graph ) -> void {
+    auto MousePickingModule::RegisterTint( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER();
         const auto pipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "DropHover_Pipeline" )
+            .SetName( "ActorTint_Pipeline" )
             .SetPipelineType( PipelineType::eGraphics )
             .SetTopology( PrimitiveTopology::eTriangleList )
             .SetCullMode( CullMode::eNone )
@@ -570,20 +570,20 @@ namespace mikoto::graphics {
             .SetBlendEnable( true )
             .AddColorFormat( Format::eBGRA8_UNORM )
             .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
-            .PushShader( "DropHover_Frag.slang", FGStageType::ePixel ) ) };
+            .PushShader( "ActorTint_Frag.slang", FGStageType::ePixel ) ) };
 
-        graph.AddTask( FGTask::Raster( "DropHover_Render", kPassGroup )
+        graph.AddTask( FGTask::Raster( "ActorTint", kPassGroup )
             .Reads( graph.GetData<MousePickingModuleInfo>().mColorImage )
             .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
-            .RunsWhen( [this] { return mDropHover != 0; } )
+            .RunsWhen( [this] { return mTintedActor != 0; } )
             .Executes( [this, pipeline]( RasterContext &ctx, core::Blackboard &b ) {
-                // Matches DropHover_Frag DrawParams.
+                // Matches ActorTint_Frag DrawParams.
                 struct DrawParams {
                     core::u32 mIDs{};
-                    core::u32 mHover{};
+                    core::u32 mActor{};
                 } params{
                     .mIDs = ctx.GetSRV( b.Get<MousePickingModuleInfo>().mColorImage ),
-                    .mHover = mDropHover,
+                    .mActor = mTintedActor,
                 };
                 const auto [width, height]{ InferDimensions( mResolution ) };
                 ctx.SetParameters( params );

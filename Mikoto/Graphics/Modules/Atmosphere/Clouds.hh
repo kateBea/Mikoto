@@ -484,7 +484,7 @@ namespace mikoto::graphics {
     /**
      * Empty channel names select profile/dimensional_profile, detail_type/detail,
      * and density_scale/density aliases. VDB import resolution is bounded to 1..256 per axis.
-     * The editor imports an owned snapshot on a worker and installs it on the UI thread.
+     * Import an owned snapshot on a worker and install it on the main thread.
      */
     struct CloudVolumeImportSettings {
         eastl::string mProfileGrid{}, mDetailGrid{}, mDensityGrid{}; /**< Empty selects recognized channel names. */
@@ -584,7 +584,7 @@ namespace mikoto::graphics {
      * Domain proportions retain thickness in thin sky layers. A larger box at unchanged
      * resolution reduces shape precision: runtime fields are dense, finite voxel grids.
      * Repeated fluid descriptions share their simulation during composition. Workers
-     * own inputs; install results on the editor thread and save to retain recipe + grid.
+     * own inputs; install results on the main thread and save to retain recipe + grid.
      */
     struct CloudAuthoringDescription {
         core::u32 mResolution{ 64 }; /**< Legacy cubic resolution when dimensions are zero. */
@@ -602,7 +602,7 @@ namespace mikoto::graphics {
 
     /** Offline shape authoring: advect velocity/density, project pressure and
      * retain independent profile, detail-type and density-scale fields. It owns no scene, GPU or material resources.
-     * Call from an authoring task, then install the result on the editor thread.
+     * Call from an authoring task, then install the result on the main thread.
      */
     class CloudDensityBaker final {
     public:

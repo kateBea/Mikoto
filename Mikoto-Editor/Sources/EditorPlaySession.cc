@@ -135,7 +135,6 @@ namespace mikoto::editor {
             .mInfoOverlayCorner = state.mRendererInfoCorner,
             .mGpuOverlay = state.mGpuOverlay,
             .mGpuOverlayCorner = state.mGpuOverlayCorner,
-            .mIsEditorView = true,
             .mPhysicsDebug = physicsDebug,
         };
         return settings;

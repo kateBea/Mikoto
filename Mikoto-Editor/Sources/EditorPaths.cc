@@ -31,12 +31,13 @@ namespace mikoto::editor {
         std::filesystem::path EditorPaths::*mFolder{};
     };
 
-    static constexpr eastl::array<PathSetting, 8> kPathSettings{ {
+    static constexpr eastl::array<PathSetting, 9> kPathSettings{ {
         { "paths.demos", &EditorPaths::mDemos },
         { "paths.prefabs", &EditorPaths::mPrefabs },
         { "paths.templates", &EditorPaths::mTemplates },
         { "paths.previews", &EditorPaths::mPreviews },
         { "paths.terrain", &EditorPaths::mTerrain },
+        { "paths.shaders", &EditorPaths::mShaders },
         { "paths.themes", &EditorPaths::mThemes },
         { "paths.icons", &EditorPaths::mIcons },
         { "paths.fonts", &EditorPaths::mFonts },

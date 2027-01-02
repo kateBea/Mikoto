@@ -66,7 +66,7 @@ namespace mikoto::graphics {
         eastl::string mText{};
     };
 
-    /** Draws the physics world's debug view ( lines, triangles, text ) for the editor overlay. */
+    /** Collects what the physics world draws of itself ( lines, triangles, text ), and draws it alone into two pictures. */
     class PhysicsDebugRendererSimple final : public IRenderer, public physics::IPhysicsDebugRenderer {
     public:
         static constexpr core::usize kMaxLines{ 64'000 };
@@ -93,8 +93,9 @@ namespace mikoto::graphics {
         auto DrawTriangle( const core::double3& a, const core::double3& b, const core::double3& c, const core::float4& color ) -> void override;
         auto DrawText3D( const core::double3& position, eastl::string_view text, const core::float4& color, core::f32 height ) -> void override;
 
-        auto DisplayImGuiWindowLines( bool& open ) -> void;
-        auto DisplayImGuiWindowTriangles( bool& open ) -> void;
+        /** What Render drew; empty where it isn't supported. */
+        MKT_NODISCARD auto GetLinesImage() const -> const rhi::TextureHandle &;
+        MKT_NODISCARD auto GetTrianglesImage() const -> const rhi::TextureHandle &;
 
         MKT_NODISCARD static auto Create( const PhysicsDebugRendererSimpleCreateInfo& spec ) -> eastl::unique_ptr<PhysicsDebugRendererSimple>;
 
@@ -124,9 +125,6 @@ namespace mikoto::graphics {
         core::usize mDroppedLines{};
         eastl::vector<DebugText> mTexts{};
         eastl::vector<DebugTriangle> mTriangles{};
-
-        bool mIsImguiWindowActiveLines{};
-        bool mIsImguiWindowActiveTriangles{};
 
         eastl::unique_ptr<FrameGraph> mGraph{};
 

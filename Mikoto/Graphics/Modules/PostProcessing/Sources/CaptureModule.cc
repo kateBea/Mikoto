@@ -149,10 +149,6 @@ namespace mikoto::graphics {
 
         try {
             asset::WriteImage( mRequest.mFile, pixels.data(), pictureSize.x, pictureSize.y, asset::ImageFormat::eRGBA8_UINT );
-
-            if ( mRequest.mIsAnnounced ) {
-                MKT_CORE_LOGGER_INFO( "Saved the viewport image to {}.", mRequest.mFile.GetC_Str() );
-            }
         } catch ( const std::exception &exception ) {
             MKT_CORE_LOGGER_ERROR( "Image capture failed: {}", exception.what() );
         }

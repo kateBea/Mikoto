@@ -52,6 +52,7 @@
 #include <wrl.h>
 
 #include <Rhi/D3D11/D3D11Buffer.hh>
+#include <Rhi/D3D11/D3D11ContextProvider.hh>
 #include <Rhi/D3D11/D3D11Shader.hh>
 #include <Rhi/D3D11/D3D11SwapChain.hh>
 
@@ -434,7 +435,7 @@ namespace mikoto::rhi::d3d11 {
 
     class Device final : public rhi::IGpuDevice {
     public:
-        explicit Device( const rhi::GpuDeviceCreateInfo& createInfo );
+        explicit Device( const ContextProvider& provider, const rhi::GpuDeviceCreateInfo& createInfo );
 
         auto Shutdown() -> void override;
         auto Initialize() -> void override;
@@ -525,6 +526,7 @@ namespace mikoto::rhi::d3d11 {
         MKT_NODISCARD auto SupportsSceneMultisampling( rhi::Multisampling samples ) const -> bool override;
 
         // Direct3D 11 specifics
+        MKT_NODISCARD auto GetContextProvider() const -> const ContextProvider&;
         MKT_NODISCARD auto GetDevice() const -> ID3D11Device*;
         MKT_NODISCARD auto GetDevice3() const -> ID3D11Device3*;
 
@@ -555,8 +557,8 @@ namespace mikoto::rhi::d3d11 {
         eastl::string mDriverVersion{};
         rhi::AdapterClocks mClocks{};
 
-        rhi::GraphicsAPI mApi{};
-        rhi::ValidationLevel mValidation{ rhi::ValidationLevel::eOff };
+        // The factory and the adapter, which every device shares.
+        const ContextProvider* mContextProvider{};
         bool mIsInitialized{ false };
 
         // OpenGL convention
@@ -573,8 +575,6 @@ namespace mikoto::rhi::d3d11 {
             D3D_FEATURE_LEVEL_11_0
         };
 
-        Microsoft::WRL::ComPtr<IDXGIDevice> mDxgiDevice{};
-        Microsoft::WRL::ComPtr<IDXGIAdapter> mAdapter{};
         Microsoft::WRL::ComPtr<IDXGIAdapter3> mAdapter3{};
 
         Microsoft::WRL::ComPtr<ID3D11Device> mDevice{};

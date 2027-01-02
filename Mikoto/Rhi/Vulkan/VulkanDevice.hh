@@ -63,7 +63,7 @@
 #include <Rhi/Vulkan/VulkanBuffer.hh>
 #include <Rhi/Vulkan/VulkanDlss.hh>
 #include <Rhi/Vulkan/VulkanHelpers.hh>
-#include <Rhi/Vulkan/VulkanInstance.hh>
+#include <Rhi/Vulkan/VulkanContextProvider.hh>
 #include <Rhi/Vulkan/VulkanMemoryAllocator.hh>
 #include <Rhi/Vulkan/VulkanPipeline.hh>
 #include <Rhi/Vulkan/VulkanQueryPool.hh>
@@ -778,7 +778,7 @@ namespace mikoto::rhi::vulkan {
 
     class Device final : public rhi::IGpuDevice {
     public:
-        explicit Device( const rhi::GpuDeviceCreateInfo& createInfo );
+        explicit Device( const ContextProvider& provider, const rhi::GpuDeviceCreateInfo& createInfo );
 
         auto Shutdown() -> void override;
         auto Initialize() -> void override;
@@ -789,12 +789,9 @@ namespace mikoto::rhi::vulkan {
         auto UnMap( rhi::IBuffer* buffer ) -> void override;
         
         auto UpdateBindingTable( const rhi::BindingTableDescription& desc, rhi::BindingTableHandle table ) -> void override;
-
         auto ReleaseDescriptorTableIndex( rhi::DescriptorTableHandle descriptorTable, core::u32 bindingIndex, rhi::DescriptorTableIndex index ) -> void override;
 
         auto RunGarbageCollection() -> void override;
-
-        auto SetDebugName( VkObjectType objectType, core::u64 handle, eastl::string_view name ) -> void;
 
         MKT_NODISCARD auto CreateTexture( const rhi::TextureCreateDescription& description ) -> rhi::TextureHandle override;
         MKT_NODISCARD auto CreateTextureNative( rhi::ObjectType type, rhi::Object object, const rhi::TextureCreateDescription& description ) -> rhi::TextureHandle override;
@@ -822,9 +819,11 @@ namespace mikoto::rhi::vulkan {
         MKT_NODISCARD auto CreateShaderTable( const rhi::ShaderTableDescription& description ) -> rhi::ShaderTableHandle override;
         MKT_NODISCARD auto CreateAccelStructure( const rhi::AccelStructureCreateDescription& description ) -> rhi::AccelStructureHandle override;
         MKT_NODISCARD auto GetRayTracingLimits() const -> rhi::RayTracingLimits override;
-        /** Whether bottom levels may be made of clusters, which pipelines have to be told. */
+
+        // Whether bottom levels may be made of clusters, which pipelines have to be told.
         MKT_NODISCARD auto AreClusterStructuresEnabled() const -> bool;
         MKT_NODISCARD auto AreRayTracingTubesEnabled() const -> bool;
+
         MKT_NODISCARD auto GetClusterProperties() const -> const VkPhysicalDeviceClusterAccelerationStructurePropertiesNV&;
         MKT_NODISCARD auto CreateOpacityMicromap( const rhi::OpacityMicromapCreateDescription& description ) -> rhi::OpacityMicromapHandle override;
 
@@ -852,7 +851,9 @@ namespace mikoto::rhi::vulkan {
 
         MKT_NODISCARD auto CreateDescriptorTable( rhi::BindingLayoutHandle layout ) -> rhi::DescriptorTableHandle override;
         MKT_NODISCARD auto WriteDescriptorTable( rhi::DescriptorTableHandle descriptorTable, const rhi::BindingTableItem& item ) -> rhi::DescriptorTableIndex override;
+        
         auto WriteDescriptorTable( rhi::DescriptorTableHandle descriptorTable, rhi::DescriptorTableIndex index, const rhi::BindingTableItem& item ) -> void override;
+        
         MKT_NODISCARD auto GetDescriptorHeap() -> rhi::DescriptorHeap* override;
 
         MKT_NODISCARD auto CreateQueryPool( const rhi::QueryPoolDescription& description ) -> rhi::QueryPoolHandle override;
@@ -896,6 +897,7 @@ namespace mikoto::rhi::vulkan {
         MKT_NODISCARD auto IsDeviceLost() const noexcept -> bool;
 
         // Vulkan specifics ================================================
+        auto SetDebugName( VkObjectType objectType, core::u64 handle, eastl::string_view name ) -> void;
         
         // Native failure observation stays in the backend. This only reports
         // device loss; callers preserve success/timeout/out-of-date/error handling.
@@ -904,7 +906,7 @@ namespace mikoto::rhi::vulkan {
         MKT_NODISCARD auto CreateTexture( const ExternalTextureDescription& info ) -> rhi::TextureHandle;
         MKT_NODISCARD auto CreateBinarySemaphore() -> BinarySemaphoreHandle;
 
-        MKT_NODISCARD auto GetInstance() const -> const Instance&;
+        MKT_NODISCARD auto GetContextProvider() const -> const ContextProvider&;
 
         MKT_NODISCARD auto GetDummySampler() -> Sampler*;
         MKT_NODISCARD auto GetDummyPipelineLayout() -> PipelineLayout*;
@@ -938,16 +940,11 @@ namespace mikoto::rhi::vulkan {
 
     private:
         // [Internal constants]
-        static constexpr core::u32 kVersionMajor{ 1 };
-        static constexpr core::u32 kVersionMinor{ 3 };
-        static constexpr core::u32 kVersionPatch{ 0 };
-
         static constexpr core::u32 kMaxQueuesPerFamily{ 4 };
         static constexpr core::f32 kQueueDefaultPriority{ 1.0f };
 
     private:
         // [Internal usage]
-        auto InitInstance() -> void;
         auto InitLogicalDevice() -> void;
 
         /** What the enabled extensions for clusters and partitions allow. */
@@ -970,8 +967,6 @@ namespace mikoto::rhi::vulkan {
         eastl::string mDriverVersion{};
         rhi::AdapterClocks mClocks{};
 
-        rhi::GraphicsAPI mApi{};
-        rhi::ValidationLevel mValidation{ rhi::ValidationLevel::eOff };
         core::u32 mFramesInFlight{};
         bool mGeneralTextureLayout{};
         bool mIsInitialized{ false };
@@ -988,10 +983,9 @@ namespace mikoto::rhi::vulkan {
         // One queue per family index
         ankerl::unordered_dense::map<rhi::QueueType, core::Ref<Queue>> mQueues{};
 
-        // Owns the physical devices too.
-        eastl::unique_ptr<Instance> mInstance{};
+        const ContextProvider* mContextProvider{};
+        const PhysicalDevice* mPhysicalDevice{};
         VkDevice mLogicalDevice{};
-        PhysicalDevice* mPhysicalDevice{};
 
         eastl::unique_ptr<rhi::IGpuAllocator> mGpuAllocator{};
         eastl::unique_ptr<GpuUploadManager> mUploadManager{};

@@ -12,28 +12,28 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Tints the actor a texture or material would land on while it is dragged over the viewport.
+// Tints one actor of the finished picture.
 
 #pragma once
 
 #include "base/Memory_Helpers.slang"
 
-// Matches MousePickingModule::RegisterDropHover.
+// Matches MousePickingModule::RegisterTint.
 struct DrawParams {
     uint mIDs;
-    uint mHover;
+    uint mActor;
 };
 
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
 MKT_DECLARE_TEXTURE_SRV( Texture2D<uint> ) ids;
 
-static const float4 kHoverTint = float4( 1.0f, 0.95f, 0.25f, 0.12f );
+static const float4 kTint = float4( 1.0f, 0.95f, 0.25f, 0.12f );
 
 [shader( "fragment" )]
 float4 main( float2 unusedUV : TEXCOORD0, float4 position : SV_Position ) : SV_Target0 {
-    if ( ids[parameters.mIDs].Load( int3( int2( position.xy ), 0 ) ) != parameters.mHover ) {
+    if ( ids[parameters.mIDs].Load( int3( int2( position.xy ), 0 ) ) != parameters.mActor ) {
         discard;
     }
 
-    return kHoverTint;
+    return kTint;
 }

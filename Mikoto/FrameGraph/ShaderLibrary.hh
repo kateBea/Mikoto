@@ -144,7 +144,7 @@ namespace mikoto::graphics {
         /** Base directory of relative shader paths. */
         MKT_NODISCARD auto GetRootPath() const -> const filesystem::Path & { return mRootPath; }
 
-        /** The file of a shader: below the shader folder, unless @p uri is absolute. Then it is a project's. */
+        /** The file of a shader: below the shader folder, unless @p uri is absolute: a project's, or the application's own. */
         MKT_NODISCARD auto Resolve( eastl::string_view uri ) const -> filesystem::Path;
 
         /**
@@ -181,7 +181,7 @@ namespace mikoto::graphics {
     private:
         // [Internal usage]
 
-        // How a file is compiled. A project's files change while the editor runs, and include each other by project path.
+        // How a file is compiled. A project's files change while the application runs, and include each other by project path.
         MKT_NODISCARD auto MakeRequest( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint,
             eastl::span<const shaders::ShaderMacro> macros ) -> shaders::ShaderCompileRequest;
 

@@ -3459,10 +3459,9 @@ namespace mikoto::rhi::d3d12 {
         return result.get();
     }
 
-    Device::Device( const rhi::GpuDeviceCreateInfo& createInfo )
-        : mApi{ createInfo.mApi },
-          mCrashReporter{ createInfo.mApi, createInfo.mCrashDiagnostics },
-          mValidation{ createInfo.mValidation },
+    Device::Device( const ContextProvider& provider, const rhi::GpuDeviceCreateInfo& createInfo )
+        : mContextProvider{ &provider },
+          mCrashReporter{ provider.GetGraphicsApi(), provider.GetCrashDiagnosticsLevel() },
           mFramesInFlight{ createInfo.mFramesInFlight },
           mDeviceType{ createInfo.mDeviceType },
           mRequestedFeatures{ createInfo.mFeatureSupportFlags },
@@ -3478,10 +3477,6 @@ namespace mikoto::rhi::d3d12 {
     }
 
     auto Device::EnableCrashData() -> void {
-        if ( mCrashReporter.IsEnabled() ) {
-            EnableRemovedDeviceData();
-        }
-
         mCrashReporter.Start();
 
         SetDeviceRemovedCallback( [this]( HRESULT result, const std::source_location& location ) {
@@ -3498,32 +3493,40 @@ namespace mikoto::rhi::d3d12 {
         CollectRemovedDeviceData( mDevice.Get(), result, info );
     }
 
-    auto Device::InitFactory() -> void {
-        MKT_BEGIN_PROFILER();
-        UINT flags{};
+    // Only asks: without a place for it, no device is made.
+    static auto SupportsDirect3D12( const Adapter& adapter ) -> bool {
+        return SUCCEEDED( D3D12CreateDevice( adapter.mAdapter.Get(), D3D_FEATURE_LEVEL_12_0, _uuidof( ID3D12Device ), nullptr ) );
+    }
 
-        // The debug layers come with the Graphics Tools feature of Windows, so they can be missing.
-        if ( mValidation != rhi::ValidationLevel::eOff ) {
-            if ( SUCCEEDED( D3D12GetDebugInterface( IID_PPV_ARGS( &mDebugController ) ) ) ) {
-                mDebugController->EnableDebugLayer();
-                mDebugController->SetEnableGPUBasedValidation( mValidation == rhi::ValidationLevel::eGpuAssisted );
-                mDebugController->SetEnableSynchronizedCommandQueueValidation( true );
-                // Let validation follow the enhanced texture barriers the command lists record.
-                mDebugController->SetForceLegacyBarrierValidation( false );
-                flags = DXGI_CREATE_FACTORY_DEBUG;
+    auto Device::ChooseAdapter() const -> const Adapter* {
+        MKT_BEGIN_PROFILER();
+        const bool wantsSoftware{ mDeviceType == rhi::GpuDeviceType::eSoftwareRasterizer };
+        const bool wantsMemory{ mDeviceType == rhi::GpuDeviceType::eDiscrete || mDeviceType == rhi::GpuDeviceType::eInvalid };
+        const Adapter* chosen{};
+
+        for ( const auto& adapter: mContextProvider->GetAdapters() ) {
+            const bool isSoftware{ ( adapter.mDescription.Flags & DXGI_ADAPTER_FLAG3_SOFTWARE ) != 0 };
+
+            if ( isSoftware != wantsSoftware ) {
+                continue;
             }
-            else {
-                MKT_CORE_LOGGER_WARN( "D3D12 validation was requested, but its debug layer is not installed." );
-                mValidation = rhi::ValidationLevel::eOff;
+
+            // The most dedicated memory: the discrete GPU, or the only one there is.
+            if ( chosen && wantsMemory && adapter.mDescription.DedicatedVideoMemory <= chosen->mDescription.DedicatedVideoMemory ) {
+                continue;
+            }
+
+            if ( SupportsDirect3D12( adapter ) ) {
+                chosen = &adapter;
             }
         }
 
-        ThrowIfFailed( CreateDXGIFactory2( flags, IID_PPV_ARGS( &mFactory ) ) );
+        return chosen;
     }
 
     auto Device::GetGraphicsApi() const -> rhi::GraphicsAPI {
         MKT_BEGIN_PROFILER();
-        return mApi;
+        return mContextProvider->GetGraphicsApi();
     }
 
     auto Device::IsInitialized() const -> bool {
@@ -3533,7 +3536,7 @@ namespace mikoto::rhi::d3d12 {
 
     auto Device::IsGraphicsApi( rhi::GraphicsAPI api ) const -> bool {
         MKT_BEGIN_PROFILER();
-        return mApi == api;
+        return GetGraphicsApi() == api;
     }
 
     auto Device::IsFeatureSupported( rhi::GpuFeatureSupportFlags supportFlags ) const -> bool {
@@ -3567,60 +3570,21 @@ namespace mikoto::rhi::d3d12 {
 
     auto Device::Initialize() -> void {
         MKT_BEGIN_PROFILER();
-        InitFactory();
         EnableCrashData();
         mShaderCompiler = eastl::make_unique<ShaderCompiler>();
 
-        core::usize maxDedicatedVideoMemory{};
-        Microsoft::WRL::ComPtr<IDXGIAdapter1> adapterForDescription{};
+        const auto* adapter{ ChooseAdapter() };
 
-        // Here we basically keep in mAdapter1 an instance of the adapter that matches our look up criteria
-        // adapterForDescription is simply used to fetch descriptions and not mAdapter1 as the later would otherwise get overwritten
-        // from EnumAdapterByGpuPreference
-        for ( UINT adapterIndex{};
-            DXGI_ERROR_NOT_FOUND != mFactory->EnumAdapters1( adapterIndex, &adapterForDescription );
-            ++adapterIndex ) {
-            DXGI_ADAPTER_DESC1 desc{};
-            adapterForDescription->GetDesc1( &desc );
-
-            if ( mDeviceType == rhi::GpuDeviceType::eSoftwareRasterizer ) {
-                if ( desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE ) {
-                    // Check to see if the adapter supports Direct3D 12, but don't create the actual device yet.
-                    if ( SUCCEEDED( D3D12CreateDevice( adapterForDescription.Get(), D3D_FEATURE_LEVEL_12_0, _uuidof( ID3D12Device ), nullptr ) ) ) {
-                        mAdapter1 = adapterForDescription;
-                        break;
-                    }
-                }
-            }
-            else if ( mDeviceType == rhi::GpuDeviceType::eDiscrete || mDeviceType == rhi::GpuDeviceType::eInvalid ) {
-                // The most dedicated memory: the discrete GPU, or the only one there is.
-                if ( desc.DedicatedVideoMemory > maxDedicatedVideoMemory && !( desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE ) ) {
-                    maxDedicatedVideoMemory = desc.DedicatedVideoMemory;
-
-                    // Only when we know it has more dedicated video memory than the previous one we check for D3D12 support.
-                    if ( SUCCEEDED( D3D12CreateDevice( adapterForDescription.Get(), D3D_FEATURE_LEVEL_12_0, _uuidof( ID3D12Device ), nullptr ) ) ) {
-                        mAdapter1 = adapterForDescription;
-                    }
-                }
-            }
-            else {
-                if ( !( desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE ) ) {
-                    // Here we pick whatever we get
-                    if ( SUCCEEDED( D3D12CreateDevice( adapterForDescription.Get(), D3D_FEATURE_LEVEL_12_0, _uuidof( ID3D12Device ), nullptr ) ) ) {
-                        mAdapter1 = adapterForDescription;
-                    }
-                }
-            }
+        if ( !adapter ) {
+            MKT_THROW_RUNTIME_ERROR( "No GPU Device here supports Direct3D 12." );
         }
 
-        // Get our adapter 4 which is the
-        // default interface we work with
-        ThrowIfFailed( mAdapter1.As( &mAdapter4 ) );
-        ThrowIfFailed( mAdapter4->GetDesc3( &mDeviceDescription3 ) );
+        const auto& description{ adapter->mDescription };
+        mAdapter = adapter->mAdapter;
 
-        ThrowIfFailed( D3D12CreateDevice( mAdapter4.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS( &mDevice ) ) );
-        mDevice->SetName( mDeviceDescription3.Description );
-        const auto luid{ mDeviceDescription3.AdapterLuid };
+        ThrowIfFailed( D3D12CreateDevice( mAdapter.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS( &mDevice ) ) );
+        mDevice->SetName( description.Description );
+        const auto luid{ description.AdapterLuid };
         mClocks.Open( static_cast<core::u64>( static_cast<core::u32>( luid.HighPart ) ) << 32 | luid.LowPart );
         mCrashReporter.GetAftermath().AttachDevice( mDevice.Get() );
 
@@ -3672,8 +3636,8 @@ namespace mikoto::rhi::d3d12 {
             MKT_THROW_RUNTIME_ERROR( "The selected D3D12 device does not support all requested GPU features." );
         }
 
-        mDeviceName = string::FromWChar( mDeviceDescription3.Description );
-        mVendorID = string::Format( "{}", mDeviceDescription3.VendorId );
+        mDeviceName = string::FromWChar( description.Description );
+        mVendorID = string::Format( "{}", description.VendorId );
 
         InitInfoQueue();
         InitCommandQueues();
@@ -3683,11 +3647,11 @@ namespace mikoto::rhi::d3d12 {
         InitDummyResources();
         mPipelineLibrary = eastl::make_unique<PipelineLibrary>( *mDevice.Get(), mDeviceName );
 
-        if ( mValidation != rhi::ValidationLevel::eOff ) {
+        if ( mContextProvider->GetValidationLevel() != rhi::ValidationLevel::eOff ) {
             ThrowIfFailed( mDevice->QueryInterface( IID_PPV_ARGS( &mDebugDevice ) ) );
         }
 
-        StartDlss( mDlssContext, mAdapter4.Get(), mDevice.Get() );
+        StartDlss( mDlssContext, mAdapter.Get(), mDevice.Get() );
         mIsInitialized = true;
         mDescriptorHeap.Initialize();
     }
@@ -3792,7 +3756,7 @@ namespace mikoto::rhi::d3d12 {
     auto Device::InitInfoQueue() -> void {
         MKT_BEGIN_PROFILER();
 
-        if ( mValidation == rhi::ValidationLevel::eOff ) {
+        if ( mContextProvider->GetValidationLevel() == rhi::ValidationLevel::eOff ) {
             return;
         }
 
@@ -4430,7 +4394,7 @@ namespace mikoto::rhi::d3d12 {
 
     auto Device::GetAdapter() -> IDXGIAdapter4* {
         MKT_BEGIN_PROFILER();
-        return mAdapter4.Get();
+        return mAdapter.Get();
     }
 
     auto Device::GetHeapResources() -> DeviceResources* {
@@ -4637,8 +4601,8 @@ namespace mikoto::rhi::d3d12 {
         }
     }
 
-    auto Device::GetFactory() const -> IDXGIFactory4* {
-        return mFactory.Get();
+    auto Device::GetContextProvider() const -> const ContextProvider& {
+        return *mContextProvider;
     }
 
     auto Device::GetFramesInFlight() const -> core::u32 {

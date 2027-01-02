@@ -34,6 +34,7 @@
 #include <Application/Notifications.hh>
 #include <Application/ProjectCreationDialog.hh>
 #include <Application/TerrainTools.hh>
+#include <Application/ViewGrid.hh>
 #include <Application/WorkspaceOperation.hh>
 
 #include <Assets/AssetAudioClip.hh>
@@ -56,7 +57,7 @@
 #include <Project/ProjectSerializer.hh>
 
 #include <Graphics/Core/SceneRenderer.hh>
-#include <Graphics/Core/ThumbnailRenderer.hh>
+#include <Application/ThumbnailRenderer.hh>
 #include <Graphics/Modules/Geometry/ImpostorModule.hh>
 #include <Graphics/Modules/Overlays/PhysicsDebugRenderer.hh>
 
@@ -111,11 +112,13 @@ namespace mikoto::editor {
         eastl::unique_ptr<scene::SceneCamera> mEditorCamera{};
         eastl::unique_ptr<graphics::ISceneRenderer> mEditorRenderer{};
         eastl::unique_ptr<graphics::ISceneRenderer> mGameRenderer{};
-        eastl::unique_ptr<graphics::ThumbnailRenderer> mThumbnailRenderer{};
+        ViewGrid mSceneGrid{}; /**< of the Scene view */
+        eastl::unique_ptr<ThumbnailRenderer> mThumbnailRenderer{};
         eastl::unique_ptr<graphics::ImpostorBaker> mImpostorBaker{};
 
         eastl::unique_ptr<platform::ActionManager> mActionManager{};
         project::ProjectHandle mProject{};
+        eastl::string mSavedProjectView{}; /**< DescribeProjectView when the project was opened or saved */
 
         // Work in progress.
         WorkspaceOperation mWorkspaceOperation{};

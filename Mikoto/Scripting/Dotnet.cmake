@@ -69,46 +69,84 @@ else()
     message(FATAL_ERROR "Unsupported CoreCLR host platform.")
 endif()
 
-set(MIKOTO_DOTNET_RID "${mikoto_dotnet_os}-${mikoto_dotnet_arch}" CACHE STRING ".NET native host runtime identifier")
+# Microsoft's SDKs name the native hosting pack after the platform ( linux-x64 ). Distributions
+# that build .NET themselves name it after their release ( ubuntu.26.04-x64, fedora.43-x64 ).
+# https://learn.microsoft.com/dotnet/core/rid-catalog
+set(mikoto_dotnet_portable_rid "${mikoto_dotnet_os}-${mikoto_dotnet_arch}")
+set(MIKOTO_DOTNET_RID "" CACHE STRING ".NET runtime identifier of the native hosting pack; empty finds the installed one")
 
-# Use the newest native hosting pack at or above the minimum version.
-file(GLOB mikoto_dotnet_pack_folders LIST_DIRECTORIES TRUE
-    "${MIKOTO_DOTNET_ROOT}/packs/Microsoft.NETCore.App.Host.${MIKOTO_DOTNET_RID}/*")
-set(mikoto_dotnet_pack "")
-set(mikoto_dotnet_pack_version "")
+if(MIKOTO_DOTNET_RID AND NOT MIKOTO_DOTNET_RID STREQUAL mikoto_dotnet_portable_rid)
+    set(mikoto_dotnet_rids "${MIKOTO_DOTNET_RID}")
+else()
+    set(mikoto_dotnet_rids "${mikoto_dotnet_portable_rid}")
 
-foreach(folder IN LISTS mikoto_dotnet_pack_folders)
-    get_filename_component(version "${folder}" NAME)
-
-    if(IS_DIRECTORY "${folder}" AND version VERSION_GREATER_EQUAL MIKOTO_DOTNET_MINIMUM_VERSION
-       AND (NOT mikoto_dotnet_pack OR version VERSION_GREATER mikoto_dotnet_pack_version))
-        set(mikoto_dotnet_pack "${folder}")
-        set(mikoto_dotnet_pack_version "${version}")
+    if(mikoto_dotnet_os STREQUAL "linux")
+        set(mikoto_dotnet_pack_prefix "${MIKOTO_DOTNET_ROOT}/packs/Microsoft.NETCore.App.Host.")
+        file(GLOB mikoto_dotnet_release_rids LIST_DIRECTORIES TRUE "${mikoto_dotnet_pack_prefix}*-${mikoto_dotnet_arch}")
+        list(TRANSFORM mikoto_dotnet_release_rids REPLACE "^.*/Microsoft\\.NETCore\\.App\\.Host\\." "")
+        
+        # Packs for other platforms, which NuGet or a cross build can add.
+        list(FILTER mikoto_dotnet_release_rids EXCLUDE REGEX "^(linux|win|osx)-")
+        list(SORT mikoto_dotnet_release_rids COMPARE NATURAL ORDER DESCENDING)
+        list(APPEND mikoto_dotnet_rids ${mikoto_dotnet_release_rids})
     endif()
-endforeach()
-
-if(NOT mikoto_dotnet_pack)
-    message(FATAL_ERROR "Missing a .NET ${MIKOTO_DOTNET_MINIMUM_VERSION} or newer native hosting pack for ${MIKOTO_DOTNET_RID} under ${MIKOTO_DOTNET_ROOT}/packs.")
 endif()
-
-set(mikoto_dotnet_native "${mikoto_dotnet_pack}/runtimes/${MIKOTO_DOTNET_RID}/native")
-
-find_path(MIKOTO_DOTNET_INCLUDE_DIR nethost.h PATHS "${mikoto_dotnet_native}" NO_DEFAULT_PATH REQUIRED)
 
 if(WIN32)
     # The SDK's static libnethost.lib uses the release CRT and iterator ABI.
     # Use the DLL import library so Debug builds retain Mikoto's own CRT settings.
-    # A distinct cache variable also avoids reusing the old static-library path.
-    find_file(MIKOTO_NETHOST_IMPORT_LIBRARY nethost.lib PATHS "${mikoto_dotnet_native}" NO_DEFAULT_PATH REQUIRED)
-    find_file(MIKOTO_NETHOST_RUNTIME nethost.dll PATHS "${mikoto_dotnet_native}" NO_DEFAULT_PATH REQUIRED)
-    target_link_libraries(Mikoto PRIVATE "${MIKOTO_NETHOST_IMPORT_LIBRARY}")
+    set(mikoto_nethost_files nethost.h nethost.lib nethost.dll)
 else()
-    find_file(MIKOTO_NETHOST_LIBRARY libnethost.a PATHS "${mikoto_dotnet_native}" NO_DEFAULT_PATH REQUIRED)
-    target_compile_definitions(Mikoto PRIVATE NETHOST_USE_AS_STATIC)
-    target_link_libraries(Mikoto PRIVATE "${MIKOTO_NETHOST_LIBRARY}" ${CMAKE_DL_LIBS})
+    set(mikoto_nethost_files nethost.h libnethost.a)
 endif()
 
-target_include_directories(Mikoto PRIVATE "${MIKOTO_DOTNET_INCLUDE_DIR}")
+# The newest complete pack at or above the minimum version, of the first identifier that has one.
+# These are no cache variables: an update of the SDK removes the folder they point to.
+set(mikoto_dotnet_native "")
+set(mikoto_dotnet_pack_version "")
+
+foreach(rid IN LISTS mikoto_dotnet_rids)
+    file(GLOB mikoto_dotnet_pack_folders LIST_DIRECTORIES TRUE
+        "${MIKOTO_DOTNET_ROOT}/packs/Microsoft.NETCore.App.Host.${rid}/*")
+
+    foreach(folder IN LISTS mikoto_dotnet_pack_folders)
+        get_filename_component(version "${folder}" NAME)
+        set(native "${folder}/runtimes/${rid}/native")
+        set(is_complete TRUE)
+
+        foreach(file IN LISTS mikoto_nethost_files)
+            if(NOT EXISTS "${native}/${file}")
+                set(is_complete FALSE)
+            endif()
+        endforeach()
+
+        if(is_complete AND version VERSION_GREATER_EQUAL MIKOTO_DOTNET_MINIMUM_VERSION
+           AND (NOT mikoto_dotnet_native OR version VERSION_GREATER mikoto_dotnet_pack_version))
+            set(mikoto_dotnet_native "${native}")
+            set(mikoto_dotnet_pack_version "${version}")
+        endif()
+    endforeach()
+
+    if(mikoto_dotnet_native)
+        break()
+    endif()
+endforeach()
+
+if(NOT mikoto_dotnet_native)
+    list(JOIN mikoto_dotnet_rids ", " mikoto_dotnet_rids)
+    message(FATAL_ERROR "Missing a .NET ${MIKOTO_DOTNET_MINIMUM_VERSION} or newer native hosting pack (Microsoft.NETCore.App.Host) for ${mikoto_dotnet_rids} under ${MIKOTO_DOTNET_ROOT}/packs. Set MIKOTO_DOTNET_ROOT or MIKOTO_DOTNET_RID if it is somewhere else.")
+endif()
+
+message(STATUS ".NET native hosting pack: ${mikoto_dotnet_native}")
+
+if(WIN32)
+    target_link_libraries(Mikoto PRIVATE "${mikoto_dotnet_native}/nethost.lib")
+else()
+    target_compile_definitions(Mikoto PRIVATE NETHOST_USE_AS_STATIC)
+    target_link_libraries(Mikoto PRIVATE "${mikoto_dotnet_native}/libnethost.a" ${CMAKE_DL_LIBS})
+endif()
+
+target_include_directories(Mikoto PRIVATE "${mikoto_dotnet_native}")
 
 # Build only Mikoto.ScriptCore, the C# side of the scripting API: Dotnet/Api by hand and
 # ScriptApi.g.cs from ScriptApi.yaml. A project's own scripts are built by the editor
@@ -144,7 +182,7 @@ foreach(app IN ITEMS MikotoEditor MikotoRuntime)
     if(WIN32)
         add_custom_command(TARGET ${app}ScriptCoreStage POST_BUILD
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                "${MIKOTO_NETHOST_RUNTIME}" "$<TARGET_FILE_DIR:${app}>/nethost.dll"
+                "${mikoto_dotnet_native}/nethost.dll" "$<TARGET_FILE_DIR:${app}>/nethost.dll"
             VERBATIM)
     endif()
 

@@ -67,7 +67,7 @@ namespace mikoto::editor {
         return filesystem::Path{ GetEditorPaths().mShaders / name }.ToAbsolute();
     }
 
-    /** The grid in one view. */
+    // The grid in one view.
     class GridFeature final : public IViewFeature {
     public:
         explicit GridFeature( eastl::shared_ptr<const ViewGrid::State> state, rhi::RenderResolution resolution );

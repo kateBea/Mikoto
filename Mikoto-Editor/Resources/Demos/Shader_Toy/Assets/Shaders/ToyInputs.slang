@@ -24,6 +24,7 @@ struct ToyInputs {
     float4 mouse; // as iMouse, but from 0 to 1
     float4 date;
     float2 size; // of the buffer; zero for the picture, which is as large as the view
+    float2 drag;
     Texture channel0;
     Texture channel1;
     Texture channel2;
@@ -48,6 +49,10 @@ float3 GetToyResolution() {
 // xy is where the mouse was while its button was down. zw is where it was pressed; z is negative once it is let go, and w
 // is only positive in the frame in which it is pressed.
 #define iMouse ( toy.mouse * iResolution.xyxy )
+
+// Not on ShaderToy: how far the mouse was dragged since the toy started, in widths and heights of the picture. What is turned
+// with it stays where it was let go, and goes on from there.
+#define iDrag toy.drag
 
 // Year, month from 0, day, seconds of the day.
 #define iDate toy.date

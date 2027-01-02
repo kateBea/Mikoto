@@ -138,15 +138,40 @@ cd build/linux-release/Mikoto-Editor
 ```
 
 Run from the executable's directory so the editor can find its resources.
-Use `windows-debug` or `linux-debug` in both commands for a Debug build.
-`windows-relwithdebinfo` provides optimization and debug symbols for profiling.
 
-To explicitly use FetchContent, choose `windows-source-release` or
-`linux-source-release` instead. Linux source builds also use the system PNG,
-OpenSSL, and Protobuf packages installed above.
+### Presets
 
-Use a new build directory when changing dependency providers, compilers, or
-triplets. The source presets already use separate directories.
+Every preset exists for configuring and for building under the same name, and has a folder of
+its own, `build/<preset>`. All of them use Ninja.
+
+| Preset | What it is for | Libraries from | Builds |
+| --- | --- | --- | --- |
+| `windows-debug`, `linux-debug` | Finding mistakes: with checks and debug symbols, and without optimization, so it runs slowly. | vcpkg, or else FetchContent | the editor |
+| `windows-release`, `linux-release` | Everyday use: fully optimized. **Start here.** | vcpkg, or else FetchContent | the editor |
+| `windows-relwithdebinfo` | Profiling, and debugging at nearly full speed: optimized, with debug symbols. | vcpkg, or else FetchContent | the editor |
+| `windows-source-release`, `linux-source-release` | The same as `-release`, but never with vcpkg, even if it is installed. | FetchContent | the editor |
+| `windows-distribution`, `linux-distribution` | The editor for others: see [Giving the editor to others](#giving-the-editor-to-others). | vcpkg, or else FetchContent | the editor and the player, in `Distribution/Mikoto` |
+| `android-release` | The player for phones: see [Games for Android](#games-for-android). | vcpkg only | the player |
+
+**vcpkg, or else FetchContent** means that CMake looks for vcpkg: in `VCPKG_ROOT`, then on the path. Without it,
+CMake downloads the sources of the libraries and builds them together with the engine. What it chose is in the
+output of the configure step, in the line that starts with `Mikoto dependencies:`. The two differ in this:
+
+| | vcpkg | FetchContent |
+| --- | --- | --- |
+| **You install** | vcpkg | nothing else; on Linux the system's PNG, OpenSSL and Protobuf packages from above are used |
+| **Libraries are built** | once, when CMake configures, and kept for every build folder; a few, such as Luau, are built with the engine | with the engine, again in every build folder |
+| **A new build folder** | is ready quickly, because the libraries come from vcpkg's cache | takes as long as the first one |
+| **To insist on it** | `-DMIKOTO_DEPENDENCY_PROVIDER=VCPKG` | a `-source-release` preset, or `-DMIKOTO_DEPENDENCY_PROVIDER=FETCHCONTENT` |
+
+A build folder stays with what it was made with. Use a new one after installing vcpkg, or when you change the
+compiler or the triplet.
+
+The build presets of the editor leave out the player. To build it as well:
+
+```powershell
+cmake --build --preset windows-release --target MikotoEditor MikotoRuntime --parallel 4
+```
 
 ## Build Options
 

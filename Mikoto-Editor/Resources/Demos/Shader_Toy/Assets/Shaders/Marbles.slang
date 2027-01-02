@@ -111,9 +111,9 @@ vec3 shade( vec3 p, vec3 direction, float which ) {
 void mainImage( out vec4 fragColor, in vec2 fragCoord ) {
     vec2 p = ( 2.0 * fragCoord - iResolution.xy ) / iResolution.y;
 
-    vec2 drag = iMouse.z == 0.0 ? vec2( 0.5, 0.36 ) : iMouse.xy / iResolution.xy;
+    vec2 drag = vec2( 0.5, 0.36 ) + iDrag;
     float angle = 6.2831 * drag.x + 0.08 * iTime;
-    float height = mix( 0.06, 1.15, drag.y );
+    float height = mix( 0.06, 1.15, clamp( drag.y, 0.0, 1.0 ) );
     vec3 target = vec3( 0.0, 0.62, 0.0 );
     vec3 eye = target + 4.9 * vec3( cos( angle ) * cos( height ), sin( height ), sin( angle ) * cos( height ) );
 

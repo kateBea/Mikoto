@@ -55,7 +55,8 @@ vec3 drawLayer( vec2 p, float width, vec3 tint ) {
 
 void mainImage( out vec4 fragColor, in vec2 fragCoord ) {
     vec2 p = ( 2.0 * fragCoord - iResolution.xy ) / iResolution.y;
-    vec2 look = iMouse.z > 0.0 ? 2.0 * iMouse.xy / iResolution.xy - 1.0 : vec2( sin( iTime * 0.13 ), cos( iTime * 0.17 ) ) * 0.4;
+    // The pipes in front follow the mouse, the others less.
+    vec2 look = vec2( sin( iTime * 0.13 ), cos( iTime * 0.17 ) ) * 0.4 - 1.7 * iDrag * vec2( iResolution.x / iResolution.y, 1.0 );
 
     vec3 color = vec3( 0.012, 0.014, 0.025 ) * ( 1.3 - 0.5 * length( p ) );
 

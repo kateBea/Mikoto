@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Clouds of gas without a surface: the ray collects their light step by step. Hold the mouse to look around.
+// Clouds of gas without a surface: the ray collects their light step by step. Drag to look around.
 
 #include "ShaderToy.slang"
 
@@ -65,7 +65,7 @@ vec3 getStars( vec3 direction ) {
 
 void mainImage( out vec4 fragColor, in vec2 fragCoord ) {
     vec2 p = ( 2.0 * fragCoord - iResolution.xy ) / iResolution.y;
-    vec2 look = iMouse.z > 0.0 ? 2.4 * ( iMouse.xy / iResolution.xy - 0.5 ) : vec2( 0.35 * sin( iTime * 0.05 ), 0.1 * sin( iTime * 0.08 ) );
+    vec2 look = vec2( 0.35 * sin( iTime * 0.05 ), 0.1 * sin( iTime * 0.08 ) ) + 2.4 * iDrag;
 
     vec3 direction = normalize( vec3( p, 1.7 ) );
     direction.yz = mat2( cos( look.y ), sin( look.y ), -sin( look.y ), cos( look.y ) ) * direction.yz;

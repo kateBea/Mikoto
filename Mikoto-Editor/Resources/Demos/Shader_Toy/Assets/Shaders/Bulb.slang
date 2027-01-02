@@ -45,9 +45,9 @@ float findSurface( vec3 p, out float trap ) {
 void mainImage( out vec4 fragColor, in vec2 fragCoord ) {
     vec2 p = ( 2.0 * fragCoord - iResolution.xy ) / iResolution.y;
 
-    vec2 drag = iMouse.z == 0.0 ? vec2( 0.1, 0.62 ) : iMouse.xy / iResolution.xy;
+    vec2 drag = vec2( 0.1, 0.62 ) + iDrag;
     float angle = 6.2831 * drag.x + 0.12 * iTime;
-    float height = 1.4 * ( 2.0 * drag.y - 1.0 );
+    float height = 1.4 * ( 2.0 * clamp( drag.y, 0.0, 1.0 ) - 1.0 );
     vec3 eye = 2.55 * vec3( cos( angle ) * cos( height ), sin( height ), sin( angle ) * cos( height ) );
 
     vec3 forward = -normalize( eye );

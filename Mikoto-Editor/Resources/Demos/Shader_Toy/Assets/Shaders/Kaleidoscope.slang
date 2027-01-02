@@ -29,7 +29,7 @@ mat2 getTurn( float angle ) {
 
 void mainImage( out vec4 fragColor, in vec2 fragCoord ) {
     vec2 p = 1.25 * ( 2.0 * fragCoord - iResolution.xy ) / iResolution.y;
-    vec2 hand = iMouse.z > 0.0 ? iMouse.xy / iResolution.xy : vec2( 0.5 + 0.2 * sin( iTime * 0.11 ), 0.5 + 0.2 * cos( iTime * 0.07 ) );
+    vec2 hand = vec2( 0.5 + 0.2 * sin( iTime * 0.11 ), 0.5 + 0.2 * cos( iTime * 0.07 ) ) + iDrag;
 
     // Six mirrors around the middle.
     float angle = atan( p.y, p.x ) + iTime * 0.05;

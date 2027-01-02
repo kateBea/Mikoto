@@ -74,7 +74,7 @@
           "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
           "Class": "ShaderToy",
           "Enabled": true,
-          "Fields": "{\"Toys\":[\"Assets/Shaders/Playground.slang\",\"Assets/Shaders/Kaleidoscope.slang\",\"Assets/Shaders/Pipes.slang\",\"Assets/Shaders/Marbles.slang\",\"Assets/Shaders/Bulb.slang\",\"Assets/Shaders/Nebula.slang\",\"Assets/Shaders/Ink.slang\"],\"Buffers\":[\"Assets/Shaders/InkBuffer.slang\"],\"BufferHeight\":720}"
+          "Fields": "{\"Toys\":[\"Playground\",\"Kaleidoscope\",\"Pipes\",\"Marbles\",\"Bulb\",\"Nebula\",\"Ink\",\"Julia\",\"Mandelbrot\",\"Newton\",\"Menger\",\"Pearls\",\"Coral\",\"Tree\",\"Laser\",\"Room\",\"Gem\",\"Balls\",\"Lantern\",\"Ruins\",\"Flatland\",\"Mirrors\",\"Cradle\",\"Bubbles\",\"Lava\",\"Tunnel\",\"Fire\",\"Glass\",\"Aurora\",\"Ocean\",\"Rain\",\"City\",\"Planet\",\"BlackHole\",\"Life\",\"Turing\",\"Ripples\"],\"WithBuffer\":[\"Ink\",\"Laser\",\"Room\",\"Gem\",\"Balls\",\"Lantern\",\"Ruins\",\"Flatland\",\"Life\",\"Turing\",\"Ripples\"],\"BufferHeight\":720}"
         }
       ]
     }

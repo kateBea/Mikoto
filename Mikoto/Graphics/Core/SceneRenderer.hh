@@ -542,6 +542,9 @@ namespace mikoto::graphics {
 
         /** The picture is made smaller, by a whole factor, until it is no higher; 0 keeps its size. */
         core::u32 mMaxHeight{};
+
+        /** Whether the console says where the file is. */
+        bool mIsAnnounced{ true };
     };
 
     /** Takes pictures of what a scene renderer drew. */

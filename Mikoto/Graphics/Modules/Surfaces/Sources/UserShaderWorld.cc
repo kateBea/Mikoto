@@ -406,6 +406,12 @@ namespace mikoto::graphics {
         return mVersion ? UserShaderState::eReady : UserShaderState::eCompiling;
     }
 
+    auto UserShader::IsPreparing() const -> bool {
+        return mVersion && eastl::any_of( mVersion->mDraws.begin(), mVersion->mDraws.end(), []( const Version::Draw &draw ) {
+            return draw.mPipeline.wait_for( std::chrono::seconds{ 0 } ) != std::future_status::ready;
+        } );
+    }
+
     auto UserShader::GetReflection() const -> const shaders::ShaderReflection & {
         static const shaders::ShaderReflection kEmpty{};
         return mVersion ? mVersion->mReflection : kEmpty;

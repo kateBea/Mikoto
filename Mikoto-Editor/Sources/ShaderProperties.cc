@@ -13,15 +13,22 @@
 // limitations under the License.
 
 
+#include <cfloat>
 #include <cstdlib>
 
 #include <EASTL/array.h>
+
+#include <glm/common.hpp>
 
 #include <imgui.h>
 
 #include <Application/EditorState.hh>
 #include <Application/PropertyWidgets.hh>
 #include <Application/ShaderProperties.hh>
+#include <Application/TextureSlot.hh>
+
+#include <Assets/AssetRegistryService.hh>
+#include <Assets/AssetTexture.hh>
 
 #include <Core/String.hh>
 
@@ -191,6 +198,11 @@ namespace mikoto::editor {
         return changed;
     }
 
+    // Buffers, pictures that the shader writes, and matrices.
+    static auto IsOfScripts( const shaders::ShaderParameter &parameter ) -> bool {
+        return parameter.mType == ShaderValueType::eMatrix || ( parameter.IsResource() && parameter.mType != ShaderValueType::eTexture );
+    }
+
     auto DrawShaderParameters( const shaders::ShaderParameterLayout &layout, material::ScreenEffectSettings &settings ) -> bool {
         if ( layout.mParameters.empty() || !BeginPropertyTable( "##ShaderParameters" ) ) {
             return false;
@@ -202,9 +214,7 @@ namespace mikoto::editor {
             NextProperty( parameter.mName, shaders::GetTypeName( parameter ) );
             ImGui::PushID( parameter.mName.c_str() );
 
-            const bool isOfScripts{ parameter.mType == ShaderValueType::eMatrix || ( parameter.IsResource() && parameter.mType != ShaderValueType::eTexture ) };
-
-            if ( isOfScripts ) {
+            if ( IsOfScripts( parameter ) ) {
                 ImGui::AlignTextToFramePadding();
                 ImGui::TextDisabled( "%s", MKT_LOC( "shader_parameter_of_scripts" ).c_str() );
             }
@@ -216,6 +226,157 @@ namespace mikoto::editor {
         }
 
         ImGui::EndTable();
+
+        return changed;
+    }
+
+    // At the right end of the line, before @p trailing pixels.
+    static auto PlaceAtEnd( const core::f32 width, const core::f32 trailing ) -> void {
+        ImGui::SameLine( glm::max( ImGui::GetContentRegionMax().x - width - trailing, 0.0f ) );
+    }
+
+    static auto DrawImageParameter( const shaders::ShaderParameter &parameter, material::ScreenEffectSettings &settings ) -> bool {
+        const auto *known{ settings.FindValue( parameter.mName ) };
+        const auto path{ known ? known->mTexture : filesystem::Path{} };
+        rhi::TextureHandle texture{};
+
+        if ( !path.IsEmpty() ) {
+            const auto image{ asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::TextureLoadDescription{
+                .mPath = path,
+                .mKind = asset::TextureKind::eColor,
+            } ).GetIfReady() };
+            texture = image ? rhi::TextureHandle{ image->GetResource() } : texture;
+        }
+
+        const auto edit{ DrawTextureSlot( {
+            .mName = parameter.mName,
+            .mTexture = texture,
+            .mPath = path,
+        } ) };
+
+        if ( edit.mIsRemoved ) {
+            settings.RemoveValue( parameter.mName );
+        }
+        else if ( !edit.mPicked.IsEmpty() ) {
+            settings.SetValue( material::ScreenEffectValue{
+                .mName = parameter.mName,
+                .mTexture = edit.mPicked,
+            } );
+        }
+
+        return edit.mIsRemoved || !edit.mPicked.IsEmpty();
+    }
+
+    // The whole width in the color; a click opens the picker with its numbers.
+    static auto DrawColorField( const shaders::ShaderParameter &parameter, core::float4 &color ) -> bool {
+        static constexpr core::cstr kPicker{ "Picker" };
+        const bool hasAlpha{ parameter.mComponents > 3 };
+        const auto flags{ ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float | ( hasAlpha ? ImGuiColorEditFlags_AlphaPreviewHalf : ImGuiColorEditFlags_NoAlpha ) };
+        bool changed{};
+
+        if ( ImGui::ColorButton( "##Color", { color.x, color.y, color.z, hasAlpha ? color.w : 1.0f }, flags, { ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeight() } ) ) {
+            ImGui::OpenPopup( kPicker );
+        }
+
+        if ( ImGui::BeginPopup( kPicker ) ) {
+            changed = hasAlpha ? ImGui::ColorPicker4( "##Picker", &color.x, flags ) : ImGui::ColorPicker3( "##Picker", &color.x, flags );
+            ImGui::EndPopup();
+        }
+
+        return changed;
+    }
+
+    // The value beside the name: a field to drag or to type in for a single number, the numbers of a color to read.
+    static auto DrawValueAtEnd( const shaders::ShaderParameter &parameter, core::float4 &numbers, const core::f32 trailing ) -> bool {
+        static constexpr core::f32 kFieldWidth{ 5.5f }; // In font sizes.
+        static constexpr core::f32 kStepsInRange{ 400.0f };
+
+        if ( parameter.mIsColor && parameter.mComponents >= 3 ) {
+            const auto text{ string::Format( "{:.2f}  {:.2f}  {:.2f}", numbers.x, numbers.y, numbers.z ) };
+            PlaceAtEnd( ImGui::CalcTextSize( text.c_str() ).x, trailing );
+            ImGui::TextDisabled( "%s", text.c_str() );
+            return false;
+        }
+
+        if ( parameter.mComponents != 1 || parameter.mType != ShaderValueType::eFloat ) {
+            return false;
+        }
+
+        const auto width{ ImGui::GetFontSize() * kFieldWidth };
+        const auto speed{ parameter.mHasRange ? ( parameter.mMax - parameter.mMin ) / kStepsInRange : kDragSpeed };
+        PlaceAtEnd( width, trailing );
+        ImGui::SetNextItemWidth( width );
+
+        return ImGui::DragFloat( "##Number", &numbers.x, speed, parameter.mHasRange ? parameter.mMin : 0.0f, parameter.mHasRange ? parameter.mMax : 0.0f, "%.3f",
+            parameter.mHasRange ? ImGuiSliderFlags_AlwaysClamp : ImGuiSliderFlags_None );
+    }
+
+    static auto DrawNumberParameter( const shaders::ShaderParameter &parameter, material::ScreenEffectSettings &settings ) -> bool {
+        const auto *known{ settings.FindValue( parameter.mName ) };
+        const bool isOwn{ known == nullptr };
+        auto numbers{ known ? known->mNumbers : parameter.mDefault };
+        const auto side{ ImGui::GetFrameHeight() };
+
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted( parameter.mName.c_str() );
+        imgui::widget::TooltipText( shaders::GetTypeName( parameter ) );
+        bool changed{ DrawValueAtEnd( parameter, numbers, isOwn ? 0.0f : side + ImGui::GetStyle().ItemInnerSpacing.x ) };
+        bool isReset{};
+
+        if ( !isOwn ) {
+            PlaceAtEnd( side, 0.0f );
+            isReset = imgui::widget::IconButton( "##Reset", ICON_MD_UNDO, { side, side } );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "shader_parameter_reset" ).c_str() );
+        }
+
+        if ( parameter.mIsColor && parameter.mComponents >= 3 ) {
+            changed |= DrawColorField( parameter, numbers );
+        }
+        else if ( parameter.mComponents != 1 || parameter.mType != ShaderValueType::eFloat ) {
+            ImGui::SetNextItemWidth( -FLT_MIN );
+            changed |= DrawNumbers( parameter, numbers );
+        }
+        else if ( parameter.mHasRange ) {
+            changed |= imgui::widget::CircleSlider( "##Slider", &numbers.x, parameter.mMin, parameter.mMax );
+        }
+
+        if ( isReset ) {
+            settings.RemoveValue( parameter.mName );
+        }
+        else if ( changed ) {
+            settings.SetValue( material::ScreenEffectValue{
+                .mName = parameter.mName,
+                .mNumbers = numbers,
+            } );
+        }
+
+        return changed || isReset;
+    }
+
+    auto DrawShaderParameterPage( const shaders::ShaderParameterLayout &layout, material::ScreenEffectSettings &settings ) -> bool {
+        bool changed{};
+
+        for ( const auto &parameter: layout.mParameters ) {
+            ImGui::PushID( parameter.mName.c_str() );
+            ImGui::Spacing();
+
+            if ( IsOfScripts( parameter ) ) {
+                const auto &text{ MKT_LOC( "shader_parameter_of_scripts" ) };
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted( parameter.mName.c_str() );
+                imgui::widget::TooltipText( shaders::GetTypeName( parameter ) );
+                PlaceAtEnd( ImGui::CalcTextSize( text.c_str() ).x, 0.0f );
+                ImGui::TextDisabled( "%s", text.c_str() );
+            }
+            else if ( parameter.mType == ShaderValueType::eTexture ) {
+                changed |= DrawImageParameter( parameter, settings );
+            }
+            else {
+                changed |= DrawNumberParameter( parameter, settings );
+            }
+
+            ImGui::PopID();
+        }
 
         return changed;
     }

@@ -105,12 +105,38 @@ namespace mikoto::editor {
         } );
     }
 
-    ShaderPreview::ShaderPreview( rhi::IGpuDevice *device, EditorState &state ) {
+    auto ChooseShaderPreview( const shaders::ShaderReflection &reflection, ShaderPreviewSettings &settings, eastl::string &effect ) -> bool {
+        const bool draws{ reflection.FindEntryPoint( ShaderEntryStage::eVertex ) && reflection.FindEntryPoint( ShaderEntryStage::ePixel ) };
+        const auto *compute{ reflection.FindEntryPoint( ShaderEntryStage::eCompute ) };
+        const auto *chosen{ reflection.FindEntryPoint( settings.mEntryPoint ) };
+
+        if ( compute && ( !chosen || chosen->mStage != ShaderEntryStage::eCompute ) ) {
+            settings.mEntryPoint = compute->mName;
+        }
+
+        if ( !reflection.FindEffect( effect ) ) {
+            effect = reflection.mEffects.empty() ? eastl::string{} : reflection.mEffects.front().mStruct;
+        }
+
+        for ( const auto kind: { settings.mKind, ShaderPreviewKind::eEffect, ShaderPreviewKind::eDraw, ShaderPreviewKind::eCompute } ) {
+            const bool isThere{ kind == ShaderPreviewKind::eEffect ? !reflection.mEffects.empty() : kind == ShaderPreviewKind::eDraw ? draws : compute != nullptr };
+
+            if ( isThere ) {
+                settings.mKind = kind;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    ShaderPreview::ShaderPreview( rhi::IGpuDevice *device, EditorState &state, const SceneRendererFlags flags ) {
         CreateWorld( state );
 
         mRenderer = ISceneRenderer::Create()
                         .SetName( "Shader Preview" )
                         .SetDevice( device )
+                        .SetFlags( flags )
                         .SetQuality( GetPreviewQuality() )
                         .Build();
 
@@ -196,6 +222,16 @@ namespace mikoto::editor {
         mResources.clear();
         mParameters.Clear();
         HidePicture();
+    }
+
+    auto ShaderPreview::SavePicture( const filesystem::Path &file, const u32 maxHeight ) -> bool {
+        auto *capture{ mRenderer->GetCapture() };
+
+        return capture && capture->RequestCapture( CaptureRequest{
+            .mFile = file,
+            .mMaxHeight = maxHeight,
+            .mIsAnnounced = false,
+        } );
     }
 
     auto ShaderPreview::CreateResources( const shaders::ShaderParameterLayout &layout ) -> void {

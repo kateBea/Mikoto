@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-
 #ifndef MIKOTO_PANELS_SHADER_PANEL_HH
 #define MIKOTO_PANELS_SHADER_PANEL_HH
 
@@ -22,6 +21,9 @@
 
 #include <imgui.h>
 
+#include <Application/AssetTemplates.hh>
+#include <Application/ShaderFiles.hh>
+#include <Application/ShaderPictures.hh>
 #include <Application/ShaderPreview.hh>
 #include <Application/ShaderProperties.hh>
 
@@ -50,7 +52,10 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
-    /** The project's shaders: what each declares, what is wrong with it, its text, and what it shows. */
+    /**
+     * The project's shaders, each with a picture of what it shows. The open one runs in the middle, with its text below or
+     * instead, what is wrong with it between the two, and its parameters and functions beside them.
+     */
     class ShaderPanel final : public Panel {
     public:
         explicit ShaderPanel( const ShaderPanelCreateInfo &info );
@@ -58,47 +63,91 @@ namespace mikoto::editor {
         auto OnRender( core::f32 timeStep ) -> void override;
 
     private:
+        // [Internal types]
+
+        /** What fills the middle. */
+        enum class View : core::u8 {
+            ePicture,
+            eBoth,
+            eSource,
+            eCount
+        };
+
+        /** How a shader is doing, in a few words. */
+        struct Status {
+            eastl::string mText{};
+            ImVec4 mTextColor{};
+            ImVec4 mDotColor{};
+        };
+
+    private:
         // [Internal usage]
 
-        // The project's shader files, looked for again every few seconds.
-        auto FindFiles() -> void;
         auto Open( const filesystem::Path &path ) -> void;
 
-        auto DrawFiles() -> void;
-        auto DrawFile( const filesystem::Path &path ) -> void;
-        auto DrawShader( core::f32 timeStep ) -> void;
-        auto DrawTitle() -> void;
-        auto DrawErrors() -> void;
-        auto DrawDeclarations() -> void;
-        auto DrawSource() -> void;
-        auto DrawPreview( core::f32 timeStep ) -> void;
-        auto DrawPreviewSettings() -> void;
-
-        // After a compilation: what the preview can show, and the lines with errors.
+        // Once a frame: the text and the errors of the open shader, and after a compilation what it can show.
         auto RefreshShader() -> void;
+
+        auto CreateShader( NewAssetType type ) -> void;
+        auto ShowFunction( const eastl::string &name ) -> void;
+        auto ShowProblem( const ShaderProblem &problem ) -> void;
+
+        MKT_NODISCARD auto GetStatus() const -> Status;
+
+        // The list.
+        auto DrawFiles() -> void;
+        auto DrawFile( const ShaderFile &file ) -> void;
+        auto DrawCreation() -> void;
+
+        // The middle.
+        auto DrawMiddle( core::f32 width, core::f32 timeStep ) -> void;
+        auto DrawTitle() -> void;
+        auto DrawPicture( const ImVec2 &size, core::f32 timeStep ) -> void;
+        auto DrawProblems( core::f32 height ) -> void;
+        MKT_NODISCARD auto GetProblemsHeight( core::f32 width ) const -> core::f32;
+
+        // Over the picture.
+        auto DrawTimeBar( const ImVec2 &corner ) -> void;
+        auto DrawShownChoice() -> void;
+        auto DrawDrawingBar( const ImVec2 &corner ) -> void;
+        auto DrawNote( const ImVec2 &corner, const eastl::string &text ) const -> void;
+
+        // The side.
+        auto DrawSide( core::f32 height ) -> void;
+        auto DrawParameters() -> void;
+        auto DrawFunctions() -> void;
+        auto DrawActions() -> void;
 
     private:
         EditorState *mState{};
         rhi::IGpuDevice *mDevice{};
 
-        eastl::vector<filesystem::Path> mFiles{};
-        core::f64 mLastSearch{ -1.0e6 };
+        ShaderFiles mFiles{};
+        filesystem::Path mPicturedFolder{};
+        eastl::unique_ptr<ShaderPictures> mPictures{};
         ImGuiTextFilter mFilter{};
+        eastl::string mNewName{};
 
-        // The shader that is shown.
+        // The shader that is open.
         filesystem::Path mPath{};
         graphics::UserShaderHandle mShader{};
         core::u32 mRevision{};
         eastl::string mError{};
+        eastl::vector<ShaderProblem> mProblems{};
 
         imgui::TextEditor mSource{};
         eastl::string mSourceText{};
+        View mView{ View::ePicture };
 
         // The values the preview runs it with. They are not saved.
         material::ScreenEffectSettings mValues{};
         ShaderPreviewSettings mPreviewSettings{};
         eastl::unique_ptr<ShaderPreview> mPreview{};
         bool mIsPaused{};
+
+        // Of the last frame, for the background under them and their place.
+        core::f32 mTimeBarWidth{};
+        core::f32 mDrawingBarWidth{};
     };
 }// namespace mikoto::editor
 

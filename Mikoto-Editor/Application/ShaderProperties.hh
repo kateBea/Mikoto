@@ -55,6 +55,12 @@ namespace mikoto::editor {
      */
     auto DrawShaderParameters( const shaders::ShaderParameterLayout &layout, material::ScreenEffectSettings &settings ) -> bool;
 
+    /**
+     * The same for a page that is only about them: each under its name, as wide as there is room, with an arrow back to the
+     * shader's own value where it was changed.
+     */
+    auto DrawShaderParameterPage( const shaders::ShaderParameterLayout &layout, material::ScreenEffectSettings &settings ) -> bool;
+
     /** What a post-process material is ( built in, or an effect of the project ), where it runs, and the effect itself. */
     auto DrawPostProcessKind( material::PostProcessMaterial &material, EditorState &state ) -> bool;
 }// namespace mikoto::editor

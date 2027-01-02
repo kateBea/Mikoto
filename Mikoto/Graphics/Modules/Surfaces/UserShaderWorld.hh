@@ -170,6 +170,9 @@ namespace mikoto::graphics {
         MKT_NODISCARD auto GetState() const -> UserShaderState;
         MKT_NODISCARD auto IsCompiling() const -> bool { return mBuild.valid(); }
 
+        /** While the driver still makes a pipeline that somebody asked for. */
+        MKT_NODISCARD auto IsPreparing() const -> bool;
+
         /** What the compiler says about the newest text; empty when it compiled. */
         MKT_NODISCARD auto GetError() const -> const eastl::string & { return mError; }
 
